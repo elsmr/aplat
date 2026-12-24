@@ -14,10 +14,8 @@ import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, sho
 import type { FromScreen, ReadBack, Touch } from './protocol.ts'
 import type { Screen, Settings } from './settings.ts'
 import { follow, letGo, noHand, readFingers, release } from './touch.ts'
+import { watch } from './watch.ts'
 
-const SILENT = 15_000
-/** After so many silences in a row the screen is gone. */
-const SILENCES = 3
 const MOST_FOR_HELLO = 10_000
 /** Areas that finish together free room for one larger area instead of several small ones. */
 const TOGETHER = 5
@@ -165,22 +163,6 @@ const openScreen = (screen: Screen) => {
 }
 
 type OpenScreen = ReturnType<typeof openScreen>
-
-/** Asks after 15 seconds of silence whether the screen is still there, and gives up after 45. */
-const watch = (socket: WebSocket) => {
-  let silences = 0
-  const timer = setInterval(() => {
-    silences += 1
-    if (silences >= SILENCES) socket.terminate()
-    else socket.ping()
-  }, SILENT)
-  const hear = () => {
-    silences = 0
-    timer.refresh()
-  }
-  for (const event of ['message', 'ping', 'pong']) socket.on(event, hear)
-  socket.on('close', () => clearInterval(timer))
-}
 
 const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   const nonce = newNonce()
