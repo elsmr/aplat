@@ -1,15 +1,21 @@
+use esp_hal::time::Rate;
 use it8951::{Area, Engine, Gray, Progress, Scans};
 
 use crate::{
-    board::Result,
+    board::{Result, set_spi_clock},
     display::{Display, WIDTH, mirrored},
 };
 
+/// The chip takes pixels faster than it can answer.
+const PIXEL_CLOCK: Rate = Rate::from_mhz(20);
+const COMMAND_CLOCK: Rate = Rate::from_mhz(10);
 const BAND_ROWS: usize = 8;
 const MAX_BANDS: usize = 64;
 const PIXELS_PER_CELL: usize = 8;
 const REST: u16 = 1;
-const STEP: Scans = Scans::new(Progress::PUSHES_PER_STEP + REST).unwrap();
+/// Shortest step; leaves the voltage on the pixels until the next one starts.
+pub const HASTY_STEP: Scans = Scans::new(Progress::PUSHES_PER_STEP).unwrap();
+pub const RESTING_STEP: Scans = Scans::new(Progress::PUSHES_PER_STEP + REST).unwrap();
 const CLEANING: Scans = Scans::new(Progress::PUSHES_TO_CLEAN + REST).unwrap();
 
 /// Columns that changed in a band of rows.
@@ -44,12 +50,19 @@ pub struct SteppedVideo<'a> {
     pixels: &'a mut [Progress],
     changed_before: [Span; MAX_BANDS],
     back: u32,
+    scans: Scans,
 }
 
 impl<'a> SteppedVideo<'a> {
     /// * `area` - white, with x, width and height multiples of 8, in the upper half of the display
     /// * `pixels` - room for one entry per 8 pixels of the area
-    pub fn start(display: &'a mut Display, area: Area, pixels: &'a mut [Progress]) -> Result<Self> {
+    /// * `scans` - length of a step
+    pub fn start(
+        display: &'a mut Display,
+        area: Area,
+        pixels: &'a mut [Progress],
+        scans: Scans,
+    ) -> Result<Self> {
         pixels.fill(Progress::WHITE);
         let mut video = Self {
             display,
@@ -57,6 +70,7 @@ impl<'a> SteppedVideo<'a> {
             pixels,
             changed_before: [Span::EMPTY; MAX_BANDS],
             back: 0,
+            scans,
         };
         for back in [1, 0] {
             video.back = back;
@@ -99,7 +113,7 @@ impl<'a> SteppedVideo<'a> {
             )?;
         }
         self.changed_before = changed_now;
-        self.flip(STEP)?;
+        self.flip(self.scans)?;
         Ok(changed_now.iter().any(|span| !span.is_empty()))
     }
 
@@ -135,6 +149,13 @@ impl<'a> SteppedVideo<'a> {
         Ok(())
     }
 
+    /// Returns the display to draw next to the video.
+    pub fn beside(&mut self) -> Result<&mut Display> {
+        self.display.settle()?;
+        self.display.screen.load_into(self.display.buffer)?;
+        Ok(self.display)
+    }
+
     /// Brings every pixel all the way to a frame.
     pub fn finish(mut self, frame: &[u8]) -> Result<()> {
         while self.step(frame)? {}
@@ -167,7 +188,10 @@ fn send(
     let words = pixels
         .chunks_exact(columns)
         .flat_map(|row| row[from..to].iter().flat_map(move |&cell| words(cell)));
-    display.screen.load(part, words)
+    set_spi_clock(&mut display.screen, PIXEL_CLOCK);
+    let sent = display.screen.load(part, words);
+    set_spi_clock(&mut display.screen, COMMAND_CLOCK);
+    sent
 }
 
 /// * `pixels` - from right to left, as the panel is mounted

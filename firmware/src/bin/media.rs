@@ -5,7 +5,7 @@ use e1003::{
     board::{Board, Result},
     digits::Digits,
     display::Display,
-    stepped::SteppedVideo,
+    stepped::{HASTY_STEP, RESTING_STEP, SteppedVideo},
     trace,
 };
 use esp_backtrace as _;
@@ -26,8 +26,15 @@ const VIDEO_AREA: Area = Area {
 };
 const VIDEO_FPS: u32 = 25;
 const FRAME_BYTES: usize = 640 * 360 / 8;
-const WHITE_FRAME: [u8; FRAME_BYTES] = [0xFF; FRAME_BYTES];
+static WHITE_FRAME: [u8; FRAME_BYTES] = [0xFF; FRAME_BYTES];
 const FULL: Scans = Scans::new(26).unwrap();
+const TIMER: Digits = Digits {
+    x: 1360,
+    y: 540,
+    count: 1,
+    block: 40,
+};
+const COUNTDOWN: u32 = 5;
 const PAUSE_MS: u32 = 4000;
 const LABEL: Digits = Digits {
     x: 896,
@@ -54,41 +61,45 @@ fn show(mut display: Display) -> Result<()> {
     static PIXELS: StaticCell<[Progress; FRAME_BYTES]> = StaticCell::new();
     let pixels = PIXELS.init_with(|| [Progress::WHITE; FRAME_BYTES]);
 
-    label(&mut display, 3)?;
-    if !display.use_table(step)? {
-        info!("RESULT the chip did not store the table");
-        return display.stop();
-    }
-    play_in_steps(&mut display, pixels)?;
-    Delay::new().delay_millis(PAUSE_MS);
-    display.use_stock_table()?;
+    [RESTING_STEP, HASTY_STEP]
+        .into_iter()
+        .zip(1..)
+        .try_for_each(|(scans, number)| {
+            display.clear()?;
+            show_number(&mut display, LABEL, number)?;
+            if !display.use_table(step)? {
+                info!("RESULT the chip did not store the table");
+                return Ok(());
+            }
+            play_in_steps(&mut display, pixels, scans)?;
+            display.use_stock_table()
+        })?;
     display.stop()
 }
 
-fn label(display: &mut Display, number: u32) -> Result<()> {
-    display.paint(LABEL.area(), |x, y| LABEL.is_black(number, x, y))?;
-    display.show(LABEL.area(), FULL)?;
+fn show_number(display: &mut Display, digits: Digits, number: u32) -> Result<()> {
+    display.paint(digits.area(), |x, y| digits.is_black(number, x, y))?;
+    display.show(digits.area(), FULL)?;
     display.settle()
 }
 
-fn play_in_steps(display: &mut Display, pixels: &mut [Progress]) -> Result<()> {
-    let mut video = SteppedVideo::start(display, VIDEO_AREA, pixels)?;
-    play("in steps", |frame| video.step(frame).map(|_| ()))?;
-    if let Some(last) = VIDEO.rchunks_exact(FRAME_BYTES).next() {
-        while video.step(last)? {}
-        Delay::new().delay_millis(PAUSE_MS);
+fn play_in_steps(display: &mut Display, pixels: &mut [Progress], scans: Scans) -> Result<()> {
+    let mut video = SteppedVideo::start(display, VIDEO_AREA, pixels, scans)?;
+    play(|frame| video.step(frame).map(|_| ()))?;
+    let last = &VIDEO[VIDEO.len() - FRAME_BYTES..];
+    [last, &WHITE_FRAME].into_iter().try_for_each(|frame| {
+        while video.step(frame)? {}
+        (0..=COUNTDOWN).rev().try_for_each(|left| {
+            Delay::new().delay_millis(1000);
+            show_number(video.beside()?, TIMER, left)
+        })?;
         video.clean()?;
-        info!("RESULT cleaned the last frame");
         Delay::new().delay_millis(PAUSE_MS);
-    }
-    while video.step(&WHITE_FRAME)? {}
-    Delay::new().delay_millis(PAUSE_MS);
-    video.clean()?;
-    info!("RESULT cleaned the white");
-    video.finish(&WHITE_FRAME)
+        Ok(())
+    })
 }
 
-fn play(name: &str, mut draw: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
+fn play(mut draw: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
     let from = trace::now_us();
     let elapsed = || trace::now_us().wrapping_sub(from);
     let position = || (elapsed() / 1000 * VIDEO_FPS / 1000) as usize * FRAME_BYTES;
@@ -101,10 +112,6 @@ fn play(name: &str, mut draw: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
         shown += 1;
     }
     let fps_tenths = shown * 10_000 / (elapsed() / 1000);
-    info!(
-        "RESULT video {name}: {}.{} fps",
-        fps_tenths / 10,
-        fps_tenths % 10
-    );
+    info!("RESULT video: {}.{} fps", fps_tenths / 10, fps_tenths % 10);
     Ok(())
 }
