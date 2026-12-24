@@ -3,6 +3,7 @@ import { BrowserWindow, app, session } from 'electron'
 import type { WebContents, WebFrameMain } from 'electron'
 import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
+import type { View } from './allowed.ts'
 import type { Home } from './bridge.ts'
 import type { Screen } from './settings.ts'
 import type { Act } from './touch.ts'
@@ -138,10 +139,17 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
   })
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
   const offer = (home: Home, page: WebContents) => {
-    const isOurs = (frame: WebFrameMain | null) => frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
-    page.ipc.on('home:listen', ({ senderFrame }) => { if (isOurs(senderFrame)) page.send('home', home.now()) })
+    const isOurs = (frame: WebFrameMain | null) => {
+      try {
+        return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
+      } catch {
+        return false // A frame that just died throws at every question.
+      }
+    }
+    const tell = (view: View) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('home', view) }
+    page.ipc.on('home:listen', ({ senderFrame }) => { if (isOurs(senderFrame)) tell(home.now()) })
     page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : 'This page may not do that.'))
-    page.on('destroyed', home.listen((view) => { if (!page.isDestroyed() && isOurs(page.mainFrame)) page.send('home', view) }))
+    page.on('destroyed', home.listen(tell))
   }
 
   refuseEverything(partition)

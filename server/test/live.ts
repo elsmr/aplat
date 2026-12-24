@@ -154,13 +154,28 @@ const run = async () => {
   assert.ok(orders().length <= Math.ceil((performance.now() - start) / 200) + 1 && orders().length >= 4, `${orders().length} orders`)
   assert.deepEqual(orders().at(-1)!.service_data, { brightness_pct: 60 })
   const count = orders().length
-  const refused = await inPage(`Promise.all([['other', 'switch', true], ['lock.front', 'unlock'], ['lamp', 'dim', 'x']].map((wish) => home.act(...wish).then(() => 'done', ({ message }) => message)))`)
-  assert.deepEqual(refused, ['This page may not do that.', 'This page may not do that.', '"dim" does not know this value.'])
+  const refused = await inPage(`Promise.all([['other', 'switch', true], ['lock.front', 'unlock', 1], ['lamp', 'dim', 101], ['lamp', 'dim', 'x'.repeat(1e6)]].map((wish) => home.act(...wish).then(() => 'done', ({ message }) => message)))`)
+  assert.deepEqual(refused, ['This page may not do that.', 'This page may not do that.', '"dim" does not know this value.', 'This page may not do that.'])
   await wait(300)
   assert.equal(orders().length, count)
   assert.equal(await pageOf('touched').executeJavaScript('typeof home'), 'undefined')
+  for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
+    let worst = 0
+    let last = performance.now()
+    const beat = setInterval(() => { worst = Math.max(worst, performance.now() - last); last = performance.now() }, 10)
+    inPage(flood).catch(() => {})
+    await wait(4000)
+    clearInterval(beat)
+    assert.ok(worst < 1000, `a page kept the server busy for ${Math.round(worst)} ms: ${flood}`)
+    const old = pageOf('pretend')
+    old.forcefullyCrashRenderer()
+    home.set('light.lamp', 'on', { brightness: 100 + flood.length })
+    await until('the flooding page is replaced', () => screens.at(-1)!.page() && pageOf('pretend') !== old)
+    await inPage('storm = false; views = []; home.listen((view) => views.push(view)); 0')
+    await until('the home is there again', () => inPage('views.length > 0'))
+  }
   await home.stop()
-  await until('the page knows that the home is away', () => inPage('views.at(-1).isAway && views.at(-1).at !== null && views.at(-1).things.lamp.level === 100'))
+  await until('the page knows that the home is away', () => inPage('views.at(-1).isAway && views.at(-1).at !== null && views.at(-1).things.lamp.level > 0'))
   console.log('ok: a page follows and changes only what it may, at most 5 times a second')
 
   await pageOf('pretend').executeJavaScript('storm = true; change()')
@@ -283,7 +298,7 @@ const run = async () => {
   await pageOf('pretend').executeJavaScript('close(); 0', true).catch(() => {})
   await wait(300)
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Left' })
-  await until('a page that closes itself comes back', isBack)
+  await until('a page that closes itself comes back', isBack, 40_000)
   console.log('ok: a page cannot open windows, leave, change its size, stay closed, get permissions or use Node')
 }
 

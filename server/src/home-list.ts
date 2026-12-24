@@ -1,5 +1,5 @@
 /** Prints what is in a home, so that someone can choose what goes on a page. Only looks, changes nothing. */
-import { ERR_CANNOT_CONNECT, ERR_INVALID_AUTH } from 'home-assistant-js-websocket'
+import { ERR_INVALID_AUTH } from 'home-assistant-js-websocket'
 import type { Access } from './home.ts'
 import { connectTo, readAccess } from './home.ts'
 
@@ -46,9 +46,9 @@ export const describe = (things: readonly Thing[]) => {
 }
 
 const explain = (error: unknown) => {
-  if (error === ERR_CANNOT_CONNECT) return 'Home Assistant does not answer at this address.'
   if (error === ERR_INVALID_AUTH) return 'Home Assistant refuses the token.'
-  return String(Object(error).message ?? error)
+  const reason = String(Object(error).message ?? error)
+  return ['no answer', 'no connection'].includes(reason) ? 'Home Assistant does not answer at this address.' : reason
 }
 
 if (import.meta.main) {

@@ -72,7 +72,7 @@ const stop = home.listen(({ isAway, at, things }) => draw(things['kitchen.counte
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 ```
 
-`listen` calls at once and at every change. When Home Assistant is away, the last data stays, `isAway` is true and `at` says from when it is. `act` may be called as often as you like: only the newest value goes out, at most 5 times a second.
+`listen` calls at once and at every change. When Home Assistant is away, the last data stays, `isAway` is true and `at` says from when it is. `act` may be called as often as you like: only the newest value goes out, at most 5 times a second. It says that the wish was sent, not that it worked: `things` shows what really happened. Weather and calendars also have `oldSince`: null, or the moment at which they were last known to be right.
 
 ## Test
 

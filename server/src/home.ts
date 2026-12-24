@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
-import { ERR_INVALID_AUTH, createConnection, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
-import type { Connection } from 'home-assistant-js-websocket'
-import { nothingKnown, readEntities, readEvents } from './home-data.ts'
-import type { EntitiesMessage, Forecast, HomeData } from './home-data.ts'
+import { Connection, ERR_INVALID_AUTH, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
+import type { ConnectionOptions } from 'home-assistant-js-websocket'
+import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './home-data.ts'
+import type { HomeData } from './home-data.ts'
 
+type Stop = () => Promise<void>
 export type Access = { url: string, token: string }
 
 /** The file holds a secret, so problems with it never show what is in it. */
@@ -43,14 +44,43 @@ const reasonOf = (error: unknown) => {
   return String(message ?? code ?? error)
 }
 
-export const connectTo = async ({ url, token }: Access) => {
-  const connecting = createConnection({ auth: createLongLivedTokenAuth(url.replace(/\/$/, ''), token), setupRetry: 0 })
-  try {
-    return await inTime(connecting)
-  } catch (error) {
-    connecting.then((late) => late.close(), () => {})
-    throw error
+type Socket = Awaited<ReturnType<ConnectionOptions['createSocket']>>
+
+/** Signs in. The same thing in the library waits for ever when Home Assistant takes the connection and then says nothing. */
+const createSocket = ({ auth }: ConnectionOptions) => new Promise<Socket>((resolve, reject) => {
+  if (!auth) return reject(new Error('no token'))
+  const socket = new WebSocket(auth.wsUrl)
+  const stop = (reason: unknown) => {
+    clearTimeout(tooLate)
+    socket.close()
+    reject(reason)
   }
+  const tooLate = setTimeout(stop, MOST_FOR_ANSWER, new Error('no answer'))
+  const hear = ({ data }: MessageEvent) => {
+    const { type, ha_version: haVersion } = Object(parse(data))
+    if (type === 'auth_required') socket.send(JSON.stringify({ type: 'auth', access_token: auth.accessToken }))
+    if (type === 'auth_invalid') stop(ERR_INVALID_AUTH)
+    if (type !== 'auth_ok') return
+    clearTimeout(tooLate)
+    socket.removeEventListener('message', hear)
+    resolve(Object.assign(socket, { haVersion: String(haVersion) }))
+  }
+  socket.addEventListener('message', hear)
+  socket.addEventListener('close', () => stop(new Error('no connection')))
+  socket.addEventListener('error', () => stop(new Error('no connection')))
+})
+
+const parse = (text: unknown): unknown => {
+  try {
+    return JSON.parse(String(text))
+  } catch {
+    return null
+  }
+}
+
+export const connectTo = async ({ url, token }: Access) => {
+  const options = { auth: createLongLivedTokenAuth(url.replace(/\/$/, ''), token), setupRetry: 0, createSocket }
+  return new Connection(await createSocket(options), options)
 }
 
 /**
@@ -62,24 +92,29 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
   let data = nothingKnown
   let current: Connection | null = null
   const learn = (news: Partial<HomeData>) => {
-    data = { ...data, ...news, isAway: false, at: new Date() }
+    data = { ...data, ...news }
     show(data)
   }
 
   /** Asks until it works, for as long as this connection lives. Something may still be starting in Home Assistant. */
-  const keepAsking = async (what: string, signal: AbortSignal, ask: () => Promise<unknown>) => {
+  const keepAsking = async (what: string, signal: AbortSignal, ask: () => Promise<Stop>): Promise<Stop> => {
     for (let failures = 0; !signal.aborted; failures++) {
-      const problem = await inTime(ask()).then(() => null, reasonOf)
-      if (problem === null || signal.aborted) return
-      if (failures === 0) say(`No ${what} yet: ${problem}`)
+      const asked = ask()
+      try {
+        return await inTime(asked)
+      } catch (error) {
+        asked.then((stop) => stop(), () => {}).catch(() => {})
+        if (failures === 0 && !signal.aborted) say(`No ${what} yet: ${reasonOf(error)}`)
+      }
       await wait(pauseAfter(failures + 2, 600), null, { signal }).catch(() => {})
     }
+    return async () => {}
   }
 
   const followForecasts = (connection: Connection, signal: AbortSignal, id: string) => {
     for (const type of ['daily', 'hourly'] as const) {
-      keepAsking(`${type} forecast of ${id}`, signal, () => connection.subscribeMessage<{ forecast: Forecast[] | null }>(
-        ({ forecast }) => { if (forecast) learn({ [type]: { ...data[type], [id]: forecast } }) },
+      keepAsking(`${type} forecast of ${id}`, signal, () => connection.subscribeMessage<unknown>(
+        (message) => learn({ [type]: readPart(data[type], id, Object(message).forecast, (one) => one) }),
         { type: 'weather/subscribe_forecast', entity_id: id, forecast_type: type },
       ))
     }
@@ -88,32 +123,35 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
   const followCalendar = async (connection: Connection, signal: AbortSignal, id: string) => {
     while (!signal.aborted) {
       const start = new Date(new Date().setHours(0, 0, 0, 0))
-      let stop = () => Promise.resolve()
-      await keepAsking(`events of ${id}`, signal, async () => {
-        stop = await connection.subscribeMessage<{ events: Record<string, unknown>[] | null }>(
-          ({ events }) => { if (events) learn({ events: { ...data.events, [id]: readEvents(events) } }) },
-          { type: 'calendar/event/subscribe', entity_id: id, start: start.toISOString(), end: new Date(+start + DAYS * DAY).toISOString() },
-        )
-      })
+      const stop = await keepAsking(`events of ${id}`, signal, () => connection.subscribeMessage<unknown>(
+        (message) => learn({ events: readPart(data.events, id, Object(message).events, readEvent) }),
+        { type: 'calendar/event/subscribe', entity_id: id, start: start.toISOString(), end: new Date(+start + DAYS * DAY).toISOString() },
+      ))
       await wait(HOUR, null, { signal }).catch(() => {})
       if (!signal.aborted) await stop().catch(() => {})
     }
   }
 
-  const followEntities = (connection: Connection) => new Promise<void>((resolve, reject) => {
+  /** Resolves when the first states are there. Calls `fail` when they stop making sense. */
+  const followEntities = (connection: Connection, fail: (error: unknown) => void) => new Promise<void>((resolve, reject) => {
     let entities: HomeData['entities'] = {}
-    connection.subscribeMessage<EntitiesMessage>((message) => {
-      entities = readEntities(entities, message)
-      learn({ entities })
-      resolve()
+    connection.subscribeMessage<unknown>((message) => {
+      try {
+        entities = readEntities(entities, message)
+        learn({ ...(data.isAway ? makeOld(data) : {}), entities, isAway: false, at: new Date() })
+        resolve()
+      } catch (error) {
+        fail(error)
+      }
     }, { type: 'subscribe_entities', entity_ids: wanted }).catch(reject)
   })
 
-  /** Resolves with the reason when the connection is gone. */
+  /** Fails with the reason when the connection is gone. */
   const live = async (connection: Connection, signal: AbortSignal) => {
-    const gone = new Promise<never>((_, reject) => connection.addEventListener('disconnected', () => reject(new Error('connection lost'))))
+    const { promise: gone, reject: fail } = Promise.withResolvers<never>()
     gone.catch(() => {})
-    await Promise.race([gone, inTime(followEntities(connection))])
+    connection.addEventListener('disconnected', () => fail(new Error('connection lost')))
+    await Promise.race([gone, inTime(followEntities(connection, fail))])
     say('Home Assistant is there')
     for (const id of wanted.filter((one) => one.startsWith('weather.'))) followForecasts(connection, signal, id)
     for (const id of wanted.filter((one) => one.startsWith('calendar.'))) followCalendar(connection, signal, id)

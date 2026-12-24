@@ -35,7 +35,7 @@ test('a page sees only allowed things, and of those only what it needs', () => {
       'weather.town': { state: 'rainy', attributes: { temperature: 4, temperature_unit: '°C' } },
       'lock.front': { state: 'locked', attributes: {} },
     }),
-    daily: { 'weather.town': [{ temperature: 1 }] },
+    daily: { 'weather.town': { list: [{ temperature: 1 }], at: new Date(0), isOld: true } },
   })
   assert.deepEqual([isAway, at], [false, null])
   assert.deepEqual(things, {
@@ -43,7 +43,7 @@ test('a page sees only allowed things, and of those only what it needs', () => {
     'hall': { kind: 'light', label: 'hall', isThere: false, isOn: false, level: 0 },
     'blind': { kind: 'cover', label: 'blind', isThere: true, state: 'open', position: 40 },
     'music': { kind: 'media_player', label: 'music', isThere: true, state: 'playing', title: 'Song', volume: 25 },
-    'weather': { kind: 'weather', label: 'weather', isThere: true, state: 'rainy', temperature: 4, unit: '°C', daily: [{ temperature: 1 }], hourly: [] },
+    'weather': { kind: 'weather', label: 'weather', isThere: true, state: 'rainy', temperature: 4, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', daily: [{ temperature: 1 }], hourly: [] },
   })
 })
 

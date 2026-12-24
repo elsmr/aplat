@@ -4,7 +4,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
-import { readEntities, readEvents } from '../src/home-data.ts'
+import { readEntities, readEvent } from '../src/home-data.ts'
 import type { HomeData } from '../src/home-data.ts'
 import { followHome } from '../src/home.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
@@ -24,9 +24,15 @@ test('entities are added, changed and removed without touching the old ones', ()
   assert.deepEqual(old['light.a'].attributes, { brightness: 5, effect: 'x' })
 })
 
+test('entities that make no sense are refused as a whole', () => {
+  for (const odd of [null, 'x', [], { a: null }, { a: { 'light.a': null } }, { a: { 'light.a': { s: 'on', a: 'x' } } }, { c: { 'light.b': { '+': null } } }, { r: 'x' }]) {
+    assert.throws(() => readEntities({ 'light.b': { state: 'on', attributes: {} } }, odd), /strange/, JSON.stringify(odd))
+  }
+})
+
 test('events keep only what a page shows', () => {
-  assert.deepEqual(readEvents([{ summary: 'Dinner', start: '2026-12-25', end: '2026-12-26', description: 'secret', location: null }]),
-    [{ title: 'Dinner', start: '2026-12-25', end: '2026-12-26', place: '' }])
+  assert.deepEqual(readEvent({ summary: 'Dinner', start: '2026-12-25', end: '2026-12-26', description: 'secret', location: null }),
+    { title: 'Dinner', start: '2026-12-25', end: '2026-12-26', place: '' })
 })
 
 test('follows a home, only what was asked for, through a restart', { timeout: 30_000 }, async (t) => {
@@ -39,10 +45,10 @@ test('follows a home, only what was asked for, through a restart', { timeout: 30
   await until(() => data?.hourly['weather.town'])
   assert.deepEqual(Object.keys(data.entities).toSorted(), wanted.toSorted())
   assert.equal(data.entities['light.lamp'].attributes.brightness, 128)
-  assert.deepEqual([data.daily['weather.town'][0].temperature, data.hourly['weather.town'][0].temperature], [1, 2])
+  assert.deepEqual([data.daily['weather.town'].list[0].temperature, data.hourly['weather.town'].list[0].temperature], [1, 2])
   assert.equal(data.events['calendar.family'], undefined)
   first.broken.clear()
-  await until(() => data.events['calendar.family']?.[0].title === 'Dinner')
+  await until(() => data.events['calendar.family']?.list[0].title === 'Dinner')
 
   first.set('light.lamp', 'off')
   await until(() => data.entities['light.lamp'].state === 'off')
@@ -50,15 +56,54 @@ test('follows a home, only what was asked for, through a restart', { timeout: 30
   await until(() => data.isAway)
   assert.ok(data.at && data.entities['light.lamp'].state === 'off' && data.events['calendar.family'], 'the last data stays')
 
-  const second = await pretendHome(first.port)
-  await until(() => !data.isAway)
+  const second = await pretendHome(first.port, { broken: ['weather/subscribe_forecast'] })
+  await until(() => !data.isAway && data.events['calendar.family'].isOld === false)
+  assert.ok(data.daily['weather.town'].isOld && data.daily['weather.town'].list.length, 'a forecast from before is there, but says so')
+  second.broken.clear()
+  await until(() => !data.daily['weather.town'].isOld && !data.hourly['weather.town'].isOld)
   assert.equal(data.entities['light.lamp'].state, 'on')
-  await until(() => second.heard.filter(({ type }) => type.includes('subscribe')).length === 4)
+  await until(() => second.heard.filter(({ type }) => type.includes('subscribe')).length >= 4)
   second.set('light.lamp', 'on', { brightness: 77 })
   await until(() => data.entities['light.lamp'].attributes.brightness === 77)
   assert.ok(!said.join().includes(TOKEN))
   assert.ok(![...first.heard, ...second.heard].some(({ type }) => type === 'call_service'))
   t.after(() => second.stop())
+})
+
+test('data that makes no sense never stops the server', { timeout: 40_000 }, async () => {
+  const home = await pretendHome()
+  let data!: HomeData
+  followHome({ url: home.url, token: TOKEN }, ['light.lamp', 'weather.town', 'calendar.family'], (now) => { data = now }, () => {})
+  const isGood = () => data && !data.isAway && data.events['calendar.family']?.isOld === false && data.daily['weather.town']?.isOld === false
+  await until(isGood)
+  home.push('calendar/event/subscribe', { events: null })
+  home.push('weather/subscribe_forecast', { type: 'daily', forecast: null })
+  await until(() => data.events['calendar.family'].isOld && data.daily['weather.town'].isOld)
+  assert.equal(data.events['calendar.family'].list.length, 1)
+  home.push('calendar/event/subscribe', { events: [null, { summary: 'Good' }] })
+  await until(() => data.events['calendar.family'].list[0].title === 'Good')
+  for (const events of ['x', undefined, 5]) {
+    home.push('calendar/event/subscribe', { events })
+    await until(() => data.events['calendar.family'].isOld)
+    home.push('calendar/event/subscribe', { events: [] })
+    await until(() => !data.events['calendar.family'].isOld)
+  }
+  home.push('weather/subscribe_forecast', null)
+  await until(() => data.daily['weather.town'].isOld)
+  for (const odd of [null, { a: { 'light.lamp': { s: 'on', a: 5 } } }]) {
+    home.push('subscribe_entities', odd)
+    await until(() => data.isAway)
+    await until(isGood)
+  }
+  await home.stop()
+})
+
+test('a home that takes connections and says nothing does not collect them', { timeout: 40_000 }, async () => {
+  const home = await pretendHome(0, { isMute: true })
+  followHome({ url: home.url, token: TOKEN }, ['light.lamp'], () => {}, () => {})
+  await wait(13_000)
+  assert.ok(home.sockets() <= 1, `${home.sockets()} connections`)
+  await home.stop()
 })
 
 test('stops asking when the token is wrong', async () => {

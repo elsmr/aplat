@@ -1,4 +1,4 @@
-import type { Entity, HomeData } from './home-data.ts'
+import type { Entity, HomeData, Part } from './home-data.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: Home Assistant itself cannot limit a token. */
 export type Allowed = ReadonlyMap<string, { id: string, can: readonly string[] }>
@@ -8,6 +8,13 @@ type Known = { data: HomeData, id: string }
 const numberOf = (value: unknown) => (typeof value === 'number' ? value : null)
 const textOf = (value: unknown) => (typeof value === 'string' ? value : null)
 const percent = (value: unknown, most: number) => (typeof value === 'number' ? Math.round(value / most * 100) : null)
+
+const listOf = <T>(part?: Part<T>) => part?.list ?? []
+/** When the oldest of these was still right, or null when all are. */
+const oldSince = (...parts: (Part<unknown> | undefined)[]) => {
+  const old = parts.filter((part) => part?.isOld).map((part) => part!.at.toISOString())
+  return old.toSorted()[0] ?? null
+}
 
 /**
  * The kinds a page may see, each with only the fields it needs. Other attributes can hold secrets, like the address of a picture.
@@ -20,9 +27,10 @@ const SEEN: Record<string, (entity: Entity, known: Known) => object> = {
   media_player: ({ state, attributes }) => ({ state, title: textOf(attributes.media_title), volume: percent(attributes.volume_level, 1) }),
   sensor: ({ state, attributes }) => ({ state, unit: textOf(attributes.unit_of_measurement) }),
   weather: ({ state, attributes }, { data, id }) => ({
-    state, temperature: numberOf(attributes.temperature), unit: textOf(attributes.temperature_unit), daily: data.daily[id] ?? [], hourly: data.hourly[id] ?? [],
+    state, temperature: numberOf(attributes.temperature), unit: textOf(attributes.temperature_unit), 
+    oldSince: oldSince(data.daily[id], data.hourly[id]), daily: listOf(data.daily[id]), hourly: listOf(data.hourly[id]),
   }),
-  calendar: (_, { data, id }) => ({ events: data.events[id] ?? [] }),
+  calendar: (_, { data, id }) => ({ oldSince: oldSince(data.events[id]), events: listOf(data.events[id]) }),
 }
 /** A garage door is a cover too, so a cover has to say that it is one of these. */
 const SAFE_COVERS = ['awning', 'blind', 'curtain', 'shade', 'shutter']

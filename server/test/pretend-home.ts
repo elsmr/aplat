@@ -7,7 +7,7 @@ type Message = { id: number, type: string, entity_ids?: string[], entity_id?: st
 type State = { s: string, a: Record<string, unknown> }
 
 /** The part of Home Assistant that we use, with a home that does not exist. */
-export const pretendHome = async (port = 0) => {
+export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[] } = {}) => {
   const states: Record<string, State> = {
     'light.lamp': { s: 'on', a: { friendly_name: 'Lamp', brightness: 128, supported_color_modes: ['brightness'] } },
     'light.other': { s: 'off', a: { friendly_name: 'Other lamp' } },
@@ -17,13 +17,17 @@ export const pretendHome = async (port = 0) => {
     'lock.front': { s: 'locked', a: { friendly_name: 'Front door' } },
   }
   /** Types that are answered with an error, as while Home Assistant starts. */
-  const broken = new Set<string>()
+  const broken = new Set<string>(options.broken)
+  /** Types that are answered with this instead of the usual data. */
+  const strange = new Map<string, unknown>()
+  /** Takes connections and then says nothing. */
+  const mood = { isMute: options.isMute ?? false }
   const heard: Message[] = []
   const follows = new Map<WebSocket, Message[]>()
   const server = new WebSocketServer({ port })
   await new Promise((resolve) => { server.once('listening', resolve) })
   const send = (socket: WebSocket, message: object) => socket.send(JSON.stringify(message))
-  const event = (socket: WebSocket, id: number, content: object) => send(socket, { id, type: 'event', event: content })
+  const event = (socket: WebSocket, id: number, content: unknown) => send(socket, { id, type: 'event', event: content })
 
   const results: Record<string, () => unknown> = {
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
@@ -47,6 +51,7 @@ export const pretendHome = async (port = 0) => {
     socket.on('message', (text) => {
       const message: Message = JSON.parse(String(text))
       heard.push(message)
+      if (mood.isMute) return
       if (message.type === 'auth') return send(socket, { type: message.access_token === TOKEN ? 'auth_ok' : 'auth_invalid', ha_version: '2026.12.3' })
       if (message.type === 'ping') return send(socket, { id: message.id, type: 'pong' })
       const isKnown = message.type in results || message.type in first || ['unsubscribe_events', 'call_service'].includes(message.type)
@@ -54,15 +59,21 @@ export const pretendHome = async (port = 0) => {
       send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.() ?? null })
       if (!(message.type in first)) return
       follows.get(socket)!.push(message)
-      event(socket, message.id, first[message.type](message))
+      event(socket, message.id, strange.has(message.type) ? strange.get(message.type) : first[message.type](message))
     })
-    send(socket, { type: 'auth_required', ha_version: '2026.12.3' })
+    if (!mood.isMute) send(socket, { type: 'auth_required', ha_version: '2026.12.3' })
   })
 
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     port: (server.address() as AddressInfo).port,
     heard,
+    strange,
+    sockets: () => server.clients.size,
+    /** Sends something to everyone who follows this type. */
+    push: (type: string, content: unknown) => {
+      for (const [socket, messages] of follows) for (const one of messages) if (one.type === type) event(socket, one.id, content)
+    },
     broken,
     /** Changes a state and tells who follows it. */
     set: (id: string, state: string, attributes: Record<string, unknown> = {}) => {
