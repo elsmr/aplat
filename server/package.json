@@ -1,0 +1,15 @@
+{
+  "name": "screen-server",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test 'test/*.test.ts' && electron test/live.ts"
+  },
+  "dependencies": {
+    "electron": "45.8.2",
+    "lz4-napi": "2.10.0",
+    "ws": "8.23.4"
+  }
+}
