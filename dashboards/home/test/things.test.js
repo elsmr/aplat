@@ -6,7 +6,8 @@ import { MOODS, ageOf, homeOf, stepsOf, withWishes } from '../things.js'
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
 const local = (text) => new Date(text).toISOString()
-const thing = (kind, fields) => ({ kind, label: null, isThere: true, oldSince: null, ...fields })
+const CAN = { light: ['dim'], list: ['tick'] }
+const thing = (kind, fields) => ({ kind, label: null, can: CAN[kind] ?? [], isThere: true, oldSince: null, ...fields })
 const light = (level, more) => thing('light', { level, isOn: level > 0, ...more })
 const calendar = (...events) => thing('calendar', { events: events.map(([title, start, end = start]) => ({ title, start, end, place: '' })) })
 const hour = (at, precipitation, condition = 'cloudy') => ({ datetime: local(at), condition, precipitation, temperature: 4, templow: null })
@@ -123,4 +124,9 @@ test('steps of a recipe fit on the screen', () => {
   assert.deepEqual(stepsOf(['Fry the onion. Low heat, 8-10 minutes.']), [{ title: 'Fry the onion', text: 'Low heat, 8-10 minutes.', minutes: 8 }])
   const long = stepsOf([`${'Stir it well and wait. '.repeat(20)}${'word '.repeat(100)}`])
   assert.ok(long.length > 2 && long.every(({ text }) => text.length <= 200))
+})
+
+test('what this page may not change has no control', () => {
+  const { rooms, lamps, moods, groceries } = homeOf({ 'dining.table': light(41, { can: [] }), groceries: thing('list', { items: [], can: [] }) }, now)
+  assert.deepEqual([rooms[0].lights[0].canChange, lamps, moods, groceries.canChange], [false, [], [], false])
 })

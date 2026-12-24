@@ -10,7 +10,8 @@ const SUN = { 9: 40, 10: 220, 11: 480, 12: 760, 13: 830, 14: 700, 15: 540, 16: 1
 const USE = [290, 270, 260, 260, 270, 300, 420, 980, 860, 520, 430, 480, 1150, 690, 410, 390, 420, 940, 1080, 620, 540, 610, 480, 330, 300]
 const power = (values, hour) => { const h = Math.floor(hour); return (values[h] ?? 0) + ((values[h + 1] ?? 0) - (values[h] ?? 0)) * (hour - h) }
 
-const thing = (kind, fields, label = null) => ({ kind, label, isThere: true, oldSince: null, ...fields })
+const CAN = { light: ['dim'], list: ['tick'], meals: ['recipe'] }
+const thing = (kind, fields, label = null) => ({ kind, label, can: CAN[kind] ?? [], isThere: true, oldSince: null, ...fields })
 const light = (label) => thing('light', { isOn: false, level: 0 }, label)
 const heating = (target) => thing('climate', { state: 'heat', target, current: target }, 'Heating')
 const blinds = () => thing('cover', { state: 'open', position: 100 }, 'Blinds')

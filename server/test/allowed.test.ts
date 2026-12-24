@@ -4,7 +4,9 @@ import { nothingKnown } from '../src/connections/home-assistant/data.ts'
 import type { Entity, HomeData } from '../src/connections/home-assistant/data.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.ts'
+import { norish } from '../src/connections/norish/source.ts'
 import { readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
+import type { News, Source } from '../src/things/kinds.ts'
 
 const connections = new Map([['home', { source: homeAssistant }]])
 const read = (list: object) => readAllowed(Object.fromEntries(Object.entries(list).map(([name, one]) => [name, one && { from: 'home', ...one }])), connections)
@@ -19,7 +21,7 @@ const allowed = read({
 })
 const home = (entities: Record<string, Entity>): HomeData => ({ ...nothingKnown, isAway: false, at: new Date(0), entities })
 const see = (data: HomeData) =>
-  viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]])).things
+  viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]]), true).things
 
 test('what is dangerous can never be in the list', () => {
   for (const id of ['lock.front', 'alarm_control_panel.home', 'camera.door', 'person.anna', 'device_tracker.phone', 'script.leave', 'automation.x', 'switch.door', 'scene.night', 'button.door', 'homeassistant.restart', 'constructor.x', 'light.a,lock.front', 'light', 'all']) {
@@ -45,11 +47,11 @@ test('a page sees only allowed things, and of those only what it needs', () => {
     daily: { 'weather.town': { list: [{ datetime: '2026-12-25T00:00:00Z', condition: 'nonsense', temperature: 32, precipitation: 1, wind_speed: 5, secret: 1 }], at: new Date(0), isOld: true } },
   })
   assert.deepEqual(things, {
-    'kitchen.counter': { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 50 },
-    'hall': { kind: 'light', label: 'hall', isThere: false, oldSince: null, isOn: false, level: 0 },
-    'blind': { kind: 'cover', label: 'blind', isThere: true, oldSince: null, state: 'open', position: 40 },
-    'music': { kind: 'media', label: 'music', isThere: true, oldSince: null, state: 'playing', title: 'Song', volume: 25 },
-    'weather': { kind: 'weather', label: 'weather', isThere: true, state: 'rainy', temperature: 10, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', hourly: [], daily: [{
+    'kitchen.counter': { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50 },
+    'hall': { kind: 'light', label: 'hall', can: [], isThere: false, oldSince: null, isOn: false, level: 0 },
+    'blind': { kind: 'cover', label: 'blind', can: [], isThere: true, oldSince: null, state: 'open', position: 40 },
+    'music': { kind: 'media', label: 'music', can: [], isThere: true, oldSince: null, state: 'playing', title: 'Song', volume: 25 },
+    'weather': { kind: 'weather', label: 'weather', can: [], isThere: true, state: 'rainy', temperature: 10, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', hourly: [], daily: [{
       datetime: '2026-12-25T00:00:00Z', condition: null, temperature: 0, templow: null, precipitation: 25.4, precipitation_probability: null, wind_speed: null, wind_bearing: null, humidity: null,
     }] },
   })
@@ -62,8 +64,20 @@ test('while a source is away its things say since when, those of others do not',
   const { things } = viewOf(both, new Map([
     ['home', { isAway: true, at: new Date(1000), things: { 'light.a': lamp } }],
     ['other', { isAway: false, at: new Date(2000), things: { 'light.a': lamp } }],
-  ]))
+  ]), true)
   assert.deepEqual(Object.entries(things).map(([name, { oldSince }]) => [name, oldSince]), [['a', '1970-01-01T00:00:01.000Z'], ['b', null]])
+})
+
+test('a page sees what it can do now: no actions while nothing may change, but questions', () => {
+  const list = readAllowed({ lamp: { from: 'home', id: 'light.a', can: ['dim'] }, dinner: { from: 'food', id: 'meals', can: ['recipe'] } },
+    new Map<string, { source: Source }>([['home', { source: homeAssistant }], ['food', { source: norish }]]))
+  const common = { label: null, isThere: true, oldSince: null }
+  const news = new Map<string, News>([
+    ['home', { isAway: false, at: new Date(), things: { 'light.a': { kind: 'light', ...common, isOn: true, level: 9 } } }],
+    ['food', { isAway: false, at: new Date(), things: { meals: { kind: 'meals', ...common, meals: [] } } }],
+  ])
+  const can = (mayChange: boolean) => Object.values(viewOf(list, news, mayChange).things).map((thing) => thing.can)
+  assert.deepEqual([can(true), can(false)], [[['dim'], ['recipe']], [[], ['recipe']]])
 })
 
 test('a sensor gives a number where it is one', () => {

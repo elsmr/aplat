@@ -91,14 +91,14 @@ Nothing outside the list reaches a page, and the server refuses everything else 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, isThere, oldSince, isOn, level }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
 img.src = await home.picture('dinners', recipe.picture)
 ```
 
-`listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `src/things/kinds.ts` has the fields, units and words of every kind.
+`listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `src/things/kinds.ts` has the fields, units and words of every kind.
 
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 

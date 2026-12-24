@@ -88,12 +88,12 @@ export type Things = ReturnType<typeof openThings>
 export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, say: (who: string, text: string) => void) => {
   const listeners = new Set<(view: View) => void>()
   let news: ReadonlyMap<string, News> = new Map()
-  let view = viewOf(allowed, news)
+  let view = viewOf(allowed, news, mayChange)
   let soon: NodeJS.Timeout | undefined
 
   const tell = () => {
     soon = undefined
-    const next = viewOf(allowed, news)
+    const next = viewOf(allowed, news, mayChange)
     if (JSON.stringify(next) === JSON.stringify(view)) return
     view = next
     for (const listener of listeners) listener(view)

@@ -29,14 +29,14 @@ export const readAllowed = (json: unknown, connections: ReadonlyMap<string, { so
 /** The earliest moment, or null when there is none. */
 const earliest = (...moments: (string | null)[]) => moments.filter((one) => one !== null).toSorted()[0] ?? null
 
-/** What a page gets to see. Things that their source does not have are left out. */
-export const viewOf = (allowed: Allowed, news: ReadonlyMap<string, News>) => ({
-  things: Object.fromEntries([...allowed].flatMap(([name, { from, id, kind }]) => {
+/** What a page gets to see. Things that their source does not have are left out. `can` is what works now: no actions while nothing may change. */
+export const viewOf = (allowed: Allowed, news: ReadonlyMap<string, News>, mayChange: boolean) => ({
+  things: Object.fromEntries([...allowed].flatMap(([name, { from, id, kind, can }]) => {
     const { isAway, at, things } = news.get(from) ?? { isAway: true, at: null, things: {} }
     const thing = things[id]
     if (thing?.kind !== kind) return []
     const awaySince = isAway ? (at ?? new Date(0)).toISOString() : null
-    return [[name, { ...thing, label: thing.label ?? name, oldSince: earliest(awaySince, thing.oldSince) }]]
+    return [[name, { ...thing, label: thing.label ?? name, can: can.filter((what) => mayChange || !ACTIONS[kind][what]), oldSince: earliest(awaySince, thing.oldSince) }]]
   })),
 })
 export type View = ReturnType<typeof viewOf>

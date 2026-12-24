@@ -39,6 +39,8 @@ const midnight = (at, later = 0) => new Date(at.getFullYear(), at.getMonth(), at
 
 const oldest = (...moments) => moments.filter(Boolean).toSorted()[0] ?? null
 /** How to say since when something is old, or null when it is right. */
+const canNow = ({ isThere, oldSince, can }, action) => isThere && !oldSince && can.includes(action)
+
 export const ageOf = (oldSince, now) => {
   if (!oldSince) return null
   const at = new Date(oldSince)
@@ -72,7 +74,7 @@ const readings = {
 
 const roomOf = ([id, named]) => {
   const lights = named.filter(([, { kind }]) => kind === 'light').map(([name, thing]) => (
-    { name, label: labelOf(name, thing), level: thing.level, isThere: thing.isThere, canChange: thing.isThere && !thing.oldSince, oldSince: thing.oldSince }))
+    { name, label: labelOf(name, thing), level: thing.level, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince }))
   const devices = named.filter(([, { kind }]) => kind !== 'light').map(([name, thing]) => {
     const [sign, text] = readings[thing.kind](thing)
     return { sign, label: labelOf(name, thing), text: thing.isThere ? text : 'Away', oldSince: thing.oldSince }
@@ -159,7 +161,7 @@ const mealsOf = (thing, now) => (!thing ? null : {
     return dinner ? [[weekday(day, 'short'), dinner.title]] : []
   }).slice(0, 4),
 })
-const groceriesOf = (thing) => (!thing ? null : { items: thing.items, left: thing.items.filter(({ done }) => !done).length, canChange: thing.isThere && !thing.oldSince, oldSince: thing.oldSince })
+const groceriesOf = (thing) => (!thing ? null : { items: thing.items, left: thing.items.filter(({ done }) => !done).length, canChange: canNow(thing, 'tick'), oldSince: thing.oldSince })
 
 const tvsOf = (things) => Object.entries(things).filter(([name, { kind }]) => kind === 'media' && name.endsWith('.tv')).map(([name, { label, state, title, isThere, oldSince }]) => ({
   name, label: (label && label !== name ? label.replace(/\s*tv$/i, '') : '') || capital(name.split('.')[0]),
