@@ -1,4 +1,5 @@
-import { HEIGHT, WIDTH } from './areas.ts'
+import { pixels } from './panels/panel.ts'
+import type { Panel, Size } from './panels/panel.ts'
 
 /** After this long a finger that stays shows as pressed. A second finger that comes sooner makes a gesture, and the page never hears of the first. */
 export const HOLD = 300
@@ -6,14 +7,14 @@ export const HOLD = 300
 const UNEVEN = 60
 /** A second finger that lands this soon still makes a gesture of what looked like a drag. */
 const LATE = 250
-/** All distances are in pixels, 9 to a millimetre. */
-const DRAG = 27
-const SURE = 90
-const FLICK = 45
-/** In pixels per millisecond. */
-const FAST = 0.5
+/** All distances are in millimetres. On the reTerminal E1003 they are 27, 90, 45 and 135 pixels. */
+const DRAG = 3
+const SURE = 10.1
+const FLICK = 5
+/** A flick is at least so fast that it goes `FLICK` in this many milliseconds. */
+const FAST = 90
 const STRAIGHT = 1.5
-const EDGE = 135
+const EDGE = 15.1
 const PALM = 4
 /** Contact size as the screen reports it. Measured on the kitchen screen: fingertips 7 to 37, a palm 99 to 255. */
 const PALM_SIZE = 70
@@ -25,10 +26,10 @@ export type Edge = 'left' | 'right' | 'top' | 'bottom'
 export type Gesture = { direction: 'left' | 'right' | 'up' | 'down', edge: Edge | null, fingers: number }
 type Point = { x: number, y: number }
 /** What is known of a hand from the first finger that lands to the last one that lifts. */
-type Seen = { first: Finger, fingers: readonly Finger[], edges: readonly Edge[], since: number, most: number, largest: number }
+type Seen = { panel: Panel, first: Finger, fingers: readonly Finger[], edges: readonly Edge[], since: number, most: number, largest: number }
 /** `over`: nothing it does counts any more. `isTold`: the page knows of several fingers and must hear when they are gone. */
 export type Hand =
-  | { is: 'up', quietUntil: number }
+  | { is: 'up', panel: Panel, quietUntil: number }
   | Seen & { is: 'pending' | 'holding' | 'dragging' }
   | Seen & { is: 'gesturing', moved: Point, from: number }
   | Seen & { is: 'over', became: string, isTold: boolean }
@@ -43,7 +44,7 @@ export type Act =
   | { kind: 'ended', became: string, most: number, largest: number, ms: number }
 type Next = { hand: Hand, acts: readonly Act[] }
 
-export const noHand: Hand = { is: 'up', quietUntil: 0 }
+export const noHand = (panel: Panel): Hand => ({ is: 'up', panel, quietUntil: 0 })
 
 const cancel: Act = { kind: 'cancel' }
 const start: Act = { kind: 'fingers', phase: 'start' }
@@ -52,19 +53,22 @@ const mouse = (phase: 'down' | 'move' | 'up', { x, y }: Point): Act => ({ kind: 
 const find = (fingers: readonly Finger[], id: number) => fingers.find((one) => one.id === id)
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
-const edgesAt = ({ x, y }: Point): Edge[] => [
-  ...(x < EDGE ? ['left' as const] : []),
-  ...(x >= WIDTH - EDGE ? ['right' as const] : []),
-  ...(y < EDGE ? ['top' as const] : []),
-  ...(y >= HEIGHT - EDGE ? ['bottom' as const] : []),
-]
+const edgesAt = (panel: Panel) => ({ x, y }: Point): Edge[] => {
+  const edge = pixels(panel, EDGE)
+  return [
+    ...(x < edge ? ['left' as const] : []),
+    ...(x >= panel.width - edge ? ['right' as const] : []),
+    ...(y < edge ? ['top' as const] : []),
+    ...(y >= panel.height - edge ? ['bottom' as const] : []),
+  ]
+}
 
 const see = (before: Seen, fingers: readonly Finger[]): Seen => {
   const landed = fingers.filter(({ id }) => !find(before.fingers, id))
   return {
     ...before,
     fingers,
-    edges: [...new Set([...before.edges, ...landed.flatMap(edgesAt)])],
+    edges: [...new Set([...before.edges, ...landed.flatMap(edgesAt(before.panel))])],
     most: Math.max(before.most, fingers.length),
     largest: Math.max(before.largest, ...fingers.map(({ size }) => size)),
   }
@@ -98,8 +102,9 @@ const finishGesture = (hand: Gesturing, direction: Gesture['direction']): Next =
 
 /** Fewer than two fingers are left: this was a flick, or it was nothing. */
 const flick = (hand: Gesturing, at: number): Next => {
-  const isFast = Math.hypot(hand.moved.x, hand.moved.y) >= FAST * (at - hand.from)
-  const direction = isFast ? directionOf(hand.moved, FLICK) : null
+  const least = pixels(hand.panel, FLICK)
+  const isFast = Math.hypot(hand.moved.x, hand.moved.y) >= least / FAST * (at - hand.from)
+  const direction = isFast ? directionOf(hand.moved, least) : null
   if (direction) return finishGesture(hand, direction)
   return { hand: { ...hand, is: 'over', became: `${hand.most} fingers, no direction`, isTold: true }, acts: [] }
 }
@@ -107,7 +112,7 @@ const flick = (hand: Gesturing, at: number): Next => {
 const gesture = (hand: Gesturing, fingers: readonly Finger[], at: number): Next => {
   if (fingers.length < 2) return flick({ ...hand, ...see(hand, fingers) }, at)
   const next = { ...hand, ...see(hand, fingers), moved: add(hand.moved, hand.fingers, fingers) }
-  const direction = directionOf(next.moved, SURE)
+  const direction = directionOf(next.moved, pixels(hand.panel, SURE))
   return direction ? finishGesture(next, direction) : { hand: next, acts: [] }
 }
 
@@ -135,7 +140,7 @@ const beginDrag = (hand: Pressing): Next => {
   return { hand: { ...hand, is: 'dragging' }, acts: [...(hand.is === 'pending' ? [mouse('down', hand.first)] : []), mouse('move', now)] }
 }
 
-const hasMoved = ({ first, fingers }: Seen) => distance(first, fingers[0]) >= DRAG
+const hasMoved = ({ panel, first, fingers }: Seen) => distance(first, fingers[0]) >= pixels(panel, DRAG)
 
 const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   const seen = see(hand, fingers)
@@ -145,16 +150,15 @@ const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   if (fingers.length >= PALM || seen.largest >= PALM_SIZE) return { hand: { ...seen, is: 'over', became: 'palm', isTold: false }, acts: stop(hand) }
   if (hand.is === 'gesturing') return gesture(hand, fingers, at)
   if (fingers.length > 1) return { hand: { ...seen, is: 'gesturing', moved: { x: 0, y: 0 }, from: at }, acts: [...stop(hand), start] }
-  const [now] = fingers
-  if (distance(hand.first, now) < DRAG || at - hand.since < UNEVEN) return { hand: { ...hand, ...seen }, acts: [] }
+  if (!hasMoved(seen) || at - hand.since < UNEVEN) return { hand: { ...hand, ...seen }, acts: [] }
   return beginDrag({ ...hand, ...seen })
 }
 
 const IGNORED = 'ignored, too soon'
 
-const land = (quietUntil: number, fingers: readonly Finger[], at: number): Next => {
+const land = ({ panel, quietUntil }: Extract<Hand, { is: 'up' }>, fingers: readonly Finger[], at: number): Next => {
   const [first] = fingers
-  const seen = see({ first, fingers: [], edges: [], since: at, most: 0, largest: 0 }, fingers)
+  const seen = see({ panel, first, fingers: [], edges: [], since: at, most: 0, largest: 0 }, fingers)
   if (at < quietUntil) return { hand: { ...seen, is: 'over', became: IGNORED, isTold: false }, acts: [] }
   return change({ ...seen, is: 'pending' }, fingers, at)
 }
@@ -162,26 +166,26 @@ const land = (quietUntil: number, fingers: readonly Finger[], at: number): Next 
 const ended = ({ most, largest, since }: Seen, became: string, at: number): Act => ({ kind: 'ended', became, most, largest, ms: Math.round(at - since) })
 
 const lift = (hand: Down, at: number): Next => {
-  const { first } = hand
+  const { panel, first } = hand
   if (hand.is === 'pending' && hasMoved(hand)) {
     const dragged = beginDrag(hand)
     const next = lift(dragged.hand as Down, at)
     return { hand: next.hand, acts: [...dragged.acts, ...next.acts] }
   }
-  if (hand.is === 'pending') return { hand: noHand, acts: [mouse('down', first), mouse('up', first), ended(hand, 'tap', at)] }
-  if (hand.is === 'holding') return { hand: noHand, acts: [mouse('up', first), ended(hand, 'hold', at)] }
+  if (hand.is === 'pending') return { hand: noHand(panel), acts: [mouse('down', first), mouse('up', first), ended(hand, 'tap', at)] }
+  if (hand.is === 'holding') return { hand: noHand(panel), acts: [mouse('up', first), ended(hand, 'hold', at)] }
   if (hand.is === 'gesturing') {
     const { hand: over, acts } = flick(hand, at)
     const next = lift(over as Down, at)
     return { hand: next.hand, acts: [...acts, ...next.acts] }
   }
   const became = hand.is === 'over' ? hand.became : dragged(hand)
-  return { hand: { is: 'up', quietUntil: became === IGNORED ? 0 : at + QUIET }, acts: [...stop(hand), ended(hand, became, at)] }
+  return { hand: { is: 'up', panel, quietUntil: became === IGNORED ? 0 : at + QUIET }, acts: [...stop(hand), ended(hand, became, at)] }
 }
 
 /** What all fingers that are on the screen now mean for the page, given what the hand did before. `at` is in milliseconds. */
 export const follow = (hand: Hand, fingers: readonly Finger[], at: number): Next => {
-  if (hand.is === 'up') return fingers.length ? land(hand.quietUntil, fingers, at) : { hand, acts: [] }
+  if (hand.is === 'up') return fingers.length ? land(hand, fingers, at) : { hand, acts: [] }
   if (!fingers.length) return lift(hand, at)
   if (fingers.some(({ id }) => find(hand.fingers, id))) return change(hand, fingers, at)
   const lifted = lift(hand, at)
@@ -197,12 +201,12 @@ export const hold = (hand: Hand): Next => {
 
 /** The hand is gone without a word, and nothing on the page may be clicked by that. */
 export const letGo = (hand: Hand, at: number): Next =>
-  (hand.is === 'up' ? { hand, acts: [] } : { hand: noHand, acts: [...stop(hand), ended(hand, 'connection lost', at)] })
+  (hand.is === 'up' ? { hand, acts: [] } : { hand: noHand(hand.panel), acts: [...stop(hand), ended(hand, 'connection lost', at)] })
 
 /** Reads a list like [{"fingers": [{"id": 0, "x": 10, "y": 20, "size": 20}], "ms": 0}]. `ms` is the pause before each one. */
-export const readTouches = (json: string): { fingers: Finger[], ms: number }[] => {
+export const readTouches = ({ width, height }: Size, json: string): { fingers: Finger[], ms: number }[] => {
   const isBelow = (value: unknown, most: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < most
-  const isFinger = (one: Partial<Finger> | null) => isBelow(one?.id, 256) && isBelow(one?.x, WIDTH) && isBelow(one?.y, HEIGHT) && isBelow(one?.size, 256)
+  const isFinger = (one: Partial<Finger> | null) => isBelow(one?.id, 256) && isBelow(one?.x, width) && isBelow(one?.y, height) && isBelow(one?.size, 256)
   const list = JSON.parse(json)
   const isGood = Array.isArray(list) && list.every((one) =>
     Array.isArray(one?.fingers) && one.fingers.length <= 5 && one.fingers.every(isFinger) && isBelow(one.ms, 60_000))

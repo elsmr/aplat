@@ -3,9 +3,10 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { inflateSync } from 'node:zlib'
-import { HEIGHT, WIDTH } from '../src/areas.ts'
+import { panels } from '../src/panels/panel.ts'
 
 const [id = 'pretend', minutes = '5', server = 'http://127.0.0.1:4180'] = process.argv.slice(2)
+const { width: WIDTH, height: HEIGHT } = panels['reterminal-e1003']
 const folder = `${tmpdir()}/look-${id}`
 const ROW = WIDTH / 8
 /** Places in the prototype where there is something to touch: tiles, moods, sliders, tabs, Back and the large buttons below. */

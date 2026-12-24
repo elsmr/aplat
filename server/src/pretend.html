@@ -6,15 +6,17 @@
 <style>
   body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; background: #ddd; font: 15px system-ui }
   [hidden] { display: none !important }
-  canvas { width: min(96vw, calc((100vh - 70px) * 1872 / 1404)); background: #fff; touch-action: none }
+  canvas { max-width: 96vw; max-height: calc(100vh - 70px); background: #fff; touch-action: none }
 </style>
-<canvas width="1872" height="1404"></canvas>
-<canvas id="memory" width="1872" height="1404" hidden></canvas>
+<canvas></canvas>
+<canvas id="memory" hidden></canvas>
 <div id="state">Connecting</div>
 <script type="module">
 const PANEL = 300
 const PAGE = 700
 const LOAD = 10
+const BUTTONS = ['left', 'right', 'green']
+const TOUCH = { many: ' Mouse is touch, with Shift two fingers. A touch screen works too.', one: ' Mouse is touch. A touch screen works too.', none: '' }
 const canvas = document.querySelector('canvas')
 const ink = canvas.getContext('2d', { willReadFrequently: true })
 /** Stands for the memory of the display chip: an area can be in it and not on the screen. */
@@ -25,6 +27,18 @@ const fromHex = (text) => Uint8Array.from(text.match(/../g), (byte) => parseInt(
 const text = new TextEncoder()
 const join = (...parts) => new Uint8Array(parts.flatMap((part) => [...part]))
 const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i])
+
+/** The model of screen that this one pretends to be. */
+let panel = null
+/** A new size wipes the canvas, so an old one is left alone. */
+const become = (newest) => {
+  panel = newest
+  for (const { canvas } of [ink, memory]) {
+    if (canvas.width !== panel.width) canvas.width = panel.width
+    if (canvas.height !== panel.height) canvas.height = panel.height
+  }
+}
+const isEdge = (x) => x === 0 || x === panel.width || (panel.columns.from === 'right' ? panel.width - x : x) % panel.columns.step === 0
 
 let socket = null
 let failures = 0
@@ -79,7 +93,7 @@ const work = async (from, view, doIt) => {
   const [x, y, width, height] = [5, 7, 9, 11].map((at) => view.getUint16(at, true))
   const area = { number: view.getUint32(1, true), x, y, width, height }
   const touches = underWay.some((other) => x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height)
-  if (touches || (1872 - x - width) % 32) canvas.dataset.mistakes = Number(canvas.dataset.mistakes ?? 0) + 1
+  if (touches || !isEdge(x) || !isEdge(x + width) || y % panel.rows.step) canvas.dataset.mistakes = Number(canvas.dataset.mistakes ?? 0) + 1
   underWay = [...underWay, area]
   await doIt(area)
   underWay = underWay.filter((other) => other !== area)
@@ -118,7 +132,8 @@ const readBack = (view) => {
 }
 
 const connect = async () => {
-  const { id, key } = await (await fetch('/pretend/key')).json()
+  const { id, key, panel: newest } = await (await fetch('/pretend/key')).json()
+  become(newest)
   const secret = await crypto.subtle.importKey('raw', fromHex(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   const mac = async (from, first, second) => new Uint8Array(await crypto.subtle.sign('HMAC', secret, join(text.encode(from), first, second)))
   const mine = crypto.getRandomValues(new Uint8Array(32))
@@ -142,7 +157,7 @@ const connect = async () => {
       if (!same(new Uint8Array(data, 5), await expected)) return current.close()
       session = view.getUint32(1, true)
       failures = 0
-      say('Connected. Mouse is touch, with Shift two fingers. A touch screen works too. The arrow keys and Escape are the buttons.')
+      say(`Connected.${TOUCH[panel.touch]}${panel.buttons.length ? ' The arrow keys and Escape are the buttons.' : ''}`)
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
     if (kind === 11 && current.isWelcome) show(current, view)
@@ -164,9 +179,9 @@ stayConnected()
 const place = ({ clientX, clientY }) => {
   const box = canvas.getBoundingClientRect()
   const on = (value, size, most) => Math.max(0, Math.min(most - 1, Math.floor(value / size * most)))
-  return { x: on(clientX - box.left, box.width, 1872), y: on(clientY - box.top, box.height, 1404) }
+  return { x: on(clientX - box.left, box.width, canvas.width), y: on(clientY - box.top, box.height, canvas.height) }
 }
-const MOST = 5
+const MOST = { many: 5, one: 1, none: 0 }
 const APART = 180
 const SIZE = 20
 /** The fingers of every pointer that is down. A mouse with Shift has two. */
@@ -191,11 +206,11 @@ const report = () => {
     })
   }))
 }
-const freeIds = () => Array.from({ length: MOST }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
+const freeIds = () => Array.from({ length: MOST[panel?.touch] ?? 0 }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
 const fingersAt = (event, { ids, apart }) => {
   const at = place(event)
   const size = event.pointerType === 'touch' ? Math.min(255, Math.round(event.width)) : SIZE
-  const second = { id: ids[1], x: Math.max(0, Math.min(1871, at.x + apart)), y: at.y, size }
+  const second = { id: ids[1], x: Math.max(0, Math.min(canvas.width - 1, at.x + apart)), y: at.y, size }
   return [{ id: ids[0], ...at, size }, ...(event.shiftKey && event.pointerType === 'mouse' && ids.length > 1 ? [second] : [])]
 }
 const follow = (event, pointer) => { pointers = new Map([...pointers, [event.pointerId, { ...pointer, fingers: fingersAt(event, pointer) }]]) }
@@ -203,7 +218,7 @@ canvas.onpointerdown = (event) => {
   const ids = freeIds().slice(0, event.pointerType === 'mouse' ? 2 : 1)
   if (!ids.length) return
   canvas.setPointerCapture(event.pointerId)
-  follow(event, { ids, apart: place(event).x + APART < 1872 ? APART : -APART })
+  follow(event, { ids, apart: place(event).x + APART < canvas.width ? APART : -APART })
   report()
 }
 canvas.onpointermove = (event) => {
@@ -220,7 +235,7 @@ canvas.onpointerup = canvas.onpointercancel = ({ pointerId }) => {
 }
 addEventListener('keydown', ({ key }) => {
   const which = ['ArrowLeft', 'ArrowRight', 'Escape'].indexOf(key)
-  if (which >= 0) send(Uint8Array.of(7, which))
+  if (panel?.buttons.includes(BUTTONS[which])) send(Uint8Array.of(7, which))
 })
 setInterval(() => send(message(14, (view) => { view.setUint8(0, 8); view.setUint32(1, performance.now() / 1000, true) })), 60_000)
 </script>

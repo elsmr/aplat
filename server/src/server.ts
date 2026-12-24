@@ -6,7 +6,7 @@ import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
-import { HEIGHT, WIDTH, blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
+import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openHome } from './bridge.ts'
 import type { Home } from './bridge.ts'
@@ -46,10 +46,10 @@ const isLocal = ({ socket, headers }: IncomingMessage, port: number) =>
 const openScreen = (screen: Screen, home: Home | null) => {
   const say = (text: string) => log(screen.id, text)
   let picture: Picture | null = null
-  let ink = newInk()
+  let ink = newInk(screen.panel)
   let session = 0
   let socket: WebSocket | null = null
-  let hand = noHand
+  let hand = noHand(screen.panel)
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
   let quiet: NodeJS.Timeout | undefined
@@ -112,12 +112,12 @@ const openScreen = (screen: Screen, home: Home | null) => {
         if (performance.now() > end) throw new Error('The screen does not come to rest.')
         await wait(20)
       }
-      let chip = blank()
-      for (const strip of wholePage()) {
+      let chip = blank(screen.panel)
+      for (const strip of wholePage(screen.panel)) {
         const read = from === socket ? await ask(from, strip) : null
         if (from !== socket) throw new Error('The screen went away.')
         if (read?.y !== strip.y || read.pixels.length !== strip.width / 8 * strip.height) throw new Error('The screen does not answer.')
-        chip = paste(chip, strip, read.pixels)
+        chip = paste(screen.panel, chip, strip, read.pixels)
       }
       const different = countDifferent(chip, ink.standing)
       say(different ? `The chip differs from what was sent in ${different} pixels` : 'The chip has exactly what was sent')
@@ -138,7 +138,8 @@ const openScreen = (screen: Screen, home: Home | null) => {
     now: async () => {
       const image = await page.contents()?.capturePage()
       if (!image) throw new Error('The page is not open.')
-      return pasteColours(blank(), { x: 0, y: 0, width: WIDTH, height: HEIGHT }, image.toBitmap())
+      const { width, height } = screen.panel
+      return pasteColours(screen.panel, blank(screen.panel), { x: 0, y: 0, width, height }, image.toBitmap())
     },
     /** Goes on from the last picture when the screen was only gone for a while. */
     connect: (newest: WebSocket, nonce: Buffer, hello: Hello) => {
@@ -148,7 +149,7 @@ const openScreen = (screen: Screen, home: Home | null) => {
       answer(null)
       move(letGo(hand, performance.now()))
       session = isKnown ? session : randomInt(1, 2 ** 32)
-      ink = isKnown ? resume(ink) : newInk()
+      ink = isKnown ? resume(ink) : newInk(screen.panel)
       socket = newest
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
@@ -196,7 +197,7 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   })
   socket.on('message', (data: Buffer, isBinary: boolean) => {
     if (socket.readyState !== socket.OPEN) return
-    const said = isBinary ? read(data) : null
+    const said = isBinary ? read(data, screen?.panel) : null
     if (!said) return refuse('broken message or other version')
     if (screen && said.kind !== 'hello') return screen.hear(socket, said)
     if (screen || said.kind !== 'hello') return refuse('message out of order')
@@ -228,15 +229,15 @@ export const serve = async ({ port, screens, pretend, home: homeSettings }: Sett
     try {
       if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
       if (pretend && route === 'GET /pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
-      if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex') }))
-      if (screen && route === 'GET page.png') return answer(200, 'image/png', png(await screen.now()))
-      if (screen && route === 'GET sent.png') return answer(200, 'image/png', png(screen.sent()))
+      if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex'), panel: pretend.panel }))
+      if (screen && route === 'GET page.png') return answer(200, 'image/png', png(screen.panel, await screen.now()))
+      if (screen && route === 'GET sent.png') return answer(200, 'image/png', png(screen.panel, screen.sent()))
       if (screen && route === 'GET chip.png') {
         const { chip, different } = await screen.look()
-        return answer(200, 'image/png', png(chip), { 'x-different-pixels': different })
+        return answer(200, 'image/png', png(screen.panel, chip), { 'x-different-pixels': different })
       }
       if (screen && route === 'POST touch') {
-        for (const { ms, fingers } of readTouches(await text(request))) {
+        for (const { ms, fingers } of readTouches(screen.panel, await text(request))) {
           await wait(ms)
           screen.touch(fingers)
         }

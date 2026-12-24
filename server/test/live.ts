@@ -9,14 +9,17 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app, nativeImage } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
-import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
+import { blank, pasteColours } from '../src/areas.ts'
 import { readAllowed } from '../src/allowed.ts'
+import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const PORT = 4189
 const PAGES = 4188
+const PANEL = panels['reterminal-e1003']
+const { width: WIDTH, height: HEIGHT } = PANEL
 const WHOLE = { x: 0, y: 0, width: WIDTH, height: HEIGHT }
 
 const TOUCHED = `<body style="margin:0;height:1404px;overflow:hidden;background:#fff;touch-action:none"><img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"><script>
@@ -73,7 +76,7 @@ const until = async (what: string, isTrue: () => unknown, most = 10_000) => {
   }
 }
 
-const truth = async (page: WebContents) => pasteColours(blank(), WHOLE, (await page.capturePage()).toBitmap())
+const truth = async (page: WebContents) => pasteColours(PANEL, blank(PANEL), WHOLE, (await page.capturePage()).toBitmap())
 const canvasOf = async (window: BrowserWindow) => {
   const bits: string = await window.webContents.executeJavaScript(`(() => {
     const pixels = new Uint32Array(ink.getImageData(0, 0, ${WIDTH}, ${HEIGHT}).data.buffer)
@@ -109,20 +112,21 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
 const run = async () => {
   await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
   const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
-  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false })
+  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false, panel: PANEL })
   const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
+  const small = { ...screen('small'), panel: panels.trmnl }
   const home = await pretendHome()
   const access = `${mkdtempSync(`${tmpdir()}/live-`)}/home.json`
   writeFileSync(access, JSON.stringify({ url: home.url, token: TOKEN }))
   const allowed = readAllowed({ lamp: { id: 'light.lamp', can: ['switch', 'dim'] }, other: { id: 'light.other' }, weather: { id: 'weather.town' } })
-  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm'), home: true }, home: { access, mayChange: true, allowed } })
+  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away, small], pretend: { ...screen('pretend'), url: url('storm'), home: true }, home: { access, mayChange: true, allowed } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
   const pictureOf = async (id: string, what: string, headers = {}) => {
     const answer = await fetch(`http://127.0.0.1:${PORT}/screens/${id}/${what}.png`, { headers })
     const body = Buffer.from(await answer.arrayBuffer())
     const isPng = answer.headers.get('content-type') === 'image/png'
-    return { code: answer.status, different: answer.headers.get('x-different-pixels'), text: isPng ? '' : body.toString(), bits: isPng ? pasteColours(blank(), WHOLE, nativeImage.createFromBuffer(body).toBitmap()) : null }
+    return { code: answer.status, different: answer.headers.get('x-different-pixels'), text: isPng ? '' : body.toString(), bits: isPng ? pasteColours(PANEL, blank(PANEL), WHOLE, nativeImage.createFromBuffer(body).toBitmap()) : null }
   }
   /** `executeJavaScript` of the whole page waits until everything has loaded. */
   const inPage = (code: string) => pageOf('pretend').mainFrame.executeJavaScript(code)
@@ -295,6 +299,12 @@ const run = async () => {
   const [older, newer] = await Promise.all([knock('touched', touched.key, {}, 900), wait(300).then(() => knock('touched', touched.key))])
   assert.deepEqual([older.isOpen, newer.isOpen], [false, true])
   console.log('ok: a wrong key, an unknown id and a browser are refused, the newest connection wins, a known one costs nothing')
+
+  assert.deepEqual((await knock('small', small.key)).kinds.slice(0, 5), [1, 3, 4, 4, 11])
+  assert.deepEqual(await pageOf('small').executeJavaScript('[innerWidth, innerHeight]'), [800, 480])
+  const shot = nativeImage.createFromBuffer(Buffer.from(await (await fetch(`http://127.0.0.1:${PORT}/screens/small/page.png`)).arrayBuffer()))
+  assert.deepEqual(shot.getSize(), { width: 800, height: 480 })
+  console.log('ok: another model gets a page and pictures in its own size')
 
   assert.deepEqual((await knock('down', down.key)).kinds, [1, 3])
   isDown = false
