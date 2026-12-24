@@ -21,7 +21,7 @@ use embassy_sync::{
     signal::Signal,
     zerocopy_channel::Sender,
 };
-use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
+use embassy_time::{Duration, Instant, Ticker, Timer, with_deadline, with_timeout};
 use embedded_io_async::{ErrorType, Read, Write};
 use esp_hal::rng::Rng;
 use it8951::Area;
@@ -449,7 +449,7 @@ async fn send(
             Either5::Third(Event::Done(_) | Event::Read { .. }) => {}
             Either5::Fourth(()) => send_message(writer, state()).await?,
             Either5::Fifth(()) => {
-                with_timeout(ACKNOWLEDGE_WITHIN - CHECK_AFTER, writer.flush())
+                with_deadline(next_move + ACKNOWLEDGE_WITHIN, writer.flush())
                     .await
                     .map_err(|_| Lost::Unanswered)?
                     .map_err(|_| Lost::Closed)?;
