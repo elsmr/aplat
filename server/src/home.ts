@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { ERR_INVALID_AUTH, createConnection, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
 import type { Connection } from 'home-assistant-js-websocket'
@@ -5,6 +6,15 @@ import { nothingKnown, readEntities, readEvents } from './home-data.ts'
 import type { EntitiesMessage, Forecast, HomeData } from './home-data.ts'
 
 export type Access = { url: string, token: string }
+
+/** The file holds a secret, so problems with it never show what is in it. */
+export const readAccess = (file: string): Access => {
+  try {
+    const { url, token } = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof url === 'string' && URL.canParse(url) && typeof token === 'string' && token) return { url, token }
+  } catch {}
+  throw new Error(`${file} must be a file like { "url": "http://homeassistant.local:8123", "token": "..." }`)
+}
 
 const SECOND = 1000
 const MOST_FOR_ANSWER = 10 * SECOND

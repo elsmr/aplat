@@ -1,8 +1,7 @@
 /** Prints what is in a home, so that someone can choose what goes on a page. Only looks, changes nothing. */
-import { readFileSync } from 'node:fs'
 import { ERR_CANNOT_CONNECT, ERR_INVALID_AUTH } from 'home-assistant-js-websocket'
 import type { Access } from './home.ts'
-import { connectTo } from './home.ts'
+import { connectTo, readAccess } from './home.ts'
 
 /** Everything else stays out: people, trackers, locks, alarms, cameras and whatever comes later. */
 const KINDS = ['light', 'cover', 'climate', 'scene', 'script', 'media_player', 'weather', 'calendar',
@@ -11,14 +10,6 @@ const KINDS = ['light', 'cover', 'climate', 'scene', 'script', 'media_player', '
 type Thing = { id: string, name: string, area: string, notes: string[] }
 type State = { entity_id: string, attributes: { friendly_name?: string, device_class?: string } }
 type Entry = { entity_id: string, area_id: string | null, device_id: string | null, hidden_by: string | null }
-
-export const readAccess = (file: string): Access => {
-  try {
-    const { url, token } = JSON.parse(readFileSync(file, 'utf8'))
-    if (typeof url === 'string' && URL.canParse(url) && typeof token === 'string' && token) return { url, token }
-  } catch {}
-  throw new Error(`${file} must be a file like { "url": "http://homeassistant.local:8123", "token": "..." }`)
-}
 
 const kindOf = (id: string) => id.split('.')[0]
 

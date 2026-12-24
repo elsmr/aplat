@@ -9,14 +9,17 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex') }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
+  const home = { access: 'home.json', allowed: { lamp: { id: 'light.lamp' } } }
+  const withHome = readSettings(text([{ ...good, home: true }], { home, pretend: { url: 'https://example.org/', home: true } }))
+  assert.deepEqual([withHome.home?.mayChange, withHome.screens[0].home, withHome.pretend?.home], [false, true, true])
 })
 
 test('mistakes are explained without showing the key', () => {
   const wrong = [null, { ...good, id: 'Kitchen!' }, { ...good, id: 'pretend' }, { ...good, name: '' }, { ...good, key: `${key}cd` }, { ...good, url: 'file:///etc/passwd' }]
-  const texts = [...wrong.map((screen) => text([screen])), text([good, good]), text([], { port: 0 }), text([], { pretend: 'x' }), text(null), `{"key": "${key}"`, 'null']
+  const texts = [...wrong.map((screen) => text([screen])), text([good, good]), text([], { port: 0 }), text([], { pretend: 'x' }), text([{ ...good, home: true }]), text([], { home: {} }), text([], { home: { access: 'x', allowed: { door: { id: 'lock.front' } } } }), text(null), `{"key": "${key}"`, 'null']
   for (const one of texts) assert.throws(() => readSettings(one), (error: Error) => error.message.length > 10 && !error.message.includes(key))
 })
 
