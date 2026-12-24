@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { HEIGHT, WIDTH } from '../src/areas.ts'
+import { panels } from '../src/panels/panel.ts'
+import type { Panel } from '../src/panels/panel.ts'
 import { HOLD, follow, hold, letGo, noHand, readTouches } from '../src/touch.ts'
 import type { Act, Finger, Hand } from '../src/touch.ts'
+
+const PANEL = panels['reterminal-e1003']
+const { width: WIDTH, height: HEIGHT } = PANEL
 
 /** `[ms, ...fingers]`: ms after the step before, all fingers that are down now, each as [x, y, id, size]. */
 type Step = 'gone' | [ms: number, ...fingers: [x: number, y: number, id?: number, size?: number][]]
@@ -22,7 +26,8 @@ const step = (state: State, one: Step): State => {
   const next = one === 'gone' ? letGo(hand, at) : follow(hand, fingers, at)
   return { hand: next.hand, at, acts: [...acts, ...next.acts] }
 }
-const play = (...steps: Step[]) => steps.reduce(step, { hand: noHand, at: 1000, acts: [] }).acts
+const play = (...steps: Step[]) => playOn(PANEL, ...steps)
+const playOn = (panel: Panel, ...steps: Step[]) => steps.reduce(step, { hand: noHand(panel), at: 1000, acts: [] }).acts
 const name = (act: Act) => {
   if (act.kind === 'mouse') return `${act.phase} ${act.x} ${act.y}`
   if (act.kind === 'fingers') return `fingers ${act.phase}`
@@ -112,6 +117,16 @@ test('a gesture that goes away from an edge where a finger landed has that edge'
   assert.equal(swipe(900, 134, 100, 0), 'right null 2')
 })
 
+test('on a screen with twice as many pixels to a millimetre every distance is twice as long', () => {
+  const fine: Panel = { ...PANEL, width: WIDTH * 2, height: HEIGHT * 2, dpi: PANEL.dpi * 2 }
+  const on = (...steps: Step[]) => playOn(fine, ...steps).filter(({ kind }) => kind !== 'ended').map(name)
+  assert.deepEqual(on([0, [1000, 1000]], [100, [1053, 1000]]), [])
+  assert.deepEqual(on([0, [1000, 1000]], [100, [1054, 1000]]), ['down 1000 1000', 'move 1054 1000'])
+  const swipe = (x: number, by: number, ms: number) => on([0, [x, 1000], [x + 1, 1000]], [ms, [x + by, 1000], [x + 1 + by, 1000]], [0])[1]
+  assert.deepEqual([swipe(269, 181, 900), swipe(271, 181, 900), swipe(1000, 178, 900)], ['right left 2', 'right null 2', 'fingers end'])
+  assert.deepEqual([swipe(1000, 90, 89), swipe(1000, 88, 80), swipe(1000, 90, 92)], ['right null 2', 'fingers end', 'fingers end'])
+})
+
 test('one gesture per hand', () => {
   assert.deepEqual(page([0, [800, 700], [980, 700]], [50, [700, 700], [880, 700]], [50, [300, 700], [480, 700]], [50, [480, 700, 1]], [500, [480, 700, 1], [900, 700]], [50, [700, 700, 1], [1100, 700]], [50]), ['fingers start', 'left null 2', 'fingers end'])
 })
@@ -172,7 +187,7 @@ test('random hands: no click after two fingers, no mouse down without an end', (
   const nearby = (value: number, most: number) => Math.max(0, Math.min(most - 1, value + any(81) - 40))
   const seen = new Set<string>()
   for (let round = 0; round < 20_000; round++) {
-    let state: State = { hand: noHand, at: 1000, acts: [] }
+    let state: State = { hand: noHand(PANEL), at: 1000, acts: [] }
     let fingers: Finger[] = []
     let most = 0
     let isDown = false
@@ -211,8 +226,8 @@ test('random hands: no click after two fingers, no mouse down without an end', (
 
 test('touches from outside are checked', () => {
   const good = [{ fingers: [{ id: 0, x: 1, y: 2, size: 20 }], ms: 0 }, { fingers: [], ms: 5 }]
-  assert.deepEqual(readTouches(JSON.stringify(good)), good)
+  assert.deepEqual(readTouches(PANEL, JSON.stringify(good)), good)
   const [{ fingers: [one] }] = good
   const bad = [{}, [null], [{ fingers: [] }], [{ fingers: [null], ms: 0 }], [{ fingers: Array(6).fill(one), ms: 0 }], [{ fingers: [{ ...one, x: WIDTH }], ms: 0 }], [{ fingers: [{ ...one, size: 256 }], ms: 0 }]]
-  for (const list of bad) assert.throws(() => readTouches(JSON.stringify(list)))
+  for (const list of bad) assert.throws(() => readTouches(PANEL, JSON.stringify(list)))
 })

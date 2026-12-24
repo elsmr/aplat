@@ -15,8 +15,8 @@ pnpm start
 | Setting | What it is |
 |---|---|
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
-| `screens` | one entry per screen: `id`, `name`, `key` and `url` of its page. Make a key with `openssl rand -hex 32`; the screen needs the same one |
-| `pretend` | the page for the pretend screen. Leave it out to switch it off |
+| `screens` | one entry per screen: `id`, `name`, `key` and `url` of its page. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
+| `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 
 Restart the server after a change. `pnpm start <file>` reads the settings from another file.
@@ -39,7 +39,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 ## Pages
 
-- A page gets 1872 x 1404 pixels. Everything at least half as bright as white becomes white, the rest black.
+- A page gets as many pixels as the model of its screen has: 1872 x 1404 on the reTerminal E1003. Everything at least half as bright as white becomes white, the rest black.
 - One finger arrives as a mouse, once it is clear what it does. A quick tap is down and up at once, after 120 ms the page sees it pressed, and after 3 mm it is a drag, which never clicks. Dragging does not scroll.
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The buttons arrive as ArrowLeft, ArrowRight and Escape.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { panels } from '../src/panels/panel.ts'
 import { readSettings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
@@ -9,13 +10,22 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false, panel: panels['reterminal-e1003'] }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 }, kitchen: { kind: 'norish', access: 'norish.json' } }
   const things = { lamp: { from: 'house', id: 'light.lamp' }, sky: { from: 'outside', id: 'weather' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] } }
   const withHome = readSettings(text([{ ...good, home: true }], { connections, things, pretend: { url: 'https://example.org/', home: true } }))
   assert.deepEqual([withHome.things?.mayChange, withHome.screens[0].home, withHome.pretend?.home], [false, true, true])
+})
+
+test('a screen may be another model', () => {
+  const { screens, pretend } = readSettings(text([{ ...good, model: 'trmnl' }], { pretend: { url: 'https://example.org/', model: 'trmnl' } }))
+  assert.deepEqual([screens[0].panel, pretend?.panel], [panels.trmnl, panels.trmnl])
+  for (const model of ['', 'toString', 5, null]) {
+    assert.throws(() => readSettings(text([{ ...good, model }])), /reterminal-e1003, trmnl/)
+    assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model } })), /reterminal-e1003, trmnl/)
+  }
 })
 
 test('mistakes are explained without showing the key', () => {

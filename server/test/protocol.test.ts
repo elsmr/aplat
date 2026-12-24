@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
-import { areaMessage, challenge, isGenuine, macOf, newNonce, read, readBackMessage, showMessage, welcome } from '../src/protocol.ts'
+import { panels } from '../src/panels/panel.ts'
+import { areaMessage, challenge, isGenuine, macOf, newNonce, read as readFor, readBackMessage, showMessage, welcome } from '../src/protocol.ts'
 
+const PANEL = panels['reterminal-e1003']
+const read = (data: Buffer) => readFor(data, PANEL)
 const key = randomBytes(32)
 const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer) =>
   Buffer.concat([Buffer.of(2, 3, 7, 0, 0, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
@@ -56,6 +59,16 @@ test('a strip is asked for and read back', () => {
   assert.deepEqual(read(answer), { kind: 'read', ...strip, pixels: Buffer.from('12345678') })
   assert.equal(read(answer.subarray(0, -1)), null)
   assert.equal(read(Buffer.of(10, 0, 0, 0x7c, 5, 16, 0, 1, 0, 0, 0)), null)
+})
+
+test('what lies outside the screen is refused, and before the hello every place is', () => {
+  const [touch, strip] = [Buffer.of(6, 1, 0, 0x1f, 3, 0xdf, 1, 20), Buffer.of(10, 0x18, 3, 0xdf, 1, 8, 0, 1, 0, 0)]
+  for (const data of [touch, strip]) {
+    assert.ok(readFor(data, panels.trmnl))
+    assert.equal(readFor(data, { width: 792, height: 480 }), null)
+    assert.equal(readFor(data, { width: 800, height: 479 }), null)
+    assert.equal(readFor(data), null)
+  }
 })
 
 test('broken messages are refused', () => {

@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
 import type { WebContents, WebFrameMain } from 'electron'
-import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
+import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
+import type { Size } from './panels/panel.ts'
 import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
 import type { View } from './things/allowed.ts'
@@ -29,15 +30,15 @@ const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 
-const openWindow = (partition: string, preload?: string) => {
+const openWindow = (partition: string, { width, height }: Size, preload?: string) => {
   const window = new BrowserWindow({
-    show: false, frame: false, width: WIDTH, height: HEIGHT, enableLargerThanScreen: true, backgroundColor: '#fff',
+    show: false, frame: false, width, height, enableLargerThanScreen: true, backgroundColor: '#fff',
     webPreferences: {
       offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false, partition, preload,
       sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, spellcheck: false,
     },
   })
-  window.setContentSize(WIDTH, HEIGHT)
+  window.setContentSize(width, height)
   window.webContents.setFrameRate(60)
   window.webContents.setAudioMuted(true)
   return window
@@ -52,11 +53,11 @@ const refuseEverything = (partition: string) => {
 }
 
 /** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. */
-export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, say: (text: string) => void, home: Things | null = null) => {
+export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) => void, say: (text: string) => void, home: Things | null = null) => {
   const partition = `screen-${id}`
   let window: BrowserWindow | undefined
   let state: 'loading' | 'open' | 'waiting' = 'loading'
-  let picture = blank()
+  let picture = blank(panel)
   let isWhole = false
   let isLeaving = false
   let failures = 0
@@ -78,7 +79,7 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = () => {
     window?.destroy()
-    window = openWindow(partition, home ? PRELOAD : undefined)
+    window = openWindow(partition, panel, home ? PRELOAD : undefined)
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
     if (home) offer(home, window.webContents)
@@ -95,14 +96,14 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     }
     page.on('paint', (_, dirty, image) => {
       const size = image.getSize()
-      if (state !== 'open' || isLeaving || size.width !== WIDTH || size.height !== HEIGHT) return
+      if (state !== 'open' || isLeaving || size.width !== panel.width || size.height !== panel.height) return
       const x = isWhole ? dirty.x & ~15 : 0
       const area = isWhole
-        ? { x, y: dirty.y, width: Math.min(WIDTH, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(HEIGHT, dirty.y + dirty.height) - dirty.y }
-        : { x, y: 0, width: WIDTH, height: HEIGHT }
+        ? { x, y: dirty.y, width: Math.min(panel.width, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(panel.height, dirty.y + dirty.height) - dirty.y }
+        : { x, y: 0, width: panel.width, height: panel.height }
       if (area.width <= 0 || area.height <= 0) return
       isWhole = true
-      picture = pasteColours(picture, area, image.crop(area).toBitmap())
+      picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
       show(picture)
     })
     page.on('dom-ready', () => {
