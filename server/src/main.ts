@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
 import { serve } from './server.ts'
 import { readSettings } from './settings.ts'
 
-const file = new URL('../screens.json', import.meta.url)
+/** `pnpm start <file>` reads the settings from somewhere else. */
+const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.meta.url))
 
 const load = () => {
   try {
@@ -11,19 +13,26 @@ const load = () => {
   } catch (error) {
     const isMissing = (error as NodeJS.ErrnoException).code === 'ENOENT'
     throw new Error(isMissing
-      ? 'There is no screens.json yet. Copy screens.example.json to screens.json and put your screens in it.'
-      : `Please correct screens.json. ${(error as Error).message}`)
+      ? `There is no ${file} yet. Copy screens.example.json to it and put your screens in it.`
+      : `Please correct ${file}. ${(error as Error).message}`)
   }
 }
 
 app.disableHardwareAcceleration()
 app.dock?.hide()
 app.on('window-all-closed', () => {})
+// Pages may not close their windows, and that would also stop the app from closing.
+app.on('before-quit', () => app.exit(0))
 
 const fail = (error: Error) => {
   console.error(error.message)
   app.exit(1)
 }
+// Electron would show a window about it and wait for a click.
+process.on('uncaughtException', (error) => {
+  console.error(error)
+  app.exit(1)
+})
 
 try {
   const settings = load()

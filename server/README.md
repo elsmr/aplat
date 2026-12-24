@@ -18,16 +18,16 @@ pnpm start
 | `screens` | one entry per screen: `id`, `name`, `key` and `url` of its page. Make a key with `openssl rand -hex 32`; the screen needs the same one |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off |
 
-Restart the server after a change.
+Restart the server after a change. `pnpm start <file>` reads the settings from another file.
 
 ## Without a device
 
-Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, the left and right arrow keys and Escape are the buttons. Other computers cannot open it.
+Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, the left and right arrow keys and Escape are the buttons. Other computers cannot open it.
 
 ## Pages
 
 - A page gets 1872 x 1404 pixels. Everything at least half as bright as white becomes white, the rest black.
-- A touch arrives as a mouse, one finger only. Dragging does not scroll. The buttons arrive as ArrowLeft, ArrowRight and Escape.
+- A touch arrives as a mouse, one finger only. Dragging does not scroll. Two fingers sideways turn the page: the page gets ArrowRight or ArrowLeft. The buttons arrive as ArrowLeft, ArrowRight and Escape.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 

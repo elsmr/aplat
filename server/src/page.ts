@@ -1,14 +1,15 @@
 import { BrowserWindow } from 'electron'
 import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
-import type { Button, Touch } from './protocol.ts'
 import type { Screen } from './settings.ts'
+import type { Act } from './touch.ts'
 
 const TOO_LONG = 30_000
 const STEADY = 60_000
 const KEYS = { left: 'Left', right: 'Right', green: 'Escape' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. */
-const FINGER = `* { -webkit-user-drag: none } :not(input, textarea, [contenteditable], [contenteditable] *) { user-select: none }`
+const NO_SELECTING = 'html { user-select: none }'
+const NO_DRAGGING = `addEventListener('dragstart', (event) => event.preventDefault(), true)`
 
 /** 1, 2, 4 and so on, at most 60 seconds. */
 const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
@@ -65,7 +66,8 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
   })
 
   page.on('dom-ready', () => {
-    page.insertCSS(FINGER).catch(() => {})
+    page.insertCSS(NO_SELECTING).catch(() => {})
+    page.executeJavaScript(NO_DRAGGING).catch(() => {})
     if (state !== 'loading') return
     clearTimeout(timer)
     state = 'open'
@@ -87,6 +89,8 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     event.preventDefault()
     if (state === 'loading') lost('The page wants to go to another address')
   })
+  window.on('close', (event) => event.preventDefault())
+  page.on('content-bounds-updated', (event) => event.preventDefault())
   page.on('will-prevent-unload', (event) => event.preventDefault())
   page.session.setPermissionRequestHandler((_, _permission, answer) => answer(false))
   page.session.setPermissionCheckHandler(() => false)
@@ -95,17 +99,20 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
 
   load()
 
+  /** Touch events crash Electron 45, so a finger is a mouse here. */
+  const mouse = (phase: 'down' | 'move' | 'up', x: number, y: number) => {
+    const type = ({ down: 'mouseDown', move: 'mouseMove', up: 'mouseUp' } as const)[phase]
+    page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, modifiers: phase === 'up' ? [] : ['leftbuttondown'] })
+    if (phase === 'up') page.sendInputEvent({ type: 'mouseLeave', x, y })
+  }
+
   return {
     page,
-    /** Touch events crash Electron 45, so a finger is a mouse here. */
-    touch: ({ phase, x, y }: Omit<Touch, 'kind'>) => {
-      const type = ({ down: 'mouseDown', move: 'mouseMove', up: 'mouseUp' } as const)[phase]
-      page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, modifiers: phase === 'up' ? [] : ['leftbuttondown'] })
-      if (phase === 'up') page.sendInputEvent({ type: 'mouseLeave', x, y })
-    },
-    press: ({ which }: Omit<Button, 'kind'>) => {
-      page.sendInputEvent({ type: 'keyDown', keyCode: KEYS[which] })
-      page.sendInputEvent({ type: 'keyUp', keyCode: KEYS[which] })
+    act: (act: Act) => {
+      if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
+      // Released outside the page, so that nothing on it is clicked.
+      if (act.kind === 'cancel') mouse('up', -1, -1)
+      if (act.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) page.sendInputEvent({ type, keyCode: KEYS[act.which] })
     },
   }
 }

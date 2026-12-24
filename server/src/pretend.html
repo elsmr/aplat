@@ -105,7 +105,7 @@ const connect = async () => {
       current.isWelcome = true
       if (!same(new Uint8Array(data, 1), await expected)) return current.close()
       failures = 0
-      say('Connected. Mouse is touch, the arrow keys and Escape are the buttons.')
+      say('Connected. Mouse is touch, with Shift two fingers. The arrow keys and Escape are the buttons.')
     }
     if (kind === 4 && current.isWelcome) showArea(current, view)
   }
@@ -127,21 +127,22 @@ const place = ({ clientX, clientY }) => {
   const on = (value, size, most) => Math.max(0, Math.min(most - 1, Math.floor(value / size * most)))
   return [on(clientX - box.left, box.width, 1872), on(clientY - box.top, box.height, 1404)]
 }
-const touch = (phase, [x, y]) => send(message(6, (view) => { view.setUint8(0, 6); view.setUint8(1, phase); view.setUint16(2, x, true); view.setUint16(4, y, true) }))
+const touch = (phase, fingers, [x, y]) => send(message(7, (view) => { view.setUint8(0, 6); view.setUint8(1, phase); view.setUint8(2, fingers); view.setUint16(3, x, true); view.setUint16(5, y, true) }))
+const fingersOf = (event) => (event.shiftKey ? 2 : 1)
 let last = null
 canvas.onpointerdown = (event) => {
   canvas.setPointerCapture(event.pointerId)
   last = { at: performance.now(), place: place(event) }
-  touch(0, last.place)
+  touch(0, fingersOf(event), last.place)
 }
 canvas.onpointermove = (event) => {
   const now = { at: performance.now(), place: place(event) }
   if (!last || now.at - last.at < 1000 / 60 || same(now.place, last.place)) return
   last = now
-  touch(1, last.place)
+  touch(1, fingersOf(event), last.place)
 }
 canvas.onpointerup = canvas.onpointercancel = (event) => {
-  if (last) touch(2, place(event))
+  if (last) touch(2, fingersOf(event), place(event))
   last = null
 }
 addEventListener('keydown', ({ key }) => {

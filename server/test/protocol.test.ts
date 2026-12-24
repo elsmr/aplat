@@ -38,7 +38,7 @@ test('an area is packed when that is smaller', () => {
 
 test('touch, button, done and status are read', () => {
   assert.deepEqual(read(Buffer.of(5, 1, 0, 0, 0x80)), { kind: 'done', number: 0x80000001 })
-  assert.deepEqual(read(Buffer.of(6, 1, 0x4f, 7, 0x7b, 5)), { kind: 'touch', phase: 'move', x: 1871, y: 1403 })
+  assert.deepEqual(read(Buffer.of(6, 1, 2, 0x4f, 7, 0x7b, 5)), { kind: 'touch', phase: 'move', fingers: 2, x: 1871, y: 1403 })
   assert.deepEqual(read(Buffer.of(7, 2)), { kind: 'button', which: 'green' })
   assert.deepEqual(read(Buffer.of(8, 60, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0xc4)), { kind: 'status', uptime: 60, free: 256, lowestFree: 65536, wifi: -60 })
 })
@@ -46,6 +46,6 @@ test('touch, button, done and status are read', () => {
 test('broken messages are refused', () => {
   const whole = hello('kitchen', 'v1', randomBytes(32), randomBytes(32))
   for (let length = 0; length < whole.length; length++) assert.equal(read(whole.subarray(0, length)), null)
-  const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6, 3, 0, 0, 0, 0], [6, 0, 0x50, 7, 0, 0], [6, 0, 0, 0, 0x7c, 5], [7, 3], [7], [8, 0]]
+  const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6, 0, 0, 0, 0, 0], [6, 3, 1, 0, 0, 0, 0], [6, 0, 1, 0x50, 7, 0, 0], [6, 0, 1, 0, 0, 0x7c, 5], [7, 3], [7], [8, 0]]
   for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 2), whole.subarray(2)])]) assert.equal(read(bytes), null)
 })

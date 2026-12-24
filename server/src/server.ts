@@ -9,9 +9,14 @@ import { openPage } from './page.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, welcome } from './protocol.ts'
 import type { FromScreen } from './protocol.ts'
 import type { Screen, Settings } from './settings.ts'
+import { follow, noHand } from './touch.ts'
 
-const SILENT = 2000
-const GONE = 8000
+const SILENT = 15_000
+/** After so many silences in a row the screen is gone. */
+const SILENCES = 3
+const MOST_FOR_HELLO = 10_000
+/** Areas that finish together free room for one larger area instead of several small ones. */
+const TOGETHER = 5
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
@@ -30,18 +35,20 @@ const openScreen = (screen: Screen) => {
   let picture: Picture | null = null
   let ink = unknownInk()
   let socket: WebSocket | null = null
-  let finger: { x: number, y: number } | null = null
+  let hand = noHand
+  let soon: NodeJS.Timeout | undefined
 
   const update = () => {
+    clearTimeout(soon)
     if (!picture || !socket) return
     const next = plan(ink, picture)
     ink = next.ink
     for (const area of next.send) socket.send(areaMessage(area))
   }
   const page = openPage(screen, (newest) => { picture = newest; update() }, say)
-  const liftFinger = () => {
-    if (finger) page.touch({ phase: 'up', ...finger })
-    finger = null
+  const forgetHand = () => {
+    if (hand.is === 'touching') page.act({ kind: 'cancel' })
+    hand = noHand
   }
 
   return {
@@ -49,7 +56,7 @@ const openScreen = (screen: Screen) => {
     page: page.page,
     connect: (newest: WebSocket, firmware: string) => {
       socket?.close(REPLACED)
-      liftFinger()
+      forgetHand()
       socket = newest
       ink = unknownInk()
       say(`Screen connected, firmware ${JSON.stringify(firmware)}`)
@@ -58,20 +65,22 @@ const openScreen = (screen: Screen) => {
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
-      liftFinger()
+      forgetHand()
       say('Screen is gone')
     },
     hear: (from: WebSocket, said: Said) => {
       if (from !== socket) return
       if (said.kind === 'done') {
         ink = finish(ink, said.number)
-        update()
+        clearTimeout(soon)
+        soon = setTimeout(update, TOGETHER)
       }
       if (said.kind === 'touch') {
-        finger = said.phase === 'up' ? null : { x: said.x, y: said.y }
-        page.touch(said)
+        const next = follow(hand, said)
+        hand = next.hand
+        next.acts.forEach(page.act)
       }
-      if (said.kind === 'button') page.press(said)
+      if (said.kind === 'button') page.act({ kind: 'press', which: said.which })
       if (said.kind === 'status') say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
     },
   }
@@ -79,16 +88,18 @@ const openScreen = (screen: Screen) => {
 
 type OpenScreen = ReturnType<typeof openScreen>
 
-/** Gives up on a connection that says nothing for 8 seconds, or that does not say who it is. */
-const watch = (socket: WebSocket, isWelcome: () => boolean) => {
-  const start = performance.now()
-  let heard = start
-  const hear = () => { heard = performance.now() }
+/** Asks after 15 seconds of silence whether the screen is still there, and gives up after 45. */
+const watch = (socket: WebSocket) => {
+  let silences = 0
   const timer = setInterval(() => {
-    const silent = performance.now() - (isWelcome() ? heard : start)
-    if (silent >= GONE) socket.terminate()
-    else if (silent >= SILENT) socket.ping()
-  }, 1000)
+    silences += 1
+    if (silences >= SILENCES) socket.terminate()
+    else socket.ping()
+  }, SILENT)
+  const hear = () => {
+    silences = 0
+    timer.refresh()
+  }
   for (const event of ['message', 'ping', 'pong']) socket.on(event, hear)
   socket.on('close', () => clearInterval(timer))
 }
@@ -100,9 +111,13 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
     log(screen?.id ?? 'server', `Connection refused: ${why}`)
     socket.close()
   }
-  watch(socket, () => screen !== null)
+  watch(socket)
+  const tooLate = setTimeout(() => refuse('no hello'), MOST_FOR_HELLO)
   socket.on('error', () => {})
-  socket.on('close', () => screen?.disconnect(socket))
+  socket.on('close', () => {
+    clearTimeout(tooLate)
+    screen?.disconnect(socket)
+  })
   socket.on('message', (data: Buffer, isBinary: boolean) => {
     if (socket.readyState !== socket.OPEN) return
     const said = isBinary ? read(data) : null
@@ -112,6 +127,7 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
     const known = screens.find(({ id }) => id === said.id)
     if (!known) return refuse(`unknown id ${JSON.stringify(said.id)}`)
     if (!isGenuine(known.key, nonce, said)) return refuse(`wrong key for ${known.id}`)
+    clearTimeout(tooLate)
     screen = known
     socket.send(welcome(known.key, nonce, said.nonce))
     screen.connect(socket, said.firmware)
@@ -135,6 +151,7 @@ export const serve = async ({ port, screens, pretend }: Settings) => {
 
   /** Browsers always say where they come from, a real screen never does. Each only gets its own kind. */
   server.on('upgrade', (request, socket, head) => {
+    socket.on('error', () => {})
     const { origin, host } = request.headers
     const isPretend = isLocal(request, port) && origin === `http://${host}`
     if (request.url !== '/screen' || (origin !== undefined && !isPretend)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')

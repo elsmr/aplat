@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { connect } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app } from 'electron'
 import type { WebContents } from 'electron'
@@ -35,6 +36,11 @@ const STORM = `<body style="margin:0;overflow:hidden;background:#fff;font:40px s
   }
   change()
 </script>`
+const SHADOW = `<body style="margin:0;background:#fff;touch-action:none"><div></div><script>
+  events = []
+  document.querySelector('div').attachShadow({ mode: 'open' }).innerHTML = '<img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'
+  for (const type of ['pointerup', 'pointercancel', 'keydown', 'click']) addEventListener(type, ({ key, target }) => events.push(key ?? type + (target === document.documentElement ? ' outside' : '')))
+</script>`
 const ESCAPE = `<body style="background:#fff"><script>
   tried = (async () => {
     const opened = window.open('/storm')
@@ -49,7 +55,7 @@ let isDown = true
 const pages = createServer(({ url }, response) => {
   if (url === '/away') return response.writeHead(302, { location: `http://localhost:${PAGES}/storm` }).end()
   if (url === '/down' && isDown) return response.writeHead(502).end('down')
-  response.writeHead(200, { 'content-type': 'text/html' }).end({ '/touched': TOUCHED, '/escape': ESCAPE }[url!] ?? STORM)
+  response.writeHead(200, { 'content-type': 'text/html' }).end({ '/touched': TOUCHED, '/escape': ESCAPE, '/shadow': SHADOW }[url!] ?? STORM)
 })
 
 const until = async (what: string, isTrue: () => unknown, most = 10_000) => {
@@ -125,8 +131,8 @@ const run = async () => {
   await storm.loadURL(url('touched'))
   await until('the ink is the touch page', () => isSame(window, storm))
   const box = await window.webContents.executeJavaScript(`(({ x, y, width }) => ({ x, y, scale: width / ${WIDTH} }))(document.querySelector('canvas').getBoundingClientRect())`)
-  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number) =>
-    window.webContents.sendInputEvent({ type, x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), button: 'left', clickCount: 1 })
+  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number, modifiers: 'shift'[] = []) =>
+    window.webContents.sendInputEvent({ type, x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), button: 'left', clickCount: 1, modifiers })
   mouse('mouseDown', 100, 100)
   for (let x = 100; x <= 800; x += 50) { mouse('mouseMove', x, 100); await wait(30) }
   mouse('mouseUp', 800, 100)
@@ -142,8 +148,28 @@ const run = async () => {
   const [, x, y] = events.at(-5)!.split(' ').map(Number)
   assert.ok(Math.abs(x - 800) < 3 && Math.abs(y - 100) < 3, 'the finger ends where the mouse does')
   await until('the ink is the page after touch', () => isSame(window, storm))
-  console.log('ok: a swipe and the buttons reach the page')
+  await storm.loadURL(url('shadow'))
+  await until('the ink is the page with a shadow', () => isSame(window, storm))
+  await wait(500)
+  mouse('mouseDown', 100, 100)
+  for (let x = 100; x <= 800; x += 50) { mouse('mouseMove', x, 100); await wait(30) }
+  mouse('mouseUp', 800, 100)
+  await until('the finger is up', () => storm.executeJavaScript(`events.includes('click')`))
+  assert.deepEqual(await storm.executeJavaScript('events.splice(0)'), ['pointerup', 'click'])
+  mouse('mouseDown', 800, 100)
+  for (let x = 800; x >= 300; x -= 50) { mouse('mouseMove', x, 100, ['shift']); await wait(30) }
+  mouse('mouseUp', 300, 100, ['shift'])
+  await until('the page turns', () => storm.executeJavaScript(`events.includes('ArrowRight')`))
+  assert.deepEqual(await storm.executeJavaScript('events'), ['pointerup outside', 'click outside', 'ArrowRight'])
+  console.log('ok: a swipe, two fingers and the buttons reach the page')
 
+  for (let i = 0; i < 5; i++) {
+    const rude = connect(PORT, '127.0.0.1', () => {
+      rude.write('GET /nope HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n')
+      rude.resetAndDestroy()
+    }).on('error', () => {})
+    await wait(100)
+  }
   assert.deepEqual(await knock('touched', randomBytes(32)), { kinds: [1], isOpen: false })
   assert.deepEqual(await knock('nobody', touched.key), { kinds: [1], isOpen: false })
   assert.deepEqual(await knock('touched', touched.key, { origin: `http://127.0.0.1:${PORT}` }), { kinds: [1], isOpen: false })
@@ -162,9 +188,16 @@ const run = async () => {
 
   assert.deepEqual(await pageOf('escape').executeJavaScript('tried'), { opened: false, permission: 'denied', node: 'undefinedundefined' })
   assert.equal(pageOf('escape').getURL(), url('escape'))
+  await storm.executeJavaScript(`resizeTo(800, 600); close(); document.body.style.background = '#000'; 0`, true)
+  await wait(500)
+  assert.ok(!storm.isDestroyed(), 'a page cannot close itself')
+  await storm.executeJavaScript(`document.body.style.background = '#fff'; document.body.innerHTML = 'still here'; 0`)
+  await until('a page cannot change its size', () => isSame(window, storm))
+  assert.deepEqual(await storm.executeJavaScript('[innerWidth, innerHeight]'), [WIDTH, HEIGHT])
   console.log('ok: a page cannot open windows, leave, get permissions or use Node')
 }
 
 app.disableHardwareAcceleration()
 app.dock?.hide()
+process.on('uncaughtException', (error) => { console.error(error); app.exit(1) })
 app.whenReady().then(run).then(() => app.exit(0), (error) => { console.error(error); app.exit(1) })

@@ -5,7 +5,7 @@ import type { Sending } from './areas.ts'
 
 const VERSION = 1
 
-export type Touch = { kind: 'touch', phase: 'down' | 'move' | 'up', x: number, y: number }
+export type Touch = { kind: 'touch', phase: 'down' | 'move' | 'up', fingers: number, x: number, y: number }
 export type Button = { kind: 'button', which: 'left' | 'right' | 'green' }
 export type FromScreen =
   | { kind: 'hello', id: string, firmware: string, nonce: Buffer, mac: Buffer }
@@ -57,8 +57,8 @@ const readHello = (data: Buffer): FromScreen | null => {
 
 const readTouch = (data: Buffer): FromScreen | null => {
   const phase = (['down', 'move', 'up'] as const)[data[1]]
-  const [x, y] = [data.readUInt16LE(2), data.readUInt16LE(4)]
-  return phase && x < WIDTH && y < HEIGHT ? { kind: 'touch', phase, x, y } : null
+  const [x, y] = [data.readUInt16LE(3), data.readUInt16LE(5)]
+  return phase && x < WIDTH && y < HEIGHT ? { kind: 'touch', phase, fingers: data[2], x, y } : null
 }
 
 const readButton = (data: Buffer): FromScreen | null => {
@@ -70,7 +70,7 @@ const readButton = (data: Buffer): FromScreen | null => {
 export const read = (data: Buffer): FromScreen | null => {
   if (data[0] === 2) return readHello(data)
   if (data[0] === 5 && data.length === 5) return { kind: 'done', number: data.readUInt32LE(1) }
-  if (data[0] === 6 && data.length === 6) return readTouch(data)
+  if (data[0] === 6 && data.length === 7) return readTouch(data)
   if (data[0] === 7 && data.length === 2) return readButton(data)
   if (data[0] === 8 && data.length === 14) {
     return { kind: 'status', uptime: data.readUInt32LE(1), free: data.readUInt32LE(5), lowestFree: data.readUInt32LE(9), wifi: data.readInt8(13) }
