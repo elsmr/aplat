@@ -1,4 +1,4 @@
-import { ACTIONS, QUESTIONS } from './kinds.ts'
+import { ACTIONS, QUESTIONS, rightsOf } from './kinds.ts'
 import type { Kind, News, Source, Value } from './kinds.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: a source often cannot limit what we may do. */
@@ -20,10 +20,29 @@ export const readAllowed = (json: unknown, connections: ReadonlyMap<string, { so
     need(typeof id === 'string' && id, `"${name}" needs the "id" of one thing in "${from}".`)
     const kind = source.kindOf(id)
     if (!kind) throw new Error(`"${name}" is not allowed: a page can never have "${id}" from ${source.kind}.`)
-    const possible = [...Object.keys(ACTIONS[kind]), ...Object.keys(QUESTIONS[kind] ?? {})]
+    const possible = rightsOf(kind)
     need(Array.isArray(can) && can.every((what) => possible.includes(what)), `"${name}" can only have in "can": ${possible.join(', ') || 'nothing'}.`)
     return [name, { from, id, kind, can: [...can] }] as const
   }))
+}
+
+/**
+ * What a dashboard gets for its needs, by its own names. `connected` says which thing the owner chose for a need.
+ * It never gets more than it asks for, nor more than the thing allows.
+ */
+export const connect = (needs: Readonly<Record<string, { kind: Kind, can: readonly string[] }>>, connected: ReadonlyMap<string, string>, allowed: Allowed) => {
+  const all = Object.entries(needs).map(([name, { kind, can }]) => {
+    const thing = allowed.get(connected.get(name) ?? '')
+    const missing = can.filter((what) => !thing?.can.includes(what))
+    const problem = !thing ? 'Not connected to a thing.'
+      : thing.kind !== kind ? `Connected to a ${thing.kind}, but this must be a ${kind}.`
+      : missing.length ? `The thing does not allow: ${missing.join(', ')}.` : null
+    return { name, kind, can, problem, thing: thing?.kind === kind ? { ...thing, can: can.filter((what) => thing.can.includes(what)) } : null }
+  })
+  return {
+    allowed: new Map(all.flatMap(({ name, thing }) => (thing ? [[name, thing] as const] : []))) as Allowed,
+    needs: all.map(({ thing, ...need }) => need),
+  }
 }
 
 /** The earliest moment, or null when there is none. */

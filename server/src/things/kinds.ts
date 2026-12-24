@@ -88,6 +88,9 @@ export const QUESTIONS: Readonly<Partial<Record<Kind, Readonly<Record<string, (v
   meals: { recipe: (value) => (isId(value) ? value : null) },
 }
 
+/** Every word that can be in "can" for a kind. */
+export const rightsOf = (kind: Kind): readonly string[] => [...Object.keys(ACTIONS[kind]), ...Object.keys(QUESTIONS[kind] ?? {})]
+
 /** What Chromium can show. Never an SVG, that can do more than show a picture. */
 export const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
 export const MOST_FOR_PICTURE = 5_000_000

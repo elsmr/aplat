@@ -1,13 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
-import type { WebContents, WebFrameMain } from 'electron'
+import type { Session, WebContents, WebFrameMain } from 'electron'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
 import type { Size } from './panels/panel.ts'
 import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
 import type { View } from './things/allowed.ts'
-import type { Things } from './things/things.ts'
+import type { Home } from './things/things.ts'
 import type { Act } from './touch.ts'
 
 const TOO_LONG = 30_000
@@ -30,33 +30,44 @@ const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 
-const openWindow = (partition: string, { width, height }: Size, preload?: string) => {
+const openWindow = (partition: string, { width, height }: Size, isSealed: boolean, preload?: string) => {
   const window = new BrowserWindow({
     show: false, frame: false, width, height, enableLargerThanScreen: true, backgroundColor: '#fff',
     webPreferences: {
       offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false, partition, preload,
       sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, spellcheck: false,
+      additionalArguments: isSealed ? ['--blink-settings=dnsPrefetchingEnabled=false'] : [],
     },
   })
+  if (isSealed) window.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   window.setContentSize(width, height)
   window.webContents.setFrameRate(60)
   window.webContents.setAudioMuted(true)
   return window
 }
 
-const refuseEverything = (partition: string) => {
-  const own = session.fromPartition(partition)
+const refuseEverything = (own: Session) => {
   own.setPermissionRequestHandler((_, _permission, answer) => answer(false))
   own.setPermissionCheckHandler(() => false)
   own.setDevicePermissionHandler(() => false)
+  own.removeAllListeners('will-download')
   own.on('will-download', (event) => event.preventDefault())
 }
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. */
-export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) => void, say: (text: string) => void, home: Things | null = null) => {
-  const partition = `screen-${id}`
+/**
+ * A dashboard reaches only its own address. The policy that comes with its files does not cover WebRTC and connections made
+ * ahead, so all else goes to a proxy that is not there. Names looked up ahead pass by a proxy, `openWindow` switches those off.
+ */
+const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
+
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `homeOf` is asked at every start what the page gets. */
+export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, homeOf: () => Promise<Home | null>) => {
+  const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
+  const own = session.fromPartition(partition)
+  const sealed = dashboard ? seal(own, url) : Promise.resolve()
   let window: BrowserWindow | undefined
-  let state: 'loading' | 'open' | 'waiting' = 'loading'
+  let state: 'loading' | 'open' | 'waiting' = 'waiting'
+  let isClosed = false
   let picture = blank(panel)
   let isWhole = false
   let isLeaving = false
@@ -77,9 +88,12 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
   }
 
   /** Always in a new window, so that nothing a page did to the old one stays. */
-  const load = () => {
+  const load = async () => {
     window?.destroy()
-    window = openWindow(partition, panel, home ? PRELOAD : undefined)
+    await sealed
+    const home = await homeOf()
+    if (isClosed) return
+    window = openWindow(partition, panel, dashboard !== null, home ? PRELOAD : undefined)
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
     if (home) offer(home, window.webContents)
@@ -137,12 +151,14 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
     page.on('will-prevent-unload', (event) => event.preventDefault())
   }
 
-  app.on('before-quit', () => {
+  const stop = () => {
+    isClosed = true
     state = 'waiting'
     clearTimeout(timer)
-  })
+  }
+  app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = (home: Things, page: WebContents) => {
+  const offer = (home: Home, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -165,7 +181,7 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
     page.on('destroyed', () => stop())
   }
 
-  refuseEverything(partition)
+  refuseEverything(own)
   load()
 
   /** Null while there is no page. */
@@ -185,6 +201,11 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
 
   return {
     contents,
+    close: () => {
+      stop()
+      app.off('before-quit', stop)
+      window?.destroy()
+    },
     act: (act: Act | Press) => {
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.

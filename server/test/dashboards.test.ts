@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { readChanges, readDashboard } from '../src/dashboards/dashboard.ts'
+import { Outdated, openStore } from '../src/dashboards/store.ts'
+import { openManager } from '../src/manager.ts'
+import { connect } from '../src/things/allowed.ts'
+import type { Allowed } from '../src/things/allowed.ts'
+
+const folder = () => mkdtempSync(`${tmpdir()}/dashboards-`)
+const json = (more = {}) => JSON.stringify({ name: 'Clock', ...more })
+const files = (html: string, more = {}) => readChanges({ 'dashboard.json': json(), 'index.html': html, ...more })
+const textOf = async (store: ReturnType<typeof openStore>, path = 'index.html') => (await store.file('clock', path))?.bytes.toString()
+
+test('every save is a version, an old one is refused, and going back can be undone too', async () => {
+  const root = join(folder(), 'new')
+  const store = openStore(root)
+  const one = await store.save('clock', null, files('one', { 'js/a.js': 'a', 'logo.png': { base64: 'AAEC' } }))
+  const two = await store.save('clock', one, readChanges({ 'index.html': 'two', 'js/a.js': null }))
+  assert.deepEqual([await textOf(store), await store.file('clock', 'js/a.js'), (await store.file('clock', 'logo.png'))?.bytes], ['two', null, Buffer.of(0, 1, 2)])
+  for (const old of [one, null, undefined, 'HEAD']) await assert.rejects(store.save('clock', old, files('three')), Outdated)
+  assert.equal(await store.save('clock', two, readChanges({ 'index.html': 'two' })), two)
+  const three = await store.goBack('clock', two, one)
+  assert.deepEqual([await textOf(store), await textOf(store, 'js/a.js')], ['one', 'a'])
+  await store.goBack('clock', three, two)
+  assert.deepEqual([await textOf(store), await textOf(store, 'js/a.js')], ['two', undefined])
+  assert.deepEqual((await store.versions('clock')).slice(1).map(({ version }) => version), [three, two, one])
+  for (const to of ['HEAD', '--all', undefined]) await assert.rejects(store.goBack('clock', (await store.versions('clock'))[0].version, to), /does not have this version/)
+  assert.equal((await openStore(root).versions('clock')).length, 4)
+})
+
+test('of two saves at once one is refused, and another dashboard is not in the way', async () => {
+  const store = openStore(folder())
+  const first = await store.save('clock', null, files('one'))
+  const all = await Promise.allSettled([store.save('clock', first, files('a')), store.save('clock', first, files('b')), store.save('clock-2', null, files('c'))])
+  assert.deepEqual(all.map(({ status }) => status), ['fulfilled', 'rejected', 'fulfilled'])
+  assert.equal(await textOf(store), 'a')
+})
+
+test('a save that fails leaves everything as it was', async () => {
+  const root = folder()
+  const store = openStore(root)
+  await assert.rejects(store.save('clock', null, readChanges({ 'dashboard.json': json() })), /no index.html/)
+  assert.ok(!existsSync(join(root, 'clock')))
+  const one = await store.save('clock', null, files('one', { 'a.js': 'a' }))
+  for (const wrong of [{ 'dashboard.json': '{' }, { 'dashboard.json': json({ needs: { door: { kind: 'lock' } } }) }, { 'index.html': null }, { 'b.js': null }, { 'a.js/b.js': 'x' }]) {
+    await assert.rejects(store.save('clock', one, readChanges({ 'new.js': 'x', ...wrong })))
+  }
+  assert.deepEqual([await textOf(store), await textOf(store, 'a.js'), await textOf(store, 'new.js'), (await store.versions('clock')).length], ['one', 'a', undefined, 1])
+})
+
+test('what was changed by hand is kept as a version', async () => {
+  const root = folder()
+  const store = openStore(root)
+  const one = await store.save('clock', null, files('one'))
+  writeFileSync(join(root, 'clock/index.html'), 'by hand')
+  await assert.rejects(store.save('clock', one, files('two')), Outdated)
+  const [hand] = await store.versions('clock')
+  assert.match(hand.text, /by hand/)
+  await store.goBack('clock', await store.save('clock', hand.version, files('two')), hand.version)
+  assert.equal(await textOf(store), 'by hand')
+})
+
+test('nothing outside the folder is read or written, and the repository around it is left alone', async () => {
+  const outside = folder()
+  execFileSync('git', ['init', '-q', outside])
+  const root = join(outside, 'dashboards')
+  writeFileSync(join(outside, 'secret.txt'), 'secret')
+  mkdirSync(join(outside, 'elsewhere'))
+  const store = openStore(root)
+  const one = await store.save('clock', null, files('one'))
+  await store.save('other', null, files('other'))
+  assert.equal(execFileSync('git', ['-C', outside, 'rev-list', '--all']).toString(), '')
+  symlinkSync(join(outside, 'secret.txt'), join(root, 'clock/link.txt'))
+  symlinkSync(join(outside, 'elsewhere'), join(root, 'clock/sub'))
+  symlinkSync(join(root, 'other'), join(root, 'linked'))
+  for (const path of ['link.txt', '../../secret.txt', '../other/index.html', '../.git/config', '.git/config', 'sub', '', 'a\0b', '/etc/passwd']) assert.equal(await store.file('clock', path), null, path)
+  for (const name of ['..', '.git', 'linked', '']) assert.equal(await store.file(name, 'index.html'), null, name)
+  const [{ version }] = await store.versions('clock')
+  assert.notEqual(version, one)
+  await assert.rejects(store.save('clock', version, readChanges({ 'sub/x.js': 'x' })), /link/)
+  assert.deepEqual(readdirSync(join(outside, 'elsewhere')), [])
+  assert.deepEqual((await store.list()).map(({ id }) => id), ['clock', 'other'])
+  for (const path of ['../x', '/x', '.git/x', 'a/../b', 'a//b', 'a/', '', 'a b', 'a/.x']) assert.throws(() => readChanges({ [path]: 'x' }), /file name/, path)
+})
+
+test('a dashboard says what it needs', () => {
+  assert.deepEqual(readDashboard(json({ needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } })),
+    { name: 'Clock', needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather', can: [] } } })
+  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } })]) {
+    assert.throws(() => readDashboard(wrong), /dashboard.json|need/)
+  }
+})
+
+test('a need gets only the thing that the owner chose, and never more than it asks for', () => {
+  const allowed: Allowed = new Map([
+    ['counter', { from: 'house', id: 'light.a', kind: 'light', can: ['switch', 'dim'] }],
+    ['hall', { from: 'house', id: 'light.b', kind: 'light', can: [] }],
+  ])
+  const light = { kind: 'light', can: ['dim'] } as const
+  const { allowed: own, needs } = connect({ lamp: light, dark: light, counter: light, sky: { kind: 'weather', can: [] } }, new Map([['lamp', 'counter'], ['dark', 'hall'], ['sky', 'hall'], ['old', 'hall']]), allowed)
+  assert.deepEqual([...own], [['lamp', { from: 'house', id: 'light.a', kind: 'light', can: ['dim'] }], ['dark', { from: 'house', id: 'light.b', kind: 'light', can: [] }]])
+  assert.deepEqual(needs.map(({ name, problem }) => [name, problem]), [
+    ['lamp', null], ['dark', 'The thing does not allow: dim.'], ['counter', 'Not connected to a thing.'], ['sky', 'Connected to a light, but this must be a weather.']])
+})
+
+test('commands change the file in one step and only the screens concerned, and never show a key', async () => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  const key = 'ab'.repeat(32)
+  writeFileSync(file, JSON.stringify({ port: 1, mine: 'stays', screens: ['a', 'b'].map((id) => ({ id, name: id, key, url: 'http://127.0.0.1/' })) }), { mode: 0o600 })
+  const done: unknown[] = []
+  const screen = (id: string) => {
+    let dashboard: string | null = null
+    return {
+      id,
+      state: () => ({ id, name: id, model: 'trmnl', dashboard, isOnline: false, lastSeen: null, lastStatus: null }),
+      become: (next: { dashboard: string | null }) => { dashboard = next.dashboard; done.push([id, dashboard]) },
+      reload: () => { done.push([id, 'reload']) },
+    }
+  }
+  const manage = openManager({ file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()) })
+  const post = async (path: string, body: object) => {
+    const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))
+    return { code: answer.code, body: Object(answer.body) }
+  }
+  const content = { 'dashboard.json': json({ needs: { lamp: { kind: 'light' } } }), 'index.html': 'one' }
+  const { version } = (await post('dashboards/clock', { version: null, files: content })).body
+  assert.equal((await post('screens/a', { dashboard: 'nope' })).code, 400)
+  await Promise.all([post('screens/a', { dashboard: 'clock' }), post('screens/b', { name: 'Bed' })])
+  assert.deepEqual(done, [['a', 'clock'], ['b', null]])
+  const next = await post('dashboards/clock', { version, files: { 'index.html': 'two' } })
+  assert.deepEqual([next.code, done.at(-1), done.length], [200, ['a', 'reload'], 3])
+  assert.equal((await post('dashboards/clock', { version, files: { 'index.html': 'three' } })).code, 409)
+  assert.equal((await post('dashboards/clock/back', { version: next.body.version, to: version })).code, 200)
+  assert.equal(done.length, 4)
+  const settings = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual([settings.mine, settings.screens[0].dashboard, settings.screens[1].name, statSync(file).mode & 0o777, existsSync(`${file}.new`)], ['stays', 'clock', 'Bed', 0o600, false])
+  const lists = await Promise.all(['screens', 'dashboards', 'dashboards/clock/versions'].map((path) => manage('GET', `/api/${path}`, '')))
+  assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 1], [200, 3]])
+  assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], problem: 'Not connected to a thing.' }])
+  assert.ok(!JSON.stringify(lists).includes(key))
+  for (const [method, path] of [['GET', 'nope'], ['DELETE', 'screens/a'], ['POST', 'dashboards'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
+  rmSync(root, { recursive: true })
+})

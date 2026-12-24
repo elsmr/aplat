@@ -1,21 +1,22 @@
 /** Runs the server in Electron with a pretend screen that is a real browser page. */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { createSocket } from 'node:dgram'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { connect } from 'node:net'
+import { connect, createServer as createListener } from 'node:net'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
-import { BrowserWindow, app, nativeImage } from 'electron'
+import { BrowserWindow, app, nativeImage, session } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { blank, pasteColours } from '../src/areas.ts'
-import { homeAssistant } from '../src/connections/home-assistant/source.ts'
-import { norish } from '../src/connections/norish/source.ts'
 import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
-import { readAllowed } from '../src/things/allowed.ts'
+import { readSettings } from '../src/settings.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
 
@@ -112,12 +113,108 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
   setTimeout(end, after)
 })
 
+type Command = (path: string, body?: object, headers?: object) => Promise<{ code: number, body: any }>
+
+const dashboards = async (command: Command, pageOf: (id: string) => WebContents, file: string) => {
+  const content = (name: string) => ({
+    'dashboard.json': JSON.stringify({ name, needs: { light: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } }),
+    'index.html': `<link rel="stylesheet" href="look.css"><body><script src="page.js"></script>`,
+    'look.css': 'body { background: #fff }',
+    'page.js': `shown = '${name}'; views = []; home.listen((view) => views.push(view))`,
+  })
+  const first = (await command('dashboards/one', { version: null, files: content('One') })).body.version
+  assert.equal((await command('dashboards/two', { version: null, files: content('Two') })).code, 200)
+  const inPage = async (id: string, code: string) => pageOf(id)?.mainFrame.executeJavaScript(code).catch(() => null)
+  const shows = (id: string, name: string) => until(`${id} shows ${name}`, async () => await inPage(id, `typeof shown === 'string' && shown`) === name, 2000)
+  const choose = (id: string, dashboard: string | null) => command(`screens/${id}`, { dashboard })
+  await Promise.all([choose('left', 'one'), choose('right', 'two')])
+  await Promise.all([shows('left', 'One'), shows('right', 'Two')])
+  const others = ['touched', 'escape'].map((id) => pageOf(id))
+  const start = performance.now()
+  assert.deepEqual((await Promise.all([choose('left', 'two'), choose('right', 'one')])).map(({ code }) => code), [200, 200])
+  await Promise.all([shows('left', 'Two'), shows('right', 'One')])
+  const took = Math.round(performance.now() - start)
+  assert.ok(took < 2000, `${took} ms`)
+  assert.deepEqual(['touched', 'escape'].map((id) => pageOf(id)), others)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).screens.slice(-2).map(({ dashboard }: { dashboard: string }) => dashboard), ['two', 'one'])
+  console.log(`ok: two screens swap dashboards without a restart, in ${took} ms`)
+
+  await until('the light arrives under the name of the dashboard', () => inPage('right', 'views.at(-1)?.things.light?.level === 50'))
+  assert.deepEqual(await inPage('right', '[Object.keys(views.at(-1).things), getComputedStyle(document.body).backgroundColor]'), [['light'], 'rgb(255, 255, 255)'])
+  assert.deepEqual(await inPage('left', 'views.at(-1).things'), {})
+  assert.deepEqual(await inPage('left', `home.act('light', 'dim', 1).catch(({ message }) => message)`), 'This page may not do that.')
+  const listed = (await command('dashboards')).body.map(({ id, needs }: { id: string, needs: { name: string, problem: string | null }[] }) => [id, needs.map(({ problem }) => problem)])
+  assert.deepEqual(listed, [['one', [null, 'Not connected to a thing.']], ['two', Array(2).fill('Not connected to a thing.')]])
+  console.log('ok: a dashboard sees only what the owner connected, by its own names')
+
+  let heard = 0
+  const elsewhere = createListener((socket) => { heard++; socket.on('error', () => {}).destroy() }).listen(0)
+  const calls = createSocket('udp4', () => { heard++ }).bind(0)
+  await Promise.all([once(elsewhere, 'listening'), once(calls, 'listening')])
+  const host = `127.0.0.1:${(elsewhere.address() as AddressInfo).port}`
+  const { netLog } = session.fromPartition('screen-right:one')
+  await netLog.startLogging(`${file}.log`)
+  const flee = `(async () => {
+    const add = (tag, more) => document.body.append(Object.assign(document.createElement(tag), more))
+    add('img', { src: 'http://${host}/a' })
+    add('script', { src: 'http://${host}/b' })
+    add('iframe', { src: 'http://${host}/c' })
+    add('link', { rel: 'preconnect', href: 'http://${host}' })
+    add('link', { rel: 'stylesheet', href: 'http://${host}/d' })
+    add('link', { rel: 'dns-prefetch', href: 'http://from-' + location.port + '.invalid' })
+    navigator.sendBeacon('http://${host}/e', 'x')
+    try { new WebSocket('ws://${host}') } catch {}
+    try {
+      const call = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${calls.address().port}' }, { urls: 'turn:${host}?transport=tcp', username: 'a', credential: 'b' }] })
+      call.createDataChannel('x')
+      await call.setLocalDescription(await call.createOffer())
+    } catch {}
+    const form = Object.assign(document.createElement('form'), { action: 'http://${host}/f', method: 'POST' })
+    document.body.append(form)
+    const failed = await Promise.all(['http://${host}/g', 'http://two.localhost:${PORT}/index.html', 'http://127.0.0.1:${PORT}/api/screens', 'http://localhost:${PORT}/api/screens'].map((to) => fetch(to, { mode: 'no-cors' }).then(() => 'loaded', () => 'refused')))
+    form.submit()
+    setTimeout(() => { location = 'http://${host}/h' }, 200)
+    return failed
+  })()`
+  assert.deepEqual(await inPage('right', flee), Array(4).fill('refused'))
+  await wait(2500)
+  assert.equal(heard, 0, 'nothing leaves a dashboard')
+  assert.equal(await inPage('right', 'location.href'), `http://one.localhost:${PORT}/`)
+  await pageOf('touched').mainFrame.executeJavaScript(flee).catch(() => {})
+  await until('the same page elsewhere does get out', () => heard >= 6)
+  await netLog.stopLogging()
+  const names = readFileSync(`${file}.log`, 'utf8')
+  assert.deepEqual([PORT, PAGES].map((port) => names.includes(`from-${port}.invalid`)), [false, true], 'a dashboard looks up no name')
+  elsewhere.close()
+  calls.close()
+  assert.deepEqual((await Promise.all([command('screens', undefined, { origin: `http://one.localhost:${PORT}` }), command('screens', undefined, { 'sec-fetch-site': 'cross-site' })])).map(({ code }) => code), [404, 404])
+  console.log(`ok: a dashboard cannot reach another origin, a page without the policy got out ${heard} times`)
+
+  const [before, away] = [pageOf('left'), pageOf('right')]
+  const second = (await command('dashboards/one', { version: first, files: { 'page.js': `shown = 'Newer'` } })).body.version
+  await shows('right', 'Newer')
+  assert.ok(pageOf('left') === before && pageOf('right') !== away, 'only the screen that shows it loads again')
+  const refused = await command('dashboards/one', { version: first, files: { 'page.js': `shown = 'Never'` } })
+  assert.deepEqual([refused.code, await inPage('right', 'shown')], [409, 'Newer'])
+  assert.equal((await command('dashboards/one/back', { version: second, to: first })).code, 200)
+  await shows('right', 'One')
+  assert.equal((await command('dashboards/one/versions')).body.length, 3)
+  console.log('ok: a save with an old version is refused, and going back works')
+
+  const { id, name, key, isOnline } = (await command('screens/left', { name: 'Hall' })).body
+  assert.deepEqual([id, name, key, isOnline, pageOf('left') === before], ['left', 'Hall', undefined, false, true])
+  assert.equal((await choose('left', null)).code, 200)
+  await until('the url is back', () => pageOf('left')?.getURL() === `http://127.0.0.1:${PAGES}/touched`)
+  console.log('ok: another name changes only the name, and without a dashboard the url is back')
+}
+
 const run = async () => {
   await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
   const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
-  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false, panel: PANEL })
+  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id) })
   const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
-  const small = { ...screen('small'), panel: panels.trmnl }
+  const small = { ...screen('small'), model: 'trmnl' }
+  const [left, right] = ['left', 'right'].map((id) => ({ ...screen(id), url: url('touched') }))
   const home = await pretendHome()
   const kitchen = await pretendNorish()
   const folder = mkdtempSync(`${tmpdir()}/live-`)
@@ -125,12 +222,17 @@ const run = async () => {
     writeFileSync(`${folder}/${name}.json`, JSON.stringify(secret))
     return `${folder}/${name}.json`
   }
-  const connections = new Map([
-    ['house', { source: homeAssistant, settings: null, access: accessTo('home', { url: home.url, token: TOKEN }) }],
-    ['kitchen', { source: norish, settings: null, access: accessTo('norish', { url: kitchen.url, key: KEY }) }],
-  ])
-  const allowed = readAllowed({ lamp: { from: 'house', id: 'light.lamp', can: ['switch', 'dim'] }, other: { from: 'house', id: 'light.other' }, weather: { from: 'house', id: 'weather.town' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] }, dinners: { from: 'kitchen', id: 'meals', can: ['recipe'] } }, connections)
-  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away, small], pretend: { ...screen('pretend'), url: url('storm'), home: true }, things: { connections, mayChange: true, allowed } })
+  const connections = {
+    house: { kind: 'home-assistant', access: accessTo('home', { url: home.url, token: TOKEN }) },
+    kitchen: { kind: 'norish', access: accessTo('norish', { url: kitchen.url, key: KEY }) },
+  }
+  const things = { lamp: { from: 'house', id: 'light.lamp', can: ['switch', 'dim'] }, other: { from: 'house', id: 'light.other' }, weather: { from: 'house', id: 'weather.town' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] }, dinners: { from: 'kitchen', id: 'meals', can: ['recipe'] } }
+  const file = `${folder}/screens.json`
+  writeFileSync(file, JSON.stringify({
+    port: PORT, screens: [touched, down, escape, away, small, left, right].map((one) => ({ ...one, key: one.key.toString('hex') })),
+    pretend: { url: url('storm'), home: true }, connections, things, mayChange: true, dashboards: { one: { light: 'lamp' } },
+  }))
+  const { screens } = await serve(readSettings(readFileSync(file, 'utf8')), file)
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
   const pictureOf = async (id: string, what: string, headers = {}) => {
@@ -139,6 +241,12 @@ const run = async () => {
     const isPng = answer.headers.get('content-type') === 'image/png'
     return { code: answer.status, different: answer.headers.get('x-different-pixels'), text: isPng ? '' : body.toString(), bits: isPng ? pasteColours(PANEL, blank(PANEL), WHOLE, nativeImage.createFromBuffer(body).toBitmap()) : null }
   }
+  const command = async (path: string, body?: object, headers = {}) => {
+    const answer = await fetch(`http://127.0.0.1:${PORT}/api/${path}`, { headers, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+    return { code: answer.status, body: answer.headers.get('content-type') === 'application/json' ? await answer.json() : null }
+  }
+  await dashboards(command, pageOf, file)
+
   /** `executeJavaScript` of the whole page waits until everything has loaded. */
   const inPage = (code: string) => pageOf('pretend').mainFrame.executeJavaScript(code)
   const window = new BrowserWindow({ show: false, width: 1400, height: 1120, webPreferences: { offscreen: true, backgroundThrottling: false } })

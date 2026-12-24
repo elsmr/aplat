@@ -2,19 +2,23 @@ import { randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
+import { dirname, resolve } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
+import { isDashboard } from './dashboards/dashboard.ts'
+import { openStore } from './dashboards/store.ts'
+import { openManager } from './manager.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import type { Screen, Settings } from './settings.ts'
+import { connect } from './things/allowed.ts'
 import { openThings } from './things/things.ts'
-import type { Things } from './things/things.ts'
 import { HOLD, follow, hold, letGo, noHand, readTouches } from './touch.ts'
 import type { Finger } from './touch.ts'
 import { watch } from './watch.ts'
@@ -37,12 +41,28 @@ type Said = Exclude<FromScreen, Hello>
 const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
 
 /** Only a browser on this computer that asked for this computer by name. */
-const isLocal = ({ socket, headers }: IncomingMessage, port: number) =>
+const isLocal = ({ socket, headers }: IncomingMessage, port: number, names = ['127.0.0.1', 'localhost']) =>
   ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(socket.remoteAddress ?? '')
-  && [`127.0.0.1:${port}`, `localhost:${port}`].includes(headers.host ?? '')
+  && names.map((name) => `${name}:${port}`).includes(headers.host ?? '')
+
+/**
+ * Every dashboard has a name of its own under localhost. Chromium takes each of those for another site: another process, other
+ * cookies and storage, and a request to another one counts as from elsewhere. A port of its own would still share its cookies.
+ */
+const hostOf = (dashboard: string) => `${dashboard}.localhost`
+const addressOf = ({ dashboard, url }: Screen, port: number) => (dashboard ? `http://${hostOf(dashboard)}:${port}/` : url!)
+/** A dashboard loads only itself. Pictures of things come as data. It gets no service worker, which would keep showing an old version. */
+const ONLY_ITSELF = {
+  'content-security-policy': "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'",
+  'x-content-type-options': 'nosniff',
+}
+
+type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void) => ReturnType<typeof openPage>
+type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
 /** One screen: its page, and the connection when there is one. */
-const openScreen = (screen: Screen, home: Things | null) => {
+const openScreen = (first: Screen, open: Open) => {
+  let screen = first
   const say = (text: string) => log(screen.id, text)
   let picture: Picture | null = null
   let ink = newInk(screen.panel)
@@ -54,6 +74,8 @@ const openScreen = (screen: Screen, home: Things | null) => {
   let quiet: NodeJS.Timeout | undefined
   let overdue: NodeJS.Timeout | undefined
   let isLooking = false
+  let lastSeen: Date | null = null
+  let lastStatus: Status | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
 
   const update = () => {
@@ -82,7 +104,12 @@ const openScreen = (screen: Screen, home: Things | null) => {
     say('The screen does not say that it is done')
     socket?.terminate()
   }
-  const page = openPage(screen, (newest) => { picture = newest; update() }, say, screen.home ? home : null)
+  const openIt = () => open(screen, (newest) => { picture = newest; update() }, say)
+  let page = openIt()
+  const reload = () => {
+    page.close()
+    page = openIt()
+  }
   const move = (next: ReturnType<typeof follow>) => {
     clearTimeout(held)
     hand = next.hand
@@ -128,8 +155,19 @@ const openScreen = (screen: Screen, home: Things | null) => {
   }
 
   return {
-    ...screen,
-    page: page.contents,
+    id: screen.id,
+    key: screen.key,
+    panel: screen.panel,
+    page: () => page.contents(),
+    reload,
+    /** Takes another name or page. With only another name the page stays as it is. */
+    become: ({ name, dashboard, url, home }: Screen) => {
+      const isOther = dashboard !== screen.dashboard || url !== screen.url || home !== screen.home
+      screen = { ...screen, name, dashboard, url, home }
+      if (isOther) reload()
+    },
+    /** For the manager, so without the key. */
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus }),
     sent: () => ink.standing,
     look,
     touch,
@@ -150,6 +188,7 @@ const openScreen = (screen: Screen, home: Things | null) => {
       session = isKnown ? session : randomInt(1, 2 ** 32)
       ink = isKnown ? resume(ink) : newInk(screen.panel)
       socket = newest
+      lastSeen = new Date()
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
       update()
@@ -164,6 +203,7 @@ const openScreen = (screen: Screen, home: Things | null) => {
     },
     hear: (from: WebSocket, said: Said) => {
       if (from !== socket) return
+      lastSeen = new Date()
       if (said.kind === 'done') {
         ink = finish(ink, said.number)
         stopWaiting()
@@ -173,12 +213,16 @@ const openScreen = (screen: Screen, home: Things | null) => {
       if (said.kind === 'touch') touch(said.fingers)
       if (said.kind === 'read') answer(said)
       if (said.kind === 'button') page.act({ kind: 'press', which: said.which })
-      if (said.kind === 'status') say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
+      if (said.kind === 'status') {
+        const { kind, ...status } = said
+        lastStatus = status
+        say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
+      }
     },
   }
 }
 
-type OpenScreen = ReturnType<typeof openScreen>
+export type OpenScreen = ReturnType<typeof openScreen>
 
 const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   const nonce = newNonce()
@@ -210,11 +254,27 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   socket.send(challenge(nonce))
 }
 
-export const serve = async ({ port, screens, pretend, things }: Settings) => {
-  const home = things && openThings(things, log)
-  const real = screens.map((screen) => openScreen(screen, home))
-  const pretended = pretend && openScreen(pretend, home)
+/** `file` is where the settings came from. The dashboards are in a folder next to it. */
+export const serve = async ({ port, screens, pretend, things, rights }: Settings, file: string) => {
+  const home = openThings(things ?? { connections: new Map(), allowed: new Map(), mayChange: false }, log)
+  const store = openStore(resolve(dirname(file), 'dashboards'))
+  store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
+  const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, rights.get(dashboard) ?? new Map(), things?.allowed ?? new Map())
+  const open: Open = (screen, show, say) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
+    if (!screen.dashboard) return screen.home ? home : null
+    try {
+      const { allowed, needs } = connected(screen.dashboard, (await store.read(screen.dashboard)).needs)
+      for (const { name, problem } of needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
+      return home.only(allowed)
+    } catch (error) {
+      say((error as Error).message)
+      return home.only(new Map())
+    }
+  })
+  const real = screens.map((screen) => openScreen(screen, open))
+  const pretended = pretend && openScreen(pretend, open)
   const all = pretended ? [...real, pretended] : real
+  const manage = openManager({ file, store, screens: all, connected })
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {
@@ -225,8 +285,19 @@ export const serve = async ({ port, screens, pretend, things }: Settings) => {
     const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
+    const dashboard = host?.split('.localhost:')[0]
     try {
+      if (isDashboard(dashboard) && isLocal(request, port, [hostOf(dashboard)])) {
+        const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
+        const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
+        const found = isRefused ? null : await store.file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
+        return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
+      }
       if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (request.url?.startsWith('/api/')) {
+        const { code, body } = await manage(request.method!, request.url, request.method === 'POST' ? await text(request) : '')
+        return answer(code, 'application/json', JSON.stringify(body))
+      }
       if (pretend && route === 'GET /pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
       if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex'), panel: pretend.panel }))
       if (screen && route === 'GET page.png') return answer(200, 'image/png', png(screen.panel, await screen.now()))
