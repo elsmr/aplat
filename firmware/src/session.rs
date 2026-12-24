@@ -17,7 +17,9 @@ use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
 use embedded_io_async::{ErrorType, Read, Write};
 use esp_hal::rng::Rng;
 use log::info;
-use protocol::{Bytes, FromServer, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer};
+use protocol::{
+    Bytes, FromServer, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touch,
+};
 
 use crate::{
     page::{Frame, Ticket},
@@ -28,6 +30,8 @@ const FIRMWARE: &str = env!("CARGO_PKG_VERSION");
 const ANSWER_WITHIN: Duration = Duration::from_secs(8);
 /// The server pings after 15 seconds of silence.
 const LONGEST_SILENCE: Duration = Duration::from_secs(45);
+/// For what a person does, which has to reach the network sooner than the rest.
+const ACKNOWLEDGE_WITHIN: Duration = Duration::from_secs(5);
 const JOIN_WITHIN: Duration = Duration::from_secs(20);
 const STATUS_EVERY: Duration = Duration::from_secs(60);
 const LONGEST_CONTROL: usize = 125;
@@ -318,7 +322,12 @@ async fn send(
     loop {
         match select3(pong.wait(), events.receive(), status.next()).await {
             Either3::First(payload) => send_frame(writer, FrameType::Pong, &payload).await?,
-            Either3::Second(Event::Input(message)) => send_message(writer, message).await?,
+            Either3::Second(Event::Input(message)) => {
+                send_message(writer, message).await?;
+                if matches!(message, ToServer::Touch(Touch::Up(_))) {
+                    in_time(writer.flush()).await?;
+                }
+            }
             Either3::Second(Event::Done(ticket)) if ticket.session == session => {
                 let number = ticket.number;
                 send_message(writer, ToServer::Done { number }).await?
@@ -370,9 +379,13 @@ async fn send_frame(
     let body = &mut packet[start..end];
     body.copy_from_slice(payload);
     header.mask(body, 0);
-    writer
-        .write_all(&packet[..end])
+    in_time(writer.write_all(&packet[..end])).await
+}
+
+async fn in_time<E>(sent: impl Future<Output = Result<(), E>>) -> Result<(), Lost> {
+    with_timeout(ACKNOWLEDGE_WITHIN, sent)
         .await
+        .map_err(|_| Lost::Silent)?
         .map_err(|_| Lost::Closed)
 }
 
