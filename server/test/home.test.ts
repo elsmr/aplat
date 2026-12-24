@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+import { readEntities, readEvents } from '../src/home-data.ts'
+import type { HomeData } from '../src/home-data.ts'
+import { followHome } from '../src/home.ts'
+import { TOKEN, pretendHome } from './pretend-home.ts'
+
+const until = async (isTrue: () => unknown, most = 8000) => {
+  const end = performance.now() + most
+  while (!isTrue()) {
+    assert.ok(performance.now() < end, `waited too long for ${isTrue}`)
+    await wait(20)
+  }
+}
+
+test('entities are added, changed and removed without touching the old ones', () => {
+  const old = readEntities({}, { a: { 'light.a': { s: 'on', a: { brightness: 5, effect: 'x' } }, 'light.b': { s: 'off' } } })
+  const now = readEntities(old, { c: { 'light.a': { '+': { a: { brightness: 9 } }, '-': { a: ['effect'] } }, 'light.unknown': { '+': { s: 'on' } } }, r: ['light.b'] })
+  assert.deepEqual(now, { 'light.a': { state: 'on', attributes: { brightness: 9 } } })
+  assert.deepEqual(old['light.a'].attributes, { brightness: 5, effect: 'x' })
+})
+
+test('events keep only what a page shows', () => {
+  assert.deepEqual(readEvents([{ summary: 'Dinner', start: '2026-12-25', end: '2026-12-26', description: 'secret', location: null }]),
+    [{ title: 'Dinner', start: '2026-12-25', end: '2026-12-26', place: '' }])
+})
+
+test('follows a home, only what was asked for, through a restart', { timeout: 30_000 }, async (t) => {
+  const first = await pretendHome()
+  first.broken.add('calendar/event/subscribe')
+  const wanted = ['light.lamp', 'weather.town', 'calendar.family']
+  let data!: HomeData
+  const said: string[] = []
+  followHome({ url: `${first.url}/`, token: TOKEN }, wanted, (now) => { data = now }, (text) => said.push(text))
+  await until(() => data?.hourly['weather.town'])
+  assert.deepEqual(Object.keys(data.entities).toSorted(), wanted.toSorted())
+  assert.equal(data.entities['light.lamp'].attributes.brightness, 128)
+  assert.deepEqual([data.daily['weather.town'][0].temperature, data.hourly['weather.town'][0].temperature], [1, 2])
+  assert.equal(data.events['calendar.family'], undefined)
+  first.broken.clear()
+  await until(() => data.events['calendar.family']?.[0].title === 'Dinner')
+
+  first.set('light.lamp', 'off')
+  await until(() => data.entities['light.lamp'].state === 'off')
+  await first.stop()
+  await until(() => data.isAway)
+  assert.ok(data.at && data.entities['light.lamp'].state === 'off' && data.events['calendar.family'], 'the last data stays')
+
+  const second = await pretendHome(first.port)
+  await until(() => !data.isAway)
+  assert.equal(data.entities['light.lamp'].state, 'on')
+  await until(() => second.heard.filter(({ type }) => type.includes('subscribe')).length === 4)
+  second.set('light.lamp', 'on', { brightness: 77 })
+  await until(() => data.entities['light.lamp'].attributes.brightness === 77)
+  assert.ok(!said.join().includes(TOKEN))
+  assert.ok(![...first.heard, ...second.heard].some(({ type }) => type === 'call_service'))
+  t.after(() => second.stop())
+})
+
+test('stops asking when the token is wrong', async () => {
+  const home = await pretendHome()
+  const said: string[] = []
+  followHome({ url: home.url, token: 'wrong-token' }, ['light.lamp'], () => {}, (text) => said.push(text))
+  await until(() => said.length)
+  await wait(2500)
+  assert.deepEqual(said, ['Home Assistant refuses the token. Correct it and start the server again'])
+  assert.equal(home.heard.length, 1)
+  await home.stop()
+})
+
+test('lists what can go on a page, and nothing about people or locks', async () => {
+  const home = await pretendHome()
+  const file = `${await mkdtemp(`${tmpdir()}/home-`)}/home.json`
+  const list = async (access: unknown) => {
+    await writeFile(file, typeof access === 'string' ? access : JSON.stringify(access))
+    return new Promise<{ code: unknown, out: string, problem: string }>((resolve) => {
+      execFile(process.execPath, [new URL('../src/home-list.ts', import.meta.url).pathname, file], (error, out, problem) => resolve({ code: error?.code ?? 0, out, problem }))
+    })
+  }
+  const good = await list({ url: home.url, token: TOKEN })
+  assert.equal(good.out.trim(), `areas
+  Kitchen
+
+light
+  (no area) | Other lamp | light.other (hidden)
+  Kitchen | Lamp | light.lamp
+
+weather
+  (no area) | (no name) | weather.town
+
+calendar
+  (no area) | Family | calendar.family`)
+  assert.ok(home.heard.every(({ type }) => ['auth', 'supported_features', 'get_states'].includes(type) || type.endsWith('_registry/list')))
+  assert.match((await list({ url: home.url, token: 'wrong-token' })).problem, /refuses the token/)
+  const broken = await list(`{ "token": "${TOKEN}"`)
+  assert.ok(broken.code === 1 && broken.problem.includes('must be a file like') && !broken.problem.includes(TOKEN))
+  await home.stop()
+  assert.match((await list({ url: home.url, token: TOKEN })).problem, /does not answer/)
+})
