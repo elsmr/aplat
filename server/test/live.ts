@@ -1,0 +1,170 @@
+/** Runs the server in Electron with a pretend screen that is a real browser page. */
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+import { setTimeout as wait } from 'node:timers/promises'
+import { BrowserWindow, app } from 'electron'
+import type { WebContents } from 'electron'
+import { WebSocket } from 'ws'
+import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
+import { macOf } from '../src/protocol.ts'
+import { serve } from '../src/server.ts'
+
+const PORT = 4189
+const PAGES = 4188
+const WHOLE = { x: 0, y: 0, width: WIDTH, height: HEIGHT }
+
+const TOUCHED = `<body style="margin:0;height:1404px;overflow:hidden;background:#fff;touch-action:none"><img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E"><script>
+  events = []
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click', 'keydown']) addEventListener(type, (event) => {
+    events.push(type === 'keydown' ? event.key : [type, event.clientX, event.clientY, event.buttons].join(' '))
+    if (type === 'pointermove') document.body.style.background = '#' + (event.clientX % 2 ? '000' : 'fff')
+  })
+</script>`
+const STORM = `<body style="margin:0;overflow:hidden;background:#fff;font:40px serif"><script>
+  const any = (n) => Math.floor(Math.random() * n)
+  storm = true
+  for (let i = 0; i < 60; i++) document.body.append(document.createElement('div'))
+  const change = () => {
+    for (let i = 0; i < 6; i++) {
+      const box = document.querySelectorAll('div')[any(60)]
+      box.textContent = any(2) ? 'storm ' + any(1000) : ''
+      box.style = 'position:absolute;left:' + any(1800) + 'px;top:' + any(1380) + 'px;width:' + any(500) + 'px;height:' + any(300) + 'px;color:#888;background:' + ['#000', '#fff', '#777', '#999', 'linear-gradient(#000, #fff)'][any(5)]
+    }
+    if (storm) requestAnimationFrame(change)
+  }
+  change()
+</script>`
+const ESCAPE = `<body style="background:#fff"><script>
+  tried = (async () => {
+    const opened = window.open('/storm')
+    const permission = await Notification.requestPermission()
+    alert('not shown')
+    setTimeout(() => { location = 'http://localhost:${PAGES}/storm' })
+    return { opened: opened !== null, permission, node: typeof require + typeof process }
+  })()
+</script>`
+
+let isDown = true
+const pages = createServer(({ url }, response) => {
+  if (url === '/away') return response.writeHead(302, { location: `http://localhost:${PAGES}/storm` }).end()
+  if (url === '/down' && isDown) return response.writeHead(502).end('down')
+  response.writeHead(200, { 'content-type': 'text/html' }).end({ '/touched': TOUCHED, '/escape': ESCAPE }[url!] ?? STORM)
+})
+
+const until = async (what: string, isTrue: () => unknown, most = 10_000) => {
+  const end = performance.now() + most
+  while (!await isTrue()) {
+    assert.ok(performance.now() < end, `waited too long: ${what}`)
+    await wait(50)
+  }
+}
+
+const truth = async (page: WebContents) => pasteColours(blank(), WHOLE, (await page.capturePage()).toBitmap())
+const canvasOf = async (window: BrowserWindow) => {
+  const bits: string = await window.webContents.executeJavaScript(`(() => {
+    const pixels = new Uint32Array(ink.getImageData(0, 0, ${WIDTH}, ${HEIGHT}).data.buffer)
+    const bits = new Uint8Array(pixels.length / 8)
+    pixels.forEach((pixel, i) => { if (pixel & 0xff) bits[i >> 3] |= 0x80 >> (i & 7) })
+    return bits.toBase64()
+  })()`.replace('ink.getImageData', `document.querySelector('canvas').getContext('2d').getImageData`))
+  return Buffer.from(bits, 'base64')
+}
+const isSame = async (window: BrowserWindow, page: WebContents) => (await canvasOf(window)).equals(await truth(page))
+
+/** Connects like a real screen. Resolves with the kinds of the messages that came back before `after` ms or the end. */
+const knock = (id: string, key: Buffer, options = {}, after = 700) => new Promise<{ kinds: number[], isOpen: boolean }>((resolve) => {
+  const kinds: number[] = []
+  const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`, options)
+  const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN }); socket.terminate() }
+  socket.on('error', () => {})
+  socket.on('close', end)
+  socket.on('message', (data: Buffer) => {
+    kinds.push(data[0])
+    if (data[0] !== 1) return
+    const nonce = randomBytes(32)
+    socket.send(Buffer.concat([Buffer.of(2, 1, id.length), Buffer.from(id), Buffer.of(0), nonce, macOf('screen', key, data.subarray(2), nonce)]))
+  })
+  setTimeout(end, after)
+})
+
+const run = async () => {
+  await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
+  const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
+  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id) })
+  const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
+  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm') } })
+  const pageOf = (id: string) => screens.find((one) => one.id === id)!.page
+
+  const window = new BrowserWindow({ show: false, width: 1400, height: 1120, webPreferences: { offscreen: true, backgroundThrottling: false } })
+  const state = () => window.webContents.executeJavaScript(`document.querySelector('#state').textContent`)
+  await window.loadURL(`http://127.0.0.1:${PORT}/pretend`)
+  await until('pretend screen connects', async () => (await state()).startsWith('Connected'))
+  await wait(6000)
+  const storm = pageOf('pretend')
+  await storm.executeJavaScript('storm = false')
+  await until('the ink is the page', () => isSame(window, storm))
+  assert.ok((await truth(storm)).some((byte) => byte !== 0xff))
+  assert.equal(await window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.mistakes`), undefined)
+  console.log('ok: after a storm the ink is the page, pixel for pixel')
+
+  await storm.executeJavaScript('storm = true; change()')
+  await wait(500)
+  await window.reload()
+  await wait(1500)
+  storm.forcefullyCrashRenderer()
+  await wait(700)
+  const kept = await canvasOf(window)
+  assert.ok(kept.some((byte) => byte !== 0xff))
+  await until('the page is back', () => storm.executeJavaScript('storm').catch(() => false))
+  await wait(1000)
+  await storm.executeJavaScript('storm = false')
+  await until('the ink is the page again', () => isSame(window, storm))
+  console.log('ok: heals after a reload of the pretend screen and a crash of the page')
+
+  await storm.loadURL(url('touched'))
+  await until('the ink is the touch page', () => isSame(window, storm))
+  const box = await window.webContents.executeJavaScript(`(({ x, y, width }) => ({ x, y, scale: width / ${WIDTH} }))(document.querySelector('canvas').getBoundingClientRect())`)
+  const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number) =>
+    window.webContents.sendInputEvent({ type, x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), button: 'left', clickCount: 1 })
+  mouse('mouseDown', 100, 100)
+  for (let x = 100; x <= 800; x += 50) { mouse('mouseMove', x, 100); await wait(30) }
+  mouse('mouseUp', 800, 100)
+  for (const keyCode of ['Left', 'Right', 'Escape']) window.webContents.sendInputEvent({ type: 'keyDown', keyCode })
+  await until('the buttons arrive', () => storm.executeJavaScript(`events.includes('Escape')`))
+  const events: string[] = await storm.executeJavaScript('events')
+  const kinds = events.map((event) => event.split(' ')[0])
+  assert.equal(kinds[0], 'pointerdown')
+  assert.ok(kinds.filter((kind) => kind === 'pointermove').length > 8, 'moves arrive')
+  assert.ok(events.every((event) => !event.startsWith('pointermove') || event.endsWith(' 1')), 'the button is held during moves')
+  assert.ok(!kinds.includes('pointercancel'), 'a swipe over a picture is not a drag')
+  assert.deepEqual(kinds.slice(-5), ['pointerup', 'click', 'ArrowLeft', 'ArrowRight', 'Escape'])
+  const [, x, y] = events.at(-5)!.split(' ').map(Number)
+  assert.ok(Math.abs(x - 800) < 3 && Math.abs(y - 100) < 3, 'the finger ends where the mouse does')
+  await until('the ink is the page after touch', () => isSame(window, storm))
+  console.log('ok: a swipe and the buttons reach the page')
+
+  assert.deepEqual(await knock('touched', randomBytes(32)), { kinds: [1], isOpen: false })
+  assert.deepEqual(await knock('nobody', touched.key), { kinds: [1], isOpen: false })
+  assert.deepEqual(await knock('touched', touched.key, { origin: `http://127.0.0.1:${PORT}` }), { kinds: [1], isOpen: false })
+  assert.deepEqual(await knock('touched', touched.key, { origin: 'http://elsewhere' }), { kinds: [], isOpen: false })
+  assert.deepEqual(await knock('touched', touched.key), { kinds: [1, 3, 4, 4, 4, 4, 4, 4, 4, 4], isOpen: true })
+  const [older, newer] = await Promise.all([knock('touched', touched.key, {}, 900), wait(300).then(() => knock('touched', touched.key))])
+  assert.deepEqual([older.isOpen, newer.isOpen], [false, true])
+  console.log('ok: a wrong key, an unknown id and a browser are refused, the newest connection wins')
+
+  assert.deepEqual((await knock('down', down.key)).kinds, [1, 3])
+  isDown = false
+  await until('the page that was down opens', () => pageOf('down').executeJavaScript('storm').catch(() => false), 70_000)
+  assert.equal((await knock('down', down.key)).kinds.length, 10)
+  assert.deepEqual((await knock('away', away.key)).kinds, [1, 3])
+  console.log('ok: a page that is down opens later, one that sends us elsewhere never does')
+
+  assert.deepEqual(await pageOf('escape').executeJavaScript('tried'), { opened: false, permission: 'denied', node: 'undefinedundefined' })
+  assert.equal(pageOf('escape').getURL(), url('escape'))
+  console.log('ok: a page cannot open windows, leave, get permissions or use Node')
+}
+
+app.disableHardwareAcceleration()
+app.dock?.hide()
+app.whenReady().then(run).then(() => app.exit(0), (error) => { console.error(error); app.exit(1) })

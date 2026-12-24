@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Pretend screen</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; background: #ddd; font: 15px system-ui }
+  canvas { width: min(96vw, calc((100vh - 70px) * 1872 / 1404)); background: #fff; touch-action: none }
+</style>
+<canvas width="1872" height="1404"></canvas>
+<div id="state">Connecting</div>
+<script type="module">
+const PANEL = 300
+const canvas = document.querySelector('canvas')
+const ink = canvas.getContext('2d', { willReadFrequently: true })
+const say = (text) => { document.querySelector('#state').textContent = text }
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const fromHex = (text) => Uint8Array.from(text.match(/../g), (byte) => parseInt(byte, 16))
+const text = new TextEncoder()
+const join = (...parts) => new Uint8Array(parts.flatMap((part) => [...part]))
+const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i])
+
+let socket = null
+let failures = 0
+let underWay = []
+
+const message = (size, write) => {
+  const view = new DataView(new ArrayBuffer(size))
+  write(view)
+  return view
+}
+const send = (data) => socket?.isWelcome && socket.readyState === WebSocket.OPEN && socket.send(data)
+
+/** An LZ4 block without the size in front. */
+const unpack = (data, size) => {
+  const out = new Uint8Array(size)
+  let [from, to] = [0, 0]
+  const more = (length) => {
+    if (length < 15) return length
+    let [sum, byte] = [length, 255]
+    while (byte === 255) sum += byte = data[from++]
+    return sum
+  }
+  while (from < data.length) {
+    const token = data[from++]
+    const plain = more(token >> 4)
+    out.set(data.subarray(from, from + plain), to)
+    from += plain
+    to += plain
+    if (from >= data.length) break
+    const back = data[from] | data[from + 1] << 8
+    from += 2
+    const end = to + more(token & 15) + 4
+    while (to < end) out[to] = out[to++ - back]
+  }
+  return out
+}
+
+const draw = ({ x, y, width, height }, bits) => {
+  const picture = ink.createImageData(width, height)
+  new Uint32Array(picture.data.buffer).forEach((_, i, pixels) => { pixels[i] = bits[i >> 3] & 0x80 >> (i & 7) ? 0xffffffff : 0xff000000 })
+  ink.putImageData(picture, x, y)
+}
+
+const showArea = async (from, view) => {
+  const [x, y, width, height] = [5, 7, 9, 11].map((at) => view.getUint16(at, true))
+  const area = { number: view.getUint32(1, true), x, y, width, height }
+  const touches = underWay.some((other) => x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height)
+  if (touches) canvas.dataset.mistakes = Number(canvas.dataset.mistakes ?? 0) + 1
+  underWay = [...underWay, area]
+  const data = new Uint8Array(view.buffer, 15)
+  const bits = view.getUint8(14) === 1 ? unpack(data, width / 8 * height) : data
+  if (view.getUint8(13) === 1) {
+    ink.fillStyle = '#fff'
+    ink.fillRect(x, y, width, height)
+  }
+  await wait(PANEL * (0.8 + Math.random() * 0.4))
+  if (from !== socket) return
+  draw(area, bits)
+  underWay = underWay.filter((other) => other !== area)
+  send(message(5, (done) => { done.setUint8(0, 5); done.setUint32(1, area.number, true) }))
+}
+
+const connect = async () => {
+  const { id, key } = await (await fetch('/pretend/key')).json()
+  const secret = await crypto.subtle.importKey('raw', fromHex(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const mac = async (from, first, second) => new Uint8Array(await crypto.subtle.sign('HMAC', secret, join(text.encode(from), first, second)))
+  const mine = crypto.getRandomValues(new Uint8Array(32))
+  const current = new WebSocket(`ws://${location.host}/screen`)
+  let theirs = null
+  current.binaryType = 'arraybuffer'
+  const closed = new Promise((resolve) => { current.onclose = ({ code }) => resolve(code) })
+  current.onmessage = async ({ data }) => {
+    const view = new DataView(data)
+    const kind = view.getUint8(0)
+    if (kind === 1 && view.getUint8(1) === 1) {
+      theirs = new Uint8Array(data, 2)
+      const [name, firmware] = [id, 'pretend'].map((part) => text.encode(part))
+      current.send(join([2, 1, name.length], name, [firmware.length], firmware, mine, await mac('screen', theirs, mine)))
+    }
+    if (kind === 3) {
+      const expected = mac('server', mine, theirs)
+      socket = current
+      underWay = []
+      current.isWelcome = true
+      if (!same(new Uint8Array(data, 1), await expected)) return current.close()
+      failures = 0
+      say('Connected. Mouse is touch, the arrow keys and Escape are the buttons.')
+    }
+    if (kind === 4 && current.isWelcome) showArea(current, view)
+  }
+  return closed
+}
+
+const stayConnected = async () => {
+  const code = await connect().catch(() => null)
+  if (code === 4000) return say('Open in another tab. Reload to use it here.')
+  const pause = [1, 2, 4, 8][failures++] ?? 10
+  say(`Away. Trying again in ${pause} s.`)
+  await wait(pause * 1000)
+  stayConnected()
+}
+stayConnected()
+
+const place = ({ clientX, clientY }) => {
+  const box = canvas.getBoundingClientRect()
+  const on = (value, size, most) => Math.max(0, Math.min(most - 1, Math.floor(value / size * most)))
+  return [on(clientX - box.left, box.width, 1872), on(clientY - box.top, box.height, 1404)]
+}
+const touch = (phase, [x, y]) => send(message(6, (view) => { view.setUint8(0, 6); view.setUint8(1, phase); view.setUint16(2, x, true); view.setUint16(4, y, true) }))
+let last = null
+canvas.onpointerdown = (event) => {
+  canvas.setPointerCapture(event.pointerId)
+  last = { at: performance.now(), place: place(event) }
+  touch(0, last.place)
+}
+canvas.onpointermove = (event) => {
+  const now = { at: performance.now(), place: place(event) }
+  if (!last || now.at - last.at < 1000 / 60 || same(now.place, last.place)) return
+  last = now
+  touch(1, last.place)
+}
+canvas.onpointerup = canvas.onpointercancel = (event) => {
+  if (last) touch(2, place(event))
+  last = null
+}
+addEventListener('keydown', ({ key }) => {
+  const which = ['ArrowLeft', 'ArrowRight', 'Escape'].indexOf(key)
+  if (which >= 0) send(Uint8Array.of(7, which))
+})
+setInterval(() => send(message(14, (view) => { view.setUint8(0, 8); view.setUint32(1, performance.now() / 1000, true) })), 60_000)
+</script>
+</html>
