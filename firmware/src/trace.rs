@@ -7,7 +7,8 @@ use log::info;
 
 use crate::board::still_alive;
 
-const CAPACITY: usize = 2048;
+/// The radio needs the memory more.
+const CAPACITY: usize = if cfg!(feature = "screen") { 1 } else { 2048 };
 const WORTH_NOTING_US: u32 = 100;
 
 #[derive(Clone, Copy)]

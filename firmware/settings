@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Writes the settings of a screen, and nothing else. Usage: ./settings <text file>
+set -euo pipefail
+image=$(mktemp)
+trap 'rm -f "$image"' EXIT
+(cd "$(dirname "$0")/../protocol" && cargo +stable run --quiet --example settings_image) <"$1" >"$image"
+. ~/export-esp.sh
+port=${PORT:-$(ls /dev/cu.wchusbserial* | head -1)}
+espflash write-bin --chip esp32s3 --port "$port" --baud 921600 --non-interactive 0x9000 "$image"

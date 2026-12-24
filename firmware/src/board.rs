@@ -3,7 +3,7 @@ use esp_hal::{
     delay::Delay,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, OutputPin},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{Peripherals, RTC_TIMER},
+    peripherals::{CPU_CTRL, FLASH, Peripherals, RTC_TIMER, TIMG0, WIFI},
     ram,
     rtc_cntl::{Rtc, RwdtStage, RwdtStageAction, reset_reason},
     spi::{
@@ -20,6 +20,10 @@ use static_cell::StaticCell;
 
 use crate::{touch::Touch, trace::Recorder};
 
+/// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
+const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
+/// Fast enough for commands and slow enough to read the answers.
+pub const COMMAND_CLOCK: Rate = Rate::from_mhz(10);
 const LOG_BAUD: u32 = 460_800;
 /// Longer than the screen may take to answer and than any single update.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -42,8 +46,17 @@ pub struct Board {
 pub struct Controls {
     pub left: Input<'static>,
     pub right: Input<'static>,
+    pub green: Input<'static>,
     /// Missing if the touch controller did not answer.
     pub touch: Option<Touch>,
+}
+
+/// What only a program with Wi-Fi uses.
+pub struct Radio {
+    pub wifi: WIFI<'static>,
+    pub timers: TIMG0<'static>,
+    pub second_core: CPU_CTRL<'static>,
+    pub flash: FLASH<'static>,
 }
 
 /// Switches the display off when dropped.
@@ -62,6 +75,12 @@ impl Board {
 
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn with_controls(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls) {
+        let (board, controls, _) = Self::with_radio(peripherals, spi_clock);
+        (board, controls)
+    }
+
+    /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
+    pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
         start_log(peripherals.UART0, peripherals.GPIO43);
         let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
             .expect("SPI clock out of range")
@@ -79,6 +98,7 @@ impl Board {
         let controls = Controls {
             left: Input::new(peripherals.GPIO5, input),
             right: Input::new(peripherals.GPIO4, input),
+            green: Input::new(peripherals.GPIO3, input),
             touch: Touch::start(
                 i2c,
                 output(peripherals.GPIO48, Level::Low),
@@ -101,7 +121,13 @@ impl Board {
                 _sd_card_cs: output(peripherals.GPIO14, Level::High),
             },
         };
-        (board, controls)
+        let radio = Radio {
+            wifi: peripherals.WIFI,
+            timers: peripherals.TIMG0,
+            second_core: peripherals.CPU_CTRL,
+            flash: peripherals.FLASH,
+        };
+        (board, controls, radio)
     }
 
     /// Returns the screen, which works for as long as the power handle is kept.
@@ -121,6 +147,14 @@ pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
         .bus()
         .apply_config(&spi_config(spi_clock))
         .expect("SPI clock out of range");
+}
+
+/// Runs the clock faster for a load of pixels, then back at the speed for commands.
+pub fn load_fast(screen: &mut Screen, load: impl FnOnce(&mut Screen) -> Result<()>) -> Result<()> {
+    set_spi_clock(screen, PIXEL_CLOCK);
+    let loaded = load(screen);
+    set_spi_clock(screen, COMMAND_CLOCK);
+    loaded
 }
 
 fn spi_config(clock: Rate) -> SpiConfig {

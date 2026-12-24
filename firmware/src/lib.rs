@@ -5,6 +5,14 @@ pub mod canvas;
 pub mod digits;
 pub mod display;
 pub mod frames;
+#[cfg(feature = "screen")]
+pub mod notice;
+#[cfg(feature = "screen")]
+pub mod page;
+#[cfg(feature = "screen")]
+pub mod session;
 pub mod stepped;
 pub mod touch;
 pub mod trace;
+#[cfg(feature = "screen")]
+pub mod wifi;

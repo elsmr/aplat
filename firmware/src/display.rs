@@ -187,13 +187,11 @@ impl Video<'_> {
     ///
     /// * `frame` - rows of eight pixels per byte, the left one in the high bit, 1 for white
     pub fn load(&mut self, frame: &[u8]) -> Result<()> {
-        let words = frame
-            .chunks_exact(usize::from(self.area.width) / 8)
-            .flat_map(|row| row.rchunks_exact(2))
-            .map(|pair| u16::from_be_bytes([pair[1], pair[0]]));
         let buffer = self.back_buffer();
         self.display.screen.load_into(buffer)?;
-        self.display.screen.load_bits(self.area, words)
+        self.display
+            .screen
+            .load_bits(self.area, mirrored_bits(frame, self.area.width))
     }
 
     /// Waits until the previous frame is done, then starts drawing the one last loaded.
@@ -225,4 +223,14 @@ pub(crate) fn mirrored(area: Area) -> Area {
         x: WIDTH - area.x - area.width,
         ..area
     }
+}
+
+/// * `rows` - eight pixels per byte, the left one in the high bit
+/// * `width` - of a row, a multiple of 16
+///
+/// Returns the words that `load_bits` takes for the mirrored area.
+pub(crate) fn mirrored_bits(rows: &[u8], width: u16) -> impl Iterator<Item = u16> {
+    rows.chunks_exact(usize::from(width) / 8)
+        .flat_map(|row| row.rchunks_exact(2))
+        .map(|pair| u16::from_be_bytes([pair[1], pair[0]]))
 }
