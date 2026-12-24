@@ -8,6 +8,7 @@ const WHITE: u8 = 4;
 const STEP_LEVELS: [u8; 5] = [0, 3, 6, 9, 15];
 pub const WHITE_LEVEL: u8 = 15;
 pub const CLEANED_LEVEL: u8 = 10;
+pub const DEEP_CLEANED_LEVEL: u8 = 12;
 const MOVE_COST: f32 = 0.12;
 /// Per update that a pixel should be black or white but still lacks some pushes.
 const UNFINISHED_COST: f32 = 0.1;

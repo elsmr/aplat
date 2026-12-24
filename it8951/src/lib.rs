@@ -16,5 +16,5 @@ pub use engine::{Engine, Scans};
 pub use link::Link;
 pub use screen::{Area, Gray, Mode};
 pub use spi::{Error, Observer, SpiLink};
-pub use steps::{Cell, Levels, Progress, step};
+pub use steps::{Cell, Levels, PUSHES_TO_CLEAN_DEEPLY, Progress, step};
 pub use waveform::{Push, table};

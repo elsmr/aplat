@@ -5,7 +5,7 @@ use e1003::{
     board::{Board, Result},
     digits::Digits,
     display::Display,
-    stepped::{HASTY_STEP, SteppedVideo},
+    stepped::{DEEP_CLEANING, HASTY_STEP, SteppedVideo},
     trace,
 };
 use esp_backtrace as _;
@@ -26,8 +26,11 @@ const CLIP: Area = Area {
 };
 const CELLS: usize = CLIP.width as usize * CLIP.height as usize / 8;
 /// Ends after about 8 minutes, so that the panel does not stay under voltage.
-const ROUNDS: u32 = 30;
-const PAUSE_MS: u32 = 2500;
+const ROUNDS: u32 = 20;
+const PAUSE_MS: u32 = 3500;
+const QUIET_MS: u32 = 1500;
+/// Updates at the end of a clip that clean deeply.
+const CLEANING_UPDATES: usize = 9;
 const FULL: Scans = Scans::new(26).unwrap();
 const NUMBER: Digits = Digits {
     x: CLIP.x + CLIP.width + 12,
@@ -91,12 +94,18 @@ fn show(mut display: Display) -> Result<()> {
 /// Returns tenths of updates per second.
 fn play(display: &mut Display, clip: &[[u8; 4]], pixels: &mut [Levels]) -> Result<u32> {
     let mut video = SteppedVideo::start(display, CLIP, pixels, HASTY_STEP)?;
+    let (clip, cleaning) = clip.split_at(clip.len() - CLEANING_UPDATES * CELLS);
     let updates = clip.chunks_exact(CELLS);
     let (from, count) = (trace::now_us(), updates.len() as u32);
     updates
         .into_iter()
         .try_for_each(|levels| video.play(levels))?;
     let took_ms = trace::now_us().wrapping_sub(from) / 1000;
+    Delay::new().delay_millis(QUIET_MS);
+    video.pace(DEEP_CLEANING);
+    cleaning
+        .chunks_exact(CELLS)
+        .try_for_each(|levels| video.play(levels))?;
     video.stop()?;
     Ok(count * 10_000 / took_ms)
 }

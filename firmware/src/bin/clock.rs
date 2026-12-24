@@ -13,9 +13,9 @@ use log::{error, info};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const CLOCKS_MHZ: [u32; 6] = [10, 13, 16, 20, 24, 27];
+const CLOCKS_MHZ: [u32; 3] = [20, 27, 40];
 const SAFE_MHZ: u32 = 4;
-const ROUNDS: u32 = 12;
+const ROUNDS: u32 = 40;
 const AREA: Area = Area {
     x: 0,
     y: 0,

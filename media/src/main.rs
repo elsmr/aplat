@@ -9,7 +9,7 @@ use source::Size;
 const USAGE: &str = "usage: media photo <in> <out> <width> <height>
        media video <in> <out> <width> <height> <fps> <start seconds> <seconds>
        media compare <in> <out> <start seconds> <seconds> <first> <second>
-       where first and second are plain, ahead or grays";
+       where first and second are plain, ahead or grays, or one of these with +deep";
 
 const CLIP: Size = Size {
     width: 640,
@@ -17,6 +17,8 @@ const CLIP: Size = Size {
 };
 const UPDATES_PER_SECOND: &str = "13.3";
 const UPDATES_TO_WHITE: usize = 5;
+/// Pixels get their long cleaning pulse in this many scattered groups, one after the other.
+const CLEANING_GROUPS: usize = 8;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
@@ -105,8 +107,17 @@ fn compare(input: &str, clip: &[&str], variants: [&str; 2]) -> Result<Vec<u8>, B
 }
 
 /// Returns for every pixel its level after each update, white and cleaned at the end.
+/// The last updates are for the long pulse.
 fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
-    let (lights, method): (&[f32], fn(&[f32]) -> Vec<u8>) = match variant {
+    let (method_name, is_deep) = match variant.strip_suffix("+deep") {
+        Some(name) => (name, true),
+        None => (variant, false),
+    };
+    let gamma = match method_name {
+        "grays" => dither::GRAYS_GAMMA,
+        _ => dither::GAMMA,
+    };
+    let (lights, method): (&[f32], fn(&[f32]) -> Vec<u8>) = match method_name {
         "plain" => (&[0.0, 1.0], steps::follow),
         "ahead" => (&[0.0, 1.0], steps::look_ahead),
         "grays" => (&steps::GRAY_LIGHT, steps::look_ahead_in_grays),
@@ -117,11 +128,12 @@ fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<d
     let frames: Vec<Vec<u8>> = gray
         .chunks_exact(pixels)
         .scan(white.clone(), |shown, frame| {
-            *shown = dither::few_grays(frame, shown, CLIP.width, noise, lights);
+            *shown = dither::few_grays(frame, shown, CLIP.width, noise, lights, gamma);
             Some(shown.clone())
         })
         .chain(std::iter::repeat_n(white, UPDATES_TO_WHITE))
         .collect();
+    let noise_at = |i: usize| dither::threshold(noise, i % CLIP.width, i / CLIP.width);
     let paths: Vec<Vec<u8>> = (0..pixels)
         .map(|i| {
             let targets: Vec<f32> = frames
@@ -135,7 +147,16 @@ fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<d
                 true => steps::CLEANED_LEVEL,
                 false => steps::WHITE_LEVEL,
             };
-            [levels, vec![cleaning, steps::WHITE_LEVEL]].concat()
+            let group = (noise_at(i) * CLEANING_GROUPS as f32) as usize;
+            let deep_cleaning = (0..=CLEANING_GROUPS).map(|turn| match turn == group {
+                true if is_deep && has_moved => steps::DEEP_CLEANED_LEVEL,
+                _ => steps::WHITE_LEVEL,
+            });
+            levels
+                .into_iter()
+                .chain([cleaning, steps::WHITE_LEVEL])
+                .chain(deep_cleaning)
+                .collect()
         })
         .collect();
     let moves = paths

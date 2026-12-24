@@ -1,6 +1,9 @@
 const NOISE_SIZE: usize = 64;
 const NOISE_SPREAD: f32 = 1.9;
-const GAMMA: f32 = 2.2;
+/// Brightness of a screen; a lower one gives a lighter picture.
+pub const GAMMA: f32 = 2.2;
+/// Compensates for grays that look darker than they were judged on their own.
+pub const GRAYS_GAMMA: f32 = 1.5;
 const KEEP_MARGIN: f32 = 0.04;
 
 /// Returns 64 x 64 thresholds between 0 and 1, spread so that no clumps appear.
@@ -21,6 +24,11 @@ pub fn blue_noise() -> Vec<f32> {
     thresholds
 }
 
+/// Returns the threshold for a pixel of a picture of any size.
+pub fn threshold(noise: &[f32], x: usize, y: usize) -> f32 {
+    noise[y % NOISE_SIZE * NOISE_SIZE + x % NOISE_SIZE]
+}
+
 fn distance_squared(a: usize, b: usize) -> f32 {
     let wrapped = |a: usize, b: usize| a.abs_diff(b).min(NOISE_SIZE - a.abs_diff(b)) as f32;
     wrapped(a % NOISE_SIZE, b % NOISE_SIZE).powi(2)
@@ -35,10 +43,9 @@ pub fn black_and_white(gray: &[u8], shown: &[bool], width: usize, noise: &[f32])
         .zip(shown)
         .enumerate()
         .map(|(i, (&gray, &shown))| {
-            let (x, y) = (i % width % NOISE_SIZE, i / width % NOISE_SIZE);
             let light = (f32::from(gray) / 255.0).powf(GAMMA);
             let margin = if shown { -KEEP_MARGIN } else { KEEP_MARGIN };
-            light > (noise[y * NOISE_SIZE + x] + margin).clamp(0.002, 0.998)
+            light > (threshold(noise, i % width, i / width) + margin).clamp(0.002, 0.998)
         })
         .collect()
 }
@@ -53,18 +60,18 @@ pub fn few_grays(
     width: usize,
     noise: &[f32],
     lights: &[f32],
+    gamma: f32,
 ) -> Vec<u8> {
     let top = (lights.len() - 1) as f32;
     let positions: Vec<f32> = (0..=255)
-        .map(|gray| position((gray as f32 / 255.0).powf(GAMMA), lights))
+        .map(|gray| position((gray as f32 / 255.0).powf(gamma), lights))
         .collect();
     gray.iter()
         .zip(shown)
         .enumerate()
         .map(|(i, (&gray, &shown))| {
             let position = positions[usize::from(gray)];
-            let (x, y) = (i % width % NOISE_SIZE, i / width % NOISE_SIZE);
-            let level = position + 0.5 - noise[y * NOISE_SIZE + x];
+            let level = position + 0.5 - threshold(noise, i % width, i / width);
             let is_plain = position < 0.002 || position > top - 0.002;
             match (level - f32::from(shown)).abs() < 0.5 + KEEP_MARGIN {
                 _ if is_plain => position.round() as u8,
@@ -138,7 +145,7 @@ mod tests {
     fn few_grays_keep_the_average_light() {
         let lights = [0.0, 0.15, 0.45, 0.8, 1.0];
         let gray = [(0.3_f32.powf(1.0 / GAMMA) * 255.0) as u8; 4096];
-        let levels = few_grays(&gray, &[4; 4096], 64, &blue_noise(), &lights);
+        let levels = few_grays(&gray, &[4; 4096], 64, &blue_noise(), &lights, GAMMA);
         let sum: f32 = levels.iter().map(|&level| lights[usize::from(level)]).sum();
         assert!((sum / 4096.0 - 0.3).abs() < 0.03);
     }
