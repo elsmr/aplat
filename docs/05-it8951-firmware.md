@@ -38,6 +38,12 @@ Limits that stay:
 
 So smooth: growing bars, wipes, page reveals, drawing, solid shapes that are wider than they move in 118 ms. Not smooth: scrolling text, and video beyond about 8 fps.
 
+## Patching the firmware in RAM
+
+The firmware runs from address 0 of the IT8951's SDRAM: it switches to internal SRAM only around sleep and then logs "Switch Back DRAM" (`004bd4`, `004d18`). The image buffers are in the same address space, and the ESP32 can read and write those over SPI. So it can probably also read the running firmware, and change it, for example by replacing the loop at `021dac` with a no-op. A power cycle undoes it.
+
+Not proven: that SPI access reaches address 0, and that the instruction cache picks up a change.
+
 ## Also useful
 
 - **Reading its flash over SPI:** command 0x004A, `RW_SPI_FLASH`, is in all four dumps. If the E1003 has it, the ESP32 can dump that firmware without soldering. Arguments: option, address high, address low, size high, size low. The code uses only the low half of the size.
@@ -52,7 +58,7 @@ So smooth: growing bars, wipes, page reveals, drawing, solid shapes that are wid
 
 ## Test on the device, in this order
 
-1. Dump the flash with 0x004A and disassemble it: does 0x0034 have the loop, what happened to 0x0037?
+1. Read SDRAM from address 0 (commands 0x12, 0x13), or the flash with 0x004A, and disassemble it: does 0x0034 have the loop, what happened to 0x0037?
 2. Power on, then start one 64x64 A2 update through the registers.
 3. Start four apart from each other, 16 ms apart. Success: together they take about 170 ms, not 4 times one update.
 4. Lower the frame count and look at contrast and ghosting.
