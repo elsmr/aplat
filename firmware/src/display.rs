@@ -242,6 +242,14 @@ impl Video<'_> {
     }
 }
 
+/// Returns whether an engine can show the area where it is.
+///
+/// Of images of one bit per pixel the engines start at a multiple of 32 pixels in the direction of
+/// the panel. They round any other start down, which shifts the area to the left on the page.
+pub const fn is_aligned(area: Area) -> bool {
+    (WIDTH - area.x - area.width).is_multiple_of(32)
+}
+
 /// The panel is mounted so that its columns run from right to left.
 pub(crate) fn mirrored(area: Area) -> Area {
     Area {

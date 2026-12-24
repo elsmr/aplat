@@ -36,7 +36,7 @@ pub enum Order {
 /// Order from the network for the display.
 pub struct Frame {
     pub order: Order,
-    /// With x and width in multiples of 16.
+    /// With x and width in multiples of 16, and `is_aligned`.
     pub area: Area,
     pub ticket: Ticket,
     /// Rows of eight pixels per byte, the left one in the high bit, 1 for white.

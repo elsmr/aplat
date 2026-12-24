@@ -1,21 +1,25 @@
 use it8951::Area;
 use protocol::{FromServer, Notice, Picture};
 
+use crate::display::is_aligned;
+
 /// Rows of the widest picture that are packed together.
 pub const MAX_PART: usize = TEXT.width as usize / 8 * 16;
 
 const TEXT: Area = Area {
     x: 112,
     y: 585,
-    width: 1648,
+    width: 1664,
     height: 266,
 };
 const SIGN: Area = Area {
     x: 784,
     y: 33,
-    width: 304,
+    width: 320,
     height: 27,
 };
+
+const _: () = assert!(is_aligned(TEXT) && is_aligned(SIGN));
 
 /// Returns where a notice is on the page.
 pub const fn area(notice: Notice) -> Area {
