@@ -13,6 +13,7 @@ pub enum Command {
     DisplayFrom = 0x0037,
     PanelPower = 0x0038,
     Vcom = 0x0039,
+    ReadFlash = 0x004A,
     Temperature = 0x0040,
     DeviceInfo = 0x0302,
 }

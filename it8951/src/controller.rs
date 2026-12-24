@@ -174,6 +174,21 @@ impl<L: Link> Controller<L> {
             })
     }
 
+    /// Copies a part of the chip's own flash to a buffer in its memory, where `read_memory` can
+    /// reach it.
+    ///
+    /// * `address` - multiple of 4
+    /// * `bytes` - multiple of 4
+    pub fn copy_flash_to_memory(&mut self, address: u32, bytes: u16) -> Result<(), L::Error> {
+        const CHIPS_OWN_FLASH: u16 = 0;
+        let [address_low, address_high] = split(address);
+        self.link.send(
+            Command::ReadFlash,
+            &[CHIPS_OWN_FLASH, address_high, address_low, 0, bytes],
+        )?;
+        self.link.skip(bytes.into())
+    }
+
     fn ask<const N: usize>(
         &mut self,
         command: Command,
@@ -227,6 +242,10 @@ mod tests {
             Ok(())
         }
 
+        fn skip(&mut self, _words: usize) -> Result<(), Infallible> {
+            Ok(())
+        }
+
         fn stream(&mut self, words: impl Iterator<Item = u16>) -> Result<(), Infallible> {
             self.streamed.extend(words);
             Ok(())
@@ -245,6 +264,16 @@ mod tests {
             .map(|(_, arguments)| arguments)
             .collect();
         assert_eq!(triggers, [[0xFF00, 1, 512, 0], [0x0300, 2, 88, 0]]);
+    }
+
+    #[test]
+    fn flash_reads_address_the_chips_own_flash() {
+        let mut controller = Controller::start(FakeLink::default()).unwrap();
+        controller.copy_flash_to_memory(0x20_0400, 512).unwrap();
+        assert_eq!(
+            controller.link.sent[1..],
+            [(Command::ReadFlash, vec![0, 0x20, 0x0400, 0, 512])]
+        );
     }
 
     #[test]

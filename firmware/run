@@ -30,7 +30,7 @@ export LC_ALL=C
 clean=$(tr -cd '[:print:]\n' <"$log" | sed 's/\[[0-9;]*m//g')
 echo "$clean" >"$log"
 if grep -q BOOT "$log"; then
-  sed -n '/BOOT/,$p' "$log" | sed 's/.*BOOT/BOOT/; s/^INFO - //' | grep -v 'MEM \|TRACE'
+  sed -n '/BOOT/,$p' "$log" | sed 's/.*BOOT/BOOT/; s/^INFO - //' | grep -v 'FLASH \|MEM \|TRACE'
   grep TRACE "$log" | tail -n "${TRACES:-0}"
 else
   tail -40 "$log"
