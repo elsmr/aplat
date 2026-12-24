@@ -2,6 +2,8 @@ import { HEIGHT, WIDTH } from './areas.ts'
 
 /** After this long a finger that stays shows as pressed. A second finger that comes sooner makes a gesture, and the page never hears of the first. */
 export const HOLD = 120
+/** Two fingers of one hand land at most this far apart in time. Until then even a fast first finger is no drag. */
+const UNEVEN = 60
 /** All distances are in pixels, 9 to a millimetre. */
 const DRAG = 27
 const SURE = 90
@@ -27,6 +29,7 @@ export type Hand =
   | Seen & { is: 'gesturing', moved: Point, from: number }
   | Seen & { is: 'over', became: string, isTold: boolean }
 type Down = Exclude<Hand, { is: 'up' }>
+type Pressing = Seen & { is: 'pending' | 'holding' | 'dragging' }
 type Gesturing = Extract<Hand, { is: 'gesturing' }>
 export type Act =
   | { kind: 'mouse', phase: 'down' | 'move' | 'up' } & Point
@@ -117,6 +120,13 @@ const stop = (hand: Down): Act[] => {
   return hand.is === 'gesturing' || (hand.is === 'over' && hand.isTold) ? [end] : []
 }
 
+const beginDrag = (hand: Pressing): Next => {
+  const [now] = hand.fingers
+  return { hand: { ...hand, is: 'dragging' }, acts: [...(hand.is === 'pending' ? [mouse('down', hand.first)] : []), mouse('move', now)] }
+}
+
+const hasMoved = ({ first, fingers }: Seen) => distance(first, fingers[0]) >= DRAG
+
 const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   const seen = see(hand, fingers)
   if (hand.is === 'over') return { hand: { ...hand, ...seen }, acts: [] }
@@ -125,8 +135,8 @@ const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   if (hand.is === 'gesturing') return gesture(hand, fingers, at)
   if (fingers.length > 1) return { hand: { ...seen, is: 'gesturing', moved: { x: 0, y: 0 }, from: at }, acts: [...stop(hand), start] }
   const [now] = fingers
-  if (distance(hand.first, now) < DRAG) return { hand: { ...hand, ...seen }, acts: [] }
-  return { hand: { ...seen, is: 'dragging' }, acts: [...(hand.is === 'pending' ? [mouse('down', hand.first)] : []), mouse('move', now)] }
+  if (distance(hand.first, now) < DRAG || at - hand.since < UNEVEN) return { hand: { ...hand, ...seen }, acts: [] }
+  return beginDrag({ ...hand, ...seen })
 }
 
 const IGNORED = 'ignored, too soon'
@@ -142,6 +152,11 @@ const ended = ({ most, largest, since }: Seen, became: string, at: number): Act 
 
 const lift = (hand: Down, at: number): Next => {
   const { first } = hand
+  if (hand.is === 'pending' && hasMoved(hand)) {
+    const dragged = beginDrag(hand)
+    const next = lift(dragged.hand as Down, at)
+    return { hand: next.hand, acts: [...dragged.acts, ...next.acts] }
+  }
   if (hand.is === 'pending') return { hand: noHand, acts: [mouse('down', first), mouse('up', first), ended(hand, 'tap', at)] }
   if (hand.is === 'holding') return { hand: noHand, acts: [mouse('up', first), ended(hand, 'hold', at)] }
   if (hand.is === 'gesturing') {
@@ -164,8 +179,10 @@ export const follow = (hand: Hand, fingers: readonly Finger[], at: number): Next
 }
 
 /** To be called when a hand is still pending `HOLD` ms after it landed. */
-export const hold = (hand: Hand): Next =>
-  (hand.is === 'pending' ? { hand: { ...hand, is: 'holding' }, acts: [mouse('down', hand.first)] } : { hand, acts: [] })
+export const hold = (hand: Hand): Next => {
+  if (hand.is !== 'pending') return { hand, acts: [] }
+  return hasMoved(hand) ? beginDrag(hand) : { hand: { ...hand, is: 'holding' }, acts: [mouse('down', hand.first)] }
+}
 
 /** The hand is gone without a word, and nothing on the page may be clicked by that. */
 export const letGo = (hand: Hand, at: number): Next =>

@@ -47,14 +47,20 @@ test('a finger that stays is pressed, and lifting clicks', () => {
 })
 
 test('a finger that moves far enough drags and never clicks', () => {
-  assert.deepEqual(page([0, [500, 500]], [20, [527, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 527 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [60, [527, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 527 500', 'move 600 500', 'cancel'])
   assert.deepEqual(page([0, [500, 500]], [200, [510, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 600 500', 'cancel'])
 })
 
 test('a drag ignores other fingers until all are gone', () => {
-  const dragging: Step[] = [[0, [500, 500]], [20, [600, 500]]]
+  const dragging: Step[] = [[0, [500, 500]], [60, [600, 500]]]
   assert.deepEqual(page(...dragging, [10, [600, 500], [900, 900]], [10, [700, 500], [700, 900]], [10, [700, 500]], [10]), ['down 500 500', 'move 600 500', 'move 700 500', 'cancel'])
   assert.deepEqual(page(...dragging, [10, [600, 500], [900, 900]], [10, [900, 900, 1]], [500, [900, 900, 1], [500, 500, 0]], [10, [900, 900, 1]], [10]), ['down 500 500', 'move 600 500', 'cancel'])
+})
+
+test('a fast first finger waits for a second one that lands a little later', () => {
+  assert.deepEqual(page([0, [60, 500]], [40, [110, 500]], [10, [120, 500], [130, 700]], [40, [220, 500], [230, 700]], [10]), ['fingers start', 'right left 2', 'fingers end'])
+  assert.deepEqual(page([0, [500, 500]], [40, [600, 500]], [10]), ['down 500 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [40, [600, 500]], [400]), ['down 500 500', 'move 600 500', 'cancel'])
 })
 
 test('two or three fingers are a gesture as soon as the direction is sure', () => {
@@ -126,7 +132,7 @@ test('four fingers are a palm and nothing they do counts', () => {
 test('a lost connection cancels', () => {
   assert.deepEqual(page('gone', [0, [500, 500]], 'gone'), [])
   assert.deepEqual(page([0, [500, 500]], [200, [500, 500]], 'gone'), ['down 500 500', 'cancel'])
-  assert.deepEqual(page([0, [500, 500]], [20, [600, 500]], 'gone'), ['down 500 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [60, [600, 500]], 'gone'), ['down 500 500', 'move 600 500', 'cancel'])
   assert.deepEqual(page([0, [500, 500], [600, 500]], 'gone'), ['fingers start', 'fingers end'])
 })
 
