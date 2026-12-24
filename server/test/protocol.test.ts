@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { test } from 'node:test'
+import lz4 from 'lz4-napi'
+import { areaMessage, challenge, isGenuine, macOf, newNonce, read, welcome } from '../src/protocol.ts'
+
+const key = randomBytes(32)
+const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer) =>
+  Buffer.concat([Buffer.of(2, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
+
+test('a hello is genuine only with the right key and the right challenge', () => {
+  const [theirs, mine] = [newNonce(), newNonce()]
+  const said = read(hello('kitchen', 'v1 ü', mine, macOf('screen', key, theirs, mine)))
+  assert.ok(said?.kind === 'hello')
+  assert.deepEqual([said.id, said.firmware], ['kitchen', 'v1 ü'])
+  assert.ok(isGenuine(key, theirs, said))
+  assert.ok(!isGenuine(randomBytes(32), theirs, said))
+  assert.ok(!isGenuine(key, newNonce(), said))
+})
+
+test('challenge and welcome have the layout of the protocol', () => {
+  const [theirs, mine] = [newNonce(), newNonce()]
+  assert.deepEqual(challenge(theirs), Buffer.concat([Buffer.of(1, 1), theirs]))
+  assert.deepEqual(welcome(key, theirs, mine), Buffer.concat([Buffer.of(3), macOf('server', key, mine, theirs)]))
+})
+
+test('an area is packed when that is smaller', () => {
+  const area = { number: 0x01020304, x: 16, y: 5, width: 1856, height: 128, clean: true }
+  const plain = Buffer.alloc(232 * 128, 0xff)
+  const message = areaMessage({ ...area, pixels: plain })
+  assert.deepEqual([...message.subarray(0, 15)], [4, 4, 3, 2, 1, 16, 0, 5, 0, 64, 7, 128, 0, 1, 1])
+  const size = Buffer.alloc(4)
+  size.writeUInt32LE(plain.length)
+  assert.deepEqual(lz4.uncompressSync(Buffer.concat([size, message.subarray(15)])), plain)
+  const noise = randomBytes(232 * 128)
+  assert.deepEqual(areaMessage({ ...area, clean: false, pixels: noise }).subarray(13), Buffer.concat([Buffer.of(0, 0), noise]))
+})
+
+test('touch, button, done and status are read', () => {
+  assert.deepEqual(read(Buffer.of(5, 1, 0, 0, 0x80)), { kind: 'done', number: 0x80000001 })
+  assert.deepEqual(read(Buffer.of(6, 1, 0x4f, 7, 0x7b, 5)), { kind: 'touch', phase: 'move', x: 1871, y: 1403 })
+  assert.deepEqual(read(Buffer.of(7, 2)), { kind: 'button', which: 'green' })
+  assert.deepEqual(read(Buffer.of(8, 60, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0xc4)), { kind: 'status', uptime: 60, free: 256, lowestFree: 65536, wifi: -60 })
+})
+
+test('broken messages are refused', () => {
+  const whole = hello('kitchen', 'v1', randomBytes(32), randomBytes(32))
+  for (let length = 0; length < whole.length; length++) assert.equal(read(whole.subarray(0, length)), null)
+  const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6, 3, 0, 0, 0, 0], [6, 0, 0x50, 7, 0, 0], [6, 0, 0, 0, 0x7c, 5], [7, 3], [7], [8, 0]]
+  for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 2), whole.subarray(2)])]) assert.equal(read(bytes), null)
+})

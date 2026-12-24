@@ -1,0 +1,12 @@
+{
+  "port": 4180,
+  "pretend": "http://127.0.0.1:4173/?bare",
+  "screens": [
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "key": "make one with: openssl rand -hex 32",
+      "url": "http://127.0.0.1:4173/?bare"
+    }
+  ]
+}

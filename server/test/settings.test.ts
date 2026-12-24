@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { readSettings } from '../src/settings.ts'
+
+const key = 'ab'.repeat(32)
+const good = { id: 'kitchen', name: 'Kitchen', key, url: 'http://127.0.0.1/' }
+const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, screens, ...more })
+
+test('good settings are read', () => {
+  const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex') }]])
+  assert.equal(pretend?.key.length, 32)
+  assert.equal(readSettings(text([])).pretend, null)
+})
+
+test('mistakes are explained without showing the key', () => {
+  const wrong = [null, { ...good, id: 'Kitchen!' }, { ...good, id: 'pretend' }, { ...good, name: '' }, { ...good, key: `${key}cd` }, { ...good, url: 'file:///etc/passwd' }]
+  const texts = [...wrong.map((screen) => text([screen])), text([good, good]), text([], { port: 0 }), text([], { pretend: 'x' }), text(null), `{"key": "${key}"`, 'null']
+  for (const one of texts) assert.throws(() => readSettings(one), (error: Error) => error.message.length > 10 && !error.message.includes(key))
+})
+
+test('the example only needs a key', () => {
+  const example = readFileSync(new URL('../screens.example.json', import.meta.url), 'utf8')
+  assert.throws(() => readSettings(example), /"kitchen" needs a "key"/)
+  assert.equal(readSettings(example.replace(/make one with[^"]*/, key)).screens.length, 1)
+})
