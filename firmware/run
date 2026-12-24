@@ -13,7 +13,14 @@ build=(--release --bin "$test") table=()
 if [ "$test" = screen ]; then
   build+=(--features screen) table=(--partition-table partitions.csv)
 fi
-cargo build --quiet "${build[@]}" 2>/dev/null || cargo build "${build[@]}"
+code=$PWD/target/$test.ll
+build+=(-- --emit "llvm-ir=$code")
+cargo rustc --quiet "${build[@]}" 2>/dev/null || cargo rustc "${build[@]}"
+halves='(lshr|and) i32 ptrtoint \(ptr @|ptrtoint \(ptr @[^ ]+ to i(8|16)\)'
+if grep -nE "$halves" "$code" || [ ! -s "$code" ]; then
+  echo "NOT INSTALLED: the compiler cut an address in half (esp-rs/rust#283), or $code is missing"
+  exit 1
+fi
 espflash flash --chip esp32s3 --port "$port" --baud 921600 --flash-size 32mb \
   ${table[@]+"${table[@]}"} --non-interactive --monitor --monitor-baud 460800 \
   "target/xtensa-esp32s3-none-elf/release/$test" >"$log" 2>&1 &
