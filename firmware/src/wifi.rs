@@ -1,7 +1,7 @@
 use core::sync::atomic::{AtomicI8, Ordering};
 
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either, select};
+use embassy_futures::select::select;
 use embassy_net::{Runner, Stack, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::{peripherals::WIFI, rng::Rng};
@@ -72,16 +72,13 @@ async fn stay_connected(mut controller: WifiController<'static>) {
 
 async fn measure_until_lost(controller: &WifiController<'static>) {
     let measure = async {
-        loop {
+        while controller.is_connected() {
             let dbm = controller.rssi().ok().and_then(|dbm| dbm.try_into().ok());
             STRENGTH_DBM.store(dbm.unwrap_or(0), Ordering::Relaxed);
             Timer::after(MEASURE_EVERY).await;
         }
     };
-    match select(controller.wait_for_disconnect_async(), measure).await {
-        Either::First(_) => {}
-        Either::Second(never) => never,
-    }
+    select(controller.wait_for_disconnect_async(), measure).await;
 }
 
 #[embassy_executor::task]

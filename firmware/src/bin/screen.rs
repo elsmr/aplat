@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
 
+use core::array;
+
 use e1003::{
     board::{Board, COMMAND_CLOCK, Controls, Result, still_alive},
     notice,
@@ -39,6 +41,8 @@ const DISPLAY_STACK_BYTES: usize = 8 * 1024;
 /// How often to look whether an engine is ready.
 const WHILE_CHANGING: Duration = Duration::from_millis(1);
 const WHILE_STILL: Duration = Duration::from_secs(1);
+/// One per engine and one that waits.
+const MOST_AREAS: usize = 17;
 const TOUCHES_PER_SECOND: u64 = 60;
 /// Then the device restarts, because the network part hangs.
 const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30);
@@ -199,27 +203,26 @@ async fn watch_input(controls: Controls, mut watchdog: Wdt<TIMG0<'static>>) {
     watchdog.set_timeout(MwdtStage::Stage0, PATIENCE);
     watchdog.enable();
     let mut ticker = Ticker::every(Duration::from_hz(TOUCHES_PER_SECOND));
-    let (mut held, mut were_down) = (None, [false; 3]);
+    let (mut finger, mut told, mut were_down) = (None, None, [false; 3]);
     loop {
         ticker.next().await;
         watchdog.feed();
-        let finger = touch.as_mut().and_then(|touch| touch.poll().ok().flatten());
-        let now = match finger {
+        finger = match touch.as_mut().and_then(|touch| touch.poll().ok().flatten()) {
             Some(Finger::At(x, y)) => Some((x, y)),
             Some(Finger::Lifted) => None,
-            None => held,
+            None => finger,
         };
-        let touched = touch_between(held, now).map(ToServer::Touch);
-        held = now;
+        if touch_between(told, finger).is_none_or(|touch| report(ToServer::Touch(touch))) {
+            told = finger;
+        }
         let are_down = [&left, &right, &green].map(|button| button.is_low());
-        let pressed = (0..)
-            .zip(were_down.iter().zip(are_down))
-            .filter(|(_, (was_down, is_down))| !**was_down && *is_down)
-            .map(|(which, _)| ToServer::Button(which));
-        touched
-            .into_iter()
-            .chain(pressed)
-            .for_each(|message| EVENTS.try_send(Event::Input(message)).unwrap_or(()));
-        were_down = are_down;
+        were_down = array::from_fn(|which| {
+            are_down[which] && (were_down[which] || report(ToServer::Button(which as u8)))
+        });
     }
+}
+
+/// Returns whether there was room for the message, next to the areas that may still get done.
+fn report(message: ToServer<'static>) -> bool {
+    EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Input(message)).is_ok()
 }

@@ -10,6 +10,8 @@ use crate::{
 const ENGINES: usize = Engine::COUNT as usize;
 /// 24 pushes and two scans of rest, like the chip's own fast mode.
 const FULL: Scans = Scans::new(26).unwrap();
+/// Much longer than an engine needs; then the device restarts, to take the voltage off the panel.
+const PATIENCE: Duration = Duration::from_secs(2);
 /// Then the voltage comes off the panel.
 const REST_AFTER: Duration = Duration::from_secs(5);
 
@@ -70,6 +72,7 @@ struct Change {
     area: Area,
     ticket: Option<Ticket>,
     next: &'static [Layer],
+    since: Instant,
 }
 
 /// Page whose areas change independently, each on an engine of its own.
@@ -140,6 +143,7 @@ impl Page {
                     true => &[Layer::Black, Layer::White, Layer::Picture],
                     false => &[Layer::Picture],
                 },
+                since: Instant::now(),
             });
         }
         Ok(())
@@ -160,9 +164,12 @@ impl Page {
             .zip(Engine::all())
             .zip(&mut finished)
         {
-            let Some(change) = slot.filter(|_| engine.is_free(busy)) else {
+            let Some(change) = *slot else { continue };
+            if !engine.is_free(busy) {
+                assert!(change.since.elapsed() < PATIENCE, "{engine:?} hangs");
                 continue;
-            };
+            }
+            let since = Instant::now();
             *slot = match change.next.split_first() {
                 Some((layer, next)) => {
                     self.display.screen.start_engine(
@@ -171,14 +178,18 @@ impl Page {
                         mirrored(change.area),
                         FULL,
                     )?;
-                    Some(Change { next, ..change })
+                    Some(Change {
+                        next,
+                        since,
+                        ..change
+                    })
                 }
                 None => {
                     *finished = change.ticket;
                     None
                 }
             };
-            self.last_change = Instant::now();
+            self.last_change = since;
         }
         if self.has_voltage && !self.is_changing() && self.last_change.elapsed() > REST_AFTER {
             self.display.screen.hold_panel_power(false)?;

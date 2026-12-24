@@ -79,9 +79,12 @@ impl Board {
         (board, controls)
     }
 
+    /// Waits first if the program keeps crashing, because every start wears the panel.
+    ///
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
         start_log(peripherals.UART0, peripherals.GPIO43);
+        pause_between_crashes();
         let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
             .expect("SPI clock out of range")
             .with_sck(peripherals.GPIO7)
@@ -131,10 +134,7 @@ impl Board {
     }
 
     /// Returns the screen, which works for as long as the power handle is kept.
-    ///
-    /// Waits first if the program keeps crashing, because every start wears the panel.
     pub fn power_on(mut self) -> Result<(Screen, Power)> {
-        pause_between_crashes();
         self.power.cycle();
         Controller::start(self.link).map(|screen| (screen, self.power))
     }

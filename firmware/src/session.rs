@@ -143,6 +143,7 @@ impl Session<'_> {
         with_timeout(GIVE_UP_AFTER, self.greet(&mut reader, &mut writer, message))
             .await
             .unwrap_or(Err(Lost::Silent))?;
+        self.events.clear();
         welcomed();
         info!("connected");
 
