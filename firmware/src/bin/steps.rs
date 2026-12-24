@@ -14,26 +14,25 @@ use log::{error, info};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const PITCH: u16 = 208;
+const PITCH: u16 = 288;
 const STRIP: Area = Area {
-    x: 104,
+    x: 72,
     y: 500,
-    width: 8 * PITCH,
-    height: 200,
+    width: 6 * PITCH,
+    height: 240,
 };
-const CYCLES: u32 = 5;
+const BOX_WIDTH: u16 = 240;
+const CYCLES: u32 = 8;
 const STEP: Scans = Scans::new(7).unwrap();
 const TO_WHITE: Scans = Scans::new(16).unwrap();
-const PULSE: Scans = Scans::new(26).unwrap();
+const PULSE: Scans = Scans::new(32).unwrap();
+const FULL: Scans = Scans::new(26).unwrap();
 
 const WHITE: u8 = 15;
 /// Levels that stand for white after a pulse, and the pushes of that pulse.
-const PULSED: [(u8, &[(usize, Push)]); 8] = [
-    (1, &[(1, Push::White), (1, Push::Black)]),
-    (2, &[(2, Push::White), (2, Push::Black)]),
-    (4, &[(3, Push::White), (3, Push::Black)]),
+const PULSED: [(u8, &[(usize, Push)]); 6] = [
     (
-        5,
+        1,
         &[
             (1, Push::Black),
             (1, Push::White),
@@ -41,20 +40,24 @@ const PULSED: [(u8, &[(usize, Push)]); 8] = [
             (1, Push::White),
         ],
     ),
+    (
+        2,
+        &[
+            (1, Push::Black),
+            (1, Push::White),
+            (1, Push::Black),
+            (1, Push::White),
+            (1, Push::Black),
+            (1, Push::White),
+        ],
+    ),
+    (4, &[(1, Push::Black), (1, Push::White)]),
+    (5, &[(10, Push::Black), (10, Push::White)]),
     (
         7,
-        &[
-            (1, Push::Black),
-            (1, Push::White),
-            (1, Push::Black),
-            (1, Push::White),
-            (1, Push::Black),
-            (1, Push::White),
-        ],
+        &[(10, Push::Nothing), (10, Push::Black), (10, Push::White)],
     ),
-    (8, &[(1, Push::White), (2, Push::Black), (1, Push::White)]),
-    (10, &[(10, Push::Black), (10, Push::White)]),
-    (11, &[(12, Push::Black), (12, Push::White)]),
+    (8, &[]),
 ];
 
 #[main]
@@ -91,38 +94,57 @@ fn rule(old: Gray, new: Gray, scan: usize) -> Push {
     }
 }
 
-/// * `level` - told the number of a patch and whether the pixel is part of the number
-fn draw(display: &mut Display, scans: Scans, level: impl Fn(u16, bool) -> u8) -> Result<()> {
-    let digit = Digits {
-        x: 0,
-        y: 0,
-        count: 1,
-        block: 40,
-    };
+/// * `level` - told the number of a box, and x and y within it
+fn draw(display: &mut Display, scans: Scans, level: impl Fn(u16, u16, u16) -> u8) -> Result<()> {
     display.paint_levels(STRIP, |x, y| {
-        let (patch, x) = (x / PITCH + 1, x % PITCH);
-        let inside = x < digit.area().width && digit.is_black(patch.into(), x, y);
-        Gray::new(level(patch, inside)).unwrap_or(Gray::WHITE)
+        let (number, x) = (x / PITCH + 1, x % PITCH);
+        let level = if x < BOX_WIDTH {
+            level(number, x, y)
+        } else {
+            WHITE
+        };
+        Gray::new(level).unwrap_or(Gray::WHITE)
     })?;
     display.settle()?;
     display.show(STRIP, scans)?;
     display.settle()
 }
 
+fn noise(x: u16, y: u16, seed: u32) -> bool {
+    let mixed = (u32::from(x) << 16 | u32::from(y)) ^ seed.wrapping_mul(0x9E37_79B1);
+    let mixed = (mixed ^ mixed >> 15).wrapping_mul(0x85EB_CA77);
+    (mixed ^ mixed >> 13).wrapping_mul(0xC2B2_AE3D) >> 31 == 1
+}
+
+fn pulsed(number: u16, x: u16, y: u16) -> u8 {
+    match number {
+        1..=4 => PULSED[usize::from(number) - 1].0,
+        5 => PULSED[3 + usize::from((x + y) % 2)].0,
+        _ => PULSED[5].0,
+    }
+}
+
 fn show(mut display: Display) -> Result<()> {
+    (1..=6).try_for_each(|number| {
+        let digit = Digits {
+            x: STRIP.x + (number - 1) * PITCH + 84,
+            y: STRIP.y + STRIP.height + 60,
+            count: 1,
+            block: 16,
+        };
+        display.paint(digit.area(), |x, y| digit.is_black(number.into(), x, y))?;
+        display.show(digit.area(), FULL)?;
+        display.settle()
+    })?;
     if !display.use_table(rule)? {
         info!("RESULT the chip did not store the table");
         return display.stop();
     }
-    (1..=CYCLES).try_for_each(|_| {
+    (1..=CYCLES).try_for_each(|cycle| {
         let mut go = |scans, level| {
-            draw(
-                &mut display,
-                scans,
-                |_, inside| {
-                    if inside { level } else { WHITE }
-                },
-            )
+            draw(&mut display, scans, |_, x, y| {
+                if noise(x, y, cycle) { level } else { WHITE }
+            })
         };
         go(TO_WHITE, 9)?;
         [6, 3, 0, 3, 6, 9]
@@ -130,10 +152,17 @@ fn show(mut display: Display) -> Result<()> {
             .try_for_each(|level| go(STEP, level))?;
         go(TO_WHITE, WHITE)
     })?;
-    draw(&mut display, PULSE, |patch, inside| match inside {
-        true => PULSED[usize::from(patch) - 1].0,
-        false => WHITE,
+    Delay::new().delay_millis(4000);
+    (1..=6).try_for_each(|last| {
+        draw(&mut display, PULSE, |number, x, y| {
+            if number <= last {
+                pulsed(number, x, y)
+            } else {
+                WHITE
+            }
+        })?;
+        Delay::new().delay_millis(1500);
+        Ok(())
     })?;
-    Delay::new().delay_millis(500);
     display.stop()
 }
