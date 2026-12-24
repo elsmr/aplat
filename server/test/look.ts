@@ -55,6 +55,20 @@ const rest = async () => {
   }
 }
 
+const look = async () => {
+  await rest()
+  const shots = { chip: await get('chip'), sent: await get('sent'), page: await get('page') }
+  return { shots, comparing: difference(shots.page, shots.sent), device: difference(shots.sent, shots.chip) }
+}
+
+/** The page may change while the chip is read, so only a difference that is still there later counts. */
+const lookTwice = async () => {
+  const first = await look()
+  if (!first.comparing && !first.device) return first
+  await wait(3000)
+  return look()
+}
+
 mkdirSync(folder, { recursive: true })
 const end = Date.now() + Number(minutes) * 60_000
 let [round, wrong] = [0, 0]
@@ -63,12 +77,10 @@ while (Date.now() < end) {
   const steps = Array.from({ length: 1 + any(4) }, something).flat()
   const played = await fetch(`${server}/screens/${id}/touch`, { method: 'POST', body: JSON.stringify(steps) })
   if (!played.ok) throw new Error(await played.text())
-  await rest()
-  const [chip, sent, page] = [await get('chip'), await get('sent'), await get('page')]
-  const [comparing, device] = [difference(page, sent), difference(sent, chip)]
+  const { shots, comparing, device } = await lookTwice()
   if (!comparing && !device) continue
   wrong++
-  for (const [name, { png }] of Object.entries({ page, sent, chip })) writeFileSync(`${folder}/${round}-${name}.png`, png)
+  for (const [name, { png }] of Object.entries(shots)) writeFileSync(`${folder}/${round}-${name}.png`, png)
   writeFileSync(`${folder}/${round}-touches.json`, JSON.stringify(steps))
   if (comparing) console.log(`${round}: the server sent something else than the page: ${comparing}`)
   if (device) console.log(`${round}: the chip has something else than was sent: ${device}`)
