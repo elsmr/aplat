@@ -6,6 +6,7 @@ pub enum Command {
     WriteRegister = 0x0011,
     TriggerMemoryRead = 0x0012,
     StartMemoryRead = 0x0013,
+    WriteMemory = 0x0014,
     EndMemoryBurst = 0x0015,
     LoadArea = 0x0021,
     EndLoad = 0x0022,

@@ -1,4 +1,4 @@
-use it8951::{Area, Engine, Gray, Mode, Scans, pack};
+use it8951::{Area, Engine, Gray, Mode, Push, Scans, pack, table};
 
 use crate::{
     board::{Board, Power, Result, Screen},
@@ -15,6 +15,11 @@ pub const WHOLE: Area = Area {
 };
 
 const ROOM_CELSIUS: u16 = 22;
+/// The chip's own tables end before this.
+const OWN_TABLE_OFFSET: u32 = 0x1_0000;
+const STEP_SCANS: usize = 26;
+const PUSHES_TO_WHITE: u8 = 24;
+const PUSHES_PER_LEVEL: u8 = 2;
 const PRIMER: Area = Area {
     x: 0,
     y: 0,
@@ -93,13 +98,20 @@ impl Display {
     /// * `area` - x and width must be multiples of 4
     /// * `is_black` - told x and y within the area
     pub fn paint(&mut self, area: Area, is_black: impl Fn(u16, u16) -> bool) -> Result<()> {
-        let pixel = |x, y| {
+        self.paint_levels(area, |x, y| {
             if is_black(x, y) {
                 Gray::BLACK
             } else {
                 Gray::WHITE
             }
-        };
+        })
+    }
+
+    /// Prepares pixels without showing them.
+    ///
+    /// * `area` - x and width must be multiples of 4
+    /// * `pixel` - told x and y within the area
+    pub fn paint_levels(&mut self, area: Area, pixel: impl Fn(u16, u16) -> Gray) -> Result<()> {
         let words = (0..area.height).flat_map(|y| {
             let pixel = &pixel;
             (0..area.width)
@@ -123,6 +135,24 @@ impl Display {
             .start_engine(engine, self.buffer, mirrored(area), scans)
     }
 
+    /// Makes a level mean how far a pixel is from black, so that updates can stop halfway
+    /// without losing track of it.
+    ///
+    /// Lasts until the next picture or clearing. Returns whether the chip stored the table.
+    pub fn use_steps(&mut self) -> Result<bool> {
+        self.settle()?;
+        let stock = self.screen.table_address()?;
+        let own = stock + OWN_TABLE_OFFSET;
+        self.screen.write_memory(own, table(STEP_SCANS, step))?;
+        let mut stored = [0; STEP_SCANS * 32];
+        self.screen.read_memory(own, &mut stored)?;
+        let is_stored = table(STEP_SCANS, step).eq(stored);
+        if is_stored {
+            self.screen.follow_table(own)?;
+        }
+        Ok(is_stored)
+    }
+
     /// Waits until nothing on the screen changes any more.
     pub fn settle(&mut self) -> Result<()> {
         while self.screen.busy_engines()? != 0 {}
@@ -135,6 +165,20 @@ impl Display {
         self.screen.hold_panel_power(false)?;
         trace::mark("display stopped", 0);
         Ok(())
+    }
+}
+
+/// Returns the number of pushes that bring a black pixel to a level.
+fn pushes(level: Gray) -> u8 {
+    (level.level() * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE)
+}
+
+fn step(old: Gray, new: Gray, scan: usize) -> Push {
+    let (old, new) = (pushes(old), pushes(new));
+    match scan < usize::from(old.abs_diff(new)) {
+        true if new > old => Push::White,
+        true => Push::Black,
+        false => Push::Nothing,
     }
 }
 

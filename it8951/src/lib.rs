@@ -7,6 +7,7 @@ mod engine;
 mod link;
 mod screen;
 mod spi;
+mod waveform;
 
 pub use command::Command;
 pub use controller::{Controller, DeviceInfo, Register, pack};
@@ -14,3 +15,4 @@ pub use engine::{Engine, Scans};
 pub use link::Link;
 pub use screen::{Area, Gray, Mode};
 pub use spi::{Error, Observer, SpiLink};
+pub use waveform::{Push, table};

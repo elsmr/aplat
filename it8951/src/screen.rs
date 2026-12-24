@@ -47,4 +47,8 @@ impl Gray {
             _ => None,
         }
     }
+
+    pub const fn level(self) -> u8 {
+        self.0
+    }
 }

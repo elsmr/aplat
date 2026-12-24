@@ -174,6 +174,24 @@ impl<L: Link> Controller<L> {
             })
     }
 
+    /// Changes the chip's memory until it loses power.
+    ///
+    /// * `address` - even byte address
+    pub fn write_memory(
+        &mut self,
+        address: u32,
+        words: impl ExactSizeIterator<Item = u16>,
+    ) -> Result<(), L::Error> {
+        let [address_low, address_high] = split(address);
+        let [count_low, count_high] = split(words.len() as u32);
+        self.link.send(
+            Command::WriteMemory,
+            &[address_low, address_high, count_low, count_high],
+        )?;
+        self.link.stream(words)?;
+        self.link.send(Command::EndMemoryBurst, &[])
+    }
+
     /// Copies a part of the chip's own flash to a buffer in its memory, where `read_memory` can
     /// reach it.
     ///
