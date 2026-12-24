@@ -30,6 +30,8 @@ export type Ink = {
   shown: Picture
   /** One byte per step of 32 x 16, 1 where nobody knows what the screen shows. */
   unknown: Uint8Array
+  /** The same steps, 1 where something changed without a refresh and may have left traces. */
+  traces: Uint8Array
   underWay: readonly (Sending | Showing)[]
   round: Round | null
   /** Nothing of ours was ever shown. */
@@ -54,6 +56,13 @@ export const overlap = (a: Area, b: Area) =>
 const toBox = ({ x, y, width, height }: Area): Box => ({
   left: x / COLUMN, top: Math.floor(y / STEP), right: x + width === WIDTH ? COLUMNS : (x + width) / COLUMN, bottom: Math.ceil((y + height) / STEP),
 })
+
+const toArea = ({ left, top, right, bottom }: Box): Area => {
+  const [x, y] = [left * COLUMN, top * STEP]
+  return { x, y, width: (right === COLUMNS ? WIDTH : right * COLUMN) - x, height: Math.min(bottom * STEP, HEIGHT) - y }
+}
+
+const meet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 /** Full width areas become strips of 128 rows. */
 const toAreas = ({ left, top, right, bottom }: Box): Area[] => {
@@ -130,7 +139,7 @@ const boxes = (grid: Uint8Array, taken: readonly Box[], around: Box): Box[] => {
     ...costs(tight.rows).map((cost, i) => ({ cost, side: 'top', at: box.top + i + 1 })),
     ...costs(tight.columns).map((cost, i) => ({ cost, side: 'left', at: box.left + i + 1 })),
   ]
-  const inTheWay = taken.find((t) => t.left < box.right && box.left < t.right && t.top < box.bottom && box.top < t.bottom)
+  const inTheWay = taken.find((other) => meet(box, other))
   const allowed = inTheWay
     ? cuts.filter(({ side, at }) => (side === 'top' ? [inTheWay.top, inTheWay.bottom] : [inTheWay.left, inTheWay.right]).includes(at))
     : cuts.filter(({ cost }) => (box.right - box.left) * (box.bottom - box.top) - cost > EXTRA)
@@ -152,7 +161,7 @@ export const paste = (picture: Picture, { x, y, width, height }: Area, pixels: B
 export const wholePage = () => toAreas(PAGE)
 
 export const newInk = (): Ink => ({
-  standing: blank(), shown: blank(), unknown: new Uint8Array(COLUMNS * ROWS).fill(1), underWay: [], round: null, isNew: true, next: 1,
+  standing: blank(), shown: blank(), unknown: new Uint8Array(COLUMNS * ROWS).fill(1), traces: new Uint8Array(COLUMNS * ROWS), underWay: [], round: null, isNew: true, next: 1,
 })
 
 /** The same screen after a dropout: what was under way may or may not have arrived. */
@@ -168,7 +177,7 @@ export const finish = (ink: Ink, number: number): Ink => {
   const done = ink.underWay.find((one) => one.number === number)
   if (!done) return ink
   const underWay = ink.underWay.filter((one) => one !== done)
-  if (done.kind === 'show') return { ...ink, underWay, standing: ink.shown, round: null }
+  if (done.kind === 'show') return { ...ink, underWay, standing: paste(ink.standing, done, cutOut(ink.shown, done)), round: null }
   return { ...ink, underWay, standing: done.waits ? ink.standing : paste(ink.standing, done, done.pixels) }
 }
 
@@ -205,23 +214,39 @@ const goOn = (ink: Ink, round: Round): Plan => {
   }
   if (ink.underWay.length) return { ink, send: [] }
   const show: Showing = { ...around(round.areas), kind: 'show', number: ink.next, look: round.look }
+  const box = toBox(show)
   return {
     send: [show],
     ink: {
       ...ink, underWay: [show], next: numberAfter(ink.next, 1), isNew: false,
       shown: pasteAll(ink.shown, round.page, round.areas), unknown: fill(ink.unknown, round.areas.map(toBox), 0),
+      traces: fill(ink.traces, [box], round.look === 'plain' ? 1 : 0),
     },
   }
 }
 
 export type Plan = { ink: Ink, send: readonly (Sending | Showing)[] }
 
-/** What to send now so that the ink becomes `page`, and the ink after that. */
-export const plan = (ink: Ink, page: Picture): Plan => {
+/** Refreshes where traces may be, when nothing else is going on. */
+export const clean = (ink: Ink): Plan => {
+  if (!isStill(ink)) return { ink, send: [] }
+  const dirty = boxes(ink.traces, [], PAGE).slice(0, MOST)
+  const send = dirty.map((box, i): Showing => ({ ...toArea(box), kind: 'show', number: numberAfter(ink.next, i), look: 'refresh' }))
+  return { send, ink: { ...ink, underWay: send, next: numberAfter(ink.next, send.length), traces: fill(ink.traces, dirty, 0) } }
+}
+
+/**
+ * What to send now so that the ink becomes `page`, and the ink after that.
+ *
+ * A change that touches one under way waits as a whole, so that nothing is ever seen cut off.
+ * While a finger drags, its free part goes ahead, because following the finger matters more then.
+ */
+export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
   if (ink.round) return goOn(ink, ink.round)
   const changes = differences(ink.shown, page, ink.unknown)
   if (!changes.includes(1)) return { ink, send: [] }
-  const areas = boxes(changes, [], PAGE).flatMap(toAreas)
+  const whole = boxes(changes, [], PAGE)
+  const areas = whole.flatMap(toAreas)
   const isLarge = areas.reduce((sum, { width, height }) => sum + width * height, 0) > MUCH
   if (isLarge || areas.length > MOST) {
     if (ink.underWay.length) return { ink, send: [] }
@@ -229,11 +254,13 @@ export const plan = (ink: Ink, page: Picture): Plan => {
     return goOn({ ...ink, round }, round)
   }
   const taken = ink.underWay.map(toBox)
-  const free = taken.length ? boxes(fill(changes, taken, 0), taken, PAGE).flatMap(toAreas) : areas
-  const now = free.slice(0, MOST - ink.underWay.length)
+  const free = isDragging && taken.length
+    ? boxes(fill(changes, taken, 0), taken, PAGE)
+    : whole.filter((box) => !taken.some((other) => meet(box, other)))
+  const now = free.flatMap(toAreas).slice(0, MOST - ink.underWay.length)
   if (!now.length) return { ink, send: [] }
   const sent = sendAreas(ink, page, now, false)
-  return { ...sent, ink: { ...sent.ink, shown: pasteAll(ink.shown, page, now), unknown: fill(ink.unknown, now.map(toBox), 0) } }
+  return { ...sent, ink: { ...sent.ink, shown: pasteAll(ink.shown, page, now), unknown: fill(ink.unknown, now.map(toBox), 0), traces: fill(ink.traces, now.map(toBox), 1) } }
 }
 
 /** 1 when a pixel (blue in the low byte, then green and red) is at least half as bright as white. */

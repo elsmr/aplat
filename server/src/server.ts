@@ -6,7 +6,7 @@ import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
-import { HEIGHT, WIDTH, blank, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
+import { HEIGHT, WIDTH, blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
@@ -19,8 +19,10 @@ import { watch } from './watch.ts'
 const MOST_FOR_HELLO = 10_000
 /** Areas that finish together free room for one larger area instead of several small ones. */
 const TOGETHER = 5
-/** A second finger that comes this soon makes a gesture of the first one, and the page never hears of it. */
-const HELD = 50
+/** A second finger that comes this soon makes a gesture of the first one, and the page never hears of it. A quick tap shows no pressed state, which would hold up the page after it. */
+const HELD = 120
+/** Rest after which small changes get the refresh that they did without. */
+const QUIET = 2000
 /** A screen that is never done would stay behind for ever. After a new connection it gets what is missing. */
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
@@ -48,14 +50,25 @@ const openScreen = (screen: Screen) => {
   let hand = noHand
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
+  let quiet: NodeJS.Timeout | undefined
   let overdue: NodeJS.Timeout | undefined
   let isLooking = false
   let answer: (strip: ReadBack | null) => void = () => {}
 
   const update = () => {
     clearTimeout(soon)
+    clearTimeout(quiet)
     if (!picture || !socket || (isLooking && !isInTheMiddle(ink))) return
-    const next = plan(ink, picture)
+    send(plan(ink, picture, hand.is === 'touching'))
+    if (isStill(ink)) quiet = setTimeout(tidy, QUIET)
+  }
+  /** Not under a finger: the next change would have to wait for it. */
+  const tidy = () => {
+    if (hand.is !== 'up') quiet = setTimeout(tidy, QUIET)
+    else if (!isLooking) send(clean(ink))
+  }
+  const send = (next: ReturnType<typeof plan>) => {
+    if (!socket) return
     ink = next.ink
     for (const one of next.send) socket.send(one.kind === 'area' ? areaMessage(one) : showMessage(one))
     if (ink.underWay.length) overdue ??= setTimeout(giveUp, MOST_FOR_DONE)
