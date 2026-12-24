@@ -47,6 +47,10 @@ impl<L: Link> Controller<L> {
         Ok(Self { link })
     }
 
+    pub fn link(&mut self) -> &mut L {
+        &mut self.link
+    }
+
     pub fn device_info(&mut self) -> Result<DeviceInfo, L::Error> {
         self.ask::<20>(Command::DeviceInfo, &[])
             .map(DeviceInfo::from)

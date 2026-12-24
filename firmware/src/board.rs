@@ -40,16 +40,11 @@ impl Board {
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn new(peripherals: Peripherals, spi_clock: Rate) -> Self {
         start_log(peripherals.UART0, peripherals.GPIO43);
-        let spi = Spi::new(
-            peripherals.SPI2,
-            SpiConfig::default()
-                .with_frequency(spi_clock)
-                .with_mode(Mode::_0),
-        )
-        .expect("SPI clock out of range")
-        .with_sck(peripherals.GPIO7)
-        .with_miso(peripherals.GPIO8)
-        .with_mosi(peripherals.GPIO9);
+        let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
+            .expect("SPI clock out of range")
+            .with_sck(peripherals.GPIO7)
+            .with_miso(peripherals.GPIO8)
+            .with_mosi(peripherals.GPIO9);
         Self {
             link: SpiLink::new(
                 spi,
@@ -71,6 +66,21 @@ impl Board {
         self.power.cycle();
         Controller::start(self.link).map(|screen| (screen, self.power))
     }
+}
+
+/// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
+pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
+    screen
+        .link()
+        .bus()
+        .apply_config(&spi_config(spi_clock))
+        .expect("SPI clock out of range");
+}
+
+fn spi_config(clock: Rate) -> SpiConfig {
+    SpiConfig::default()
+        .with_frequency(clock)
+        .with_mode(Mode::_0)
 }
 
 impl Power {

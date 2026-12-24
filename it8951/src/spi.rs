@@ -57,6 +57,10 @@ where
         }
     }
 
+    pub fn bus(&mut self) -> &mut Spi {
+        &mut self.spi
+    }
+
     fn wait_ready(&mut self) -> Result<(), Error> {
         let start = self.observer.now_us();
         loop {
