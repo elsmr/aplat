@@ -55,7 +55,7 @@ Video uses steps of 6 pushes (`it8951/src/steps.rs`, `firmware/src/stepped.rs`):
 | Steps, pixels sent at 20 MHz | 11.7 fps | |
 | Same, without the rest scan | 13.3 fps | preferred over 11.7 |
 
-Sending at 20 MHz had no errors in 1.4 MB. Answers must be read at 10 MHz or slower, or the chip hangs at startup.
+Sending at 20 MHz had no errors in 1.4 MB. Answers must be read at 10 MHz or slower, or the chip hangs at startup. Later 40 MHz also had no errors in 4.6 MB, which takes 39 instead of 62 ms per 640x360 picture and is in use now. The chip is rated for 24 MHz, so this needs a longer test.
 
 ## Traces on white (judged by eye)
 
@@ -80,11 +80,11 @@ Each one is compared with everything approved so far (`firmware/src/bin/compare.
 |---|---|
 | Our waveform in steps, short cleaning pulse | kept |
 | Look-ahead | kept: fewer traces, 15% fewer pixel moves |
-| Greys in video | kept: much less grain, traces as before, 11.7 instead of 11.8 fps; brightness being tuned |
+| Greys in video | kept: much less grain, traces as before, 11.7 instead of 11.8 fps; at gamma 1.5 |
 | 16 greys when still | to do |
 | Our waveform on all 16 engines | to do |
-| Two-stage cleaning | to do |
-| Shorter steps | to do |
+| Two-stage cleaning, the long pulse as a shimmer in 8 scattered groups | dropped: annoying, and the trace is no better |
+| Shorter steps, 4 pushes instead of 6 | kept: better video, 16.3 instead of 12.8 fps, and dragging feels at least as good |
 | Following the temperature | to do |
 
 ### How fast the ink responds (judged by eye)

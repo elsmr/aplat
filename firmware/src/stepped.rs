@@ -1,7 +1,7 @@
 use core::marker::PhantomData;
 
 use esp_hal::time::Rate;
-use it8951::{Area, Cell, Engine, Gray, Levels, PUSHES_TO_CLEAN_DEEPLY, Progress, Scans};
+use it8951::{Area, Cell, Engine, Gray, Levels, Progress, Scans};
 
 use crate::{
     board::{Result, set_spi_clock},
@@ -19,7 +19,6 @@ const REST: u16 = 1;
 pub const HASTY_STEP: Scans = Scans::new(Progress::<4>::PUSHES_PER_STEP).unwrap();
 pub const QUICK_STEP: Scans = Scans::new(Progress::<6>::PUSHES_PER_STEP).unwrap();
 pub const RESTING_STEP: Scans = Scans::new(Progress::<4>::PUSHES_PER_STEP + REST).unwrap();
-pub const DEEP_CLEANING: Scans = Scans::new(PUSHES_TO_CLEAN_DEEPLY + REST).unwrap();
 const CLEANING: Scans = Scans::new(Progress::<4>::PUSHES_TO_CLEAN + REST).unwrap();
 
 /// Columns that changed in a band of rows.
@@ -127,11 +126,6 @@ impl<'a, C: Cell> SteppedVideo<'a, C> {
             .start_engine(Engine::FIRST, buffer, self.area, scans)?;
         self.back ^= 1;
         Ok(())
-    }
-
-    /// * `scans` - length of the next steps
-    pub fn pace(&mut self, scans: Scans) {
-        self.scans = scans;
     }
 
     /// Waits for the last step and returns the display to normal drawing.

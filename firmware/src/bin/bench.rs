@@ -5,45 +5,21 @@ use e1003::{
     board::{Board, Controls, Result},
     digits::Digits,
     display::Display,
-    stepped::{DEEP_CLEANING, HASTY_STEP, Plan, QUICK_STEP, SteppedVideo},
+    stepped::{Plan, QUICK_STEP, SteppedVideo},
     touch::Finger,
     trace,
 };
 use esp_backtrace as _;
 use esp_hal::{Config, clock::CpuClock, main, time::Rate};
-use it8951::{Area, Levels, Progress, Scans, quick_step, step};
+use it8951::{Area, Levels, Progress, Scans, quick_step};
 use log::{error, info};
 use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-static NORMAL: &[u8] = include_bytes!("../../assets/normal.clip");
-static SHORT: &[u8] = include_bytes!("../../assets/short.clip");
+static CLIP_PLAN: &[u8] = include_bytes!("../../assets/video.clip");
 
-const PAGES: [Page; 6] = [
-    Page::Clip {
-        packed: NORMAL,
-        scans: HASTY_STEP,
-        is_deep: false,
-    },
-    Page::Clip {
-        packed: NORMAL,
-        scans: HASTY_STEP,
-        is_deep: true,
-    },
-    Page::Clip {
-        packed: SHORT,
-        scans: QUICK_STEP,
-        is_deep: false,
-    },
-    Page::Clip {
-        packed: SHORT,
-        scans: QUICK_STEP,
-        is_deep: true,
-    },
-    Page::QuickDrag,
-    Page::Drag,
-];
+const PAGES: [Page; 2] = [Page::Clip, Page::Drag];
 
 const CLIP: Area = Area {
     x: 616,
@@ -76,19 +52,13 @@ const FPS: Digits = Digits {
 const SCAN_US: u32 = 12_200;
 /// Time to read the finger and send the box before the next step can start.
 const HEAD_START_US: u32 = 14_000;
-const QUIET_US: u32 = 1_500_000;
 const PAUSE_US: u32 = 3_000_000;
 /// Then the panel goes off, so that it does not stay under voltage.
 const PATIENCE_US: u32 = 600_000_000;
 
 #[derive(Clone, Copy)]
 enum Page {
-    Clip {
-        packed: &'static [u8],
-        scans: Scans,
-        is_deep: bool,
-    },
-    QuickDrag,
+    Clip,
     Drag,
 }
 
@@ -118,6 +88,7 @@ fn run(mut display: Display, mut controls: Controls) -> Result<()> {
     static PIXELS: StaticCell<[u32; DESK_CELLS]> = StaticCell::new();
     let pixels = PIXELS.init_with(|| [0; DESK_CELLS]);
 
+    display.use_table(quick_step)?;
     let mut page = 0;
     let mut to_tour = PAGES.len();
     let mut active_us = trace::now_us();
@@ -125,27 +96,10 @@ fn run(mut display: Display, mut controls: Controls) -> Result<()> {
         let is_tour = to_tour > 0;
         to_tour = to_tour.saturating_sub(1);
         info!("RESULT page {}", page + 1);
+        show_number(&mut display, NUMBER, page as u32 + 1)?;
         let turn = match PAGES[page] {
-            Page::Clip {
-                packed,
-                scans,
-                is_deep,
-            } => {
-                display.use_table(step)?;
-                show_number(&mut display, NUMBER, page as u32 + 1)?;
-                let pixels = &mut pixels[..CLIP_CELLS];
-                play(&mut display, &controls, pixels, packed, scans, is_deep)?
-            }
-            Page::QuickDrag => {
-                display.use_table(quick_step)?;
-                show_number(&mut display, NUMBER, page as u32 + 1)?;
-                drag::<6>(&mut display, &mut controls, pixels, QUICK_STEP, is_tour)?
-            }
-            Page::Drag => {
-                display.use_table(step)?;
-                show_number(&mut display, NUMBER, page as u32 + 1)?;
-                drag::<4>(&mut display, &mut controls, pixels, HASTY_STEP, is_tour)?
-            }
+            Page::Clip => play(&mut display, &controls, &mut pixels[..CLIP_CELLS])?,
+            Page::Drag => drag(&mut display, &mut controls, pixels, is_tour)?,
         };
         let turn = turn.or(is_tour.then_some(Turn::Forward));
         let Some(turn) = turn else { continue };
@@ -174,33 +128,18 @@ fn wait(controls: &Controls, microseconds: u32) -> Option<Turn> {
         .find_map(|()| pressed(controls))
 }
 
-/// Plays a clip once, always to its end, so that every pixel is finished.
-fn play(
-    display: &mut Display,
-    controls: &Controls,
-    pixels: &mut [u32],
-    packed: &[u8],
-    scans: Scans,
-    is_deep: bool,
-) -> Result<Option<Turn>> {
-    let (count, packed) = packed.split_at(2);
-    let count = u32::from(u16::from_le_bytes([count[0], count[1]]));
-    let mut video = SteppedVideo::<Levels>::new(display, CLIP, pixels, scans);
+/// Plays the clip once, always to its end, so that every pixel is finished.
+fn play(display: &mut Display, controls: &Controls, pixels: &mut [u32]) -> Result<Option<Turn>> {
+    let mut video = SteppedVideo::<Levels>::new(display, CLIP, pixels, QUICK_STEP);
     video.start()?;
     let from = trace::now_us();
-    let (plan, turn) = (0..count).try_fold((Plan::new(packed), None), |(plan, turn), _| {
-        Ok((video.play(plan)?, pressed(controls).or(turn)))
-    })?;
-    let fps_tenths = count * 10_000 / (trace::now_us().wrapping_sub(from) / 1000);
-    let turn = turn.or_else(|| wait(controls, QUIET_US));
-    if is_deep && !plan.is_empty() {
-        video.pace(DEEP_CLEANING);
-        core::iter::successors(Some(Ok(plan)), |plan| match plan {
-            Ok(plan) if !plan.is_empty() => Some(video.play(*plan)),
-            _ => None,
-        })
-        .try_for_each(|plan| plan.map(|_| ()))?;
+    let (mut plan, mut turn, mut count) = (Plan::new(CLIP_PLAN), None, 0);
+    while !plan.is_empty() {
+        plan = video.play(plan)?;
+        turn = pressed(controls).or(turn);
+        count += 1;
     }
+    let fps_tenths = count * 10_000 / (trace::now_us().wrapping_sub(from) / 1000);
     video.stop()?;
     show_number(display, FPS, (fps_tenths + 5) / 10)?;
     info!("RESULT {}.{} fps", fps_tenths / 10, fps_tenths % 10);
@@ -210,15 +149,14 @@ fn play(
 /// Lets a finger move a box until a button is pressed.
 ///
 /// * `is_tour` - let the box move by itself for a moment instead
-fn drag<const STEPS: u32>(
+fn drag(
     display: &mut Display,
     controls: &mut Controls,
     pixels: &mut [u32],
-    scans: Scans,
     is_tour: bool,
 ) -> Result<Option<Turn>> {
     let columns = usize::from(DESK.width) / 8;
-    let mut video = SteppedVideo::<Progress<STEPS>>::new(display, DESK, pixels, scans);
+    let mut video = SteppedVideo::<Progress<6>>::new(display, DESK, pixels, QUICK_STEP);
     video.start()?;
     let mut place = [(DESK.width - BOX) / 2, (DESK.height - BOX) / 2];
     let mut grip = None;
@@ -229,7 +167,7 @@ fn drag<const STEPS: u32>(
     let turn = loop {
         let started = trace::now_us();
         let step_us = match is_moving {
-            true => u32::from(Progress::<STEPS>::PUSHES_PER_STEP) * SCAN_US - HEAD_START_US,
+            true => u32::from(Progress::<6>::PUSHES_PER_STEP) * SCAN_US - HEAD_START_US,
             false => 0,
         };
         let has_news = follow(controls, &mut place, &mut grip, started, step_us);
@@ -255,7 +193,7 @@ fn drag<const STEPS: u32>(
             break None;
         }
     };
-    info!("RESULT drag with {STEPS} steps, longest update {work_us} us");
+    info!("RESULT drag, longest update {work_us} us");
     while video.step_towards(|_| 0xFF)? {}
     video.clean()?;
     video.stop()?;

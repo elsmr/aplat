@@ -18,8 +18,6 @@ const CLIP: Size = Size {
 const UPDATES_PER_SECOND: &str = "13.3";
 const SHORT_UPDATES_PER_SECOND: &str = "20";
 const UPDATES_TO_WHITE: usize = 8;
-/// Pixels get their long cleaning pulse in this many scattered groups, one after the other.
-const CLEANING_GROUPS: usize = 8;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
@@ -85,8 +83,7 @@ fn video(input: &str, size: Size, fps: &str, clip: &[&str]) -> Result<Vec<u8>, B
 
 /// Plans a clip that moves in steps.
 ///
-/// Returns the number of updates before the long cleaning in two bytes, and then every update: for
-/// each eight pixels a byte that tells which ones change, the left one in the lowest bit, followed
+/// Returns every update: for each eight pixels a byte that tells which ones change, the left one in the lowest bit, followed
 /// by the new levels of all that change, two per byte. Rows run from right to left, as the panel
 /// is mounted.
 fn clip(input: &str, range: &[&str], method: &str) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -96,12 +93,8 @@ fn clip(input: &str, range: &[&str], method: &str) -> Result<Vec<u8>, Box<dyn Er
     };
     let gray = source::decode(input, CLIP, &["-r", rate], range)?;
     let paths = plan(&gray, &dither::blue_noise(), method)?;
-    let updates = paths[0].len();
-    let count = u16::try_from(updates - CLEANING_GROUPS - 1)?;
-    Ok(count
-        .to_le_bytes()
-        .into_iter()
-        .chain((0..updates).flat_map(|update| changes(&paths, update)))
+    Ok((0..paths[0].len())
+        .flat_map(|update| changes(&paths, update))
         .collect())
 }
 
@@ -131,7 +124,6 @@ fn changes(paths: &[Vec<u8>], update: usize) -> Vec<u8> {
 }
 
 /// Returns for every pixel its level after each update, white and cleaned at the end.
-/// The last updates give the long pulse.
 fn plan(gray: &[u8], noise: &[f32], method: &str) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
     let gamma = match method {
         "grays" | "short" => dither::GRAYS_GAMMA,
@@ -158,7 +150,6 @@ fn plan(gray: &[u8], noise: &[f32], method: &str) -> Result<Vec<Vec<u8>>, Box<dy
         })
         .chain(std::iter::repeat_n(white, UPDATES_TO_WHITE))
         .collect();
-    let noise_at = |i: usize| dither::threshold(noise, i % CLIP.width, i / CLIP.width);
     let paths: Vec<Vec<u8>> = (0..pixels)
         .map(|i| {
             let targets: Vec<f32> = frames
@@ -172,16 +163,7 @@ fn plan(gray: &[u8], noise: &[f32], method: &str) -> Result<Vec<Vec<u8>>, Box<dy
                 true => steps::CLEANED_LEVEL,
                 false => steps::WHITE_LEVEL,
             };
-            let group = (noise_at(i) * CLEANING_GROUPS as f32) as usize;
-            let deep_cleaning = (0..=CLEANING_GROUPS).map(|turn| match turn == group {
-                true if has_moved => steps::DEEP_CLEANED_LEVEL,
-                _ => steps::WHITE_LEVEL,
-            });
-            levels
-                .into_iter()
-                .chain([cleaning, steps::WHITE_LEVEL])
-                .chain(deep_cleaning)
-                .collect()
+            [levels, vec![cleaning, steps::WHITE_LEVEL]].concat()
         })
         .collect();
     let moves = paths

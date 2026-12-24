@@ -10,8 +10,6 @@ const EVERY_PIXEL: u32 = 0x1111_1111;
 const LEVELS_TO_WHITE: u32 = 12;
 const MOVED_BIT: u32 = 3;
 const CLEANED_WHITE: Gray = Gray(10);
-const DEEP_CLEANED_WHITE: Gray = Gray(12);
-const DEEP_CLEANING_PUSHES: usize = 10;
 /// Half gray, for pixels that come from black and from white.
 const HALF_FROM_BLACK: Gray = Gray(14);
 const HALF_FROM_WHITE: Gray = Gray(13);
@@ -20,8 +18,8 @@ const CLEANING: [Push; 4] = [Push::Black, Push::White, Push::Black, Push::White]
 
 /// Waveform rule in which a level means how far a pixel is from black.
 ///
-/// Black and white are the same levels as in the chip's own modes. Two more levels stand for
-/// white that gets a short or a long pulse, after which it matches white that never changed.
+/// Black and white are the same levels as in the chip's own modes. One more level stands for
+/// white that gets a short pulse, after which it matches white that never changed.
 pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
     drive(old, new, scan, CLEANED_WHITE, pushes)
 }
@@ -39,13 +37,6 @@ fn drive(old: Gray, new: Gray, scan: usize, cleaned: Gray, pushes: fn(Gray) -> u
     if (old, new) == (Gray::WHITE, cleaned) {
         return CLEANING.get(scan).copied().unwrap_or(Push::Nothing);
     }
-    if (old, new) == (Gray::WHITE, DEEP_CLEANED_WHITE) {
-        return match scan / DEEP_CLEANING_PUSHES {
-            0 => Push::Black,
-            1 => Push::White,
-            _ => Push::Nothing,
-        };
-    }
     let (old, new) = (pushes(old), pushes(new));
     match scan < usize::from(old.abs_diff(new)) {
         true if new > old => Push::White,
@@ -57,7 +48,7 @@ fn drive(old: Gray, new: Gray, scan: usize, cleaned: Gray, pushes: fn(Gray) -> u
 /// Returns the number of pushes that bring a black pixel to a level.
 fn pushes(level: Gray) -> u8 {
     match level {
-        CLEANED_WHITE | DEEP_CLEANED_WHITE => PUSHES_TO_WHITE,
+        CLEANED_WHITE => PUSHES_TO_WHITE,
         HALF_FROM_BLACK => PUSHES_TO_HALF,
         HALF_FROM_WHITE => PUSHES_TO_WHITE - PUSHES_TO_HALF,
         Gray(level) => (level * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE),
@@ -70,9 +61,6 @@ fn pushes(level: Gray) -> u8 {
 /// * `STEPS` - from black to white: 4 for the table of `step`, 6 for that of `quick_step`
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress<const STEPS: u32>(u32);
-
-/// Length of an update that gives white the long pulse.
-pub const PUSHES_TO_CLEAN_DEEPLY: u16 = 2 * DEEP_CLEANING_PUSHES as u16;
 
 impl<const STEPS: u32> Progress<STEPS> {
     pub const WHITE: Self = Self(STEPS * EVERY_PIXEL);
@@ -296,11 +284,8 @@ mod tests {
     fn cleaning_is_balanced_and_leaves_the_color_alone() {
         assert_eq!(net_pushes(15, 10), 0);
         assert_eq!(net_pushes(10, 15), 0);
-        assert_eq!(net_pushes(15, 12), 0);
-        assert_eq!(net_pushes(12, 15), 0);
         for step in [0, 3, 9] {
             assert_eq!(net_pushes(10, step), net_pushes(15, step));
-            assert_eq!(net_pushes(12, step), net_pushes(15, step));
         }
     }
 
