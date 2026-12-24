@@ -4,6 +4,8 @@ Paths are relative to `.scratch/research/src/` (shallow clones and saved docs). 
 
 > The "one waveform at a time" limit below holds for the firmware's display command, probably not for the hardware. See [05](05-it8951-firmware.md).
 
+> The CPU limits for an ESP32 below assume one pixel at a time and are too low. See [06](06-60hz-on-an-esp32.md).
+
 ## Bottom line
 1. **Stock E1003: about 3 updates/s, proven. About 4 to 7 updates/s in A2 mode, if its ghosting is acceptable. Not 60 Hz, not video.**
 2. The limit is the waveform, not SPI. On the E1003 the IT8951 was probed running **one waveform at a time**, whatever the area, so staggering many small regions does not raise the rate.

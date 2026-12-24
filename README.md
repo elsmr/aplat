@@ -12,6 +12,8 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 |---|---|---|
 | Stock firmware commands, DU | ~3 updates/s | measured by others on an E1003 |
 | Starting the IT8951's 16 engines ourselves | 60 fps motion for simple shapes, ~8 fps video in a window | firmware disassembly, untested on the E1003 |
+| Second ESP32-S3 wired to the panel | 60 Hz with up to ~20% of the screen moving, ~40% interlaced | simulated; needs new wiring |
+| Same with an ESP32-P4 | 60 Hz full screen may fit | simulated; the tightest case is on the limit |
 | Panel moved to a Modos Glider (FPGA) + Raspberry Pi | 60 Hz, full screen | calculated; this panel is listed but not marked tested |
 
 ## Plan
@@ -28,5 +30,6 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 - [Fast refresh without an FPGA](docs/03-fast-refresh.md): timings and limits
 - [Web UI](docs/04-web-ui.md): kits, streaming, rules for 1-bit UI
 - [IT8951 firmware](docs/05-it8951-firmware.md): why it runs one update at a time, and a way around it
+- [60 Hz on an ESP32](docs/06-60hz-on-an-esp32.md): smarter algorithms for driving the panel directly
 
 Paths in these files that start with a project name point to source clones in `.scratch/research/src/`, which is not in git.

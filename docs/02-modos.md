@@ -3,6 +3,8 @@
 Paths are relative to `.scratch/research/src/`. Glider, Caster and Enchanter are shallow clones dated 2026-08-02. Crowd Supply blocks direct fetch (403), so those pages were read through a search index: treat stock state as "last indexed".
 Labels: **[calc]** = my arithmetic from cited numbers, **[inf]** = inference, **[unverified]** = not confirmed.
 
+> The CPU limits for an ESP32 below assume one pixel at a time and are too low. See [06](06-60hz-on-an-esp32.md).
+
 ## Bottom line
 1. Caster's trick is an algorithm: a small state machine per pixel, run every panel frame. The FPGA is only there because it must read-modify-write ~158 Mpx/s.
 2. It cannot run on the stock E1003. The panel's data and gate lines go to the IT8951, not the ESP32-S3 (hw/202004522 schematic, sheets 6 and 7), and the IT8951 runs its own waveforms.
