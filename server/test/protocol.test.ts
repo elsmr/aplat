@@ -6,7 +6,7 @@ import { areaMessage, challenge, isGenuine, macOf, newNonce, read, readBackMessa
 
 const key = randomBytes(32)
 const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer) =>
-  Buffer.concat([Buffer.of(2, 2, 7, 0, 0, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
+  Buffer.concat([Buffer.of(2, 3, 7, 0, 0, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
 
 test('a hello is genuine only with the right key and the right challenge', () => {
   const [theirs, mine] = [newNonce(), newNonce()]
@@ -20,7 +20,7 @@ test('a hello is genuine only with the right key and the right challenge', () =>
 
 test('challenge and welcome have the layout of the protocol', () => {
   const [theirs, mine] = [newNonce(), newNonce()]
-  assert.deepEqual(challenge(theirs), Buffer.concat([Buffer.of(1, 2), theirs]))
+  assert.deepEqual(challenge(theirs), Buffer.concat([Buffer.of(1, 3), theirs]))
   assert.deepEqual(welcome(0x01000007, key, theirs, mine), Buffer.concat([Buffer.of(3, 7, 0, 0, 1), macOf('server', key, mine, theirs)]))
 })
 
@@ -43,7 +43,8 @@ test('show has the layout of the protocol', () => {
 
 test('touch, button, done and status are read', () => {
   assert.deepEqual(read(Buffer.of(5, 1, 0, 0, 0x80)), { kind: 'done', number: 0x80000001 })
-  assert.deepEqual(read(Buffer.of(6, 1, 2, 0x4f, 7, 0x7b, 5)), { kind: 'touch', phase: 'move', fingers: 2, x: 1871, y: 1403 })
+  assert.deepEqual(read(Buffer.of(6, 0)), { kind: 'touch', fingers: [] })
+  assert.deepEqual(read(Buffer.of(6, 2, 0, 0x4f, 7, 0x7b, 5, 255, 3, 1, 0, 2, 0, 20)), { kind: 'touch', fingers: [{ id: 0, x: 1871, y: 1403, size: 255 }, { id: 3, x: 1, y: 2, size: 20 }] })
   assert.deepEqual(read(Buffer.of(7, 2)), { kind: 'button', which: 'green' })
   assert.deepEqual(read(Buffer.of(8, 60, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0xc4)), { kind: 'status', uptime: 60, free: 256, lowestFree: 65536, wifi: -60 })
 })
@@ -60,6 +61,6 @@ test('a strip is asked for and read back', () => {
 test('broken messages are refused', () => {
   const whole = hello('kitchen', 'v1', randomBytes(32), randomBytes(32))
   for (let length = 0; length < whole.length; length++) assert.equal(read(whole.subarray(0, length)), null)
-  const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6, 0, 0, 0, 0, 0], [6, 3, 1, 0, 0, 0, 0], [6, 0, 1, 0x50, 7, 0, 0], [6, 0, 1, 0, 0, 0x7c, 5], [7, 3], [7], [8, 0]]
-  for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 1), whole.subarray(2)])]) assert.equal(read(bytes), null)
+  const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6], [6, 0, 0], [6, 1, 0, 0, 0, 0, 0], [6, 2, 0, 0, 0, 0, 0, 0], [6, 1, 0, 0x50, 7, 0, 0, 0], [6, 1, 0, 0, 0, 0x7c, 5, 0], [6, 6, ...Array(36).fill(0)], [7, 3], [7], [8, 0]]
+  for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 2), whole.subarray(2)])]) assert.equal(read(bytes), null)
 })

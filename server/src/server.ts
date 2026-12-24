@@ -11,16 +11,15 @@ import type { Area, Picture } from './areas.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
-import type { FromScreen, ReadBack, Touch } from './protocol.ts'
+import type { FromScreen, ReadBack } from './protocol.ts'
 import type { Screen, Settings } from './settings.ts'
-import { follow, letGo, noHand, readFingers, release } from './touch.ts'
+import { HOLD, follow, hold, letGo, noHand, readTouches } from './touch.ts'
+import type { Finger } from './touch.ts'
 import { watch } from './watch.ts'
 
 const MOST_FOR_HELLO = 10_000
 /** Areas that finish together free room for one larger area instead of several small ones. */
 const TOGETHER = 5
-/** A second finger that comes this soon makes a gesture of the first one, and the page never hears of it. A quick tap shows no pressed state, which would hold up the page after it. */
-const HELD = 120
 /** Rest after which small changes get the refresh that they did without. */
 const QUIET = 2000
 /** A screen that is never done would stay behind for ever. After a new connection it gets what is missing. */
@@ -59,7 +58,7 @@ const openScreen = (screen: Screen) => {
     clearTimeout(soon)
     clearTimeout(quiet)
     if (!picture || !socket || (isLooking && !isInTheMiddle(ink))) return
-    send(plan(ink, picture, hand.is === 'touching'))
+    send(plan(ink, picture, hand.is === 'dragging'))
     if (isStill(ink)) quiet = setTimeout(tidy, QUIET)
   }
   /** Not under a finger: the next change would have to wait for it. */
@@ -83,12 +82,15 @@ const openScreen = (screen: Screen) => {
   }
   const page = openPage(screen, (newest) => { picture = newest; update() }, say)
   const move = (next: ReturnType<typeof follow>) => {
-    if (next.hand.is !== 'held') clearTimeout(held)
-    else if (hand.is !== 'held') held = setTimeout(() => move(release(hand)), HELD)
+    clearTimeout(held)
     hand = next.hand
-    next.acts.forEach(page.act)
+    if (hand.is === 'pending') held = setTimeout(() => move(hold(hand)), hand.since + HOLD - performance.now())
+    for (const act of next.acts) {
+      if (act.kind === 'ended') say(`Touch: ${act.became}. At most ${act.most} at once, largest ${act.largest}, ${act.ms} ms`)
+      else page.act(act)
+    }
   }
-  const touch = (finger: Omit<Touch, 'kind'>) => move(follow(hand, finger))
+  const touch = (fingers: readonly Finger[]) => move(follow(hand, fingers, performance.now()))
 
   const ask = (from: WebSocket, strip: Area) => new Promise<ReadBack | null>((resolve) => {
     answer = resolve
@@ -141,7 +143,7 @@ const openScreen = (screen: Screen) => {
       socket?.close(REPLACED)
       stopWaiting()
       answer(null)
-      move(letGo(hand))
+      move(letGo(hand, performance.now()))
       session = isKnown ? session : randomInt(1, 2 ** 32)
       ink = isKnown ? resume(ink) : newInk()
       socket = newest
@@ -154,7 +156,7 @@ const openScreen = (screen: Screen) => {
       socket = null
       stopWaiting()
       answer(null)
-      move(letGo(hand))
+      move(letGo(hand, performance.now()))
       say('Screen is gone')
     },
     hear: (from: WebSocket, said: Said) => {
@@ -165,9 +167,7 @@ const openScreen = (screen: Screen) => {
         clearTimeout(soon)
         soon = setTimeout(update, ink.round ? 0 : TOGETHER)
       }
-      if (said.kind === 'touch') {
-        touch(said)
-      }
+      if (said.kind === 'touch') touch(said.fingers)
       if (said.kind === 'read') answer(said)
       if (said.kind === 'button') page.act({ kind: 'press', which: said.which })
       if (said.kind === 'status') say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
@@ -232,9 +232,9 @@ export const serve = async ({ port, screens, pretend }: Settings) => {
         return answer(200, 'image/png', png(chip), { 'x-different-pixels': different })
       }
       if (screen && route === 'POST touch') {
-        for (const { ms, ...finger } of readFingers(await text(request))) {
+        for (const { ms, fingers } of readTouches(await text(request))) {
           await wait(ms)
-          screen.touch(finger)
+          screen.touch(fingers)
         }
         return answer(200, 'text/plain', 'Done\n')
       }

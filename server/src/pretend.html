@@ -129,10 +129,10 @@ const connect = async () => {
   current.onmessage = async ({ data }) => {
     const view = new DataView(data)
     const kind = view.getUint8(0)
-    if (kind === 1 && view.getUint8(1) === 2) {
+    if (kind === 1 && view.getUint8(1) === 3) {
       theirs = new Uint8Array(data, 2)
       const [name, firmware] = [id, 'pretend'].map((part) => text.encode(part))
-      current.send(join([2, 2], new Uint8Array(Uint32Array.of(session).buffer), [name.length], name, [firmware.length], firmware, mine, await mac('screen', theirs, mine)))
+      current.send(join([2, 3], new Uint8Array(Uint32Array.of(session).buffer), [name.length], name, [firmware.length], firmware, mine, await mac('screen', theirs, mine)))
     }
     if (kind === 3) {
       const expected = mac('server', mine, theirs)
@@ -142,7 +142,7 @@ const connect = async () => {
       if (!same(new Uint8Array(data, 5), await expected)) return current.close()
       session = view.getUint32(1, true)
       failures = 0
-      say('Connected. Mouse is touch, with Shift two fingers. The arrow keys and Escape are the buttons.')
+      say('Connected. Mouse is touch, with Shift two fingers. A touch screen works too. The arrow keys and Escape are the buttons.')
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
     if (kind === 11 && current.isWelcome) show(current, view)
@@ -164,25 +164,59 @@ stayConnected()
 const place = ({ clientX, clientY }) => {
   const box = canvas.getBoundingClientRect()
   const on = (value, size, most) => Math.max(0, Math.min(most - 1, Math.floor(value / size * most)))
-  return [on(clientX - box.left, box.width, 1872), on(clientY - box.top, box.height, 1404)]
+  return { x: on(clientX - box.left, box.width, 1872), y: on(clientY - box.top, box.height, 1404) }
 }
-const touch = (phase, fingers, [x, y]) => send(message(7, (view) => { view.setUint8(0, 6); view.setUint8(1, phase); view.setUint8(2, fingers); view.setUint16(3, x, true); view.setUint16(5, y, true) }))
-const fingersOf = (event) => (event.shiftKey ? 2 : 1)
-let last = null
+const MOST = 5
+const APART = 180
+const SIZE = 20
+/** The fingers of every pointer that is down. A mouse with Shift has two. */
+let pointers = new Map()
+let sent = { at: 0, hand: '[]' }
+const handOf = () => [...pointers.values()].flatMap(({ fingers }) => fingers)
+/** Sends all fingers that are down now, unless the server knows it already. */
+const report = () => {
+  const fingers = handOf()
+  const hand = JSON.stringify(fingers)
+  if (hand === sent.hand) return
+  sent = { at: performance.now(), hand }
+  send(message(2 + fingers.length * 6, (view) => {
+    view.setUint8(0, 6)
+    view.setUint8(1, fingers.length)
+    fingers.forEach(({ id, x, y, size }, i) => {
+      const at = 2 + i * 6
+      view.setUint8(at, id)
+      view.setUint16(at + 1, x, true)
+      view.setUint16(at + 3, y, true)
+      view.setUint8(at + 5, size)
+    })
+  }))
+}
+const freeIds = () => Array.from({ length: MOST }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
+const fingersAt = (event, { ids, apart }) => {
+  const at = place(event)
+  const size = event.pointerType === 'touch' ? Math.min(255, Math.round(event.width)) : SIZE
+  const second = { id: ids[1], x: Math.max(0, Math.min(1871, at.x + apart)), y: at.y, size }
+  return [{ id: ids[0], ...at, size }, ...(event.shiftKey && event.pointerType === 'mouse' && ids.length > 1 ? [second] : [])]
+}
+const follow = (event, pointer) => { pointers = new Map([...pointers, [event.pointerId, { ...pointer, fingers: fingersAt(event, pointer) }]]) }
 canvas.onpointerdown = (event) => {
+  const ids = freeIds().slice(0, event.pointerType === 'mouse' ? 2 : 1)
+  if (!ids.length) return
   canvas.setPointerCapture(event.pointerId)
-  last = { at: performance.now(), place: place(event) }
-  touch(0, fingersOf(event), last.place)
+  follow(event, { ids, apart: place(event).x + APART < 1872 ? APART : -APART })
+  report()
 }
 canvas.onpointermove = (event) => {
-  const now = { at: performance.now(), place: place(event) }
-  if (!last || now.at - last.at < 1000 / 60 || same(now.place, last.place)) return
-  last = now
-  touch(1, fingersOf(event), last.place)
+  const pointer = pointers.get(event.pointerId)
+  if (!pointer) return
+  const { length } = handOf()
+  follow(event, pointer)
+  if (handOf().length !== length || performance.now() - sent.at >= 1000 / 60) report()
 }
-canvas.onpointerup = canvas.onpointercancel = (event) => {
-  if (last) touch(2, fingersOf(event), place(event))
-  last = null
+canvas.onpointerup = canvas.onpointercancel = ({ pointerId }) => {
+  report()
+  pointers = new Map([...pointers].filter(([id]) => id !== pointerId))
+  report()
 }
 addEventListener('keydown', ({ key }) => {
   const which = ['ArrowLeft', 'ArrowRight', 'Escape'].indexOf(key)

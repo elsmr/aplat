@@ -1,52 +1,200 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Touch } from '../src/protocol.ts'
-import { follow, letGo, noHand, release } from '../src/touch.ts'
-import type { Act, Hand } from '../src/touch.ts'
+import { HEIGHT, WIDTH } from '../src/areas.ts'
+import { HOLD, follow, hold, letGo, noHand, readTouches } from '../src/touch.ts'
+import type { Act, Finger, Hand } from '../src/touch.ts'
 
-type Step = 'wait' | 'gone' | [phase: Touch['phase'], fingers: number, x: number, y: number]
-const name = (act: Act) => (act.kind === 'mouse' ? `${act.phase} ${act.x}` : act.kind === 'press' ? act.which : act.kind === 'fingers' ? `fingers ${act.phase}` : act.kind)
-const next = (hand: Hand, step: Step) => {
-  if (step === 'wait') return release(hand)
-  if (step === 'gone') return letGo(hand)
-  const [phase, fingers, x, y] = step
-  return follow(hand, { phase, fingers, x, y })
+/** `[ms, ...fingers]`: ms after the step before, all fingers that are down now, each as [x, y, id, size]. */
+type Step = 'gone' | [ms: number, ...fingers: [x: number, y: number, id?: number, size?: number][]]
+type State = { hand: Hand, at: number, acts: readonly Act[] }
+
+/** Does what the timer of the server does, when that many milliseconds go by. */
+const pass = ({ hand, at, acts }: State, ms: number): State => {
+  const next = hand.is === 'pending' && at + ms >= hand.since + HOLD ? hold(hand) : { hand, acts: [] }
+  return { hand: next.hand, at: at + ms, acts: [...acts, ...next.acts] }
 }
-const acts = (...steps: Step[]) => steps.reduce<{ hand: Hand, all: string[] }>(({ hand, all }, step) => {
-  const { hand: after, acts } = next(hand, step)
-  return { hand: after, all: [...all, ...acts.map(name)] }
-}, { hand: noHand, all: [] }).all
+const step = (state: State, one: Step): State => {
+  const { hand, at, acts } = pass(state, one === 'gone' ? 0 : one[0])
+  const fingers = one === 'gone' ? [] : one.slice(1).map((finger, i): Finger => {
+    const [x, y, id = i, size = 20] = finger as number[]
+    return { id, x, y, size }
+  })
+  const next = one === 'gone' ? letGo(hand, at) : follow(hand, fingers, at)
+  return { hand: next.hand, at, acts: [...acts, ...next.acts] }
+}
+const play = (...steps: Step[]) => steps.reduce(step, { hand: noHand, at: 1000, acts: [] }).acts
+const name = (act: Act) => {
+  if (act.kind === 'mouse') return `${act.phase} ${act.x} ${act.y}`
+  if (act.kind === 'fingers') return `fingers ${act.phase}`
+  if (act.kind === 'gesture') return `${act.direction} ${act.edge} ${act.fingers}`
+  return act.kind
+}
+const page = (...steps: Step[]) => play(...steps).filter(({ kind }) => kind !== 'ended').map(name)
+const became = (...steps: Step[]) => play(...steps).flatMap((act) => (act.kind === 'ended' ? [act.became] : []))
 
-test('one finger is the mouse', () => {
-  assert.deepEqual(acts(['down', 1, 10, 5], 'wait', ['move', 1, 500, 5], ['up', 0, 500, 5]), ['down 10', 'move 500', 'up 500'])
+test('nothing reaches the page while it is not clear what it is', () => {
+  assert.deepEqual(page([0, [500, 500]], [100, [526, 500]]), [])
 })
 
-test('the first finger is held back until it is clear that it is alone', () => {
-  assert.deepEqual(acts(['down', 1, 10, 5], ['move', 1, 20, 5]), [])
-  assert.deepEqual(acts(['down', 1, 10, 5], ['move', 1, 20, 5], 'wait'), ['down 10', 'move 20'])
-  assert.deepEqual(acts(['down', 1, 10, 5], ['up', 0, 10, 5], 'wait'), ['down 10', 'up 10'])
+test('a quick tap is down and up at once, where it landed', () => {
+  assert.deepEqual(page([0, [500, 500]], [50, [520, 510]], [50]), ['down 500 500', 'up 500 500'])
 })
 
-test('the page never hears of a finger when the second comes at once', () => {
-  assert.deepEqual(acts(['down', 1, 900, 5], ['move', 2, 890, 5], 'wait', ['move', 2, 700, 9], ['move', 2, 300, 9], ['move', 1, 300, 9], ['up', 0, 300, 9]), ['fingers start', 'right', 'fingers end'])
-  assert.deepEqual(acts(['down', 2, 100, 5], ['move', 2, 300, 9], ['up', 1, 300, 9], ['down', 1, 5, 5], 'wait'), ['fingers start', 'left', 'fingers end', 'down 5'])
+test('a finger that stays is pressed, and lifting clicks', () => {
+  assert.deepEqual(page([0, [500, 500]], [119, [501, 500]]), [])
+  assert.deepEqual(page([0, [500, 500]], [120, [510, 500]]), ['down 500 500'])
+  assert.deepEqual(page([0, [500, 500]], [120, [510, 500]], [900]), ['down 500 500', 'up 500 500'])
 })
 
-test('a second finger that comes later cancels the first', () => {
-  assert.deepEqual(acts(['down', 1, 900, 5], 'wait', ['move', 2, 890, 5], ['move', 2, 700, 9], ['up', 0, 700, 9]), ['down 900', 'cancel', 'fingers start', 'right', 'fingers end'])
+test('a finger that moves far enough drags and never clicks', () => {
+  assert.deepEqual(page([0, [500, 500]], [20, [527, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 527 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [200, [510, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 600 500', 'cancel'])
 })
 
-test('two fingers that go up or down, or hardly move, turn nothing', () => {
-  assert.deepEqual(acts(['down', 2, 100, 5], ['move', 2, 250, 400], ['up', 1, 300, 400]), ['fingers start', 'fingers end'])
-  assert.deepEqual(acts(['down', 2, 100, 5], ['move', 2, 150, 5], ['move', 1, 900, 5], ['up', 1, 900, 5]), ['fingers start', 'fingers end'])
+test('a drag ignores other fingers until all are gone', () => {
+  const dragging: Step[] = [[0, [500, 500]], [20, [600, 500]]]
+  assert.deepEqual(page(...dragging, [10, [600, 500], [900, 900]], [10, [700, 500], [700, 900]], [10, [700, 500]], [10]), ['down 500 500', 'move 600 500', 'move 700 500', 'cancel'])
+  assert.deepEqual(page(...dragging, [10, [600, 500], [900, 900]], [10, [900, 900, 1]], [500, [900, 900, 1], [500, 500, 0]], [10, [900, 900, 1]], [10]), ['down 500 500', 'move 600 500', 'cancel'])
 })
 
-test('a move or up without a down is ignored', () => {
-  assert.deepEqual(acts(['move', 1, 10, 5], ['move', 2, 500, 5], 'wait', ['up', 1, 500, 5]), [])
+test('two or three fingers are a gesture as soon as the direction is sure', () => {
+  const landed: Step[] = [[0, [800, 700]], [30, [800, 700], [980, 700]]]
+  assert.deepEqual(page(...landed, [100, [711, 700], [891, 700]]), ['fingers start'])
+  assert.deepEqual(page(...landed, [100, [710, 700], [890, 700]]), ['fingers start', 'left null 2'])
+  assert.deepEqual(page(...landed, [100, [890, 700], [1070, 700]]), ['fingers start', 'right null 2'])
+  assert.deepEqual(page(...landed, [100, [800, 610], [980, 610]]), ['fingers start', 'up null 2'])
+  assert.deepEqual(page([0, [800, 700], [980, 700], [1100, 700]], [100, [800, 790], [980, 790], [1100, 790]]), ['fingers start', 'down null 3'])
 })
 
-test('a dropout ends what was going on', () => {
-  assert.deepEqual(acts(['down', 1, 10, 5], 'gone', 'wait'), [])
-  assert.deepEqual(acts(['down', 1, 10, 5], 'wait', 'gone'), ['down 10', 'cancel'])
-  assert.deepEqual(acts(['down', 2, 10, 5], 'gone'), ['fingers start', 'fingers end'])
+test('a slanted gesture waits until one direction is one and a half times the other', () => {
+  const landed: Step = [0, [800, 700], [980, 700]]
+  assert.deepEqual(page(landed, [100, [900, 770], [1080, 770]]), ['fingers start'])
+  assert.deepEqual(page(landed, [100, [900, 770], [1080, 770]], [50, [920, 770], [1100, 770]]), ['fingers start', 'right null 2'])
+})
+
+test('a third finger that lands does not move the middle', () => {
+  assert.deepEqual(page([0, [300, 700], [400, 700]], [20, [300, 700], [400, 700], [1700, 700]], [20, [300, 700], [400, 700]]), ['fingers start'])
+})
+
+test('a pressed finger is cancelled by a second one', () => {
+  assert.deepEqual(page([0, [500, 500]], [200, [500, 500], [680, 500]], [50, [500, 500]], [50]), ['down 500 500', 'cancel', 'fingers start', 'fingers end'])
+})
+
+test('a quick short flick is a gesture when it lifts, a slow one is not', () => {
+  const landed: Step = [0, [800, 700], [980, 700]]
+  assert.deepEqual(page(landed, [90, [845, 700], [1025, 700]], [0]), ['fingers start', 'right null 2', 'fingers end'])
+  assert.deepEqual(page(landed, [80, [845, 700], [1025, 700]], [5, [845, 700]], [10]), ['fingers start', 'right null 2', 'fingers end'])
+  assert.deepEqual(page(landed, [91, [845, 700], [1025, 700]], [0]), ['fingers start', 'fingers end'])
+  assert.deepEqual(page(landed, [20, [844, 700], [1024, 700]], [0]), ['fingers start', 'fingers end'])
+})
+
+test('a gesture that goes away from an edge where a finger landed has that edge', () => {
+  const swipe = (x: number, y: number, right: number, down: number) => page([0, [x, y], [x + 1, y]], [200, [x + right, y + down], [x + 1 + right, y + down]])[1]
+  assert.equal(swipe(134, 700, 100, 0), 'right left 2')
+  assert.equal(swipe(135, 700, 100, 0), 'right null 2')
+  assert.equal(swipe(WIDTH - 135, 700, -100, 0), 'left right 2')
+  assert.equal(swipe(WIDTH - 137, 700, -100, 0), 'left null 2')
+  assert.equal(swipe(900, 134, 0, 100), 'down top 2')
+  assert.equal(swipe(900, HEIGHT - 135, 0, -100), 'up bottom 2')
+  assert.equal(swipe(134, 134, 100, 0), 'right left 2')
+  assert.equal(swipe(900, 134, 100, 0), 'right null 2')
+})
+
+test('one gesture per hand', () => {
+  assert.deepEqual(page([0, [800, 700], [980, 700]], [50, [700, 700], [880, 700]], [50, [300, 700], [480, 700]], [50, [480, 700, 1]], [500, [480, 700, 1], [900, 700]], [50, [700, 700, 1], [1100, 700]], [50]), ['fingers start', 'left null 2', 'fingers end'])
+})
+
+test('fingers that land right after a gesture or a drag are ignored until they lift', () => {
+  const drag: Step[] = [[0, [500, 500]], [20, [600, 500]], [20]]
+  const swipe: Step[] = [[0, [800, 700], [980, 700]], [50, [700, 700], [880, 700]], [20]]
+  for (const before of [drag, swipe]) {
+    const done = page(...before)
+    assert.deepEqual(page(...before, [149, [500, 500]], [400, [700, 500]], [20]), done)
+    assert.deepEqual(page(...before, [150, [500, 500]], [20]), [...done, 'down 500 500', 'up 500 500'])
+    assert.deepEqual(page(...before, [100, [500, 500]], [20], [10, [500, 500]], [20]), [...done, 'down 500 500', 'up 500 500'])
+  }
+  assert.deepEqual(page([0, [500, 500]], [20], [20, [500, 500]], [20]).length, 4)
+})
+
+test('four fingers are a palm and nothing they do counts', () => {
+  const palm: Step = [10, [500, 500], [600, 500], [700, 500], [800, 500]]
+  assert.deepEqual(page(palm, [10, [500, 500]], [500, [500, 500]], [10]), [])
+  assert.deepEqual(page([0, [500, 500]], [200, [500, 500]], palm, [10, [500, 500]], [10]), ['down 500 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500], [600, 500]], palm, [10]), ['fingers start', 'fingers end'])
+})
+
+test('a lost connection cancels', () => {
+  assert.deepEqual(page('gone', [0, [500, 500]], 'gone'), [])
+  assert.deepEqual(page([0, [500, 500]], [200, [500, 500]], 'gone'), ['down 500 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [20, [600, 500]], 'gone'), ['down 500 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500], [600, 500]], 'gone'), ['fingers start', 'fingers end'])
+})
+
+test('another finger in place of the one before is a new hand', () => {
+  assert.deepEqual(page([0, [500, 500, 0]], [50, [900, 900, 1]], [50]), ['down 500 500', 'up 500 500', 'down 900 900', 'up 900 900'])
+})
+
+test('every hand ends with what it became', () => {
+  assert.deepEqual(play([0, [500, 500]], [40, [500, 500, 0, 33]], [50]).at(-1), { kind: 'ended', became: 'tap', most: 1, largest: 33, ms: 90 })
+  assert.deepEqual(became([0, [500, 500]], [200], [10, [500, 500]], [10, [600, 500]], [10], [10, [500, 500]], [10]), ['hold', 'drag', 'ignored, too soon'])
+  assert.deepEqual(became([0, [500, 9], [600, 9]], [50, [500, 200], [600, 200]], [50]), ['2 fingers down from the top edge'])
+  assert.deepEqual(became([0, [500, 500], [600, 500]], [50]), ['2 fingers, no direction'])
+  assert.deepEqual(became([0, [1, 1], [2, 2], [3, 3], [4, 4]], [50]), ['palm'])
+})
+
+/** Numbers from 0 to 1 that are the same in every run. */
+const dice = (seed: number) => () => {
+  seed = Math.imul(seed ^ seed >>> 15, seed | 1) + 0x6d2b79f5 | 0
+  return ((seed ^ seed >>> 14) >>> 0) / 2 ** 32
+}
+
+test('random hands: no click after two fingers, no mouse down without an end', () => {
+  const next = dice(4)
+  const any = (most: number) => Math.floor(next() * most)
+  const nearby = (value: number, most: number) => Math.max(0, Math.min(most - 1, value + any(81) - 40))
+  const seen = new Set<string>()
+  for (let round = 0; round < 20_000; round++) {
+    let state: State = { hand: noHand, at: 1000, acts: [] }
+    let fingers: Finger[] = []
+    let most = 0
+    let isDown = false
+    const check = () => {
+      for (const act of state.acts) {
+        seen.add(act.kind === 'ended' ? act.became.replace(/.*fingers.*/, 'fingers') : act.kind)
+        if (act.kind === 'gesture') assert.ok(most > 1)
+        if (act.kind !== 'mouse' && act.kind !== 'cancel') continue
+        const isStart = act.kind === 'mouse' && act.phase === 'down'
+        assert.equal(isDown, !isStart)
+        if (act.kind === 'mouse' && act.phase === 'up') assert.ok(most < 2, 'a click after two fingers')
+        isDown = isStart || (act.kind === 'mouse' && act.phase === 'move')
+      }
+      state = { ...state, acts: [] }
+    }
+    for (let i = any(25); i >= 0; i--) {
+      state = pass(state, any(3) ? any(30) : any(300))
+      check()
+      const [free] = [0, 1, 2, 3, 4].filter((id) => !fingers.some((one) => one.id === id))
+      const what = i ? any(10) : 9
+      if (what < 3 && free !== undefined) fingers = [...fingers, { id: free, x: any(WIDTH), y: any(HEIGHT), size: any(256) }]
+      else if (what === 3) fingers = fingers.filter((_, at) => at !== any(5))
+      else if (what === 9) fingers = []
+      else fingers = fingers.map((one) => ({ ...one, x: nearby(one.x, WIDTH), y: nearby(one.y, HEIGHT) }))
+      most = Math.max(most, fingers.length)
+      const { hand, acts } = what === 8 && !any(10) ? letGo(state.hand, state.at) : follow(state.hand, fingers, state.at)
+      state = { ...state, hand, acts }
+      check()
+      if (hand.is === 'up') [fingers, most] = [[], 0]
+    }
+    assert.equal(state.hand.is, 'up')
+    assert.equal(isDown, false)
+  }
+  assert.deepEqual([...seen].toSorted(), ['cancel', 'connection lost', 'drag', 'fingers', 'gesture', 'hold', 'ignored, too soon', 'mouse', 'palm', 'tap'])
+})
+
+test('touches from outside are checked', () => {
+  const good = [{ fingers: [{ id: 0, x: 1, y: 2, size: 20 }], ms: 0 }, { fingers: [], ms: 5 }]
+  assert.deepEqual(readTouches(JSON.stringify(good)), good)
+  const [{ fingers: [one] }] = good
+  const bad = [{}, [null], [{ fingers: [] }], [{ fingers: [null], ms: 0 }], [{ fingers: Array(6).fill(one), ms: 0 }], [{ fingers: [{ ...one, x: WIDTH }], ms: 0 }], [{ fingers: [{ ...one, size: 256 }], ms: 0 }]]
+  for (const list of bad) assert.throws(() => readTouches(JSON.stringify(list)))
 })

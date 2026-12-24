@@ -41,6 +41,7 @@ const SHADOW = `<body style="margin:0;background:#fff;touch-action:none"><div></
   document.querySelector('div').attachShadow({ mode: 'open' }).innerHTML = '<p>picture</p><img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'
   for (const type of ['pointerup', 'pointercancel', 'keydown', 'click']) addEventListener(type, ({ key, target }) => events.push(key ?? type + (target === document.documentElement ? ' outside' : '')))
   addEventListener('fingers', ({ detail }) => events.push('fingers ' + detail.phase))
+  addEventListener('gesture', ({ detail }) => events.push([detail.direction, String(detail.edge), detail.fingers].join(' ')))
 </script>`
 const ESCAPE = `<body style="background:#fff"><script>
   tried = (async () => {
@@ -96,7 +97,7 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
     const known = Buffer.alloc(4)
     known.writeUInt32LE(last)
     const nonce = randomBytes(32)
-    socket.send(Buffer.concat([Buffer.of(2, 2), known, Buffer.of(id.length), Buffer.from(id), Buffer.of(0), nonce, macOf('screen', key, data.subarray(2), nonce)]))
+    socket.send(Buffer.concat([Buffer.of(2, 3), known, Buffer.of(id.length), Buffer.from(id), Buffer.of(0), nonce, macOf('screen', key, data.subarray(2), nonce)]))
   })
   setTimeout(end, after)
 })
@@ -155,11 +156,11 @@ const run = async () => {
   await pageOf('pretend').loadURL(url('touched'))
   await until('the ink is the touch page', () => isSame(window, pageOf('pretend')))
   const tap = (touches: object[]) => fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify(touches) })
-  const at = { fingers: 1, x: 300, y: 200, ms: 20 }
-  assert.equal((await tap([{ phase: 'down', ...at }, { phase: 'up', ...at }])).status, 200)
+  const one = { id: 0, x: 300, y: 200, size: 20 }
+  assert.equal((await tap([{ fingers: [one], ms: 20 }, { fingers: [], ms: 20 }])).status, 200)
   await wait(100)
   assert.deepEqual(await pageOf('pretend').executeJavaScript('events.splice(0)'), ['pointerdown 300 200 1', 'pointerup 300 200 0', 'click 300 200 0'])
-  assert.equal((await tap([{ phase: 'down', x: 1 }])).status, 503)
+  assert.equal((await tap([{ fingers: [{ x: 1 }] }])).status, 503)
   assert.equal((await fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: '[]', headers: { origin: 'http://elsewhere' } })).status, 404)
   const page = await pictureOf('pretend', 'page')
   assert.ok(page.bits!.equals(await truth(pageOf('pretend'))))
@@ -177,7 +178,7 @@ const run = async () => {
   assert.ok(kinds.filter((kind) => kind === 'pointermove').length > 8, 'moves arrive')
   assert.ok(events.every((event) => !event.startsWith('pointermove') || event.endsWith(' 1')), 'the button is held during moves')
   assert.ok(!kinds.includes('pointercancel'), 'a swipe over a picture is not a drag')
-  assert.deepEqual(kinds.slice(-5), ['pointerup', 'click', 'ArrowLeft', 'ArrowRight', 'Escape'])
+  assert.deepEqual(kinds.slice(-5), ['pointermove', 'pointerup', 'ArrowLeft', 'ArrowRight', 'Escape'])
   const [, x, y] = events.at(-5)!.split(' ').map(Number)
   assert.ok(Math.abs(x - 800) < 3 && Math.abs(y - 100) < 3, 'the finger ends where the mouse does')
   assert.equal(await pageOf('pretend').executeJavaScript(`document.querySelector(':hover')`), null)
@@ -189,22 +190,33 @@ const run = async () => {
   mouse('mouseDown', 100, 100)
   for (let x = 100; x <= 800; x += 50) { mouse('mouseMove', x, 100); await wait(30) }
   mouse('mouseUp', 800, 100)
-  await until('the finger is up', () => inPage(`events.includes('click')`))
-  assert.deepEqual(await inPage('events.splice(0)'), ['pointerup', 'click'])
-  mouse('mouseDown', 800, 100)
+  await until('the finger is up', () => inPage(`events.length`))
+  await wait(300)
+  assert.deepEqual(await inPage('events.splice(0)'), ['pointerup outside'])
+  mouse('mouseDown', 800, 100, ['shift'])
   for (let x = 800; x >= 300; x -= 50) { mouse('mouseMove', x, 100, ['shift']); await wait(30) }
   mouse('mouseUp', 300, 100, ['shift'])
   await until('the page turns', () => inPage(`events.includes('fingers end')`))
-  assert.deepEqual(await inPage('events'), ['fingers start', 'ArrowRight', 'fingers end'])
+  assert.deepEqual(await inPage('events'), ['fingers start', 'left null 2', 'fingers end'])
   await inPage('events.splice(0)')
+  await wait(200)
+  const contacts = [[700, 20], [860, 30], [1020, 20]].map(([x, y], i) => ({ x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), id: i, radiusX: 8, radiusY: 8 }))
+  window.webContents.debugger.attach()
+  const touch = (type: string, touchPoints: object[]) => window.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type, touchPoints })
+  for (const count of [1, 2, 3]) await touch('touchStart', contacts.slice(0, count))
+  for (let i = 1; i <= 10; i++) { await touch('touchMove', contacts.map((one) => ({ ...one, y: one.y + i * 15 }))); await wait(20) }
+  await touch('touchEnd', [])
+  await until('three fingers are up', () => inPage(`events.includes('fingers end')`))
+  assert.deepEqual(await inPage('events.splice(0)'), ['fingers start', 'down top 3', 'fingers end'])
+  await wait(200)
   mouse('mouseDown', 800, 100)
-  await wait(150)
+  await wait(200)
   mouse('mouseMove', 790, 100, ['shift'])
   await wait(50)
   mouse('mouseUp', 790, 100, ['shift'])
   await until('the late second finger is up', () => inPage(`events.includes('fingers end')`))
   assert.deepEqual((await inPage('events') as string[]).toSorted(), ['fingers end', 'fingers start', 'pointerup outside'])
-  console.log('ok: a swipe, two fingers and the buttons reach the page')
+  console.log('ok: a tap, a drag, gestures and the buttons reach the page')
 
   for (let i = 0; i < 5; i++) {
     const rude = connect(PORT, '127.0.0.1', () => {

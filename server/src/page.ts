@@ -2,6 +2,7 @@ import { BrowserWindow, app, session } from 'electron'
 import type { WebContents } from 'electron'
 import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
+import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
 import type { Act } from './touch.ts'
 
@@ -14,6 +15,8 @@ const LIKE_A_FINGER = `
   addEventListener('dragstart', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
   0`
+
+type Press = { kind: 'press', which: Button['which'] }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
@@ -144,14 +147,19 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     if (phase === 'up') contents()?.sendInputEvent({ type: 'mouseLeave', x, y })
   }
 
+  const tell = (event: string, detail: object) => {
+    const page = contents()
+    if (page) runIn(page, `dispatchEvent(new CustomEvent('${event}', { detail: ${JSON.stringify(detail)} })); 0`)
+  }
+
   return {
     contents,
-    act: (act: Act) => {
+    act: (act: Act | Press) => {
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.
       if (act.kind === 'cancel') mouse('up', -1, -1)
-      const page = contents()
-      if (act.kind === 'fingers' && page) runIn(page, `dispatchEvent(new CustomEvent('fingers', { detail: { phase: '${act.phase}' } })); 0`)
+      if (act.kind === 'fingers') tell('fingers', { phase: act.phase })
+      if (act.kind === 'gesture') tell('gesture', { direction: act.direction, edge: act.edge, fingers: act.fingers })
       if (act.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) contents()?.sendInputEvent({ type, keyCode: KEYS[act.which] })
     },
   }

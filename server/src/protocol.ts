@@ -2,11 +2,14 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import lz4 from 'lz4-napi'
 import { HEIGHT, WIDTH } from './areas.ts'
 import type { Area, Sending, Showing } from './areas.ts'
+import type { Finger } from './touch.ts'
 
-const VERSION = 2
+const VERSION = 3
+const MOST_FINGERS = 5
 const LOOKS = { plain: 0, refresh: 1, flash: 2 }
 
-export type Touch = { kind: 'touch', phase: 'down' | 'move' | 'up', fingers: number, x: number, y: number }
+/** All fingers that are on the screen now. */
+export type Touch = { kind: 'touch', fingers: Finger[] }
 export type Button = { kind: 'button', which: 'left' | 'right' | 'green' }
 export type ReadBack = Area & { kind: 'read', pixels: Buffer }
 export type FromScreen =
@@ -78,9 +81,12 @@ const readHello = (data: Buffer): FromScreen | null => {
 }
 
 const readTouch = (data: Buffer): FromScreen | null => {
-  const phase = (['down', 'move', 'up'] as const)[data[1]]
-  const [x, y] = [data.readUInt16LE(3), data.readUInt16LE(5)]
-  return phase && x < WIDTH && y < HEIGHT ? { kind: 'touch', phase, fingers: data[2], x, y } : null
+  if (data.length < 2 || data[1] > MOST_FINGERS || data.length !== 2 + data[1] * 6) return null
+  const fingers = Array.from({ length: data[1] }, (_, i) => {
+    const at = 2 + i * 6
+    return { id: data[at], x: data.readUInt16LE(at + 1), y: data.readUInt16LE(at + 3), size: data[at + 5] }
+  })
+  return fingers.every(({ x, y }) => x < WIDTH && y < HEIGHT) ? { kind: 'touch', fingers } : null
 }
 
 const readButton = (data: Buffer): FromScreen | null => {
@@ -99,7 +105,7 @@ const readReadBack = (data: Buffer): FromScreen | null => {
 export const read = (data: Buffer): FromScreen | null => {
   if (data[0] === 2) return readHello(data)
   if (data[0] === 5 && data.length === 5) return { kind: 'done', number: data.readUInt32LE(1) }
-  if (data[0] === 6 && data.length === 7) return readTouch(data)
+  if (data[0] === 6) return readTouch(data)
   if (data[0] === 7 && data.length === 2) return readButton(data)
   if (data[0] === 10) return readReadBack(data)
   if (data[0] === 8 && data.length === 14) {

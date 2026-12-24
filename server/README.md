@@ -22,7 +22,7 @@ Restart the server after a change. `pnpm start <file>` reads the settings from a
 
 ## Without a device
 
-Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, the left and right arrow keys and Escape are the buttons. Other computers cannot open it.
+Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, and on a touch screen every finger counts. The left and right arrow keys and Escape are the buttons. Other computers cannot open it.
 
 ## See what is on a screen
 
@@ -34,12 +34,14 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 | http://127.0.0.1:4180/screens/kitchen/sent.png | what the server believes the screen shows |
 | http://127.0.0.1:4180/screens/kitchen/chip.png | read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs from `sent.png`. The screen gets nothing new while this runs |
 
-`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"phase": "down", "fingers": 1, "x": 300, "y": 200, "ms": 0}]`, where `ms` is the pause before each one. `pnpm look kitchen 5` taps through the prototype for five minutes and compares the three pictures after each rest.
+`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"fingers": [{"id": 0, "x": 300, "y": 200, "size": 20}], "ms": 0}, {"fingers": [], "ms": 50}]`: all fingers that are on the screen at that moment, and in `ms` the pause before it. `pnpm look kitchen 5` taps through the prototype for five minutes and compares the three pictures after each rest.
 
 ## Pages
 
 - A page gets 1872 x 1404 pixels. Everything at least half as bright as white becomes white, the rest black.
-- A touch arrives as a mouse, one finger only. Dragging does not scroll. Two fingers sideways turn the page: the page gets ArrowRight or ArrowLeft, and an event `fingers` on `window` with `detail.phase` `start` or `end`. The buttons arrive as ArrowLeft, ArrowRight and Escape.
+- One finger arrives as a mouse, once it is clear what it does. A quick tap is down and up at once, after 120 ms the page sees it pressed, and after 3 mm it is a drag, which never clicks. Dragging does not scroll.
+- Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
+- The buttons arrive as ArrowLeft, ArrowRight and Escape.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 

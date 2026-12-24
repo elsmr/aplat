@@ -11,20 +11,29 @@ const ROW = WIDTH / 8
 /** Places in the prototype where there is something to touch: tiles, moods, sliders, tabs, Back and the large buttons below. */
 const SPOTS = [[353, 928], [860, 928], [256, 1190], [536, 1190], [817, 1190], [1098, 1190], [1379, 1190], [1656, 1190], [880, 1349], [992, 1349], [184, 117], [184, 117], [184, 117], [926, 1130], [400, 400], [900, 400], [1400, 400], [400, 700], [1000, 700], [1500, 700]]
 
-type Step = { phase: 'down' | 'move' | 'up', fingers: number, x: number, y: number, ms: number }
+type Step = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
 const any = (most: number) => Math.floor(Math.random() * most)
-const tap = ([x, y]: number[]): Step[] => [{ phase: 'down', fingers: 1, x, y, ms: any(400) }, { phase: 'up', fingers: 1, x, y, ms: 20 + any(150) }]
-const drag = (fingers: number, from: number, to: number, y: number): Step[] => [
-  { phase: 'down', fingers, x: from, y, ms: any(400) },
-  ...Array.from({ length: 12 }, (_, i): Step => ({ phase: 'move', fingers, x: Math.round(from + (to - from) * (i + 1) / 12), y, ms: 17 })),
-  { phase: 'up', fingers, x: to, y, ms: 17 },
+/** Fingers 180 pixels apart, the first one at x and y. */
+const down = (count: number, [x, y]: number[], ms: number): Step => ({ fingers: Array.from({ length: count }, (_, id) => ({ id, x: x + id * 180, y, size: 20 })), ms })
+const up = (ms: number): Step => ({ fingers: [], ms })
+const tap = (at: number[]): Step[] => [down(1, at, any(400)), up(20 + any(150))]
+const drag = (count: number, [x, y]: number[], [toX, toY]: number[]): Step[] => [
+  down(count, [x, y], any(400)),
+  ...Array.from({ length: 12 }, (_, i) => down(count, [Math.round(x + (toX - x) * (i + 1) / 12), Math.round(y + (toY - y) * (i + 1) / 12)], 17)),
+  up(17),
 ]
+/** Left, right, down from the top edge, up, and right from the left edge. */
+const SWIPES = [[[1300, 700], [500, 700]], [[500, 700], [1300, 700]], [[800, 20], [800, 600]], [[800, 900], [800, 300]], [[20, 700], [600, 700]]]
 const something = () => {
   const dice = any(10)
   if (dice < 5) return tap(SPOTS[any(SPOTS.length)])
   if (dice < 7) return tap([any(WIDTH), any(HEIGHT)])
-  if (dice < 9) return any(2) ? drag(2, 1300, 500, 700) : drag(2, 500, 1300, 700)
-  return drag(1, 300 + any(1200), 300 + any(1200), 300 + any(900))
+  if (dice < 9) {
+    const [from, to] = SWIPES[any(SWIPES.length)]
+    return drag(2, from, to)
+  }
+  const y = 300 + any(900)
+  return drag(1, [300 + any(1200), y], [300 + any(1200), y])
 }
 
 const get = async (what: string) => {
