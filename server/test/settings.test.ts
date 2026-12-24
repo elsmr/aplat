@@ -12,8 +12,8 @@ test('good settings are read', () => {
   assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
-  const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 } }
-  const things = { lamp: { from: 'house', id: 'light.lamp' }, sky: { from: 'outside', id: 'weather' } }
+  const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 }, kitchen: { kind: 'norish', access: 'norish.json' } }
+  const things = { lamp: { from: 'house', id: 'light.lamp' }, sky: { from: 'outside', id: 'weather' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] } }
   const withHome = readSettings(text([{ ...good, home: true }], { connections, things, pretend: { url: 'https://example.org/', home: true } }))
   assert.deepEqual([withHome.things?.mayChange, withHome.screens[0].home, withHome.pretend?.home], [false, true, true])
 })
@@ -22,7 +22,7 @@ test('mistakes are explained without showing the key', () => {
   const wrong = [null, { ...good, id: 'Kitchen!' }, { ...good, id: 'pretend' }, { ...good, name: '' }, { ...good, key: `${key}cd` }, { ...good, url: 'file:///etc/passwd' }]
   const house = { kind: 'home-assistant', access: 'x' }
   const texts = [...wrong.map((screen) => text([screen])), text([good, good]), text([], { port: 0 }), text([], { pretend: 'x' }), text([{ ...good, home: true }]), text([], { things: [] }), text([], { connections: { house }, things: { door: { from: 'house', id: 'lock.front' } } }), text([], { things: { door: { from: 'house', id: 'light.a' } } }),
-    ...[{ kind: 'x' }, { kind: 'home-assistant' }, { kind: 'open-meteo' }, { kind: 'open-meteo', latitude: 91, longitude: 0 }].map((one) => text([], { connections: { one }, things: {} })), text([], { things: {}, mayChange: 1 }), text(null), `{"key": "${key}"`, 'null']
+    ...[{ kind: 'x' }, { kind: 'home-assistant' }, { kind: 'norish' }, { kind: 'open-meteo' }, { kind: 'open-meteo', latitude: 91, longitude: 0 }].map((one) => text([], { connections: { one }, things: {} })), text([], { things: {}, mayChange: 1 }), text(null), `{"key": "${key}"`, 'null']
   for (const one of texts) assert.throws(() => readSettings(one), (error: Error) => error.message.length > 10 && !error.message.includes(key))
 })
 

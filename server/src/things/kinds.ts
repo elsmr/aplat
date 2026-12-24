@@ -1,12 +1,13 @@
 /** What a page can show and change, whatever it comes from. A connection translates its source to this. */
 
-/** The words that `state` can be. A source that says something else gives null. */
+/** The words that `state` can be, and `moment` of a meal. A source that says something else gives null. */
 export const WORDS = {
   cover: ['open', 'opening', 'closed', 'closing'],
   climate: ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'],
   media: ['off', 'on', 'standby', 'idle', 'buffering', 'paused', 'playing'],
   weather: ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'fog', 'windy', 'windy-variant', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
     'hail', 'lightning', 'lightning-rainy', 'exceptional'],
+  meals: ['breakfast', 'lunch', 'dinner', 'snack'],
 } as const
 type Word<K extends keyof typeof WORDS> = typeof WORDS[K][number] | null
 
@@ -26,6 +27,12 @@ export type Forecast = {
 }
 /** A whole day has dates without a time, and ends on the day after. */
 export type Event = { title: string, start: string, end: string, place: string }
+/** `id` is for "tick". `text` has the amount in it. `group` is where it belongs, like a shop. */
+export type Item = { id: string, text: string, group: string | null, done: boolean }
+/** `day` like 2026-12-25. `recipe` is for the question "recipe", `picture` for `home.picture`. */
+export type Meal = { day: string, moment: Word<'meals'>, title: string, people: number | null, recipe: string | null, picture: string | null }
+/** The answer to the question "recipe". Ingredients have their amount in the text, for as many people as the meal says. */
+export type Recipe = { title: string, ingredients: readonly string[], steps: readonly string[], minutes: number | null, picture: string | null }
 
 type Fields = {
   /** `level` from 0 to 100, 0 when it is off. */
@@ -40,26 +47,50 @@ type Fields = {
   sensor: { state: number | string | null, unit: string | null }
   weather: { state: Word<'weather'>, temperature: number | null, unit: '°C', daily: readonly Forecast[], hourly: readonly Forecast[] }
   calendar: { events: readonly Event[] }
+  /** In the order of the source, each group together. */
+  list: { items: readonly Item[] }
+  /** Today and later, in order. */
+  meals: { meals: readonly Meal[] }
 }
 export type Kind = keyof Fields
 /** `label` null when the source has no name for it. `oldSince` is null when it is right, else the last moment at which it was, like 2026-12-25T00:00:00.000Z. */
 type Common = { label: string | null, isThere: boolean, oldSince: string | null }
 export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 
+export type Value = boolean | number | { item: string, done: boolean }
 type Action = {
   /** The value for the source, or null when it makes no sense. */
-  read: (value: unknown) => boolean | number | null
+  read: (value: unknown) => Value | null
   /** Only the newest value counts, so older ones that still wait can be left out. */
   canSkip: boolean
 }
+const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 100
+
 /** Everything a page can ever change. */
 export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Action>>>> = {
   light: {
     switch: { read: (value) => (typeof value === 'boolean' ? value : null), canSkip: false },
     dim: { read: (value) => (typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : null), canSkip: true },
   },
-  cover: {}, climate: {}, media: {}, sensor: {}, weather: {}, calendar: {},
+  list: {
+    tick: {
+      read: (value) => {
+        const { item, done } = Object(value)
+        return isId(item) && typeof done === 'boolean' ? { item, done } : null
+      },
+      canSkip: false,
+    },
+  },
+  cover: {}, climate: {}, media: {}, sensor: {}, weather: {}, calendar: {}, meals: {},
 }
+/** Everything a page can ever ask, with what checks the value, null when it makes no sense. */
+export const QUESTIONS: Readonly<Partial<Record<Kind, Readonly<Record<string, (value: unknown) => string | null>>>>> = {
+  meals: { recipe: (value) => (isId(value) ? value : null) },
+}
+
+/** What Chromium can show. Never an SVG, that can do more than show a picture. */
+export const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
+export const MOST_FOR_PICTURE = 5_000_000
 
 /** Always everything that is wanted, never a part. `at` is the last moment at which this was right, null before the first time. */
 export type News = { isAway: boolean, at: Date | null, things: Readonly<Record<string, Thing>> }
@@ -67,6 +98,12 @@ export type News = { isAway: boolean, at: Date | null, things: Readonly<Record<s
 export type Connection = {
   /** Resolves when the source has done it. Fails with a reason a person can read. */
   act: (id: string, action: string, value: unknown) => Promise<void>
+  /** For what is too much to follow, like one recipe. */
+  ask?: (id: string, question: string, value: unknown) => Promise<unknown>
+  /** A picture that a thing or an answer named in a field `picture`. */
+  picture?: (id: string) => Promise<{ type: string, bytes: Buffer }>
+  /** Whether any page listens, at first none. A source that is asked again and again can be asked less while nobody does. */
+  listening?: (isListening: boolean) => void
   close: () => void
 }
 

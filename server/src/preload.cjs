@@ -23,7 +23,20 @@ const isTooMuch = () => {
   second = now - second.start > 1000 ? { start: now, count: 1 } : { ...second, count: second.count + 1 }
   return second.count > MOST_IN_A_SECOND
 }
-const isShort = (text) => typeof text === 'string' && text.length <= 40
+const isShort = (text, most = 40) => typeof text === 'string' && text.length <= most
+/** A plain copy, or undefined when it is too big. */
+const small = (value) => {
+  const text = JSON.stringify(value)
+  return isShort(text, 200) ? JSON.parse(text) : undefined
+}
+const check = (isRight) => {
+  if (!isRight) throw new Error('This page may not do that.')
+  if (isTooMuch()) throw new Error('Too much at once.')
+}
+const answerOf = ({ answer, problem }) => {
+  if (problem) throw new Error(problem)
+  return answer
+}
 
 contextBridge.exposeInMainWorld('home', {
   version: 1,
@@ -38,9 +51,20 @@ contextBridge.exposeInMainWorld('home', {
   },
   /** For example act('kitchen.counter', 'dim', 40). Ends when it is done, fails with the reason when that is not allowed or not possible. */
   act: async (name, what, value) => {
-    if (!isShort(name) || !isShort(what) || !['boolean', 'number'].includes(typeof value)) throw new Error('This page may not do that.')
-    if (isTooMuch()) throw new Error('Too much at once.')
-    const problem = await ipcRenderer.invoke('home:act', name, what, value)
+    const copy = small(value)
+    check(isShort(name) && isShort(what) && copy !== undefined)
+    const problem = await ipcRenderer.invoke('home:act', name, what, copy)
     if (problem) throw new Error(problem)
+  },
+  /** For example ask('dinners', 'recipe', meal.recipe). Gives the answer, or fails with the reason. */
+  ask: async (name, question, value) => {
+    const copy = small(value)
+    check(isShort(name) && isShort(question) && copy !== undefined)
+    return answerOf(await ipcRenderer.invoke('home:ask', name, question, copy))
+  },
+  /** For example img.src = await picture('dinners', meal.picture). Only for a `picture` that this page got from the same thing. */
+  picture: async (name, id) => {
+    check(isShort(name) && isShort(id, 300))
+    return answerOf(await ipcRenderer.invoke('home:picture', name, id))
   },
 })

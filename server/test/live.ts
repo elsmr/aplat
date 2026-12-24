@@ -11,10 +11,12 @@ import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import { norish } from '../src/connections/norish/source.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readAllowed } from '../src/things/allowed.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
+import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
 
 const PORT = 4189
 const PAGES = 4188
@@ -113,10 +115,17 @@ const run = async () => {
   const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false })
   const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
   const home = await pretendHome()
-  const access = `${mkdtempSync(`${tmpdir()}/live-`)}/home.json`
-  writeFileSync(access, JSON.stringify({ url: home.url, token: TOKEN }))
-  const connections = new Map([['house', { source: homeAssistant, settings: null, access }]])
-  const allowed = readAllowed({ lamp: { from: 'house', id: 'light.lamp', can: ['switch', 'dim'] }, other: { from: 'house', id: 'light.other' }, weather: { from: 'house', id: 'weather.town' } }, connections)
+  const kitchen = await pretendNorish()
+  const folder = mkdtempSync(`${tmpdir()}/live-`)
+  const accessTo = (name: string, secret: object) => {
+    writeFileSync(`${folder}/${name}.json`, JSON.stringify(secret))
+    return `${folder}/${name}.json`
+  }
+  const connections = new Map([
+    ['house', { source: homeAssistant, settings: null, access: accessTo('home', { url: home.url, token: TOKEN }) }],
+    ['kitchen', { source: norish, settings: null, access: accessTo('norish', { url: kitchen.url, key: KEY }) }],
+  ])
+  const allowed = readAllowed({ lamp: { from: 'house', id: 'light.lamp', can: ['switch', 'dim'] }, other: { from: 'house', id: 'light.other' }, weather: { from: 'house', id: 'weather.town' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] }, dinners: { from: 'kitchen', id: 'meals', can: ['recipe'] } }, connections)
   const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm'), home: true }, things: { connections, mayChange: true, allowed } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
@@ -147,7 +156,7 @@ const run = async () => {
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
   await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
   assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
-    [['lamp', 'other', 'weather'], { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 50 }, 'undefined', 1])
+    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 50 }, 'undefined', 1])
   home.set('light.lamp', 'on', { brightness: 255 })
   await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
   const orders = () => home.heard.filter(({ type }) => type === 'call_service')
@@ -161,6 +170,21 @@ const run = async () => {
   await wait(300)
   assert.equal(orders().length, count)
   assert.equal(await pageOf('touched').executeJavaScript('typeof home'), 'undefined')
+
+  await inPage(`home.act('shopping', 'tick', { item: '${uuid(1)}', done: true })`)
+  await until('the tick reaches the page', () => inPage(`views.at(-1).things.shopping.items.find(({ id }) => id === '${uuid(1)}').done`))
+  assert.ok(kitchen.data.groceries[0].isDone)
+  assert.deepEqual(await inPage(`(async () => {
+    const meal = views.at(-1).things.dinners.meals.find(({ recipe }) => recipe)
+    const { title, picture } = await home.ask('dinners', 'recipe', meal.recipe)
+    const image = new Image()
+    image.src = await home.picture('dinners', picture)
+    await image.decode()
+    const failed = await Promise.all([home.picture('dinners', '/api/v1/groceries'), home.ask('shopping', 'recipe', meal.recipe), home.ask('dinners', 'recipe', 'x'.repeat(1e6)), home.act('shopping', 'tick', { item: 'x'.repeat(1e6), done: true })].map((one) => one.then(() => 'done', ({ message }) => message)))
+    return [title, image.naturalWidth, ...failed]
+  })()`), ['Soup', 1, 'This page does not have this picture.', ...Array(3).fill('This page may not do that.')])
+  console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
+
   for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
     let worst = 0
     let last = performance.now()
@@ -177,6 +201,7 @@ const run = async () => {
     await until('the home is there again', () => inPage('views.length > 0'))
   }
   await home.stop()
+  await kitchen.stop()
   await until('the page knows that the home is away', () => inPage('views.at(-1).things.lamp.oldSince !== null && views.at(-1).things.lamp.level > 0'))
   console.log('ok: a page follows and changes only what it may, at most 5 times a second')
 

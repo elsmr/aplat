@@ -53,32 +53,41 @@ Pages can show and change things from one or more connections. They only know th
 ```json
 "connections": {
   "house": { "kind": "home-assistant", "access": "home.json" },
-  "outside": { "kind": "open-meteo", "latitude": 52.52, "longitude": 13.41 }
+  "outside": { "kind": "open-meteo", "latitude": 52.52, "longitude": 13.41 },
+  "kitchen": { "kind": "norish", "access": "norish.json" }
 },
 "things": {
   "kitchen.counter": { "from": "house", "id": "light.example_counter", "can": ["switch", "dim"] },
-  "weather": { "from": "outside", "id": "weather" }
+  "weather": { "from": "outside", "id": "weather" },
+  "shopping": { "from": "kitchen", "id": "groceries", "can": ["tick"] },
+  "dinners": { "from": "kitchen", "id": "meals", "can": ["recipe"] }
 },
 "mayChange": false
 ```
 
 - **`home-assistant`**: put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git and name it in `access`. `pnpm home <that file>` lists what is in the home. It only looks.
 - **`open-meteo`**: weather without a key, for the place that you give. Its only `id` is `weather`.
+- **`norish`**: put `{ "url": "https://norish.example.com", "key": "..." }` in a file outside git and name it in `access`. Make the key in Norish, in the account settings under API keys. The `id`s are `groceries` and `meals`, the planned meals of today and the six days after it. Groceries are at most 15 seconds old while a page listens, meals 5 minutes.
 
 Add `"home": true` to each screen whose page may use the things. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 
-Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather and calendars, and change only lights. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, lists and meals, and change only lights and lists. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
 
 In the page:
 
 ```js
 const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, isThere, oldSince, isOn, level }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
+await home.act('shopping', 'tick', { item: item.id, done: true })
+const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
+img.src = await home.picture('dinners', recipe.picture)
 ```
 
 `listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `src/things/kinds.ts` has the fields, units and words of every kind.
 
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
+
+`ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
 
 ## Test
 

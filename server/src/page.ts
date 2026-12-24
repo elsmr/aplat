@@ -150,9 +150,18 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
       }
     }
     const tell = (view: View) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('home', view) }
-    page.ipc.on('home:listen', ({ senderFrame }) => { if (isOurs(senderFrame)) tell(home.now()) })
-    page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : 'This page may not do that.'))
-    page.on('destroyed', home.listen(tell))
+    const refused = 'This page may not do that.'
+    const visit = home.visit()
+    let stop = () => {}
+    page.ipc.on('home:listen', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      stop()
+      stop = visit.listen(tell)
+    })
+    page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : refused))
+    page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value) : { problem: refused }))
+    page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id) : { problem: refused }))
+    page.on('destroyed', () => stop())
   }
 
   refuseEverything(partition)

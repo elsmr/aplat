@@ -4,17 +4,19 @@ import type { Entity, HomeData, Part } from './data.ts'
 
 export type Order = { domain: string, service: string, service_data: Record<string, unknown>, target: { entity_id: string } }
 
+type HomeKind = Exclude<Kind, 'list' | 'meals'>
+
 /**
  * The domains a page may see. Whatever is not here is refused: locks, alarms, cameras, people, scripts, scenes and every domain that is yet to come.
  */
-const KINDS: ReadonlyMap<string, Kind> = new Map([
+const KINDS: ReadonlyMap<string, HomeKind> = new Map([
   ['light', 'light'], ['cover', 'cover'], ['climate', 'climate'], ['media_player', 'media'], ['sensor', 'sensor'], ['weather', 'weather'], ['calendar', 'calendar'],
 ])
 /** A garage door is a cover too, so a cover has to say that it is one of these. */
 const SAFE_COVERS = ['awning', 'blind', 'curtain', 'shade', 'shutter']
 
 const domainOf = (id: string) => id.split('.')[0]
-export const kindOf = (id: string): Kind | null => (/^[a-z_]+\.[a-z0-9_]+$/.test(id) ? KINDS.get(domainOf(id)) ?? null : null)
+export const kindOf = (id: string): HomeKind | null => (/^[a-z_]+\.[a-z0-9_]+$/.test(id) ? KINDS.get(domainOf(id)) ?? null : null)
 export const isSafe = (id: string, { device_class: type }: Entity['attributes']) => kindOf(id) !== 'cover' || SAFE_COVERS.includes(String(type))
 
 const numberOf = (value: unknown) => (typeof value === 'number' ? value : null)
@@ -52,7 +54,7 @@ const oldSince = (...parts: (Part<unknown> | undefined)[]) =>
   parts.filter((part) => part?.isOld).map((part) => part!.at.toISOString()).toSorted()[0] ?? null
 
 /** Only the fields that a page needs. Other attributes can hold secrets, like the address of a picture. */
-const thingOf = (id: string, kind: Kind, { state, attributes }: Entity, data: HomeData): Thing => {
+const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data: HomeData): Thing => {
   const isThere = !['unavailable', 'unknown'].includes(state)
   const common = { label: textOf(attributes.friendly_name), isThere, oldSince: null }
   switch (kind) {

@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { homeAssistant } from './connections/home-assistant/source.ts'
+import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { readAllowed } from './things/allowed.ts'
 import type { ThingsSettings } from './things/things.ts'
@@ -7,7 +8,7 @@ import type { ThingsSettings } from './things/things.ts'
 export type Screen = { id: string, name: string, key: Buffer, url: string, home: boolean }
 export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, things: ThingsSettings | null }
 
-const SOURCES = [homeAssistant, openMeteo]
+const SOURCES = [homeAssistant, norish, openMeteo]
 const PRETEND = 'pretend'
 
 const need = (ok: unknown, message: string) => {
