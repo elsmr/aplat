@@ -52,8 +52,8 @@ fn main() -> ! {
 }
 
 fn show(mut display: Display) -> Result<()> {
-    static PIXELS: StaticCell<[Progress; FRAME_BYTES]> = StaticCell::new();
-    let pixels = PIXELS.init_with(|| [Progress::WHITE; FRAME_BYTES]);
+    static PIXELS: StaticCell<[u32; FRAME_BYTES]> = StaticCell::new();
+    let pixels = PIXELS.init_with(|| [0; FRAME_BYTES]);
 
     [RESTING_STEP, HASTY_STEP]
         .into_iter()
@@ -77,8 +77,9 @@ fn show_number(display: &mut Display, digits: Digits, number: u32) -> Result<()>
     display.settle()
 }
 
-fn play_in_steps(display: &mut Display, pixels: &mut [Progress], scans: Scans) -> Result<()> {
-    let mut video = SteppedVideo::start(display, VIDEO_AREA, pixels, scans)?;
+fn play_in_steps(display: &mut Display, pixels: &mut [u32], scans: Scans) -> Result<()> {
+    let mut video = SteppedVideo::<Progress<4>>::new(display, VIDEO_AREA, pixels, scans);
+    video.start()?;
     play(|frame| video.step(frame).map(|_| ()))?;
     let last = &VIDEO[VIDEO.len() - FRAME_BYTES..];
     [(last, FRAME_MS), (&WHITE_FRAME, WHITE_MS)]

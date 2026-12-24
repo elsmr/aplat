@@ -12,6 +12,8 @@ pub const DEEP_CLEANED_LEVEL: u8 = 12;
 const MOVE_COST: f32 = 0.12;
 /// Per update that a pixel should be black or white but still lacks some pushes.
 const UNFINISHED_COST: f32 = 0.1;
+/// Difference in light that is not worth a correction.
+const TOLERANCE: f32 = 0.05;
 
 /// * `targets` - how light the pixel should be after each update
 ///
@@ -72,13 +74,42 @@ pub fn look_ahead(targets: &[f32]) -> Vec<u8> {
     steps
 }
 
-/// Pushes from black and the level for each place where a pixel can rest.
-const PLACES: [(usize, u8); 9] = [
+/// Pushes from black and the level for a place where a pixel can rest.
+type Place = (usize, u8);
+
+/// How far one update can push, and the places to rest that suit it.
+pub struct Stride {
+    places: &'static [Place],
+    max_pushes: usize,
+}
+
+pub const NORMAL: Stride = Stride {
+    places: &PLACES,
+    max_pushes: 6,
+};
+pub const SHORT: Stride = Stride {
+    places: &CLOSER_PLACES,
+    max_pushes: 4,
+};
+
+const PLACES: [Place; 9] = [
     (0, 0),
     (2, 1),
     (3, 14),
     (6, 3),
     (12, 6),
+    (18, 9),
+    (21, 13),
+    (22, 11),
+    (24, WHITE_LEVEL),
+];
+const CLOSER_PLACES: [Place; 10] = [
+    (0, 0),
+    (2, 1),
+    (3, 14),
+    (6, 3),
+    (10, 5),
+    (14, 7),
     (18, 9),
     (21, 13),
     (22, 11),
@@ -116,19 +147,25 @@ struct Path {
 
 impl Path {
     /// Returns the path extended by one update, if one update can get there.
-    fn go(self, from: usize, to: usize, target: f32) -> Option<Self> {
-        let (start, end) = (PLACES[from].0, PLACES[to].0);
+    fn go(self, stride: &Stride, from: usize, to: usize, target: f32) -> Option<Self> {
+        let (start, end) = (stride.places[from].0, stride.places[to].0);
         let (goal, responses) = match end > start {
             true => (1.0, RESPONSE_TO_WHITE),
             false => (0.0, RESPONSE_TO_BLACK),
         };
-        let response = responses.get(start.abs_diff(end)).copied()??;
-        let light = self.light + (goal - self.light) * response;
+        let distance = start.abs_diff(end);
+        if distance > stride.max_pushes {
+            return None;
+        }
+        let light = self.light + (goal - self.light) * responses[distance]?;
         let effort = if from == to { 0.0 } else { MOVE_COST };
         let is_unfinished = (target == 0.0 && end != 0) || (target == 1.0 && end != 24);
         let debt = if is_unfinished { UNFINISHED_COST } else { 0.0 };
+        let duration = stride.max_pushes as f32 / NORMAL.max_pushes as f32;
         Some(Self {
-            cost: self.cost + effort + debt + (light - target).abs(),
+            cost: self.cost
+                + effort
+                + (debt + ((light - target).abs() - TOLERANCE).max(0.0)) * duration,
             light,
             from,
         })
@@ -140,26 +177,30 @@ impl Path {
 /// * `targets` - how light the pixel should be after each update
 ///
 /// Returns the level after each update, ending white.
-pub fn look_ahead_in_grays(targets: &[f32]) -> Vec<u8> {
-    let white = PLACES.len() - 1;
-    let start: [Option<Path>; PLACES.len()] = std::array::from_fn(|place| {
-        (place == white).then_some(Path {
-            cost: 0.0,
-            light: 1.0,
-            from: white,
+pub fn look_ahead_in_grays(targets: &[f32], stride: &Stride) -> Vec<u8> {
+    let white = stride.places.len() - 1;
+    let start: Vec<Option<Path>> = (0..=white)
+        .map(|place| {
+            (place == white).then_some(Path {
+                cost: 0.0,
+                light: 1.0,
+                from: white,
+            })
         })
-    });
-    let history: Vec<_> = targets
+        .collect();
+    let history: Vec<Vec<Option<Path>>> = targets
         .iter()
         .scan(start, |paths, &target| {
-            *paths = std::array::from_fn(|to| {
-                paths
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(from, path)| path.as_ref()?.go(from, to, target))
-                    .min_by(|a, b| a.cost.total_cmp(&b.cost))
-            });
-            Some(*paths)
+            *paths = (0..=white)
+                .map(|to| {
+                    paths
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(from, path)| path.as_ref()?.go(stride, from, to, target))
+                        .min_by(|a, b| a.cost.total_cmp(&b.cost))
+                })
+                .collect();
+            Some(paths.clone())
         })
         .collect();
     let mut levels: Vec<u8> = history
@@ -168,7 +209,7 @@ pub fn look_ahead_in_grays(targets: &[f32]) -> Vec<u8> {
         .scan(white, |place, paths| {
             let here = *place;
             *place = paths[here].map_or(white, |path| path.from);
-            Some(PLACES[here].1)
+            Some(stride.places[here].1)
         })
         .collect();
     levels.reverse();
@@ -190,15 +231,24 @@ mod tests {
 
     #[test]
     fn grays_take_one_short_move_from_the_nearest_end() {
-        let targets = [[1.0; 8], [0.5; 8], [0.0; 8], [0.5; 8], [1.0; 8]].concat();
-        let planned = look_ahead_in_grays(&targets);
-        assert_eq!((planned[12], planned[28], planned[39]), (13, 14, 15));
-        let pushes = |level| PLACES.iter().find(|place| place.1 == level).unwrap().0;
-        assert!(
-            planned
-                .windows(2)
-                .all(|pair| pushes(pair[0]).abs_diff(pushes(pair[1])) <= 6)
-        );
+        let targets = [[1.0; 12], [0.46; 12], [0.0; 12], [0.46; 12], [1.0; 12]].concat();
+        for stride in [NORMAL, SHORT] {
+            let planned = look_ahead_in_grays(&targets, &stride);
+            assert_eq!((planned[18], planned[42], planned[59]), (13, 14, 15));
+            let pushes = |level| {
+                stride
+                    .places
+                    .iter()
+                    .find(|place| place.1 == level)
+                    .unwrap()
+                    .0
+            };
+            assert!(
+                planned
+                    .windows(2)
+                    .all(|pair| pushes(pair[0]).abs_diff(pushes(pair[1])) <= stride.max_pushes)
+            );
+        }
     }
 
     #[test]

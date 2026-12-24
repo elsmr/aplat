@@ -8,15 +8,16 @@ use source::Size;
 
 const USAGE: &str = "usage: media photo <in> <out> <width> <height>
        media video <in> <out> <width> <height> <fps> <start seconds> <seconds>
-       media compare <in> <out> <start seconds> <seconds> <first> <second>
-       where first and second are plain, ahead or grays, or one of these with +deep";
+       media clip <in> <out> <start seconds> <seconds> <steps>
+       where steps are plain, ahead, grays or short";
 
 const CLIP: Size = Size {
     width: 640,
     height: 360,
 };
 const UPDATES_PER_SECOND: &str = "13.3";
-const UPDATES_TO_WHITE: usize = 5;
+const SHORT_UPDATES_PER_SECOND: &str = "20";
+const UPDATES_TO_WHITE: usize = 8;
 /// Pixels get their long cleaning pulse in this many scattered groups, one after the other.
 const CLEANING_GROUPS: usize = 8;
 
@@ -29,9 +30,8 @@ fn main() -> Result<(), Box<dyn Error>> {
             let clip = ["-ss", start, "-t", seconds];
             (out, video(input, size(width, height)?, fps, &clip)?)
         }
-        ["compare", input, out, start, seconds, first, second] => {
-            let clip = ["-ss", start, "-t", seconds];
-            (out, compare(input, &clip, [first, second])?)
+        ["clip", input, out, start, seconds, method] => {
+            (out, clip(input, &["-ss", start, "-t", seconds], method)?)
         }
         _ => return Err(USAGE.into()),
     };
@@ -83,44 +83,69 @@ fn video(input: &str, size: Size, fps: &str, clip: &[&str]) -> Result<Vec<u8>, B
         .collect())
 }
 
-/// Plans a clip in two ways.
+/// Plans a clip that moves in steps.
 ///
-/// Returns the levels of all pixels for every update of the first and then of the second way, two
-/// per byte, the left one in the low half.
-fn compare(input: &str, clip: &[&str], variants: [&str; 2]) -> Result<Vec<u8>, Box<dyn Error>> {
-    let gray = source::decode(input, CLIP, &["-r", UPDATES_PER_SECOND], clip)?;
-    let noise = dither::blue_noise();
-    let plans = variants
-        .iter()
-        .map(|variant| plan(&gray, &noise, variant))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(plans
-        .iter()
-        .flat_map(|paths| {
-            (0..paths[0].len()).flat_map(move |update| {
-                paths
-                    .chunks_exact(2)
-                    .map(move |pair| pair[0][update] | pair[1][update] << 4)
-            })
-        })
+/// Returns the number of updates before the long cleaning in two bytes, and then every update: for
+/// each eight pixels a byte that tells which ones change, the left one in the lowest bit, followed
+/// by the new levels of all that change, two per byte. Rows run from right to left, as the panel
+/// is mounted.
+fn clip(input: &str, range: &[&str], method: &str) -> Result<Vec<u8>, Box<dyn Error>> {
+    let rate = match method {
+        "short" => SHORT_UPDATES_PER_SECOND,
+        _ => UPDATES_PER_SECOND,
+    };
+    let gray = source::decode(input, CLIP, &["-r", rate], range)?;
+    let paths = plan(&gray, &dither::blue_noise(), method)?;
+    let updates = paths[0].len();
+    let count = u16::try_from(updates - CLEANING_GROUPS - 1)?;
+    Ok(count
+        .to_le_bytes()
+        .into_iter()
+        .chain((0..updates).flat_map(|update| changes(&paths, update)))
         .collect())
 }
 
-/// Returns for every pixel its level after each update, white and cleaned at the end.
-/// The last updates are for the long pulse.
-fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
-    let (method_name, is_deep) = match variant.strip_suffix("+deep") {
-        Some(name) => (name, true),
-        None => (variant, false),
+fn changes(paths: &[Vec<u8>], update: usize) -> Vec<u8> {
+    let changed = |path: &Vec<u8>| {
+        let before = match update {
+            0 => steps::WHITE_LEVEL,
+            _ => path[update - 1],
+        };
+        (path[update] != before).then_some(path[update])
     };
-    let gamma = match method_name {
-        "grays" => dither::GRAYS_GAMMA,
+    let cells: Vec<Vec<Option<u8>>> = paths
+        .chunks_exact(CLIP.width)
+        .flat_map(|row| row.rchunks_exact(8))
+        .map(|cell| cell.iter().map(changed).collect())
+        .collect();
+    let masks = cells.iter().map(|cell| {
+        cell.iter()
+            .rev()
+            .fold(0, |mask, level| mask << 1 | u8::from(level.is_some()))
+    });
+    let levels: Vec<u8> = cells.iter().flatten().flatten().copied().collect();
+    let pairs = levels
+        .chunks(2)
+        .map(|pair| pair[0] | pair.get(1).copied().unwrap_or(0) << 4);
+    masks.chain(pairs).collect()
+}
+
+/// Returns for every pixel its level after each update, white and cleaned at the end.
+/// The last updates give the long pulse.
+fn plan(gray: &[u8], noise: &[f32], method: &str) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
+    let gamma = match method {
+        "grays" | "short" => dither::GRAYS_GAMMA,
         _ => dither::GAMMA,
     };
-    let (lights, method): (&[f32], fn(&[f32]) -> Vec<u8>) = match method_name {
+    let (lights, plan_pixel): (&[f32], fn(&[f32]) -> Vec<u8>) = match method {
         "plain" => (&[0.0, 1.0], steps::follow),
         "ahead" => (&[0.0, 1.0], steps::look_ahead),
-        "grays" => (&steps::GRAY_LIGHT, steps::look_ahead_in_grays),
+        "grays" => (&steps::GRAY_LIGHT, |targets| {
+            steps::look_ahead_in_grays(targets, &steps::NORMAL)
+        }),
+        "short" => (&steps::GRAY_LIGHT, |targets| {
+            steps::look_ahead_in_grays(targets, &steps::SHORT)
+        }),
         _ => return Err(USAGE.into()),
     };
     let pixels = CLIP.width * CLIP.height;
@@ -140,7 +165,7 @@ fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<d
                 .iter()
                 .map(|frame| lights[usize::from(frame[i])])
                 .collect();
-            let levels = method(&targets);
+            let levels = plan_pixel(&targets);
             assert_eq!(levels.last(), Some(&steps::WHITE_LEVEL));
             let has_moved = levels.iter().any(|&level| level != steps::WHITE_LEVEL);
             let cleaning = match has_moved {
@@ -149,7 +174,7 @@ fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<d
             };
             let group = (noise_at(i) * CLEANING_GROUPS as f32) as usize;
             let deep_cleaning = (0..=CLEANING_GROUPS).map(|turn| match turn == group {
-                true if is_deep && has_moved => steps::DEEP_CLEANED_LEVEL,
+                true if has_moved => steps::DEEP_CLEANED_LEVEL,
                 _ => steps::WHITE_LEVEL,
             });
             levels
@@ -164,6 +189,6 @@ fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<d
         .flat_map(|path| path.windows(2))
         .filter(|pair| pair[0] != pair[1])
         .count();
-    println!("{variant}: {moves} moves");
+    println!("{method}: {moves} moves");
     Ok(paths)
 }
