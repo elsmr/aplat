@@ -24,6 +24,13 @@ Restart the server after a change. `pnpm start <file>` reads the settings from a
 
 Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, the left and right arrow keys and Escape are the buttons. Other computers cannot open it.
 
+## See what is on a screen
+
+On the computer that runs the server, with the `id` of a screen (the pretend screen is `pretend`):
+
+- http://127.0.0.1:4180/screens/kitchen/sent.png is what the server believes the screen shows.
+- http://127.0.0.1:4180/screens/kitchen/chip.png is read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs. The screen gets nothing new while this runs.
+
 ## Pages
 
 - A page gets 1872 x 1404 pixels. Everything at least half as bright as white becomes white, the rest black.

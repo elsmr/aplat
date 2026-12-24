@@ -1,13 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
+import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
-import { finish, plan, unknownInk } from './areas.ts'
-import type { Picture } from './areas.ts'
+import { blank, countDifferent, finish, isStill, paste, plan, unknownInk, wholePage } from './areas.ts'
+import type { Area, Picture } from './areas.ts'
 import { openPage } from './page.ts'
-import { areaMessage, challenge, isGenuine, newNonce, read, welcome } from './protocol.ts'
-import type { FromScreen } from './protocol.ts'
+import { png } from './png.ts'
+import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, welcome } from './protocol.ts'
+import type { FromScreen, ReadBack } from './protocol.ts'
 import type { Screen, Settings } from './settings.ts'
 import { follow, noHand } from './touch.ts'
 
@@ -17,6 +19,8 @@ const SILENCES = 3
 const MOST_FOR_HELLO = 10_000
 /** Areas that finish together free room for one larger area instead of several small ones. */
 const TOGETHER = 5
+const MOST_FOR_STILL = 10_000
+const MOST_FOR_STRIP = 5000
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
@@ -37,10 +41,12 @@ const openScreen = (screen: Screen) => {
   let socket: WebSocket | null = null
   let hand = noHand
   let soon: NodeJS.Timeout | undefined
+  let isLooking = false
+  let answer: (strip: ReadBack | null) => void = () => {}
 
   const update = () => {
     clearTimeout(soon)
-    if (!picture || !socket) return
+    if (!picture || !socket || (isLooking && !ink.unknown.length)) return
     const next = plan(ink, picture)
     ink = next.ink
     for (const area of next.send) socket.send(areaMessage(area))
@@ -51,20 +57,57 @@ const openScreen = (screen: Screen) => {
     hand = noHand
   }
 
+  const ask = (from: WebSocket, strip: Area) => new Promise<ReadBack | null>((resolve) => {
+    answer = resolve
+    setTimeout(resolve, MOST_FOR_STRIP, null)
+    from.send(readBackMessage(strip))
+  })
+  /** Reads the whole page back from the display chip. Nothing new is sent meanwhile, so it can be compared. */
+  const look = async () => {
+    const from = socket
+    if (!from) throw new Error('The screen is away.')
+    if (isLooking) throw new Error('Someone is already looking. Try again in a moment.')
+    isLooking = true
+    try {
+      const end = performance.now() + MOST_FOR_STILL
+      while (!isStill(ink)) {
+        if (performance.now() > end) throw new Error('The screen does not come to rest.')
+        await wait(20)
+      }
+      let chip = blank()
+      for (const strip of wholePage()) {
+        const read = from === socket ? await ask(from, strip) : null
+        if (from !== socket) throw new Error('The screen went away.')
+        if (read?.y !== strip.y || read.pixels.length !== strip.width / 8 * strip.height) throw new Error('The screen does not answer.')
+        chip = paste(chip, strip, read.pixels)
+      }
+      const different = countDifferent(chip, ink.standing)
+      say(different ? `The chip differs from what was sent in ${different} pixels` : 'The chip has exactly what was sent')
+      return { chip, different }
+    } finally {
+      isLooking = false
+      update()
+    }
+  }
+
   return {
     ...screen,
     page: page.contents,
+    sent: () => ink.standing,
+    look,
     connect: (newest: WebSocket, firmware: string) => {
       socket?.close(REPLACED)
+      answer(null)
       forgetHand()
       socket = newest
-      ink = unknownInk()
+      ink = unknownInk(ink.standing)
       say(`Screen connected, firmware ${JSON.stringify(firmware)}`)
       update()
     },
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
+      answer(null)
       forgetHand()
       say('Screen is gone')
     },
@@ -80,6 +123,7 @@ const openScreen = (screen: Screen) => {
         hand = next.hand
         next.acts.forEach(page.act)
       }
+      if (said.kind === 'read') answer(said)
       if (said.kind === 'button') page.act({ kind: 'press', which: said.which })
       if (said.kind === 'status') say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
     },
@@ -138,12 +182,24 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
 export const serve = async ({ port, screens, pretend }: Settings) => {
   const real = screens.map(openScreen)
   const pretended = pretend && openScreen(pretend)
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  const all = pretended ? [...real, pretended] : real
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {
-    const answer = (code: number, type: string, body: string | Buffer) =>
-      response.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-frame-options': 'DENY' }).end(body)
-    if (!pretend || request.method !== 'GET' || !isLocal(request, port)) return answer(404, 'text/plain', 'Not here')
+    const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
+      response.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
+    const isFromOtherPage = !['none', 'same-origin', undefined].includes(request.headers['sec-fetch-site'] as string | undefined)
+    if (request.method !== 'GET' || !isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+    const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/(sent|chip)\.png$/) ?? []
+    const screen = all.find((one) => one.id === id)
+    if (screen && what === 'sent') return answer(200, 'image/png', png(screen.sent()))
+    if (screen) {
+      return screen.look().then(
+        ({ chip, different }) => answer(200, 'image/png', png(chip), { 'x-different-pixels': different }),
+        (error: Error) => answer(503, 'text/plain', `${error.message}\n`),
+      )
+    }
+    if (!pretend) return answer(404, 'text/plain', 'Not here')
     if (request.url === '/pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
     if (request.url === '/pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex') }))
     answer(404, 'text/plain', 'Not here')
@@ -161,5 +217,5 @@ export const serve = async ({ port, screens, pretend }: Settings) => {
 
   await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(port, resolve) })
   log('server', `Ready on port ${port}${pretend ? `, pretend screen on http://127.0.0.1:${port}/pretend` : ''}`)
-  return { screens: pretended ? [...real, pretended] : real }
+  return { screens: all }
 }

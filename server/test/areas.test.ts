@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { HEIGHT, MOST, WIDTH, blank, finish, overlap, paste, pasteColours, plan, unknownInk } from '../src/areas.ts'
+import { HEIGHT, MOST, WIDTH, blank, countDifferent, finish, isStill, overlap, paste, pasteColours, plan, unknownInk } from '../src/areas.ts'
 import type { Area, Ink, Picture, Sending } from '../src/areas.ts'
 
 const SIZE = WIDTH / 8 * HEIGHT
-const inkOf = (shown: Picture): Ink => ({ shown, unknown: [], underWay: [], next: 1 })
+const inkOf = (shown: Picture): Ink => ({ standing: shown, shown, unknown: [], underWay: [], next: 1 })
 const fill = (page: Picture, area: Area, byte = 0) => paste(page, area, Buffer.alloc(area.width / 8 * area.height, byte))
 const place = ({ x, y, width, height }: Area) => ({ x, y, width, height })
 const show = (page: Picture, areas: readonly Sending[]) => areas.reduce((shown, area) => paste(shown, area, area.pixels), page)
@@ -67,6 +67,13 @@ test('a change around an area under way is sent without that area', () => {
   assert.ok(send.every((area) => !overlap(area, middle)))
 })
 
+test('an area under way is not standing yet', () => {
+  const page = fill(blank(), { x: 320, y: 320, width: 64, height: 64 })
+  const { ink } = plan(inkOf(blank()), page)
+  assert.equal(countDifferent(ink.standing, page), 64 * 64)
+  assert.equal(countDifferent(finish(ink, 1).standing, page), 0)
+})
+
 test('planning changes nothing that it was given', () => {
   const [ink, page] = [inkOf(blank()), fill(blank(), { x: 0, y: 0, width: 160, height: 160 })]
   plan(ink, page)
@@ -109,6 +116,6 @@ test('areas under way never overlap and the ink ends at the page, with random ch
       if (roll(2) && underWay.length) done()
     }
     while (underWay.length) done()
-    assert.ok(screen.equals(page), `seed ${seed}`)
+    assert.ok(screen.equals(page) && ink.standing.equals(screen) && isStill(ink), `seed ${seed}`)
   }
 })

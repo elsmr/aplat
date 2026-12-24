@@ -21,7 +21,7 @@ const load = () => {
 app.disableHardwareAcceleration()
 app.dock?.hide()
 app.on('window-all-closed', () => {})
-app.on('before-quit', () => app.exit(0))
+app.on('before-quit', () => process.exit(0))
 
 const fail = (error: Error) => {
   console.error(error.message)

@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
-import { BrowserWindow, app } from 'electron'
+import { BrowserWindow, app, nativeImage } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
@@ -102,6 +102,12 @@ const run = async () => {
   const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm') } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
+  const pictureOf = async (id: string, what: string, headers = {}) => {
+    const answer = await fetch(`http://127.0.0.1:${PORT}/screens/${id}/${what}.png`, { headers })
+    const body = Buffer.from(await answer.arrayBuffer())
+    const isPng = answer.headers.get('content-type') === 'image/png'
+    return { code: answer.status, different: answer.headers.get('x-different-pixels'), text: isPng ? '' : body.toString(), bits: isPng ? pasteColours(blank(), WHOLE, nativeImage.createFromBuffer(body).toBitmap()) : null }
+  }
   const window = new BrowserWindow({ show: false, width: 1400, height: 1120, webPreferences: { offscreen: true, backgroundThrottling: false } })
   const state = () => window.webContents.executeJavaScript(`document.querySelector('#state').textContent`)
   await window.loadURL(`http://127.0.0.1:${PORT}/pretend`)
@@ -113,7 +119,17 @@ const run = async () => {
   assert.equal(await window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.mistakes`), undefined)
   console.log('ok: after a storm the ink is the page, pixel for pixel')
 
+  const [sent, chip] = [await pictureOf('pretend', 'sent'), await pictureOf('pretend', 'chip')]
+  assert.ok(sent.bits!.equals(await canvasOf(window)) && chip.bits!.equals(sent.bits!))
+  assert.equal(chip.different, '0')
+  await window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('canvas').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
+  assert.equal((await pictureOf('pretend', 'chip')).different, '15')
   await pageOf('pretend').executeJavaScript('storm = true; change()')
+  assert.equal((await pictureOf('pretend', 'chip')).code, 200)
+  assert.deepEqual([await pictureOf('touched', 'chip'), await pictureOf('nobody', 'sent'), await pictureOf('pretend', 'sent', { 'sec-fetch-site': 'same-site' })].map(({ code, text }) => [code, text]),
+    [[503, 'The screen is away.\n'], [404, 'Not here'], [404, 'Not here']])
+  console.log('ok: the picture that was sent and the one in the chip can be seen and compared')
+
   await wait(500)
   await window.reload()
   await wait(1500)

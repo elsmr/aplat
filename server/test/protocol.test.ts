@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
-import { areaMessage, challenge, isGenuine, macOf, newNonce, read, welcome } from '../src/protocol.ts'
+import { areaMessage, challenge, isGenuine, macOf, newNonce, read, readBackMessage, welcome } from '../src/protocol.ts'
 
 const key = randomBytes(32)
 const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer) =>
@@ -41,6 +41,15 @@ test('touch, button, done and status are read', () => {
   assert.deepEqual(read(Buffer.of(6, 1, 2, 0x4f, 7, 0x7b, 5)), { kind: 'touch', phase: 'move', fingers: 2, x: 1871, y: 1403 })
   assert.deepEqual(read(Buffer.of(7, 2)), { kind: 'button', which: 'green' })
   assert.deepEqual(read(Buffer.of(8, 60, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0xc4)), { kind: 'status', uptime: 60, free: 256, lowestFree: 65536, wifi: -60 })
+})
+
+test('a strip is asked for and read back', () => {
+  const strip = { x: 16, y: 1280, width: 32, height: 2 }
+  assert.deepEqual([...readBackMessage(strip)], [9, 16, 0, 0, 5, 32, 0, 2, 0])
+  const answer = Buffer.concat([Buffer.of(10), readBackMessage(strip).subarray(1), Buffer.from('12345678')])
+  assert.deepEqual(read(answer), { kind: 'read', ...strip, pixels: Buffer.from('12345678') })
+  assert.equal(read(answer.subarray(0, -1)), null)
+  assert.equal(read(Buffer.of(10, 0, 0, 0x7c, 5, 16, 0, 1, 0, 0, 0)), null)
 })
 
 test('broken messages are refused', () => {

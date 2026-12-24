@@ -15,11 +15,14 @@ export type Area = { x: number, y: number, width: number, height: number }
 /** One bit per pixel, 8 in a byte, the left one in the high bit, 1 is white. */
 export type Picture = Buffer
 export type Sending = Area & { number: number, clean: boolean, pixels: Buffer }
-/** What the server knows about the ink. `shown` already includes the areas that are under way. */
+/** What the server knows about the ink. */
 export type Ink = {
+  /** Without the areas that are under way. */
+  standing: Picture
+  /** With the areas that are under way. */
   shown: Picture
   unknown: readonly Area[]
-  underWay: readonly (Area & { number: number })[]
+  underWay: readonly Sending[]
   next: number
 }
 
@@ -127,10 +130,22 @@ export const paste = (picture: Picture, { x, y, width, height }: Area, pixels: B
   return result
 }
 
-/** A screen that just connected: nobody knows what is on it. */
-export const unknownInk = (): Ink => ({ shown: blank(), unknown: toAreas(PAGE), underWay: [], next: 1 })
+export const wholePage = () => toAreas(PAGE)
 
-export const finish = (ink: Ink, number: number): Ink => ({ ...ink, underWay: ink.underWay.filter((area) => area.number !== number) })
+/** A screen that just connected: nobody is sure what is on it, but it was probably `standing`. */
+export const unknownInk = (standing = blank()): Ink => ({ standing, shown: standing, unknown: wholePage(), underWay: [], next: 1 })
+
+export const finish = (ink: Ink, number: number): Ink => {
+  const done = ink.underWay.find((area) => area.number === number)
+  if (!done) return ink
+  return { ...ink, standing: paste(ink.standing, done, done.pixels), underWay: ink.underWay.filter((area) => area !== done) }
+}
+
+export const isStill = (ink: Ink) => !ink.unknown.length && !ink.underWay.length
+
+/** In how many pixels two pictures differ. */
+export const countDifferent = (a: Picture, b: Picture) =>
+  a.reduce((count, byte, i) => (byte === b[i] ? count : count + (byte ^ b[i]).toString(2).replaceAll('0', '').length), 0)
 
 /** What to send now so that the ink becomes `page`, and the ink after that. */
 export const plan = (ink: Ink, page: Picture): { ink: Ink, send: Sending[] } => {
@@ -145,9 +160,10 @@ export const plan = (ink: Ink, page: Picture): { ink: Ink, send: Sending[] } => 
   return {
     send,
     ink: {
+      ...ink,
       shown: send.reduce((shown, area) => paste(shown, area, area.pixels), ink.shown),
       unknown: ink.unknown.slice(room),
-      underWay: [...ink.underWay, ...send.map(({ number, x, y, width, height }) => ({ number, x, y, width, height }))],
+      underWay: [...ink.underWay, ...send],
       next: (ink.next + send.length) % 2 ** 32,
     },
   }

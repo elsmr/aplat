@@ -81,6 +81,16 @@ const showArea = async (from, view) => {
   send(message(5, (done) => { done.setUint8(0, 5); done.setUint32(1, area.number, true) }))
 }
 
+const readBack = (view) => {
+  const [x, y, width, height] = [1, 3, 5, 7].map((at) => view.getUint16(at, true))
+  const pixels = new Uint32Array(ink.getImageData(x, y, width, height).data.buffer)
+  const answer = new Uint8Array(9 + width / 8 * height)
+  answer.set(new Uint8Array(view.buffer, 0, 9))
+  answer[0] = 10
+  pixels.forEach((pixel, i) => { if (pixel & 0xff) answer[9 + (i >> 3)] |= 0x80 >> (i & 7) })
+  send(answer)
+}
+
 const connect = async () => {
   const { id, key } = await (await fetch('/pretend/key')).json()
   const secret = await crypto.subtle.importKey('raw', fromHex(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
@@ -108,6 +118,7 @@ const connect = async () => {
       say('Connected. Mouse is touch, with Shift two fingers. The arrow keys and Escape are the buttons.')
     }
     if (kind === 4 && current.isWelcome) showArea(current, view)
+    if (kind === 9 && current.isWelcome) readBack(view)
   }
   return closed
 }
