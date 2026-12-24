@@ -10,7 +10,7 @@ use e1003::{
 };
 use esp_backtrace as _;
 use esp_hal::{Config, clock::CpuClock, delay::Delay, main, time::Rate};
-use it8951::{Area, Progress, Scans};
+use it8951::{Area, Progress, Scans, step};
 use log::{error, info};
 use static_cell::StaticCell;
 
@@ -61,7 +61,7 @@ fn show(mut display: Display) -> Result<()> {
     display.clear()?;
 
     label(&mut display, 2)?;
-    if !display.use_steps()? {
+    if !display.use_table(step)? {
         info!("RESULT the chip did not store the table");
         return display.stop();
     }

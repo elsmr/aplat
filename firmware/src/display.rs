@@ -1,4 +1,4 @@
-use it8951::{Area, Engine, Gray, Mode, Push, Scans, pack, step, table};
+use it8951::{Area, Engine, Gray, Mode, Push, Scans, pack, table};
 
 use crate::{
     board::{Board, Power, Result, Screen},
@@ -17,7 +17,7 @@ pub const WHOLE: Area = Area {
 const ROOM_CELSIUS: u16 = 22;
 /// The chip's own tables end before this.
 const OWN_TABLE_OFFSET: u32 = 0x1_0000;
-const STEP_SCANS: usize = 26;
+const TABLE_SCANS: usize = 48;
 const PRIMER: Area = Area {
     x: 0,
     y: 0,
@@ -29,6 +29,7 @@ const PRIMER: Area = Area {
 pub struct Display {
     pub(crate) screen: Screen,
     pub(crate) buffer: u32,
+    stock_table: u32,
     _power: Power,
 }
 
@@ -37,10 +38,12 @@ impl Display {
     pub fn start(board: Board) -> Result<Self> {
         let (mut screen, power) = board.power_on()?;
         let buffer = screen.device_info()?.image_buffer;
+        let stock_table = screen.table_address()?;
         screen.set_temperature(ROOM_CELSIUS)?;
         let mut display = Self {
             screen,
             buffer,
+            stock_table,
             _power: power,
         };
         display.clear()?;
@@ -133,18 +136,18 @@ impl Display {
             .start_engine(engine, self.buffer, mirrored(area), scans)
     }
 
-    /// Makes a level mean how far a pixel is from black, so that updates can stop halfway
-    /// without losing track of it.
+    /// Replaces the waveform until the next picture or clearing.
     ///
-    /// Lasts until the next picture or clearing. Returns whether the chip stored the table.
-    pub fn use_steps(&mut self) -> Result<bool> {
+    /// * `rule` - told the old level, the new level and the scan, counted from 0
+    ///
+    /// Returns whether the chip stored the table.
+    pub fn use_table(&mut self, rule: impl Fn(Gray, Gray, usize) -> Push + Copy) -> Result<bool> {
         self.settle()?;
-        let stock = self.screen.table_address()?;
-        let own = stock + OWN_TABLE_OFFSET;
-        self.screen.write_memory(own, table(STEP_SCANS, step))?;
-        let mut stored = [0; STEP_SCANS * 32];
+        let own = self.stock_table + OWN_TABLE_OFFSET;
+        self.screen.write_memory(own, table(TABLE_SCANS, rule))?;
+        let mut stored = [0; TABLE_SCANS * 32];
         self.screen.read_memory(own, &mut stored)?;
-        let is_stored = table(STEP_SCANS, step).eq(stored);
+        let is_stored = table(TABLE_SCANS, rule).eq(stored);
         if is_stored {
             self.screen.follow_table(own)?;
         }
@@ -154,8 +157,7 @@ impl Display {
     /// Goes back to the chip's own table.
     pub fn use_stock_table(&mut self) -> Result<()> {
         self.settle()?;
-        let own = self.screen.table_address()?;
-        self.screen.follow_table(own - OWN_TABLE_OFFSET)
+        self.screen.follow_table(self.stock_table)
     }
 
     /// Waits until nothing on the screen changes any more.
