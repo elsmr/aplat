@@ -53,7 +53,7 @@ const openScreen = (screen: Screen) => {
 
   return {
     ...screen,
-    page: page.page,
+    page: page.contents,
     connect: (newest: WebSocket, firmware: string) => {
       socket?.close(REPLACED)
       forgetHand()

@@ -21,7 +21,6 @@ const load = () => {
 app.disableHardwareAcceleration()
 app.dock?.hide()
 app.on('window-all-closed', () => {})
-// Pages may not close their windows, and that would also stop the app from closing.
 app.on('before-quit', () => app.exit(0))
 
 const fail = (error: Error) => {
