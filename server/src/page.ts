@@ -1,4 +1,4 @@
-import { BrowserWindow, session } from 'electron'
+import { BrowserWindow, app, session } from 'electron'
 import type { WebContents } from 'electron'
 import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
@@ -112,6 +112,10 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     page.on('will-prevent-unload', (event) => event.preventDefault())
   }
 
+  app.on('before-quit', () => {
+    state = 'waiting'
+    clearTimeout(timer)
+  })
   refuseEverything(partition)
   load()
 
