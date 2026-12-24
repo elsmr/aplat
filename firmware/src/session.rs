@@ -1,14 +1,21 @@
-use core::{cell::Cell, convert::Infallible};
+use core::{
+    cell::{Cell, RefCell},
+    convert::Infallible,
+    future::pending,
+};
 
 use edge_ws::{FrameHeader, FrameType};
-use embassy_futures::select::{Either3, select3};
+use embassy_futures::select::{Either3, Either5, select, select3, select5};
 use embassy_net::{
     Stack,
     dns::DnsQueryType,
     tcp::{TcpReader, TcpSocket, TcpWriter},
 };
 use embassy_sync::{
-    blocking_mutex::raw::{CriticalSectionRawMutex, NoopRawMutex},
+    blocking_mutex::{
+        Mutex,
+        raw::{CriticalSectionRawMutex, NoopRawMutex},
+    },
     channel::Channel,
     pipe::Pipe,
     signal::Signal,
@@ -20,7 +27,8 @@ use esp_hal::rng::Rng;
 use it8951::Area;
 use log::info;
 use protocol::{
-    Bytes, FromServer, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touch, Trouble,
+    Bytes, FromServer, Hand, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touches,
+    Trouble,
 };
 
 use crate::{
@@ -34,6 +42,10 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(8);
 const LONGEST_SILENCE: Duration = Duration::from_secs(45);
 /// For what a person does, which has to reach the network sooner than the rest.
 const ACKNOWLEDGE_WITHIN: Duration = Duration::from_secs(5);
+/// Late, because nothing else can be sent during the check.
+const CHECK_AFTER: Duration = Duration::from_secs(4);
+/// At most 60 moves per second.
+const MOVE_PAUSE: Duration = Duration::from_micros(16_700);
 /// Short enough to know what to tell after 15 seconds.
 const JOIN_WITHIN: Duration = Duration::from_secs(12);
 const STATUS_EVERY: Duration = Duration::from_secs(60);
@@ -52,6 +64,56 @@ pub type Frames = Sender<'static, CriticalSectionRawMutex, Frame>;
 pub type Events = Channel<CriticalSectionRawMutex, Event, 32>;
 /// Pixels from the display chip, a little at a time.
 pub type Copied = Pipe<CriticalSectionRawMutex, 512>;
+
+/// What fingers do, on its way to the server.
+pub struct Fingers {
+    waiting: Mutex<CriticalSectionRawMutex, RefCell<Touches>>,
+    has_news: Signal<CriticalSectionRawMutex, ()>,
+}
+
+impl Fingers {
+    pub const fn new() -> Self {
+        Self {
+            waiting: Mutex::new(RefCell::new(Touches::new())),
+            has_news: Signal::new(),
+        }
+    }
+
+    pub fn push(&self, hand: Hand) {
+        self.waiting.lock(|touches| touches.borrow_mut().push(hand));
+        self.has_news.signal(());
+    }
+
+    fn clear(&self) {
+        self.waiting.lock(|touches| touches.borrow_mut().clear());
+    }
+
+    /// Returns the next picture of the hand to send.
+    ///
+    /// * `next_move` - when a hand that only moved may be sent
+    async fn next(&self, next_move: Instant) -> Hand {
+        loop {
+            let may_move = Instant::now() >= next_move;
+            let (hand, is_empty) = self.waiting.lock(|touches| {
+                let mut touches = touches.borrow_mut();
+                (touches.next(may_move), touches.is_empty())
+            });
+            match hand {
+                Some(hand) => return hand,
+                None if is_empty => self.has_news.wait().await,
+                None => {
+                    select(self.has_news.wait(), Timer::at(next_move)).await;
+                }
+            }
+        }
+    }
+}
+
+impl Default for Fingers {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// Something that the server wants to know.
 #[derive(Clone, Copy, Debug)]
@@ -117,6 +179,7 @@ pub struct Session<'a> {
     pub settings: &'a Settings<'a>,
     pub frames: &'a mut Frames,
     pub events: &'a Events,
+    pub fingers: &'a Fingers,
     pub copied: &'a Copied,
 }
 
@@ -160,6 +223,7 @@ impl Session<'_> {
             .await
             .unwrap_or(Err(Lost::Silent))?;
         self.events.clear();
+        self.fingers.clear();
         welcomed().await;
         info!("connected");
 
@@ -167,12 +231,13 @@ impl Session<'_> {
             connection,
             frames,
             events,
+            fingers,
             copied,
             ..
         } = self;
         let (Either3::First(end) | Either3::Second(end) | Either3::Third(end)) = select3(
             receive(&mut reader, message, frames, connection),
-            send(&mut writer, events, copied, &pong, connection),
+            send(&mut writer, events, fingers, copied, &pong, connection),
             watch(&heard),
         )
         .await;
@@ -341,30 +406,55 @@ async fn receive(
 async fn send(
     writer: &mut TcpWriter<'_>,
     events: &Events,
+    fingers: &Fingers,
     copied: &Copied,
     pong: &Signal<NoopRawMutex, Bytes>,
     connection: u32,
 ) -> Result<Infallible, Lost> {
     let mut status = Ticker::every(STATUS_EVERY);
+    let mut next_move = Instant::MIN;
+    let mut check = None;
     loop {
-        match select3(pong.wait(), events.receive(), status.next()).await {
-            Either3::First(payload) => send_frame(writer, FrameType::Pong, &payload).await?,
-            Either3::Second(Event::Input(message)) => {
-                send_message(writer, message).await?;
-                if matches!(message, ToServer::Touch(Touch::Up(_))) {
-                    in_time(writer.flush()).await?;
-                }
+        let is_time_to_check = async {
+            match check {
+                Some(at) => Timer::at(at).await,
+                None => pending().await,
             }
-            Either3::Second(Event::Done(ticket)) if ticket.connection == connection => {
+        };
+        match select5(
+            pong.wait(),
+            fingers.next(next_move),
+            events.receive(),
+            status.next(),
+            is_time_to_check,
+        )
+        .await
+        {
+            Either5::First(payload) => send_frame(writer, FrameType::Pong, &payload).await?,
+            Either5::Second(hand) => {
+                send_message(writer, ToServer::Touch(hand)).await?;
+                let now = Instant::now();
+                next_move = now + MOVE_PAUSE;
+                check = check.or(Some(now + CHECK_AFTER));
+            }
+            Either5::Third(Event::Input(message)) => send_message(writer, message).await?,
+            Either5::Third(Event::Done(ticket)) if ticket.connection == connection => {
                 let number = ticket.number;
                 send_message(writer, ToServer::Done { number }).await?
             }
-            Either3::Second(Event::Read {
+            Either5::Third(Event::Read {
                 connection: asked,
                 area,
             }) if asked == connection => send_copied(writer, area, copied).await?,
-            Either3::Second(Event::Done(_) | Event::Read { .. }) => {}
-            Either3::Third(()) => send_message(writer, state()).await?,
+            Either5::Third(Event::Done(_) | Event::Read { .. }) => {}
+            Either5::Fourth(()) => send_message(writer, state()).await?,
+            Either5::Fifth(()) => {
+                with_timeout(ACKNOWLEDGE_WITHIN - CHECK_AFTER, writer.flush())
+                    .await
+                    .map_err(|_| Lost::Unanswered)?
+                    .map_err(|_| Lost::Closed)?;
+                check = None;
+            }
         }
     }
 }

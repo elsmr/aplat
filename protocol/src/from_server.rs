@@ -321,8 +321,8 @@ mod tests {
 
     #[test]
     fn another_version_is_named() {
-        let message = [&[1, 1][..], &[0; 40]].concat();
-        assert_eq!(FromServer::parse(&message), Err(Invalid::Version(1)));
+        let message = [&[1, 2][..], &[0; 40]].concat();
+        assert_eq!(FromServer::parse(&message), Err(Invalid::Version(2)));
     }
 
     #[test]

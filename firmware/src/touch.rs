@@ -5,25 +5,20 @@ use esp_hal::{
     i2c::master::{Error, I2c},
 };
 
+use protocol::{Contact, Hand, MOST_FINGERS};
+
 use crate::display::{HEIGHT, WIDTH};
 
 const ADDRESSES: [u8; 2] = [0x5D, 0x14];
 const RANGE: u16 = 0x8048;
+const MOST_CONTACTS: u16 = 0x804C;
+const REPORT_PERIOD: u16 = 0x8056;
+const SHORTEST_PERIOD_MS: u8 = 5;
 const STATUS: u16 = 0x814E;
-const FIRST_FINGER: u16 = 0x814F;
 const IS_NEW: u8 = 0x80;
-const FINGERS: u8 = 0x0F;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Finger {
-    /// Position of the first finger on the display, from the top left, and how many there are.
-    At {
-        x: u16,
-        y: u16,
-        fingers: u8,
-    },
-    Lifted,
-}
+const LOW_HALF: u8 = 0x0F;
+const CONTACT_BYTES: usize = 8;
+const REPORT_BYTES: usize = 1 + MOST_FINGERS * CONTACT_BYTES;
 
 /// GT911 touch controller.
 pub struct Touch {
@@ -53,45 +48,56 @@ impl Touch {
         let [usual, other] = ADDRESSES;
         let address = probe(usual).or_else(|_| probe(other))?;
         let [x_low, x_high, y_low, y_high] = range;
-        Ok(Self {
+        let mut touch = Self {
             bus,
             address,
             range: [[x_low, x_high], [y_low, y_high]].map(u16::from_le_bytes),
             _reset: reset,
             interrupt,
-        })
+        };
+        let [most] = touch.read(MOST_CONTACTS)?;
+        let [period] = touch.read(REPORT_PERIOD)?;
+        log::info!(
+            "touch: at most {} fingers, a report every {} ms",
+            most & LOW_HALF,
+            SHORTEST_PERIOD_MS + (period & LOW_HALF)
+        );
+        Ok(touch)
     }
 
-    /// Waits until a finger touches the screen; it keeps signalling for as long as it does.
+    /// Waits for a sign of the controller. What it has to tell can be ready a little later.
     pub async fn wait(&mut self) {
         self.interrupt.wait_for_any_edge().await;
     }
 
-    /// Returns what changed since the last call.
-    pub fn poll(&mut self) -> Result<Option<Finger>, Error> {
+    /// Returns all fingers, if the controller has something new.
+    ///
+    /// A finger that lifted is no longer in the list; the others keep their id.
+    pub fn poll(&mut self) -> Result<Option<Hand>, Error> {
         let [status] = self.read(STATUS)?;
         if status & IS_NEW == 0 {
             return Ok(None);
         }
-        let finger = match status & FINGERS {
-            0 => Finger::Lifted,
-            fingers => {
-                let [_, x_low, x_high, y_low, y_high] = self.read(FIRST_FINGER)?;
-                let scale = |raw: [u8; 2], range: u16, size: u16| {
-                    let raw = u32::from(u16::from_le_bytes(raw));
-                    let scaled = raw * u32::from(size) / u32::from(range.max(1));
-                    scaled.min(u32::from(size) - 1) as u16
-                };
-                Finger::At {
-                    x: scale([x_low, x_high], self.range[0], WIDTH),
-                    y: scale([y_low, y_high], self.range[1], HEIGHT),
-                    fingers,
-                }
-            }
-        };
+        let [status, contacts @ ..] = self.read::<REPORT_BYTES>(STATUS)?;
+        let [x_range, y_range] = self.range;
+        let hand = Hand::new(
+            contacts
+                .as_chunks::<CONTACT_BYTES>()
+                .0
+                .iter()
+                .take(usize::from(status & LOW_HALF))
+                .map(
+                    |&[id, x_low, x_high, y_low, y_high, size_low, size_high, _]| Contact {
+                        id,
+                        x: scale([x_low, x_high], x_range, WIDTH),
+                        y: scale([y_low, y_high], y_range, HEIGHT),
+                        size: u16::from_le_bytes([size_low, size_high]).min(u8::MAX.into()) as u8,
+                    },
+                ),
+        );
         let [high, low] = STATUS.to_be_bytes();
         self.bus.write(self.address, &[high, low, 0])?;
-        Ok(Some(finger))
+        Ok(Some(hand))
     }
 
     fn read<const N: usize>(&mut self, register: u16) -> Result<[u8; N], Error> {
@@ -100,4 +106,11 @@ impl Touch {
             .write_read(self.address, &register.to_be_bytes(), &mut bytes)?;
         Ok(bytes)
     }
+}
+
+/// * `range` - of the controller, for the whole width or height
+/// * `size` - of the page in the same direction
+fn scale(raw: [u8; 2], range: u16, size: u16) -> u16 {
+    let scaled = u32::from(u16::from_le_bytes(raw)) * u32::from(size) / u32::from(range.max(1));
+    scaled.min(u32::from(size) - 1) as u16
 }

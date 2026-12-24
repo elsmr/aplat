@@ -1,4 +1,4 @@
-//! What a screen and the server say to each other, version 2.
+//! What a screen and the server say to each other, version 3.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -15,9 +15,9 @@ pub use key::{Key, Nonce, Proof};
 pub use notice::{Notice, Trouble, notice};
 pub use settings::{MAX_SETTINGS, Settings};
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
-pub use touch::{Contact, Touch, touch_between};
+pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
 
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

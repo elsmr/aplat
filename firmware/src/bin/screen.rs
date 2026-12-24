@@ -1,17 +1,17 @@
 #![no_std]
 #![no_main]
 
-use core::{array, future::pending};
+use core::array;
 
 use e1003::{
     board::{Board, COMMAND_CLOCK, Controls, Result, still_alive},
     page::{Frame, Order, Page},
-    session::{Buffers, Copied, Event, Events, Frames, Session},
-    touch::Finger,
+    session::{Buffers, Copied, Event, Events, Fingers, Frames, Session},
+    touch::Touch,
     wifi,
 };
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either3, select, select3};
+use embassy_futures::select::{Either3, select, select_array, select3};
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex,
     channel,
@@ -23,6 +23,7 @@ use esp_hal::{
     Config,
     clock::CpuClock,
     flash::Flash,
+    gpio::Input,
     peripherals::{FLASH, TIMG0},
     system::Stack,
     timer::timg::{MwdtStage, TimerGroup, Wdt},
@@ -30,9 +31,7 @@ use esp_hal::{
 use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
-use protocol::{
-    Contact, MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after, touch_between,
-};
+use protocol::{MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after};
 use static_cell::{ConstStaticCell, StaticCell};
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -45,7 +44,10 @@ const DISPLAY_STACK_BYTES: usize = 12 * 1024;
 const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 /// One per engine and one that waits.
 const MOST_AREAS: usize = 17;
-/// Between looks at a finger, for at most 60 moves per second.
+/// The touch controller has its report ready up to 10 ms after its signal.
+const TOUCH_TRIES: usize = 10;
+const TOUCH_TRY_AGAIN: Duration = Duration::from_millis(1);
+/// Between looks at a finger or button that is down, if there is no signal.
 const TOUCH_PAUSE: Duration = Duration::from_micros(16_700);
 /// Then the device restarts, because the network part hangs.
 const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30);
@@ -54,6 +56,7 @@ const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30)
 const COPY_WITHIN: Duration = Duration::from_secs(2);
 
 static EVENTS: Events = Events::new();
+static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
 static NEWS: channel::Channel<CriticalSectionRawMutex, News, 4> = channel::Channel::new();
 
@@ -90,7 +93,16 @@ async fn main(spawner: Spawner) -> ! {
             .init(Executor::new())
             .run(|spawner| spawner.spawn(show_frames(board, to_show).expect("started once")))
     });
-    spawner.spawn(watch_input(controls, timers.wdt).expect("started once"));
+    let Controls {
+        left,
+        right,
+        green,
+        touch,
+    } = controls;
+    spawner.spawn(watch_buttons([left, right, green], timers.wdt).expect("started once"));
+    if let Some(touch) = touch {
+        spawner.spawn(watch_touch(touch).expect("started once"));
+    }
 
     match Settings::parse(stored) {
         Ok(settings) => {
@@ -131,6 +143,7 @@ async fn stay_connected(
             settings,
             frames: &mut frames,
             events: &EVENTS,
+            fingers: &FINGERS,
             copied: &COPIED,
         }
         .run(buffers, async || {
@@ -229,47 +242,44 @@ async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
 }
 
 #[embassy_executor::task]
-async fn watch_input(controls: Controls, mut watchdog: Wdt<TIMG0<'static>>) {
-    let Controls {
-        mut left,
-        mut right,
-        mut green,
-        mut touch,
-    } = controls;
+async fn watch_touch(mut touch: Touch) {
+    let mut count = 0;
+    loop {
+        let quiet = if count == 0 {
+            SIGN_OF_LIFE
+        } else {
+            TOUCH_PAUSE
+        };
+        select(touch.wait(), Timer::after(quiet)).await;
+        for _ in 0..TOUCH_TRIES {
+            if let Ok(Some(hand)) = touch.poll() {
+                if hand.count() > count {
+                    NEWS.try_send(News::Touched).unwrap_or(());
+                }
+                count = hand.count();
+                FINGERS.push(hand);
+                break;
+            }
+            Timer::after(TOUCH_TRY_AGAIN).await;
+        }
+    }
+}
+
+/// * `buttons` - from left to right, low while pressed
+#[embassy_executor::task]
+async fn watch_buttons(mut buttons: [Input<'static>; 3], mut watchdog: Wdt<TIMG0<'static>>) {
     watchdog.set_timeout(MwdtStage::Stage0, PATIENCE);
     watchdog.enable();
-    let (mut finger, mut told) = (None, None);
     let (mut are_down, mut were_down) = ([false; 3], [false; 3]);
     loop {
-        if finger.is_some() || told.is_some() || are_down.contains(&true) {
+        if are_down.contains(&true) {
             Timer::after(TOUCH_PAUSE).await;
         } else {
-            let touched = async {
-                match &mut touch {
-                    Some(touch) => touch.wait().await,
-                    None => pending().await,
-                }
-            };
-            let pressed = select3(
-                left.wait_for_low(),
-                right.wait_for_low(),
-                green.wait_for_low(),
-            );
-            select3(touched, pressed, Timer::after(SIGN_OF_LIFE)).await;
+            let pressed = select_array(buttons.each_mut().map(|button| button.wait_for_low()));
+            select(pressed, Timer::after(SIGN_OF_LIFE)).await;
         }
         watchdog.feed();
-        finger = match touch.as_mut().and_then(|touch| touch.poll().ok().flatten()) {
-            Some(Finger::At { x, y, fingers }) => Some(Contact { fingers, x, y }),
-            Some(Finger::Lifted) => None,
-            None => finger,
-        };
-        if told.is_none() && finger.is_some() {
-            NEWS.try_send(News::Touched).unwrap_or(());
-        }
-        if touch_between(told, finger).is_none_or(|touch| report(ToServer::Touch(touch))) {
-            told = finger;
-        }
-        are_down = [&left, &right, &green].map(|button| button.is_low());
+        are_down = buttons.each_ref().map(|button| button.is_low());
         were_down = array::from_fn(|which| {
             are_down[which] && (were_down[which] || report(ToServer::Button(which as u8)))
         });

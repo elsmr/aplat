@@ -12,6 +12,7 @@ esp-hal = { version = "~1.3.0", features = ["esp32s3", "log-04", "unstable"] }
 it8951 = { path = "../it8951" }
 esp-log = { version = "0.1.0", features = ["esp32s3", "log-04"] }
 log = "0.4.27"
+protocol = { path = "../protocol" }
 static_cell = "2.1"
 
 edge-ws = { version = "0.8.0", default-features = false, features = ["io"], optional = true }
@@ -25,7 +26,6 @@ embedded-io-async = { version = "0.7.0", optional = true }
 esp-alloc = { version = "0.12.0", features = ["esp32s3", "internal-heap-stats"], optional = true }
 esp-radio = { version = "=1.0.0-rc.0", features = ["esp32s3", "unstable", "wifi"], optional = true }
 esp-rtos = { version = "0.5.0", features = ["embassy", "esp-alloc", "esp-radio", "esp32s3", "log-04"], optional = true }
-protocol = { path = "../protocol", optional = true }
 
 [features]
 # For the program `screen`: the radio, with its memory taken from the trace.
@@ -41,7 +41,6 @@ screen = [
     "dep:esp-alloc",
     "dep:esp-radio",
     "dep:esp-rtos",
-    "dep:protocol",
 ]
 
 [[bin]]
