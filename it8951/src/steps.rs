@@ -4,11 +4,26 @@ const PUSHES_PER_LEVEL: u8 = 2;
 const PUSHES_TO_WHITE: u8 = 24;
 const EVERY_PIXEL: u32 = 0x1111_1111;
 const LEVELS_PER_STEP: u32 = 3;
+const MOVED_BIT: u32 = 3;
+const CLEANED_WHITE: Gray = Gray(10);
+const CLEANED_BLACK: Gray = Gray(1);
+const CLEANING_PUSHES: usize = 10;
 
 /// Waveform rule in which a level means how far a pixel is from black.
 ///
-/// Black and white are the same levels as in the chip's own modes.
+/// Black and white are the same levels as in the chip's own modes. Two more levels stand for
+/// black and white that get a pulse, after which they match pixels that never changed.
 pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
+    let pulse = |first, second| match scan / CLEANING_PUSHES {
+        0 => first,
+        1 => second,
+        _ => Push::Nothing,
+    };
+    match (old, new) {
+        (Gray::WHITE, CLEANED_WHITE) => return pulse(Push::Black, Push::White),
+        (Gray::BLACK, CLEANED_BLACK) => return pulse(Push::White, Push::Black),
+        _ => {}
+    }
     let (old, new) = (pushes(old), pushes(new));
     match scan < usize::from(old.abs_diff(new)) {
         true if new > old => Push::White,
@@ -19,36 +34,72 @@ pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
 
 /// Returns the number of pushes that bring a black pixel to a level.
 fn pushes(level: Gray) -> u8 {
-    (level.level() * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE)
+    match level {
+        CLEANED_WHITE => PUSHES_TO_WHITE,
+        CLEANED_BLACK => 0,
+        Gray(level) => (level * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE),
+    }
 }
 
-/// Eight pixels that each are 0 to 4 steps away from black.
+/// Eight pixels that each are 0 to 4 steps away from black, and whether each has moved since it
+/// was last cleaned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Progress(u32);
 
 impl Progress {
     pub const WHITE: Self = Self(4 * EVERY_PIXEL);
-    pub const STEPS: usize = 4;
     pub const PUSHES_PER_STEP: u16 = 6;
+    pub const PUSHES_TO_CLEAN: u16 = 2 * CLEANING_PUSHES as u16;
 
     /// * `white` - one bit per pixel, 1 to go towards white, the first pixel in the lowest bit
     ///
     /// Returns the pixels one step further.
     pub fn towards(self, white: u8) -> Self {
-        let Self(steps) = self;
+        let Self(state) = self;
         let white = spread(white);
-        let at_white = steps >> 2 & EVERY_PIXEL;
-        let at_black = !(steps | steps >> 1 | steps >> 2) & EVERY_PIXEL;
-        Self(steps + (white & !at_white) - (!white & EVERY_PIXEL & !at_black))
+        let up = white & !self.at_white();
+        let down = !white & EVERY_PIXEL & !self.at_black();
+        Self((state + up - down) | (up | down) << MOVED_BIT)
     }
 
     /// Returns the levels, four pixels per word, the first one in the highest bits.
     pub fn words(self) -> [u16; 2] {
-        let Self(steps) = self;
-        let at_white = steps >> 2 & EVERY_PIXEL;
-        let levels = (steps + at_white) * LEVELS_PER_STEP;
-        [(levels >> 16) as u16, levels as u16]
+        halves(self.levels())
     }
+
+    /// Returns the levels like `words`, but with a pulse for pixels at rest that have moved.
+    pub fn cleaning_words(self) -> [u16; 2] {
+        let white = self.moved() & self.at_white();
+        let black = self.moved() & self.at_black();
+        let back_from_white = u32::from(Gray::WHITE.0 - CLEANED_WHITE.0);
+        halves(self.levels() - white * back_from_white + black * u32::from(CLEANED_BLACK.0))
+    }
+
+    /// Returns the pixels after a cleaning.
+    pub fn cleaned(self) -> Self {
+        let at_rest = self.at_white() | self.at_black();
+        Self(self.0 & !(at_rest << MOVED_BIT))
+    }
+
+    fn levels(self) -> u32 {
+        ((self.0 & !(EVERY_PIXEL << MOVED_BIT)) + self.at_white()) * LEVELS_PER_STEP
+    }
+
+    fn at_white(self) -> u32 {
+        self.0 >> 2 & EVERY_PIXEL
+    }
+
+    fn at_black(self) -> u32 {
+        !(self.0 | self.0 >> 1 | self.0 >> 2) & EVERY_PIXEL
+    }
+
+    fn moved(self) -> u32 {
+        self.0 >> MOVED_BIT & EVERY_PIXEL
+    }
+}
+
+const fn halves(levels: u32) -> [u16; 2] {
+    [(levels >> 16) as u16, levels as u16]
 }
 
 /// Returns bit 0 in the highest four bits, bit 7 in the lowest four.
@@ -116,6 +167,35 @@ mod tests {
             0
         );
         assert!(path.windows(2).all(|w| net_pushes(w[0], w[1]).abs() <= 6));
+    }
+
+    #[test]
+    fn only_pixels_that_moved_and_rest_are_cleaned() {
+        let went_black_and_back = [0, 0, 0, 0, 1, 1, 1, 1];
+        let once = went_black_and_back
+            .iter()
+            .fold(Progress::WHITE, |pixels, &bit| pixels.towards(0xFE | bit));
+        assert_eq!(once.words(), Progress::WHITE.words());
+        assert_eq!(once.cleaning_words(), [0xAFFF, 0xFFFF]);
+        assert_eq!(once.cleaned(), Progress::WHITE);
+        assert_eq!(
+            Progress::WHITE.towards(0xFE).cleaning_words(),
+            [0x9FFF, 0xFFFF]
+        );
+        let black = (0..4).fold(Progress::WHITE, |pixels, _| pixels.towards(0));
+        assert_eq!(black.cleaning_words(), [0x1111, 0x1111]);
+        assert_eq!(black.cleaned().cleaning_words(), [0, 0]);
+    }
+
+    #[test]
+    fn cleaning_is_balanced_and_leaves_the_color_alone() {
+        for (rest, cleaned) in [(15, 10), (0, 1)] {
+            assert_eq!(net_pushes(rest, cleaned), 0);
+            assert_eq!(net_pushes(cleaned, rest), 0);
+            for step in [3, 9] {
+                assert_eq!(net_pushes(cleaned, step), net_pushes(rest, step));
+            }
+        }
     }
 
     #[test]

@@ -27,7 +27,6 @@ const VIDEO_AREA: Area = Area {
 const VIDEO_FPS: u32 = 25;
 const FRAME_BYTES: usize = 640 * 360 / 8;
 const WHITE_FRAME: [u8; FRAME_BYTES] = [0xFF; FRAME_BYTES];
-const CUT_SHORT: Scans = Scans::new(14).unwrap();
 const FULL: Scans = Scans::new(26).unwrap();
 const PAUSE_MS: u32 = 4000;
 const LABEL: Digits = Digits {
@@ -55,12 +54,7 @@ fn show(mut display: Display) -> Result<()> {
     static PIXELS: StaticCell<[Progress; FRAME_BYTES]> = StaticCell::new();
     let pixels = PIXELS.init_with(|| [Progress::WHITE; FRAME_BYTES]);
 
-    label(&mut display, 1)?;
-    play_cut_short(&mut display)?;
-    Delay::new().delay_millis(PAUSE_MS);
-    display.clear()?;
-
-    label(&mut display, 2)?;
+    label(&mut display, 3)?;
     if !display.use_table(step)? {
         info!("RESULT the chip did not store the table");
         return display.stop();
@@ -77,25 +71,20 @@ fn label(display: &mut Display, number: u32) -> Result<()> {
     display.settle()
 }
 
-fn play_cut_short(display: &mut Display) -> Result<()> {
-    let mut video = display.video(VIDEO_AREA)?;
-    play("cut short", |frame| {
-        video.load(frame)?;
-        video.flip(CUT_SHORT)
-    })?;
-    Delay::new().delay_millis(PAUSE_MS);
-    video.load(&WHITE_FRAME)?;
-    video.flip(CUT_SHORT)?;
-    video.stop()
-}
-
 fn play_in_steps(display: &mut Display, pixels: &mut [Progress]) -> Result<()> {
     let mut video = SteppedVideo::start(display, VIDEO_AREA, pixels)?;
     play("in steps", |frame| video.step(frame).map(|_| ()))?;
     if let Some(last) = VIDEO.rchunks_exact(FRAME_BYTES).next() {
         while video.step(last)? {}
+        Delay::new().delay_millis(PAUSE_MS);
+        video.clean()?;
+        info!("RESULT cleaned the last frame");
+        Delay::new().delay_millis(PAUSE_MS);
     }
+    while video.step(&WHITE_FRAME)? {}
     Delay::new().delay_millis(PAUSE_MS);
+    video.clean()?;
+    info!("RESULT cleaned the white");
     video.finish(&WHITE_FRAME)
 }
 

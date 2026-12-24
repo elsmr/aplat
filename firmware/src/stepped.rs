@@ -9,7 +9,8 @@ const BAND_ROWS: usize = 8;
 const MAX_BANDS: usize = 64;
 const PIXELS_PER_CELL: usize = 8;
 const REST: u16 = 1;
-const SCANS: Scans = Scans::new(Progress::PUSHES_PER_STEP + REST).unwrap();
+const STEP: Scans = Scans::new(Progress::PUSHES_PER_STEP + REST).unwrap();
+const CLEANING: Scans = Scans::new(Progress::PUSHES_TO_CLEAN + REST).unwrap();
 
 /// Columns that changed in a band of rows.
 #[derive(Clone, Copy)]
@@ -23,6 +24,10 @@ impl Span {
         from: usize::MAX,
         to: 0,
     };
+
+    fn is_empty(self) -> bool {
+        self.from >= self.to
+    }
 
     fn with(self, other: Self) -> Self {
         Self {
@@ -42,7 +47,7 @@ pub struct SteppedVideo<'a> {
 }
 
 impl<'a> SteppedVideo<'a> {
-    /// * `area` - white, with x and width multiples of 8, in the upper half of the display
+    /// * `area` - white, with x, width and height multiples of 8, in the upper half of the display
     /// * `pixels` - room for one entry per 8 pixels of the area
     pub fn start(display: &'a mut Display, area: Area, pixels: &'a mut [Progress]) -> Result<Self> {
         pixels.fill(Progress::WHITE);
@@ -80,28 +85,54 @@ impl<'a> SteppedVideo<'a> {
             .zip((self.area.y..).step_by(BAND_ROWS));
         for (((pixels, frame), (now, &before)), y) in bands {
             *now = advance(pixels, frame, columns);
-            let Span { from, to } = now.with(before);
-            if from >= to {
-                continue;
-            }
             let part = Area {
-                x: self.area.x + (from * PIXELS_PER_CELL) as u16,
                 y,
-                width: ((to - from) * PIXELS_PER_CELL) as u16,
-                height: (pixels.len() / columns) as u16,
+                height: BAND_ROWS as u16,
+                ..self.area
             };
-            let words = pixels
-                .chunks_exact(columns)
-                .flat_map(|row| row[from..to].iter().flat_map(|cell| cell.words()));
-            self.display.screen.load(part, words)?;
+            send(
+                self.display,
+                part,
+                pixels,
+                now.with(before),
+                Progress::words,
+            )?;
         }
         self.changed_before = changed_now;
+        self.flip(STEP)?;
+        Ok(changed_now.iter().any(|span| !span.is_empty()))
+    }
+
+    /// Gives a short pulse to the pixels that moved, so that they match those that did not.
+    pub fn clean(&mut self) -> Result<()> {
+        let buffer = self.back_buffer();
+        self.display.screen.load_into(buffer)?;
+        self.send_all(Progress::cleaning_words)?;
+        self.flip(CLEANING)?;
+        self.display.settle()?;
+        self.send_all(Progress::words)?;
+        self.pixels
+            .iter_mut()
+            .for_each(|cell| *cell = cell.cleaned());
+        Ok(())
+    }
+
+    fn send_all(&mut self, words: impl Fn(Progress) -> [u16; 2] + Copy) -> Result<()> {
+        let all = Span {
+            from: 0,
+            to: usize::from(self.area.width) / PIXELS_PER_CELL,
+        };
+        send(self.display, self.area, self.pixels, all, words)
+    }
+
+    fn flip(&mut self, scans: Scans) -> Result<()> {
+        let buffer = self.back_buffer();
         self.display.settle()?;
         self.display
             .screen
-            .start_engine(Engine::FIRST, buffer, self.area, SCANS)?;
+            .start_engine(Engine::FIRST, buffer, self.area, scans)?;
         self.back ^= 1;
-        Ok(changed_now.iter().any(|span| span.from < span.to))
+        Ok(())
     }
 
     /// Brings every pixel all the way to a frame.
@@ -114,6 +145,29 @@ impl<'a> SteppedVideo<'a> {
     fn back_buffer(&self) -> u32 {
         self.display.buffer + self.back * u32::from(WIDTH) * u32::from(self.area.height)
     }
+}
+
+/// Sends the columns of an area that changed.
+fn send(
+    display: &mut Display,
+    area: Area,
+    pixels: &[Progress],
+    Span { from, to }: Span,
+    words: impl Fn(Progress) -> [u16; 2] + Copy,
+) -> Result<()> {
+    if (Span { from, to }).is_empty() {
+        return Ok(());
+    }
+    let columns = usize::from(area.width) / PIXELS_PER_CELL;
+    let part = Area {
+        x: area.x + (from * PIXELS_PER_CELL) as u16,
+        width: ((to - from) * PIXELS_PER_CELL) as u16,
+        ..area
+    };
+    let words = pixels
+        .chunks_exact(columns)
+        .flat_map(|row| row[from..to].iter().flat_map(move |&cell| words(cell)));
+    display.screen.load(part, words)
 }
 
 /// * `pixels` - from right to left, as the panel is mounted
