@@ -15,6 +15,8 @@ const FAST = 0.5
 const STRAIGHT = 1.5
 const EDGE = 135
 const PALM = 4
+/** Contact size as the screen reports it. Measured on the kitchen screen: fingertips 7 to 37, a palm 99 to 255. */
+const PALM_SIZE = 70
 /** Fingers that land this soon after a gesture or a drag still belong to it. */
 const QUIET = 150
 
@@ -140,7 +142,7 @@ const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   if (hand.is === 'over') return { hand: { ...hand, ...seen }, acts: [] }
   const isLate = hand.most > 1 || at - hand.since >= LATE
   if (hand.is === 'dragging' && (fingers.length < 2 || isLate)) return drag(hand, fingers)
-  if (fingers.length >= PALM) return { hand: { ...seen, is: 'over', became: 'palm', isTold: false }, acts: stop(hand) }
+  if (fingers.length >= PALM || seen.largest >= PALM_SIZE) return { hand: { ...seen, is: 'over', became: 'palm', isTold: false }, acts: stop(hand) }
   if (hand.is === 'gesturing') return gesture(hand, fingers, at)
   if (fingers.length > 1) return { hand: { ...seen, is: 'gesturing', moved: { x: 0, y: 0 }, from: at }, acts: [...stop(hand), start] }
   const [now] = fingers

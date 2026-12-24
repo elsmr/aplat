@@ -135,6 +135,12 @@ test('four fingers are a palm and nothing they do counts', () => {
   assert.deepEqual(page([0, [500, 500], [600, 500]], palm, [10]), ['fingers start', 'fingers end'])
 })
 
+test('one large contact is a palm too, unless a finger was dragging already', () => {
+  assert.deepEqual(page([0, [500, 500, 0, 30]], [40, [500, 500, 0, 120]], [50]), [])
+  assert.deepEqual(page([0, [500, 500, 0, 30]], [400, [500, 500, 0, 120]], [50]), ['down 500 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [60, [600, 500]], [300, [600, 500], [900, 900, 1, 200]], [10, [650, 500], [900, 900, 1, 200]], [10]), ['down 500 500', 'move 600 500', 'move 650 500', 'cancel'])
+})
+
 test('a lost connection cancels', () => {
   assert.deepEqual(page('gone', [0, [500, 500]], 'gone'), [])
   assert.deepEqual(page([0, [500, 500]], [320, [500, 500]], 'gone'), ['down 500 500', 'cancel'])
@@ -187,7 +193,7 @@ test('random hands: no click after two fingers, no mouse down without an end', (
       check()
       const [free] = [0, 1, 2, 3, 4].filter((id) => !fingers.some((one) => one.id === id))
       const what = i ? any(10) : 9
-      if (what < 3 && free !== undefined) fingers = [...fingers, { id: free, x: any(WIDTH), y: any(HEIGHT), size: any(256) }]
+      if (what < 3 && free !== undefined) fingers = [...fingers, { id: free, x: any(WIDTH), y: any(HEIGHT), size: any(75) }]
       else if (what === 3) fingers = fingers.filter((_, at) => at !== any(5))
       else if (what === 9) fingers = []
       else fingers = fingers.map((one) => ({ ...one, x: nearby(one.x, WIDTH), y: nearby(one.y, HEIGHT) }))
