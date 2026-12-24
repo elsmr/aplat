@@ -77,7 +77,7 @@ async fn main(spawner: Spawner) -> ! {
     let charger = settings
         .is_ok_and(|settings| !settings.has_battery)
         .then(|| {
-            charger::turn_off(bus(
+            charger::run_without_battery(bus(
                 peripherals.I2C0.reborrow(),
                 peripherals.GPIO19.reborrow(),
                 peripherals.GPIO20.reborrow(),
@@ -87,8 +87,8 @@ async fn main(spawner: Spawner) -> ! {
     info!("BOOT screen");
     match charger {
         None => {}
-        Some(Ok(state)) if state.is_off() => info!("charger off: {state:02x?}"),
-        Some(other) => warn!("charger not off: {other:02x?}"),
+        Some(Ok(state)) if state.is_right() => info!("charger off, 1000 mA from USB: {state:02x?}"),
+        Some(other) => warn!("charger not set: {other:02x?}"),
     }
     esp_alloc::heap_allocator!(
         #[esp_hal::ram(reclaimed)]

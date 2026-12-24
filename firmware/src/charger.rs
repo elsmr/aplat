@@ -12,6 +12,9 @@ const STATUS: u8 = 0x08;
 const FAULTS: u8 = 0x09;
 const CHARGES: u8 = 1 << 4;
 const WATCHDOG: u8 = 0b11 << 4;
+const LIMIT_BITS: u8 = 0b1_1111;
+/// 100 mA, and 100 mA more for every step.
+const LIMIT_1000_MA: u8 = 9;
 const TRIES: usize = 3;
 const PAUSE_MS: u32 = 50;
 
@@ -27,20 +30,24 @@ pub struct State {
 }
 
 impl State {
-    /// Returns whether the charger is off and stays off.
-    pub const fn is_off(self) -> bool {
-        self.charging & CHARGES == 0 && self.timers & WATCHDOG == 0
+    /// Returns whether the charger is off, stays off and lets enough current in.
+    pub const fn is_right(self) -> bool {
+        self.charging & CHARGES == 0
+            && self.timers & WATCHDOG == 0
+            && self.input_limit & LIMIT_BITS == LIMIT_1000_MA
     }
 }
 
-/// Turns the charging of the battery off until the device loses its power.
+/// Makes the device run from USB alone, until it loses its power.
 ///
-/// Without a battery the charger would start and stop all the time. Its watchdog would turn
-/// charging on again after 40 seconds, so that goes off first.
-pub fn turn_off(mut bus: I2c<'_, Blocking>) -> Result<State, Error> {
+/// Without a battery the charger would start and stop all the time, and nothing helps out when the
+/// panel needs much current. Its watchdog would undo all this after 40 seconds, so that goes off
+/// first.
+pub fn run_without_battery(mut bus: I2c<'_, Blocking>) -> Result<State, Error> {
     let mut attempt = || {
-        clear(&mut bus, TIMERS, WATCHDOG)?;
-        clear(&mut bus, CHARGING, CHARGES)?;
+        replace(&mut bus, TIMERS, WATCHDOG, 0)?;
+        replace(&mut bus, INPUT_LIMIT, LIMIT_BITS, LIMIT_1000_MA)?;
+        replace(&mut bus, CHARGING, CHARGES, 0)?;
         Ok(State {
             input_limit: read(&mut bus, INPUT_LIMIT)?,
             charging: read(&mut bus, CHARGING)?,
@@ -57,9 +64,10 @@ pub fn turn_off(mut bus: I2c<'_, Blocking>) -> Result<State, Error> {
     })
 }
 
-fn clear(bus: &mut I2c<'_, Blocking>, register: u8, bits: u8) -> Result<(), Error> {
-    let value = read(bus, register)?;
-    bus.write(ADDRESS, &[register, value & !bits])
+/// * `bits` - to replace; the others stay
+fn replace(bus: &mut I2c<'_, Blocking>, register: u8, bits: u8, value: u8) -> Result<(), Error> {
+    let others = read(bus, register)? & !bits;
+    bus.write(ADDRESS, &[register, others | value])
 }
 
 fn read(bus: &mut I2c<'_, Blocking>, register: u8) -> Result<u8, Error> {
