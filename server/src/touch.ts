@@ -1,9 +1,11 @@
 import { HEIGHT, WIDTH } from './areas.ts'
 
 /** After this long a finger that stays shows as pressed. A second finger that comes sooner makes a gesture, and the page never hears of the first. */
-export const HOLD = 120
+export const HOLD = 300
 /** Two fingers of one hand land at most this far apart in time. Until then even a fast first finger is no drag. */
 const UNEVEN = 60
+/** A second finger that lands this soon still makes a gesture of what looked like a drag. */
+const LATE = 250
 /** All distances are in pixels, 9 to a millimetre. */
 const DRAG = 27
 const SURE = 90
@@ -107,10 +109,16 @@ const gesture = (hand: Gesturing, fingers: readonly Finger[], at: number): Next 
   return direction ? finishGesture(next, direction) : { hand: next, acts: [] }
 }
 
+/** For the log: where a drag went, to see whether it was meant as something else. */
+const dragged = ({ first, fingers }: Seen) => {
+  const last = find(fingers, first.id) ?? first
+  return `drag from ${first.x} ${first.y} to ${last.x} ${last.y}`
+}
+
 const drag = (hand: Down, fingers: readonly Finger[]): Next => {
   const [before, now] = [find(hand.fingers, hand.first.id), find(fingers, hand.first.id)]
   const seen = see(hand, fingers)
-  if (!before || !now) return { hand: { ...seen, is: 'over', became: 'drag', isTold: false }, acts: [cancel] }
+  if (!before || !now) return { hand: { ...seen, is: 'over', became: dragged(hand), isTold: false }, acts: [cancel] }
   return { hand: { ...seen, is: 'dragging' }, acts: distance(before, now) ? [mouse('move', now)] : [] }
 }
 
@@ -130,7 +138,8 @@ const hasMoved = ({ first, fingers }: Seen) => distance(first, fingers[0]) >= DR
 const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   const seen = see(hand, fingers)
   if (hand.is === 'over') return { hand: { ...hand, ...seen }, acts: [] }
-  if (hand.is === 'dragging') return drag(hand, fingers)
+  const isLate = hand.most > 1 || at - hand.since >= LATE
+  if (hand.is === 'dragging' && (fingers.length < 2 || isLate)) return drag(hand, fingers)
   if (fingers.length >= PALM) return { hand: { ...seen, is: 'over', became: 'palm', isTold: false }, acts: stop(hand) }
   if (hand.is === 'gesturing') return gesture(hand, fingers, at)
   if (fingers.length > 1) return { hand: { ...seen, is: 'gesturing', moved: { x: 0, y: 0 }, from: at }, acts: [...stop(hand), start] }
@@ -164,7 +173,7 @@ const lift = (hand: Down, at: number): Next => {
     const next = lift(over as Down, at)
     return { hand: next.hand, acts: [...acts, ...next.acts] }
   }
-  const became = hand.is === 'over' ? hand.became : 'drag'
+  const became = hand.is === 'over' ? hand.became : dragged(hand)
   return { hand: { is: 'up', quietUntil: became === IGNORED ? 0 : at + QUIET }, acts: [...stop(hand), ended(hand, became, at)] }
 }
 

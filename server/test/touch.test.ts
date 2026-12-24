@@ -41,26 +41,32 @@ test('a quick tap is down and up at once, where it landed', () => {
 })
 
 test('a finger that stays is pressed, and lifting clicks', () => {
-  assert.deepEqual(page([0, [500, 500]], [119, [501, 500]]), [])
-  assert.deepEqual(page([0, [500, 500]], [120, [510, 500]]), ['down 500 500'])
-  assert.deepEqual(page([0, [500, 500]], [120, [510, 500]], [900]), ['down 500 500', 'up 500 500'])
+  assert.deepEqual(page([0, [500, 500]], [299, [501, 500]]), [])
+  assert.deepEqual(page([0, [500, 500]], [300, [510, 500]]), ['down 500 500'])
+  assert.deepEqual(page([0, [500, 500]], [300, [510, 500]], [900]), ['down 500 500', 'up 500 500'])
 })
 
 test('a finger that moves far enough drags and never clicks', () => {
   assert.deepEqual(page([0, [500, 500]], [60, [527, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 527 500', 'move 600 500', 'cancel'])
-  assert.deepEqual(page([0, [500, 500]], [200, [510, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [320, [510, 500]], [16, [600, 500]], [16]), ['down 500 500', 'move 600 500', 'cancel'])
 })
 
 test('a drag ignores other fingers until all are gone', () => {
   const dragging: Step[] = [[0, [500, 500]], [60, [600, 500]]]
-  assert.deepEqual(page(...dragging, [10, [600, 500], [900, 900]], [10, [700, 500], [700, 900]], [10, [700, 500]], [10]), ['down 500 500', 'move 600 500', 'move 700 500', 'cancel'])
-  assert.deepEqual(page(...dragging, [10, [600, 500], [900, 900]], [10, [900, 900, 1]], [500, [900, 900, 1], [500, 500, 0]], [10, [900, 900, 1]], [10]), ['down 500 500', 'move 600 500', 'cancel'])
+  assert.deepEqual(page(...dragging, [200, [600, 500], [900, 900]], [10, [700, 500], [700, 900]], [10, [700, 500]], [10]), ['down 500 500', 'move 600 500', 'move 700 500', 'cancel'])
+  assert.deepEqual(page(...dragging, [200, [600, 500], [900, 900]], [10, [900, 900, 1]], [500, [900, 900, 1], [500, 500, 0]], [10, [900, 900, 1]], [10]), ['down 500 500', 'move 600 500', 'cancel'])
 })
 
 test('a fast first finger waits for a second one that lands a little later', () => {
   assert.deepEqual(page([0, [60, 500]], [40, [110, 500]], [10, [120, 500], [130, 700]], [40, [220, 500], [230, 700]], [10]), ['fingers start', 'right left 2', 'fingers end'])
   assert.deepEqual(page([0, [500, 500]], [40, [600, 500]], [10]), ['down 500 500', 'move 600 500', 'cancel'])
   assert.deepEqual(page([0, [500, 500]], [40, [600, 500]], [400]), ['down 500 500', 'move 600 500', 'cancel'])
+})
+
+test('a second finger that lands late still makes a gesture, but not of a drag that goes on', () => {
+  const dragging: Step[] = [[0, [500, 500]], [80, [540, 500]]]
+  assert.deepEqual(page(...dragging, [100, [600, 500], [610, 700]], [40, [700, 500], [710, 700]], [10]), ['down 500 500', 'move 540 500', 'cancel', 'fingers start', 'right null 2', 'fingers end'])
+  assert.deepEqual(page(...dragging, [200, [600, 500], [610, 700]], [40, [700, 500], [710, 700]], [10]), ['down 500 500', 'move 540 500', 'move 600 500', 'move 700 500', 'cancel'])
 })
 
 test('two or three fingers are a gesture as soon as the direction is sure', () => {
@@ -83,7 +89,7 @@ test('a third finger that lands does not move the middle', () => {
 })
 
 test('a pressed finger is cancelled by a second one', () => {
-  assert.deepEqual(page([0, [500, 500]], [200, [500, 500], [680, 500]], [50, [500, 500]], [50]), ['down 500 500', 'cancel', 'fingers start', 'fingers end'])
+  assert.deepEqual(page([0, [500, 500]], [320, [500, 500], [680, 500]], [50, [500, 500]], [50]), ['down 500 500', 'cancel', 'fingers start', 'fingers end'])
 })
 
 test('a quick short flick is a gesture when it lifts, a slow one is not', () => {
@@ -125,13 +131,13 @@ test('fingers that land right after a gesture or a drag are ignored until they l
 test('four fingers are a palm and nothing they do counts', () => {
   const palm: Step = [10, [500, 500], [600, 500], [700, 500], [800, 500]]
   assert.deepEqual(page(palm, [10, [500, 500]], [500, [500, 500]], [10]), [])
-  assert.deepEqual(page([0, [500, 500]], [200, [500, 500]], palm, [10, [500, 500]], [10]), ['down 500 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [320, [500, 500]], palm, [10, [500, 500]], [10]), ['down 500 500', 'cancel'])
   assert.deepEqual(page([0, [500, 500], [600, 500]], palm, [10]), ['fingers start', 'fingers end'])
 })
 
 test('a lost connection cancels', () => {
   assert.deepEqual(page('gone', [0, [500, 500]], 'gone'), [])
-  assert.deepEqual(page([0, [500, 500]], [200, [500, 500]], 'gone'), ['down 500 500', 'cancel'])
+  assert.deepEqual(page([0, [500, 500]], [320, [500, 500]], 'gone'), ['down 500 500', 'cancel'])
   assert.deepEqual(page([0, [500, 500]], [60, [600, 500]], 'gone'), ['down 500 500', 'move 600 500', 'cancel'])
   assert.deepEqual(page([0, [500, 500], [600, 500]], 'gone'), ['fingers start', 'fingers end'])
 })
@@ -142,7 +148,7 @@ test('another finger in place of the one before is a new hand', () => {
 
 test('every hand ends with what it became', () => {
   assert.deepEqual(play([0, [500, 500]], [40, [500, 500, 0, 33]], [50]).at(-1), { kind: 'ended', became: 'tap', most: 1, largest: 33, ms: 90 })
-  assert.deepEqual(became([0, [500, 500]], [200], [10, [500, 500]], [10, [600, 500]], [10], [10, [500, 500]], [10]), ['hold', 'drag', 'ignored, too soon'])
+  assert.deepEqual(became([0, [500, 500]], [320], [10, [500, 500]], [10, [600, 500]], [10], [10, [500, 500]], [10]), ['hold', 'drag from 500 500 to 600 500', 'ignored, too soon'])
   assert.deepEqual(became([0, [500, 9], [600, 9]], [50, [500, 200], [600, 200]], [50]), ['2 fingers down from the top edge'])
   assert.deepEqual(became([0, [500, 500], [600, 500]], [50]), ['2 fingers, no direction'])
   assert.deepEqual(became([0, [1, 1], [2, 2], [3, 3], [4, 4]], [50]), ['palm'])
@@ -166,7 +172,7 @@ test('random hands: no click after two fingers, no mouse down without an end', (
     let isDown = false
     const check = () => {
       for (const act of state.acts) {
-        seen.add(act.kind === 'ended' ? act.became.replace(/.*fingers.*/, 'fingers') : act.kind)
+        seen.add(act.kind === 'ended' ? act.became.replace(/.*fingers.*/, 'fingers').replace(/drag.*/, 'drag') : act.kind)
         if (act.kind === 'gesture') assert.ok(most > 1)
         if (act.kind !== 'mouse' && act.kind !== 'cancel') continue
         const isStart = act.kind === 'mouse' && act.phase === 'down'
@@ -177,7 +183,7 @@ test('random hands: no click after two fingers, no mouse down without an end', (
       state = { ...state, acts: [] }
     }
     for (let i = any(25); i >= 0; i--) {
-      state = pass(state, any(3) ? any(30) : any(300))
+      state = pass(state, any(3) ? any(30) : any(500))
       check()
       const [free] = [0, 1, 2, 3, 4].filter((id) => !fingers.some((one) => one.id === id))
       const what = i ? any(10) : 9
