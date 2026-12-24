@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
 import { serve } from './server.ts'
@@ -9,7 +10,9 @@ const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.
 
 const load = () => {
   try {
-    return readSettings(readFileSync(file, 'utf8'))
+    const settings = readSettings(readFileSync(file, 'utf8'))
+    // A file named in the settings is looked for next to the settings.
+    return { ...settings, home: settings.home && { ...settings.home, access: resolve(dirname(file), settings.home.access) } }
   } catch (error) {
     const isMissing = (error as NodeJS.ErrnoException).code === 'ENOENT'
     throw new Error(isMissing

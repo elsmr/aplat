@@ -1,15 +1,19 @@
 /** Runs the server in Electron with a pretend screen that is a real browser page. */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app, nativeImage } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
+import { readAllowed } from '../src/allowed.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
+import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const PORT = 4189
 const PAGES = 4188
@@ -104,9 +108,13 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
 const run = async () => {
   await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
   const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
-  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id) })
+  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false })
   const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
-  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm') } })
+  const home = await pretendHome()
+  const access = `${mkdtempSync(`${tmpdir()}/live-`)}/home.json`
+  writeFileSync(access, JSON.stringify({ url: home.url, token: TOKEN }))
+  const allowed = readAllowed({ lamp: { id: 'light.lamp', can: ['switch', 'dim'] }, other: { id: 'light.other' }, weather: { id: 'weather.town' } })
+  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm'), home: true }, home: { access, mayChange: true, allowed } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
   const pictureOf = async (id: string, what: string, headers = {}) => {
@@ -133,6 +141,28 @@ const run = async () => {
   assert.equal(chip.different, '0')
   await window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('#memory').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')
+  await inPage('views = []; home.listen((view) => views.push(view)); 0')
+  await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
+  assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require]'),
+    [['lamp', 'other', 'weather'], { kind: 'light', label: 'Lamp', isThere: true, isOn: true, level: 50 }, 'undefined'])
+  home.set('light.lamp', 'on', { brightness: 255 })
+  await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
+  const orders = () => home.heard.filter(({ type }) => type === 'call_service')
+  const start = performance.now()
+  await inPage(`(async () => { for (let i = 1; i <= 60; i++) { await home.act('lamp', 'dim', i); await new Promise((resolve) => setTimeout(resolve, 16)) } })()`)
+  await wait(400)
+  assert.ok(orders().length <= Math.ceil((performance.now() - start) / 200) + 1 && orders().length >= 4, `${orders().length} orders`)
+  assert.deepEqual(orders().at(-1)!.service_data, { brightness_pct: 60 })
+  const count = orders().length
+  const refused = await inPage(`Promise.all([['other', 'switch', true], ['lock.front', 'unlock'], ['lamp', 'dim', 'x']].map((wish) => home.act(...wish).then(() => 'done', ({ message }) => message)))`)
+  assert.deepEqual(refused, ['This page may not do that.', 'This page may not do that.', '"dim" does not know this value.'])
+  await wait(300)
+  assert.equal(orders().length, count)
+  assert.equal(await pageOf('touched').executeJavaScript('typeof home'), 'undefined')
+  await home.stop()
+  await until('the page knows that the home is away', () => inPage('views.at(-1).isAway && views.at(-1).at !== null && views.at(-1).things.lamp.level === 100'))
+  console.log('ok: a page follows and changes only what it may, at most 5 times a second')
+
   await pageOf('pretend').executeJavaScript('storm = true; change()')
   assert.equal((await pictureOf('pretend', 'chip')).code, 200)
   assert.deepEqual([await pictureOf('touched', 'chip'), await pictureOf('nobody', 'sent'), await pictureOf('pretend', 'sent', { 'sec-fetch-site': 'same-site' })].map(({ code, text }) => [code, text]),

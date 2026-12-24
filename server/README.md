@@ -17,6 +17,7 @@ pnpm start
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
 | `screens` | one entry per screen: `id`, `name`, `key` and `url` of its page. Make a key with `openssl rand -hex 32`; the screen needs the same one |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off |
+| `home` | what pages may see and change in Home Assistant, see below. Can be left out |
 
 Restart the server after a change. `pnpm start <file>` reads the settings from another file.
 
@@ -42,6 +43,36 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - A touch arrives as a mouse, one finger only. Dragging does not scroll. Two fingers sideways turn the page: the page gets ArrowRight or ArrowLeft, and an event `fingers` on `window` with `detail.phase` `start` or `end`. The buttons arrive as ArrowLeft, ArrowRight and Escape.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
+
+## Home Assistant
+
+1. Put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git.
+2. `pnpm home <that file>` lists what is in the home. It only looks.
+3. Choose, and add this to the settings:
+
+```json
+"home": {
+  "access": "home.json",
+  "mayChange": false,
+  "allowed": {
+    "kitchen.counter": { "id": "light.example_counter", "can": ["switch", "dim"] },
+    "weather": { "id": "weather.example" }
+  }
+}
+```
+
+4. Add `"home": true` to each screen whose page may use it. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
+
+Pages only know the short names. Nothing outside the list reaches them, and the server refuses everything else they ask. They can see lights, covers, climate, media players, sensors, weather and calendars, and change only lights. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+
+In the page:
+
+```js
+const stop = home.listen(({ isAway, at, things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, isThere, isOn, level }
+await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
+```
+
+`listen` calls at once and at every change. When Home Assistant is away, the last data stays, `isAway` is true and `at` says from when it is. `act` may be called as often as you like: only the newest value goes out, at most 5 times a second.
 
 ## Test
 
