@@ -11,7 +11,8 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 | Route | What you get | Basis |
 |---|---|---|
 | Stock firmware commands, DU | ~3 updates/s | measured by others on an E1003 |
-| Starting the IT8951's 16 engines ourselves | 60 fps motion for simple shapes; 640x360 video at 6 fps with good contrast, 16 fps pale | measured on this unit |
+| Starting the IT8951's 16 engines ourselves | 60 fps motion for simple shapes | measured on this unit |
+| Same, with our own waveform in the chip's memory | 640x360 video at 8.7 fps with full contrast and less ghosting | measured on this unit |
 | Second ESP32-S3 wired to the panel | 60 Hz with up to ~20% of the screen moving, ~40% interlaced | simulated; needs new wiring |
 | Same with an ESP32-P4 | 60 Hz full screen may fit | simulated; the tightest case is on the limit |
 | Panel moved to a Modos Glider (FPGA) + Raspberry Pi | 60 Hz, full screen | calculated; this panel is listed but not marked tested |

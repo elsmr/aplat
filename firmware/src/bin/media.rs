@@ -4,17 +4,18 @@
 use e1003::{
     board::{Board, Result},
     digits::Digits,
-    display::{Display, WHOLE},
+    display::Display,
+    stepped::SteppedVideo,
     trace,
 };
 use esp_backtrace as _;
 use esp_hal::{Config, clock::CpuClock, delay::Delay, main, time::Rate};
-use it8951::{Area, Scans};
+use it8951::{Area, Progress, Scans};
 use log::{error, info};
+use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-static PHOTO: &[u8] = include_bytes!("../../assets/photo.bin");
 static VIDEO: &[u8] = include_bytes!("../../assets/video.bin");
 
 const VIDEO_AREA: Area = Area {
@@ -25,18 +26,16 @@ const VIDEO_AREA: Area = Area {
 };
 const VIDEO_FPS: u32 = 25;
 const FRAME_BYTES: usize = 640 * 360 / 8;
-const SPEEDS: [u16; 4] = [14, 10, 7, 5];
+const WHITE_FRAME: [u8; FRAME_BYTES] = [0xFF; FRAME_BYTES];
+const CUT_SHORT: Scans = Scans::new(14).unwrap();
+const FULL: Scans = Scans::new(26).unwrap();
+const PAUSE_MS: u32 = 4000;
 const LABEL: Digits = Digits {
-    x: 832,
+    x: 896,
     y: 860,
-    count: 2,
+    count: 1,
     block: 24,
 };
-const PHOTO_MS: u32 = 8000;
-
-const fn scans(count: u16) -> Scans {
-    Scans::new(count).expect("between 1 and 256")
-}
 
 #[main]
 fn main() -> ! {
@@ -53,26 +52,54 @@ fn main() -> ! {
 }
 
 fn show(mut display: Display) -> Result<()> {
-    let from = trace::now_us();
-    display.picture(WHOLE, PHOTO)?;
-    info!(
-        "RESULT photo: {} ms",
-        trace::now_us().wrapping_sub(from) / 1000
-    );
-    Delay::new().delay_millis(PHOTO_MS);
+    static PIXELS: StaticCell<[Progress; FRAME_BYTES]> = StaticCell::new();
+    let pixels = PIXELS.init_with(|| [Progress::WHITE; FRAME_BYTES]);
+
+    label(&mut display, 1)?;
+    play_cut_short(&mut display)?;
+    Delay::new().delay_millis(PAUSE_MS);
     display.clear()?;
-    SPEEDS
-        .into_iter()
-        .try_for_each(|speed| play(&mut display, speed))?;
-    display.picture(WHOLE, PHOTO)?;
+
+    label(&mut display, 2)?;
+    if !display.use_steps()? {
+        info!("RESULT the chip did not store the table");
+        return display.stop();
+    }
+    play_in_steps(&mut display, pixels)?;
+    Delay::new().delay_millis(PAUSE_MS);
+    display.use_stock_table()?;
     display.stop()
 }
 
-fn play(display: &mut Display, speed: u16) -> Result<()> {
-    display.paint(LABEL.area(), |x, y| LABEL.is_black(speed.into(), x, y))?;
-    display.show(LABEL.area(), scans(26))?;
+fn label(display: &mut Display, number: u32) -> Result<()> {
+    display.paint(LABEL.area(), |x, y| LABEL.is_black(number, x, y))?;
+    display.show(LABEL.area(), FULL)?;
+    display.settle()
+}
 
+fn play_cut_short(display: &mut Display) -> Result<()> {
     let mut video = display.video(VIDEO_AREA)?;
+    play("cut short", |frame| {
+        video.load(frame)?;
+        video.flip(CUT_SHORT)
+    })?;
+    Delay::new().delay_millis(PAUSE_MS);
+    video.load(&WHITE_FRAME)?;
+    video.flip(CUT_SHORT)?;
+    video.stop()
+}
+
+fn play_in_steps(display: &mut Display, pixels: &mut [Progress]) -> Result<()> {
+    let mut video = SteppedVideo::start(display, VIDEO_AREA, pixels)?;
+    play("in steps", |frame| video.step(frame).map(|_| ()))?;
+    if let Some(last) = VIDEO.rchunks_exact(FRAME_BYTES).next() {
+        while video.step(last)? {}
+    }
+    Delay::new().delay_millis(PAUSE_MS);
+    video.finish(&WHITE_FRAME)
+}
+
+fn play(name: &str, mut draw: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
     let from = trace::now_us();
     let elapsed = || trace::now_us().wrapping_sub(from);
     let position = || (elapsed() / 1000 * VIDEO_FPS / 1000) as usize * FRAME_BYTES;
@@ -81,15 +108,14 @@ fn play(display: &mut Display, speed: u16) -> Result<()> {
         .get(position()..)
         .and_then(|rest| rest.get(..FRAME_BYTES))
     {
-        video.load(frame)?;
-        video.flip(scans(speed))?;
+        draw(frame)?;
         shown += 1;
     }
     let fps_tenths = shown * 10_000 / (elapsed() / 1000);
     info!(
-        "RESULT video, {speed} scans: {}.{} fps",
+        "RESULT video {name}: {}.{} fps",
         fps_tenths / 10,
         fps_tenths % 10
     );
-    video.stop()
+    Ok(())
 }

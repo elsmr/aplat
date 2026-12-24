@@ -1,4 +1,4 @@
-use it8951::{Area, Engine, Gray, Mode, Push, Scans, pack, table};
+use it8951::{Area, Engine, Gray, Mode, Push, Scans, pack, step, table};
 
 use crate::{
     board::{Board, Power, Result, Screen},
@@ -18,8 +18,6 @@ const ROOM_CELSIUS: u16 = 22;
 /// The chip's own tables end before this.
 const OWN_TABLE_OFFSET: u32 = 0x1_0000;
 const STEP_SCANS: usize = 26;
-const PUSHES_TO_WHITE: u8 = 24;
-const PUSHES_PER_LEVEL: u8 = 2;
 const PRIMER: Area = Area {
     x: 0,
     y: 0,
@@ -29,8 +27,8 @@ const PRIMER: Area = Area {
 
 /// Screen with its origin at the top left, showing only black and white.
 pub struct Display {
-    screen: Screen,
-    buffer: u32,
+    pub(crate) screen: Screen,
+    pub(crate) buffer: u32,
     _power: Power,
 }
 
@@ -153,6 +151,13 @@ impl Display {
         Ok(is_stored)
     }
 
+    /// Goes back to the chip's own table.
+    pub fn use_stock_table(&mut self) -> Result<()> {
+        self.settle()?;
+        let own = self.screen.table_address()?;
+        self.screen.follow_table(own - OWN_TABLE_OFFSET)
+    }
+
     /// Waits until nothing on the screen changes any more.
     pub fn settle(&mut self) -> Result<()> {
         while self.screen.busy_engines()? != 0 {}
@@ -165,20 +170,6 @@ impl Display {
         self.screen.hold_panel_power(false)?;
         trace::mark("display stopped", 0);
         Ok(())
-    }
-}
-
-/// Returns the number of pushes that bring a black pixel to a level.
-fn pushes(level: Gray) -> u8 {
-    (level.level() * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE)
-}
-
-fn step(old: Gray, new: Gray, scan: usize) -> Push {
-    let (old, new) = (pushes(old), pushes(new));
-    match scan < usize::from(old.abs_diff(new)) {
-        true if new > old => Push::White,
-        true => Push::Black,
-        false => Push::Nothing,
     }
 }
 
@@ -227,7 +218,7 @@ impl Video<'_> {
 }
 
 /// The panel is mounted so that its columns run from right to left.
-fn mirrored(area: Area) -> Area {
+pub(crate) fn mirrored(area: Area) -> Area {
     Area {
         x: WIDTH - area.x - area.width,
         ..area

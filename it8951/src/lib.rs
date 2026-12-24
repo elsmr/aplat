@@ -7,6 +7,7 @@ mod engine;
 mod link;
 mod screen;
 mod spi;
+mod steps;
 mod waveform;
 
 pub use command::Command;
@@ -15,4 +16,5 @@ pub use engine::{Engine, Scans};
 pub use link::Link;
 pub use screen::{Area, Gray, Mode};
 pub use spi::{Error, Observer, SpiLink};
+pub use steps::{Progress, step};
 pub use waveform::{Push, table};
