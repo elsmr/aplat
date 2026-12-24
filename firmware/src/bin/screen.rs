@@ -32,7 +32,7 @@ use esp_hal::{
 use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
-use protocol::{MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after};
+use protocol::{Hand, MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after};
 use static_cell::{ConstStaticCell, StaticCell};
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -48,6 +48,8 @@ const MOST_AREAS: usize = 17;
 /// The touch controller has its report ready up to 10 ms after its signal.
 const TOUCH_TRIES: usize = 10;
 const TOUCH_TRY_AGAIN: Duration = Duration::from_millis(1);
+/// While something touches the screen, the controller reports every 7 to 10 ms.
+const LONGEST_TOUCH_SILENCE: Duration = Duration::from_millis(300);
 /// Between looks at a finger or button that is down, if there is no signal.
 const TOUCH_PAUSE: Duration = Duration::from_micros(16_700);
 /// Then the device restarts, because the network part hangs.
@@ -258,7 +260,7 @@ async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
 
 #[embassy_executor::task]
 async fn watch_touch(mut touch: Touch) {
-    let mut count = 0;
+    let (mut count, mut reported) = (0, Instant::now());
     loop {
         let quiet = if count == 0 {
             SIGN_OF_LIFE
@@ -266,18 +268,28 @@ async fn watch_touch(mut touch: Touch) {
             TOUCH_PAUSE
         };
         select(touch.wait(), Timer::after(quiet)).await;
-        for _ in 0..TOUCH_TRIES {
-            if let Ok(Some(hand)) = touch.poll() {
-                if hand.count() > count {
-                    NEWS.try_send(News::Touched).unwrap_or(());
-                }
-                count = hand.count();
-                FINGERS.push(hand);
-                break;
+        if let Some(hand) = next_report(&mut touch).await {
+            if hand.count() > count {
+                NEWS.try_send(News::Touched).unwrap_or(());
             }
-            Timer::after(TOUCH_TRY_AGAIN).await;
+            (count, reported) = (hand.count(), Instant::now());
+            FINGERS.push(hand);
+        } else if count > 0 && reported.elapsed() >= LONGEST_TOUCH_SILENCE {
+            warn!("touch: no report, so {count} fingers count as lifted");
+            count = 0;
+            FINGERS.push(Hand::NONE);
         }
     }
+}
+
+async fn next_report(touch: &mut Touch) -> Option<Hand> {
+    for _ in 0..TOUCH_TRIES {
+        if let Ok(Some(hand)) = touch.poll() {
+            return Some(hand);
+        }
+        Timer::after(TOUCH_TRY_AGAIN).await;
+    }
+    None
 }
 
 /// * `buttons` - from left to right, low while pressed
