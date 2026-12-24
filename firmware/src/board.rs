@@ -3,7 +3,7 @@ use esp_hal::{
     delay::Delay,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, OutputPin},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{CPU_CTRL, FLASH, Peripherals, RTC_TIMER, TIMG0, WIFI},
+    peripherals::{CPU_CTRL, GPIO19, GPIO20, I2C0, Peripherals, RTC_TIMER, TIMG0, WIFI},
     ram,
     rtc_cntl::{Rtc, RwdtStage, RwdtStageAction, reset_reason},
     spi::{
@@ -58,7 +58,6 @@ pub struct Radio {
     pub wifi: WIFI<'static>,
     pub timers: TIMG0<'static>,
     pub second_core: CPU_CTRL<'static>,
-    pub flash: FLASH<'static>,
 }
 
 /// Switches the display off when dropped.
@@ -93,13 +92,7 @@ impl Board {
             .with_miso(peripherals.GPIO8)
             .with_mosi(peripherals.GPIO9);
         let input = InputConfig::default();
-        let i2c = I2c::new(
-            peripherals.I2C0,
-            I2cConfig::default().with_frequency(Rate::from_khz(400)),
-        )
-        .expect("I2C clock out of range")
-        .with_sda(peripherals.GPIO19)
-        .with_scl(peripherals.GPIO20);
+        let i2c = bus(peripherals.I2C0, peripherals.GPIO19, peripherals.GPIO20);
         let controls = Controls {
             left: Input::new(peripherals.GPIO5, input),
             right: Input::new(peripherals.GPIO4, input),
@@ -130,7 +123,6 @@ impl Board {
             wifi: peripherals.WIFI,
             timers: peripherals.TIMG0,
             second_core: peripherals.CPU_CTRL,
-            flash: peripherals.FLASH,
         };
         (board, controls, radio)
     }
@@ -161,6 +153,15 @@ pub fn at_clock(
     let result = transfer(screen);
     set_spi_clock(screen, COMMAND_CLOCK);
     result
+}
+
+/// Returns the bus of the touch controller and the charger.
+pub fn bus<'a>(i2c: I2C0<'a>, sda: GPIO19<'a>, scl: GPIO20<'a>) -> I2c<'a, Blocking> {
+    let config = I2cConfig::default().with_frequency(Rate::from_khz(400));
+    I2c::new(i2c, config)
+        .expect("I2C clock out of range")
+        .with_sda(sda)
+        .with_scl(scl)
 }
 
 fn spi_config(clock: Rate) -> SpiConfig {

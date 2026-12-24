@@ -4,7 +4,8 @@
 use core::array;
 
 use e1003::{
-    board::{Board, COMMAND_CLOCK, Controls, Result, still_alive},
+    board::{Board, COMMAND_CLOCK, Controls, Result, bus, still_alive},
+    charger,
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Frames, Session},
     touch::Touch,
@@ -71,15 +72,29 @@ enum News {
 
 #[esp_hal::main]
 async fn main(spawner: Spawner) -> ! {
-    let peripherals = esp_hal::init(Config::default().with_cpu_clock(CpuClock::max()));
+    let mut peripherals = esp_hal::init(Config::default().with_cpu_clock(CpuClock::max()));
+    let settings = Settings::parse(read_settings(peripherals.FLASH.reborrow()));
+    let charger = settings
+        .is_ok_and(|settings| !settings.has_battery)
+        .then(|| {
+            charger::turn_off(bus(
+                peripherals.I2C0.reborrow(),
+                peripherals.GPIO19.reborrow(),
+                peripherals.GPIO20.reborrow(),
+            ))
+        });
     let (board, controls, radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
     info!("BOOT screen");
+    match charger {
+        None => {}
+        Some(Ok(state)) if state.is_off() => info!("charger off: {state:02x?}"),
+        Some(other) => warn!("charger not off: {other:02x?}"),
+    }
     esp_alloc::heap_allocator!(
         #[esp_hal::ram(reclaimed)]
         size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE
     );
     esp_alloc::heap_allocator!(size: HEAP_BYTES);
-    let stored = read_settings(radio.flash);
     let timers = TimerGroup::new(radio.timers);
     esp_rtos::start(timers.timer0);
 
@@ -104,7 +119,7 @@ async fn main(spawner: Spawner) -> ! {
         spawner.spawn(watch_touch(touch).expect("started once"));
     }
 
-    match Settings::parse(stored) {
+    match settings {
         Ok(settings) => {
             let stack = wifi::join(spawner, radio.wifi, &settings);
             stay_connected(stack, &settings, frames).await
@@ -117,7 +132,7 @@ async fn main(spawner: Spawner) -> ! {
     }
 }
 
-fn read_settings(flash: FLASH<'static>) -> &'static [u8] {
+fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
     static STORED: StaticCell<[[u8; 4]; MAX_SETTINGS / 4]> = StaticCell::new();
     let mut words = [u32::MAX; MAX_SETTINGS / 4];
     Flash::new(flash, Default::default())

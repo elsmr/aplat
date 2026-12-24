@@ -15,6 +15,8 @@ pub struct Settings<'a> {
     pub port: u16,
     pub id: &'a str,
     pub key: Key,
+    /// False only with the line `battery=none`.
+    pub has_battery: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,6 +52,11 @@ impl<'a> Settings<'a> {
             .ok_or("server")?;
         let id = find("id", |value| (1..=MAX_NAME).contains(&value.len()))?;
         let key = find("key", |_| true).and_then(|hex| Key::from_hex(hex).ok_or("key"))?;
+        let has_battery = match text.lines().find_map(|line| line.strip_prefix("battery=")) {
+            None => true,
+            Some("none") => false,
+            Some(_) => return Err("battery"),
+        };
         Ok(Self {
             wifi,
             password: Password(password),
@@ -57,6 +64,7 @@ impl<'a> Settings<'a> {
             port,
             id,
             key,
+            has_battery,
         })
     }
 }
@@ -95,6 +103,16 @@ mod tests {
         assert_eq!(without(":8080"), "server");
         assert_eq!(without("id=kitchen"), "id");
         assert_eq!(without("0001"), "key");
+    }
+
+    #[test]
+    fn has_a_battery_unless_it_says_none() {
+        let with = |line: &str| {
+            Settings::parse([TEXT, line].concat().as_bytes()).map(|settings| settings.has_battery)
+        };
+        assert_eq!(with(""), Ok(true));
+        assert_eq!(with("battery=none\n"), Ok(false));
+        assert_eq!(with("battery=no"), Err("battery"));
     }
 
     #[test]
