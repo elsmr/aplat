@@ -33,7 +33,9 @@ impl Observer for Recorder {
     }
 
     fn sent(&self, command: Command) {
-        record(Event::Sent(command));
+        if !matches!(command, Command::ReadRegister | Command::WriteRegister) {
+            record(Event::Sent(command));
+        }
     }
 
     fn waited(&self, after: Command, microseconds: u32) {

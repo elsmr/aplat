@@ -1,6 +1,8 @@
-use crate::{Command, Link};
+use crate::{Area, Command, Gray, Link, Mode};
 
 const BURST_WORDS: usize = 512;
+const FOUR_BITS_BIG_ENDIAN: u16 = 0x0120;
+const FILL_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Register(pub u16);
@@ -20,7 +22,7 @@ pub struct DeviceInfo {
 
 impl From<[u16; 20]> for DeviceInfo {
     fn from(words: [u16; 20]) -> Self {
-        let text = |from: usize| core::array::from_fn(|i| words[from + i / 2].to_le_bytes()[i % 2]);
+        let text = |from: usize| core::array::from_fn(|i| words[from + i / 2].to_be_bytes()[i % 2]);
         Self {
             width: words[0],
             height: words[1],
@@ -42,6 +44,12 @@ impl<L: Link> Controller<L> {
         Ok(Self { link })
     }
 
+    /// Goes to standby and back, which also makes the chip notice changed code.
+    pub fn nap(&mut self) -> Result<(), L::Error> {
+        self.link.send(Command::Standby, &[])?;
+        self.link.send(Command::Run, &[])
+    }
+
     pub fn device_info(&mut self) -> Result<DeviceInfo, L::Error> {
         self.ask::<20>(Command::DeviceInfo, &[])
             .map(DeviceInfo::from)
@@ -52,9 +60,87 @@ impl<L: Link> Controller<L> {
         self.ask(Command::Vcom, &[0]).map(|[millivolts]| millivolts)
     }
 
+    pub fn set_temperature(&mut self, celsius: u16) -> Result<(), L::Error> {
+        self.link.send(Command::Temperature, &[1, celsius])
+    }
+
+    /// * `on` - whether the panel's high voltage stays on between updates
+    pub fn hold_panel_power(&mut self, on: bool) -> Result<(), L::Error> {
+        self.link.send(Command::PanelPower, &[on.into()])
+    }
+
+    /// Returns one bit per update engine, set while it runs.
+    pub fn busy_engines(&mut self) -> Result<u16, L::Error> {
+        self.register(Register::BUSY_ENGINES)
+    }
+
+    /// Changes the image buffer only, not the panel.
+    ///
+    /// * `area` - width must be a multiple of 4
+    pub fn fill(&mut self, area: Area, gray: Gray) -> Result<(), L::Error> {
+        let bytes = usize::from(area.width) * usize::from(area.height) / 2;
+        let chunk = [gray.pair(); FILL_BYTES];
+        let sizes = (0..bytes)
+            .step_by(FILL_BYTES)
+            .map(|done| FILL_BYTES.min(bytes - done));
+        self.load(area, sizes.map(|size| &chunk[..size]))
+    }
+
+    /// Changes the image buffer only, not the panel.
+    ///
+    /// * `area` - width must be a multiple of 4
+    /// * `chunks` - rows of two pixels per byte, left pixel in the high half
+    pub fn load<'a>(
+        &mut self,
+        area: Area,
+        chunks: impl Iterator<Item = &'a [u8]>,
+    ) -> Result<(), L::Error> {
+        let [x, y, width, height] = area.words();
+        self.link.send(
+            Command::LoadArea,
+            &[FOUR_BITS_BIG_ENDIAN, x, y, width, height],
+        )?;
+        self.link.stream(chunks)?;
+        self.link.send(Command::EndLoad, &[])
+    }
+
+    /// Starts an update; the chip answers nothing else until all updates have ended.
+    pub fn display_and_wait(&mut self, area: Area, mode: Mode) -> Result<(), L::Error> {
+        let [x, y, width, height] = area.words();
+        self.link
+            .send(Command::DisplayAndWait, &[x, y, width, height, mode as u16])
+    }
+
+    /// Starts an update next to those already running.
+    ///
+    /// * `area` - must not touch an area that is still being updated
+    /// * `buffer` - address of the image to show
+    pub fn display_from(&mut self, buffer: u32, area: Area, mode: Mode) -> Result<(), L::Error> {
+        let [x, y, width, height] = area.words();
+        let [low, high] = split(buffer);
+        self.link.send(
+            Command::DisplayFrom,
+            &[x, y, width, height, mode as u16, low, high],
+        )
+    }
+
     pub fn register(&mut self, Register(address): Register) -> Result<u16, L::Error> {
         self.ask(Command::ReadRegister, &[address])
             .map(|[value]| value)
+    }
+
+    /// * `first` - register that takes the first value; the next ones take the rest
+    pub fn set_registers(
+        &mut self,
+        Register(first): Register,
+        values: &[u16],
+    ) -> Result<(), L::Error> {
+        (first..)
+            .step_by(2)
+            .zip(values)
+            .try_for_each(|(address, &value)| {
+                self.link.send(Command::WriteRegister, &[address, value])
+            })
     }
 
     /// * `address` - byte address in the chip's own memory
@@ -74,6 +160,33 @@ impl<L: Link> Controller<L> {
                 self.link.receive(chunk)?;
                 self.link.send(Command::EndMemoryBurst, &[])
             })
+    }
+
+    /// * `address` - byte address of firmware or its data
+    pub fn read_code<const N: usize>(&mut self, address: u32) -> Result<[u32; N], L::Error> {
+        let mut halves = [[0; 2]; N];
+        self.read_memory(address, halves.as_flattened_mut())?;
+        Ok(halves
+            .map(|[high, low]| u32::from(high.swap_bytes()) << 16 | u32::from(low.swap_bytes())))
+    }
+
+    pub(crate) fn write_code<const N: usize>(
+        &mut self,
+        address: u32,
+        code: [u32; N],
+    ) -> Result<(), L::Error> {
+        let bytes = code.map(|word| {
+            let [a, b, c, d] = word.to_be_bytes();
+            [b, a, d, c]
+        });
+        let [address_low, address_high] = split(address);
+        let [count_low, count_high] = split(2 * N as u32);
+        self.link.send(
+            Command::WriteMemory,
+            &[address_low, address_high, count_low, count_high],
+        )?;
+        self.link.stream(core::iter::once(bytes.as_flattened()))?;
+        self.link.send(Command::EndMemoryBurst, &[])
     }
 
     fn ask<const N: usize>(
@@ -106,6 +219,7 @@ mod tests {
     #[derive(Default)]
     struct FakeLink {
         sent: Vec<(Command, Vec<u16>)>,
+        streamed: Vec<u8>,
     }
 
     impl Link for FakeLink {
@@ -118,6 +232,11 @@ mod tests {
 
         fn receive(&mut self, words: &mut [u16]) -> Result<(), Infallible> {
             (0..).zip(words).for_each(|(i, word)| *word = i);
+            Ok(())
+        }
+
+        fn stream<'a>(&mut self, chunks: impl Iterator<Item = &'a [u8]>) -> Result<(), Infallible> {
+            self.streamed.extend(chunks.flatten());
             Ok(())
         }
     }
@@ -137,9 +256,22 @@ mod tests {
     }
 
     #[test]
-    fn device_info_joins_the_address_and_unswaps_text() {
+    fn fill_sends_exactly_the_pixels_of_the_area() {
+        let mut controller = Controller::start(FakeLink::default()).unwrap();
+        let area = Area {
+            x: 4,
+            y: 8,
+            width: 100,
+            height: 11,
+        };
+        controller.fill(area, Gray::WHITE).unwrap();
+        assert_eq!(controller.link.streamed, [0xFF; 550]);
+    }
+
+    #[test]
+    fn device_info_joins_the_address_and_reads_text() {
         let mut words = [0; 20];
-        words[..5].copy_from_slice(&[1872, 1404, 0xBE78, 0x3D, u16::from_le_bytes(*b"Se")]);
+        words[..5].copy_from_slice(&[1872, 1404, 0xBE78, 0x3D, u16::from_be_bytes(*b"Se")]);
         let info = DeviceInfo::from(words);
         assert_eq!((info.width, info.image_buffer), (1872, 0x3D_BE78));
         assert_eq!(&info.firmware[..2], b"Se");

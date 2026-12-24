@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Builds and flashes one test, saves its log, and stops at DONE, a panic or the time limit.
 # Usage: ./run <test> [seconds]
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -10,7 +9,7 @@ port=${PORT:-$(ls /dev/cu.wchusbserial* | head -1)}
 log=../.scratch/runs/$(date +%m%d-%H%M%S)-$test.log
 mkdir -p "$(dirname "$log")"
 
-cargo build --release --quiet --bin "$test" 2> >(grep -v 'RWX\|linker_messages' >&2)
+cargo build --release --quiet --bin "$test" 2>/dev/null || cargo build --release --bin "$test"
 espflash flash --chip esp32s3 --port "$port" --baud 460800 --flash-size 32mb \
   --non-interactive --monitor --monitor-baud 460800 \
   "target/xtensa-esp32s3-none-elf/release/$test" >"$log" 2>&1 &
@@ -18,12 +17,23 @@ flash=$!
 trap 'kill $flash 2>/dev/null || true' EXIT
 
 for ((i = 0; i < limit * 5; i++)); do
-  grep -qE 'DONE|PANIC|panicked|Exception|Error:' "$log" && break
+  grep -aqE 'DONE|PANIC|panicked|Exception|Error:' "$log" && break
   kill -0 $flash 2>/dev/null || break
   sleep 0.2
 done
 sleep 0.5 # lets a backtrace finish
 
-grep -v ' MEM ' "$log" | sed -n '/BOOT/,$p' | tail -"${LINES_SHOWN:-80}"
-grep -q DONE "$log" || { echo "--- no DONE, whole log:"; tail -40 "$log"; }
+kill $flash 2>/dev/null || true
+wait $flash 2>/dev/null || true
+
+export LC_ALL=C
+clean=$(tr -cd '[:print:]\n' <"$log" | sed 's/\[[0-9;]*m//g')
+echo "$clean" >"$log"
+if grep -q BOOT "$log"; then
+  sed -n '/BOOT/,$p' "$log" | sed 's/.*BOOT/BOOT/; s/^INFO - //' | grep -v 'MEM \|TRACE'
+  grep TRACE "$log" | tail -n "${TRACES:-0}"
+else
+  tail -40 "$log"
+fi
+grep -q DONE "$log" || echo "NOT FINISHED"
 echo "log: $log"

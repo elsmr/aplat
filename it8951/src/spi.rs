@@ -137,4 +137,15 @@ where
             })
         })
     }
+
+    fn stream<'a>(&mut self, mut chunks: impl Iterator<Item = &'a [u8]>) -> Result<(), Error> {
+        self.selected(|link| {
+            link.put(WRITE)?;
+            link.wait_ready()?;
+            chunks
+                .try_for_each(|chunk| link.spi.write(chunk))
+                .and_then(|()| link.spi.flush())
+                .map_err(|_| Error::Bus)
+        })
+    }
 }
