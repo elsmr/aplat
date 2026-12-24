@@ -138,14 +138,25 @@ where
         })
     }
 
-    fn stream<'a>(&mut self, mut chunks: impl Iterator<Item = &'a [u8]>) -> Result<(), Error> {
+    fn stream(&mut self, words: impl Iterator<Item = u16>) -> Result<(), Error> {
+        let mut words = words.fuse();
         self.selected(|link| {
             link.put(WRITE)?;
             link.wait_ready()?;
-            chunks
-                .try_for_each(|chunk| link.spi.write(chunk))
-                .and_then(|()| link.spi.flush())
-                .map_err(|_| Error::Bus)
+            loop {
+                let mut chunk = [[0; 2]; CHUNK_WORDS];
+                let filled = chunk
+                    .iter_mut()
+                    .zip(&mut words)
+                    .map(|(bytes, word)| *bytes = word.to_be_bytes())
+                    .count();
+                if filled == 0 {
+                    return link.spi.flush().map_err(|_| Error::Bus);
+                }
+                link.spi
+                    .write(chunk[..filled].as_flattened())
+                    .map_err(|_| Error::Bus)?;
+            }
         })
     }
 }

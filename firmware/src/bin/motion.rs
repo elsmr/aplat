@@ -2,30 +2,29 @@
 #![no_main]
 
 use e1003::{
-    board::{Board, Result, Screen},
+    board::{Board, Result},
+    digits::Digits,
+    display::{Display, HEIGHT, WIDTH},
+    frames::Frames,
     trace,
 };
 use esp_backtrace as _;
-use esp_hal::{Config, clock::CpuClock, delay::Delay, main, time::Rate};
-use it8951::{Area, Engine, Gray, Mode, Scans};
+use esp_hal::{Config, clock::CpuClock, main, time::Rate};
+use it8951::{Area, Scans};
 use log::{error, info};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const ROOM_CELSIUS: u16 = 22;
-const PAUSE_MS: u32 = 400;
-const FRAME_US: u32 = 1_000_000 / 60;
-const WHOLE_SCREEN: Area = Area {
-    x: 0,
-    y: 0,
-    width: 1872,
-    height: 1404,
-};
-const PRIMER: Area = Area {
-    x: 0,
-    y: 0,
-    width: 32,
-    height: 32,
+const TARGET_RATE: u32 = 60;
+const MEASURE_US: u32 = 500_000;
+const REPEATS: usize = 3;
+const FULL_BLACK: Scans = scans(26);
+const SPEEDS: [u16; 4] = [20, 14, 10, 7];
+const COUNTER: Digits = Digits {
+    x: 1700,
+    y: 24,
+    count: 2,
+    block: 16,
 };
 const BAR: Area = Area {
     x: 136,
@@ -33,18 +32,23 @@ const BAR: Area = Area {
     width: 1600,
     height: 200,
 };
-const SCANS: [u16; 3] = [20, 14, 10];
-const REPEATS: usize = 3;
+const PAGE: Area = Area {
+    x: 0,
+    y: 128,
+    width: WIDTH,
+    height: HEIGHT - 128,
+};
+
+const fn scans(count: u16) -> Scans {
+    Scans::new(count).expect("between 1 and 256")
+}
 
 #[main]
 fn main() -> ! {
     let peripherals = esp_hal::init(Config::default().with_cpu_clock(CpuClock::max()));
     let board = Board::new(peripherals, Rate::from_mhz(10));
     info!("BOOT motion");
-    match board
-        .power_on()
-        .and_then(|(mut screen, _power)| show(&mut screen))
-    {
+    match Display::start(board).and_then(animate) {
         Ok(()) => info!("OK"),
         Err(failure) => error!("FAILED {failure:?}"),
     }
@@ -53,72 +57,71 @@ fn main() -> ! {
     loop {}
 }
 
-fn show(screen: &mut Screen) -> Result<()> {
-    let buffer = screen.device_info()?.image_buffer;
-    screen.set_temperature(ROOM_CELSIUS)?;
-    screen.fill(WHOLE_SCREEN, Gray::WHITE)?;
-    screen.display_and_wait(WHOLE_SCREEN, Mode::Init)?;
-    settle(screen)?;
-
-    screen.hold_panel_power(true)?;
-    screen.display_from(buffer, PRIMER, Mode::Du)?;
-    settle(screen)?;
-
-    SCANS
-        .into_iter()
-        .filter_map(Scans::new)
-        .try_for_each(|scans| {
-            (0..REPEATS).try_for_each(|_| {
-                sweep(screen, buffer, BAR, 16, Gray::BLACK, scans)?;
-                sweep(screen, buffer, BAR, 16, Gray::WHITE, scans)
-            })?;
-            sweep(screen, buffer, WHOLE_SCREEN, 24, Gray::BLACK, scans)?;
-            sweep(screen, buffer, WHOLE_SCREEN, 24, Gray::WHITE, scans)
+fn animate(mut display: Display) -> Result<()> {
+    SPEEDS.into_iter().try_for_each(|speed| {
+        (0..REPEATS).try_for_each(|_| {
+            sweep(&mut display, BAR, 16, true, speed)?;
+            sweep(&mut display, BAR, 16, false, speed)
         })?;
-    screen.display_and_wait(WHOLE_SCREEN, Mode::Init)?;
-    settle(screen)?;
-    screen.hold_panel_power(false)
+        sweep(&mut display, PAGE, 24, true, speed)?;
+        sweep(&mut display, PAGE, 24, false, speed)
+    })?;
+    display.clear()?;
+    compare_blacks(&mut display)?;
+    display.stop()
 }
 
-fn sweep(
-    screen: &mut Screen,
-    buffer: u32,
-    area: Area,
-    strip_width: u16,
-    gray: Gray,
-    scans: Scans,
-) -> Result<()> {
-    screen.fill(area, gray)?;
-    let from = trace::now_us();
-    let elapsed = || trace::now_us().wrapping_sub(from);
-    let latest = area
-        .strips(strip_width)
-        .zip(0..)
-        .try_fold(0, |latest, (strip, frame)| {
-            let due = frame * FRAME_US;
-            while elapsed() < due {}
-            start(screen, buffer, strip, scans)?;
-            Ok(elapsed().saturating_sub(due).max(latest))
-        })?;
-    settle(screen)?;
-    info!(
-        "RESULT {} px high, {scans:?}, {gray:?}: at most {latest} us late",
-        area.height
-    );
-    Delay::new().delay_millis(PAUSE_MS);
-    Ok(())
-}
-
-fn start(screen: &mut Screen, buffer: u32, area: Area, scans: Scans) -> Result<()> {
-    let engine = loop {
-        if let Some(engine) = Engine::first_free(screen.busy_engines()?) {
-            break engine;
+fn sweep(display: &mut Display, area: Area, step: u16, black: bool, speed: u16) -> Result<()> {
+    display.settle()?;
+    display.paint(area, |_, _| black)?;
+    let mut frames = Frames::per_second(TARGET_RATE);
+    let mut slowest = u32::MAX;
+    area.strips(step).try_for_each(|strip| {
+        frames.wait();
+        display.show(strip, scans(speed))?;
+        match frames.measure(MEASURE_US) {
+            Some(rate) => {
+                slowest = slowest.min(rate);
+                show_number(display, COUNTER, rate)
+            }
+            None => Ok(()),
         }
-    };
-    screen.start_engine(engine, buffer, area, scans)
+    })?;
+    info!(
+        "RESULT {speed} scans, {} px high: at least {slowest} fps, {} late",
+        area.height, frames.late
+    );
+    Ok(())
 }
 
-fn settle(screen: &mut Screen) -> Result<()> {
-    while screen.busy_engines()? != 0 {}
-    Ok(())
+fn show_number(display: &mut Display, digits: Digits, number: u32) -> Result<()> {
+    display.paint(digits.area(), |x, y| digits.is_black(number, x, y))?;
+    display.show(digits.area(), FULL_BLACK)
+}
+
+fn compare_blacks(display: &mut Display) -> Result<()> {
+    [26, 20, 14, 10, 7]
+        .into_iter()
+        .zip(0..)
+        .try_for_each(|(speed, column)| {
+            let x = 136 + 328 * column;
+            let patch = Area {
+                x,
+                y: 500,
+                width: 288,
+                height: 400,
+            };
+            display.paint(patch, |_, _| true)?;
+            display.show(patch, scans(speed))?;
+            show_number(
+                display,
+                Digits {
+                    x: x + 80,
+                    y: 940,
+                    count: 2,
+                    block: 16,
+                },
+                speed.into(),
+            )
+        })
 }

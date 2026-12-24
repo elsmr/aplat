@@ -11,6 +11,6 @@ pub trait Link {
     /// * `words` - filled with the chip's answer to the last command
     fn receive(&mut self, words: &mut [u16]) -> Result<(), Self::Error>;
 
-    /// * `chunks` - packed pixels, sent back to back
-    fn stream<'a>(&mut self, chunks: impl Iterator<Item = &'a [u8]>) -> Result<(), Self::Error>;
+    /// * `words` - sent back to back, high byte first
+    fn stream(&mut self, words: impl Iterator<Item = u16>) -> Result<(), Self::Error>;
 }

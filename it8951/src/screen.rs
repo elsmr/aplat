@@ -35,7 +35,7 @@ pub enum Mode {
 
 /// Brightness from 0, black, to 15, white.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Gray(u8);
+pub struct Gray(pub(crate) u8);
 
 impl Gray {
     pub const BLACK: Self = Self(0);
@@ -46,9 +46,5 @@ impl Gray {
             0..=15 => Some(Self(level)),
             _ => None,
         }
-    }
-
-    pub(crate) const fn pair(self) -> u8 {
-        self.0 << 4 | self.0
     }
 }

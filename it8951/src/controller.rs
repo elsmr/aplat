@@ -1,8 +1,9 @@
+use core::iter;
+
 use crate::{Area, Command, Gray, Link, Mode};
 
 const BURST_WORDS: usize = 512;
 const FOUR_BITS_BIG_ENDIAN: u16 = 0x0120;
-const FILL_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Register(pub u16);
@@ -44,12 +45,6 @@ impl<L: Link> Controller<L> {
         Ok(Self { link })
     }
 
-    /// Goes to standby and back, which also makes the chip notice changed code.
-    pub fn nap(&mut self) -> Result<(), L::Error> {
-        self.link.send(Command::Standby, &[])?;
-        self.link.send(Command::Run, &[])
-    }
-
     pub fn device_info(&mut self) -> Result<DeviceInfo, L::Error> {
         self.ask::<20>(Command::DeviceInfo, &[])
             .map(DeviceInfo::from)
@@ -78,29 +73,21 @@ impl<L: Link> Controller<L> {
     ///
     /// * `area` - width must be a multiple of 4
     pub fn fill(&mut self, area: Area, gray: Gray) -> Result<(), L::Error> {
-        let bytes = usize::from(area.width) * usize::from(area.height) / 2;
-        let chunk = [gray.pair(); FILL_BYTES];
-        let sizes = (0..bytes)
-            .step_by(FILL_BYTES)
-            .map(|done| FILL_BYTES.min(bytes - done));
-        self.load(area, sizes.map(|size| &chunk[..size]))
+        let words = usize::from(area.width) / 4 * usize::from(area.height);
+        self.load(area, iter::repeat_n(pack([gray; 4]), words))
     }
 
     /// Changes the image buffer only, not the panel.
     ///
     /// * `area` - width must be a multiple of 4
-    /// * `chunks` - rows of two pixels per byte, left pixel in the high half
-    pub fn load<'a>(
-        &mut self,
-        area: Area,
-        chunks: impl Iterator<Item = &'a [u8]>,
-    ) -> Result<(), L::Error> {
+    /// * `words` - rows of four packed pixels each
+    pub fn load(&mut self, area: Area, words: impl Iterator<Item = u16>) -> Result<(), L::Error> {
         let [x, y, width, height] = area.words();
         self.link.send(
             Command::LoadArea,
             &[FOUR_BITS_BIG_ENDIAN, x, y, width, height],
         )?;
-        self.link.stream(chunks)?;
+        self.link.stream(words)?;
         self.link.send(Command::EndLoad, &[])
     }
 
@@ -162,33 +149,6 @@ impl<L: Link> Controller<L> {
             })
     }
 
-    /// * `address` - byte address of firmware or its data
-    pub fn read_code<const N: usize>(&mut self, address: u32) -> Result<[u32; N], L::Error> {
-        let mut halves = [[0; 2]; N];
-        self.read_memory(address, halves.as_flattened_mut())?;
-        Ok(halves
-            .map(|[high, low]| u32::from(high.swap_bytes()) << 16 | u32::from(low.swap_bytes())))
-    }
-
-    pub(crate) fn write_code<const N: usize>(
-        &mut self,
-        address: u32,
-        code: [u32; N],
-    ) -> Result<(), L::Error> {
-        let bytes = code.map(|word| {
-            let [a, b, c, d] = word.to_be_bytes();
-            [b, a, d, c]
-        });
-        let [address_low, address_high] = split(address);
-        let [count_low, count_high] = split(2 * N as u32);
-        self.link.send(
-            Command::WriteMemory,
-            &[address_low, address_high, count_low, count_high],
-        )?;
-        self.link.stream(core::iter::once(bytes.as_flattened()))?;
-        self.link.send(Command::EndMemoryBurst, &[])
-    }
-
     fn ask<const N: usize>(
         &mut self,
         command: Command,
@@ -199,6 +159,13 @@ impl<L: Link> Controller<L> {
         self.link.receive(&mut words)?;
         Ok(words)
     }
+}
+
+/// * `pixels` - from left to right
+pub fn pack(pixels: [Gray; 4]) -> u16 {
+    pixels
+        .into_iter()
+        .fold(0, |word, Gray(level)| word << 4 | u16::from(level))
 }
 
 /// Returns the low half, then the high half.
@@ -219,7 +186,7 @@ mod tests {
     #[derive(Default)]
     struct FakeLink {
         sent: Vec<(Command, Vec<u16>)>,
-        streamed: Vec<u8>,
+        streamed: Vec<u16>,
     }
 
     impl Link for FakeLink {
@@ -235,8 +202,8 @@ mod tests {
             Ok(())
         }
 
-        fn stream<'a>(&mut self, chunks: impl Iterator<Item = &'a [u8]>) -> Result<(), Infallible> {
-            self.streamed.extend(chunks.flatten());
+        fn stream(&mut self, words: impl Iterator<Item = u16>) -> Result<(), Infallible> {
+            self.streamed.extend(words);
             Ok(())
         }
     }
@@ -265,7 +232,12 @@ mod tests {
             height: 11,
         };
         controller.fill(area, Gray::WHITE).unwrap();
-        assert_eq!(controller.link.streamed, [0xFF; 550]);
+        assert_eq!(controller.link.streamed, [0xFFFF; 275]);
+    }
+
+    #[test]
+    fn packs_the_left_pixel_first() {
+        assert_eq!(pack([Gray::BLACK, Gray::WHITE, Gray(1), Gray(2)]), 0x0F12);
     }
 
     #[test]
