@@ -37,18 +37,18 @@ test('a new screen gets the whole page unseen, at most 8 strips at a time, then 
 })
 
 test('a large change waits until the ink stands still, then is shown at once with a refresh', () => {
-  const [small, large] = [{ x: 0, y: 0, width: 16, height: 16 }, { x: 160, y: 160, width: 800, height: 900 }]
+  const [small, large] = [{ x: 0, y: 0, width: 16, height: 16 }, { x: 144, y: 160, width: 800, height: 900 }]
   const { ink } = plan(inkOf(blank()), fill(blank(), small))
   const page = fill(blank(), large)
   assert.deepEqual(plan(ink, page).send, [])
   const loading = plan(finishAll(ink), page)
   assert.ok(loading.send.every((one) => one.kind === 'area' && one.waits))
-  const moved = fill(page, { x: 1600, y: 0, width: 32, height: 16 })
+  const moved = fill(page, { x: 1584, y: 0, width: 32, height: 16 })
   const showing = plan(finishAll(loading.ink), moved)
   assert.deepEqual(showing.send.map((one) => one.kind === 'show' && one.look), ['refresh'])
   assert.deepEqual(plan(showing.ink, moved).send, [])
   assert.equal(countDifferent(finishAll(showing.ink).standing, page), 0)
-  assert.deepEqual(plan(finishAll(showing.ink), moved).send.map(place), [{ x: 1600, y: 0, width: 32, height: 16 }])
+  assert.deepEqual(plan(finishAll(showing.ink), moved).send.map(place), [{ x: 1584, y: 0, width: 32, height: 16 }])
 })
 
 test('many small changes are shown at once too, but without a refresh', () => {
@@ -60,7 +60,7 @@ test('many small changes are shown at once too, but without a refresh', () => {
 })
 
 test('after a dropout only what was not done is sent again', () => {
-  const area = { x: 320, y: 320, width: 64, height: 64 }
+  const area = { x: 304, y: 320, width: 64, height: 64 }
   const page = fill(blank(), area)
   const { ink } = plan(inkOf(blank()), page)
   assert.deepEqual(plan(resume(ink), page).send.map(place), [area])
@@ -71,25 +71,25 @@ test('after a dropout only what was not done is sent again', () => {
 test('one changed pixel is one step of 32 x 16', () => {
   const page = blank()
   page[100 * 234 + 50] = 0xfe
-  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 384, y: 96, width: 32, height: 16 }])
+  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 400, y: 96, width: 32, height: 16 }])
 })
 
 test('the last pixel of the page counts', () => {
   const page = blank()
   page[SIZE - 1] = 0xfe
-  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 1824, y: 1392, width: 48, height: 12 }])
+  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 1840, y: 1392, width: 32, height: 12 }])
 })
 
 test('close changes are joined, far ones are not', () => {
-  const left = { x: 160, y: 160, width: 32, height: 16 }
-  const near = fill(fill(blank(), left), { ...left, x: 224 })
+  const left = { x: 144, y: 160, width: 32, height: 16 }
+  const near = fill(fill(blank(), left), { ...left, x: 208 })
   assert.deepEqual(plan(inkOf(blank()), near).send.map(place), [{ ...left, width: 96 }])
-  const low = { x: 1600, y: 1200, width: 32, height: 16 }
+  const low = { x: 1584, y: 1200, width: 32, height: 16 }
   assert.deepEqual(plan(inkOf(blank()), fill(fill(blank(), left), low)).send.map(place), [left, low])
 })
 
 test('a change that goes back before it was sent is not sent', () => {
-  const area = { x: 320, y: 320, width: 64, height: 64 }
+  const area = { x: 304, y: 320, width: 64, height: 64 }
   const { ink } = plan(inkOf(blank()), fill(blank(), area))
   assert.deepEqual(plan(ink, blank()).send, [])
   assert.deepEqual(plan(finish(ink, 1), fill(blank(), area)).send, [])
@@ -97,15 +97,15 @@ test('a change that goes back before it was sent is not sent', () => {
 })
 
 test('while a finger drags, a change around an area under way is sent without that area', () => {
-  const middle = { x: 320, y: 320, width: 64, height: 64 }
+  const middle = { x: 304, y: 320, width: 64, height: 64 }
   const { ink } = plan(inkOf(blank()), fill(blank(), middle))
-  const { send } = plan(ink, fill(blank(), { x: 288, y: 304, width: 128, height: 96 }), true)
+  const { send } = plan(ink, fill(blank(), { x: 272, y: 304, width: 128, height: 96 }), true)
   assert.equal(send.length, 4)
   assert.ok(send.every((area) => !overlap(area, middle)))
 })
 
 test('an area under way is not standing yet', () => {
-  const page = fill(blank(), { x: 320, y: 320, width: 64, height: 64 })
+  const page = fill(blank(), { x: 304, y: 320, width: 64, height: 64 })
   const { ink } = plan(inkOf(blank()), page)
   assert.equal(countDifferent(ink.standing, page), 64 * 64)
   assert.equal(countDifferent(finish(ink, 1).standing, page), 0)
@@ -144,6 +144,7 @@ test('with random changes, random done and dropouts nothing under way overlaps a
       for (const one of send) {
         assert.ok(underWay.every((other) => !overlap(one, other)), `seed ${seed}`)
         assert.ok(one.x % 16 === 0 && one.width % 16 === 0 && one.width >= 32 && one.height > 0)
+        assert.equal((WIDTH - one.x - one.width) % 32, 0, 'the display chip shifts any other area')
         assert.ok(one.x + one.width <= WIDTH && one.y + one.height <= HEIGHT)
         if (one.kind === 'show') {
           assert.ok(underWay.every((other) => other.kind === 'show' && other.look === 'refresh'), 'a show is alone, or cleans beside others')
@@ -188,16 +189,16 @@ test('with random changes, random done and dropouts nothing under way overlaps a
 })
 
 test('a change that touches an area under way waits as a whole, unless a finger drags', () => {
-  const [first, second] = [{ x: 384, y: 1088, width: 320, height: 208 }, { x: 640, y: 1088, width: 320, height: 208 }]
+  const [first, second] = [{ x: 400, y: 1088, width: 320, height: 208 }, { x: 656, y: 1088, width: 320, height: 208 }]
   const { ink } = plan(inkOf(blank()), fill(blank(), first))
   const page = fill(fill(blank(), first), second, 0xa5)
   assert.deepEqual(plan(ink, page).send, [])
-  assert.deepEqual(plan(ink, page, true).send.map(place), [{ x: 704, y: 1088, width: 256, height: 208 }])
+  assert.deepEqual(plan(ink, page, true).send.map(place), [{ x: 720, y: 1088, width: 256, height: 208 }])
   assert.deepEqual(plan(finishAll(ink), page).send.map(place), [second])
 })
 
 test('what changed without a refresh gets one later, once', () => {
-  const area = { x: 320, y: 160, width: 64, height: 32 }
+  const area = { x: 304, y: 160, width: 64, height: 32 }
   const page = fill(blank(), area)
   const { ink } = plan(inkOf(blank()), page)
   assert.deepEqual(clean(ink).send, [])

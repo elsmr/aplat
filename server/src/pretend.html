@@ -79,7 +79,7 @@ const work = async (from, view, doIt) => {
   const [x, y, width, height] = [5, 7, 9, 11].map((at) => view.getUint16(at, true))
   const area = { number: view.getUint32(1, true), x, y, width, height }
   const touches = underWay.some((other) => x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height)
-  if (touches) canvas.dataset.mistakes = Number(canvas.dataset.mistakes ?? 0) + 1
+  if (touches || (1872 - x - width) % 32) canvas.dataset.mistakes = Number(canvas.dataset.mistakes ?? 0) + 1
   underWay = [...underWay, area]
   await doIt(area)
   underWay = underWay.filter((other) => other !== area)

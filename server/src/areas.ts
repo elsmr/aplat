@@ -4,8 +4,12 @@ export const HEIGHT = 1404
 export const MOST = 8
 
 const STEP = 16
-/** The display chip loses words of areas only 16 pixels wide. The last column is 48 wide. */
+/**
+ * The display chip starts an area only at a multiple of 32 pixels and shifts any other without a word.
+ * It counts from the right, because the panel is mounted mirrored, so the first column is 48 wide.
+ */
 const COLUMN = 32
+const REST = WIDTH % COLUMN
 const ROW = WIDTH / 8
 const COLUMNS = Math.floor(WIDTH / COLUMN)
 const ROWS = Math.ceil(HEIGHT / STEP)
@@ -54,20 +58,22 @@ export const overlap = (a: Area, b: Area) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 const toBox = ({ x, y, width, height }: Area): Box => ({
-  left: x / COLUMN, top: Math.floor(y / STEP), right: x + width === WIDTH ? COLUMNS : (x + width) / COLUMN, bottom: Math.ceil((y + height) / STEP),
+  left: x && (x - REST) / COLUMN, top: Math.floor(y / STEP), right: (x + width - REST) / COLUMN, bottom: Math.ceil((y + height) / STEP),
 })
 
+const edge = (column: number) => column && column * COLUMN + REST
+
 const toArea = ({ left, top, right, bottom }: Box): Area => {
-  const [x, y] = [left * COLUMN, top * STEP]
-  return { x, y, width: (right === COLUMNS ? WIDTH : right * COLUMN) - x, height: Math.min(bottom * STEP, HEIGHT) - y }
+  const [x, y] = [edge(left), top * STEP]
+  return { x, y, width: edge(right) - x, height: Math.min(bottom * STEP, HEIGHT) - y }
 }
 
 const meet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 /** Full width areas become strips of 128 rows. */
 const toAreas = ({ left, top, right, bottom }: Box): Area[] => {
-  const x = left * COLUMN
-  const width = (right === COLUMNS ? WIDTH : right * COLUMN) - x
+  const x = edge(left)
+  const width = edge(right) - x
   const rows = Math.floor(MOST_BYTES / (width / 8 * STEP))
   return Array.from({ length: Math.ceil((bottom - top) / rows) }, (_, i) => {
     const y = (top + i * rows) * STEP
@@ -90,7 +96,7 @@ const differences = (a: Picture, b: Picture, unknown: Uint8Array) => {
     const start = y * ROW
     if (a.compare(b, start, start + ROW, start, start + ROW) === 0) continue
     const line = Math.floor(y / STEP) * COLUMNS
-    for (let i = 0; i < ROW; i++) if (a[start + i] !== b[start + i]) grid[line + Math.min(i >> 2, COLUMNS - 1)] = 1
+    for (let i = 0; i < ROW; i++) if (a[start + i] !== b[start + i]) grid[line + Math.max((i * 8 - REST) >> 5, 0)] = 1
   }
   return grid
 }
