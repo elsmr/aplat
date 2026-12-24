@@ -5,6 +5,8 @@ use esp_hal::time::Instant;
 use it8951::{Command, Observer};
 use log::info;
 
+use crate::board::still_alive;
+
 const CAPACITY: usize = 2048;
 const WORTH_NOTING_US: u32 = 100;
 
@@ -33,6 +35,9 @@ impl Observer for Recorder {
     }
 
     fn sent(&self, command: Command) {
+        if command != Command::ReadRegister {
+            still_alive();
+        }
         if !matches!(command, Command::ReadRegister | Command::WriteRegister) {
             record(Event::Sent(command));
         }

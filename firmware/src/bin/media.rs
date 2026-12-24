@@ -2,7 +2,7 @@
 #![no_main]
 
 use e1003::{
-    board::{Board, Result},
+    board::{Board, Result, still_alive},
     digits::Digits,
     display::Display,
     stepped::{HASTY_STEP, RESTING_STEP, SteppedVideo},
@@ -87,7 +87,10 @@ fn play_in_steps(display: &mut Display, pixels: &mut [u32], scans: Scans) -> Res
         .try_for_each(|(frame, pause)| {
             while video.step(frame)? {}
             video.clean()?;
-            Delay::new().delay_millis(pause);
+            (0..pause).for_each(|_| {
+                still_alive();
+                Delay::new().delay_millis(1);
+            });
             Ok(())
         })
 }

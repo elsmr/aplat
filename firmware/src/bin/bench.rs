@@ -2,7 +2,7 @@
 #![no_main]
 
 use e1003::{
-    board::{Board, Controls, Result},
+    board::{Board, Controls, Result, still_alive},
     canvas::Canvas,
     digits::Digits,
     display::Display,
@@ -151,7 +151,7 @@ fn pressed(controls: &Controls) -> Option<Turn> {
 /// Waits, or returns the button that ended the wait.
 fn wait(controls: &Controls, microseconds: u32) -> Option<Turn> {
     let from = trace::now_us();
-    core::iter::from_fn(|| (trace::now_us().wrapping_sub(from) < microseconds).then_some(()))
+    core::iter::from_fn(|| (trace::now_us().wrapping_sub(from) < microseconds).then(still_alive))
         .find_map(|()| pressed(controls))
 }
 
@@ -363,6 +363,7 @@ fn operate(
     let (mut drawing_us, mut steps) = (0, 0_u32);
     let from = trace::now_us();
     let turn = loop {
+        still_alive();
         let elapsed = trace::now_us().wrapping_sub(from);
         if let Some(turn) = pressed(controls) {
             break Some(turn);

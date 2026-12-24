@@ -3,12 +3,15 @@ use esp_hal::{
     delay::Delay,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, OutputPin},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::Peripherals,
+    peripherals::{Peripherals, RTC_TIMER},
+    ram,
+    rtc_cntl::{Rtc, RwdtStage, RwdtStageAction, reset_reason},
     spi::{
         Mode,
         master::{Config as SpiConfig, Spi},
     },
-    time::Rate,
+    system::{Cpu, software_reset},
+    time::{Duration, Rate},
     uart::{Config as UartConfig, UartTx},
 };
 use it8951::{Controller, SpiLink};
@@ -18,6 +21,12 @@ use static_cell::StaticCell;
 use crate::{touch::Touch, trace::Recorder};
 
 const LOG_BAUD: u32 = 460_800;
+/// Longer than the screen may take to answer and than any single update.
+const PATIENCE: Duration = Duration::from_secs(5);
+/// A crash after this long is not part of a series.
+const CALM_S: u32 = 600;
+const FIRST_PAUSE_S: u32 = 4;
+const LONGEST_PAUSE_S: u32 = 3600;
 
 type Link = SpiLink<Spi<'static, Blocking>, Output<'static>, Input<'static>, Recorder>;
 pub type Screen = Controller<Link>;
@@ -96,7 +105,10 @@ impl Board {
     }
 
     /// Returns the screen, which works for as long as the power handle is kept.
+    ///
+    /// Waits first if the program keeps crashing, because every start wears the panel.
     pub fn power_on(mut self) -> Result<(Screen, Power)> {
+        pause_between_crashes();
         self.power.cycle();
         Controller::start(self.link).map(|screen| (screen, self.power))
     }
@@ -121,6 +133,7 @@ impl Power {
     fn cycle(&mut self) {
         let delay = Delay::new();
         delay.delay_millis(100);
+        start_watchdog();
         self.panel.set_high();
         self.controller.set_high();
         delay.delay_millis(50);
@@ -136,7 +149,70 @@ impl Drop for Power {
         self.reset.set_low();
         self.panel.set_low();
         self.controller.set_low();
+        rtc().rwdt.disable();
     }
+}
+
+/// Tells the watchdog that the program makes progress.
+///
+/// The device restarts if this does not happen for 5 seconds while the panel has power. Commands
+/// to the screen count as progress, except for reading its registers.
+pub fn still_alive() {
+    rtc().rwdt.feed();
+}
+
+fn start_watchdog() {
+    let mut watchdog = rtc().rwdt;
+    watchdog.set_timeout(RwdtStage::Stage0, PATIENCE);
+    watchdog.enable();
+    watchdog.set_stage_action(RwdtStage::Stage0, RwdtStageAction::ResetCore);
+    watchdog.feed();
+}
+
+fn rtc() -> Rtc<'static> {
+    Rtc::new(unsafe { RTC_TIMER::steal() })
+}
+
+fn pause_between_crashes() {
+    /// When the panel last got power, in seconds, and the pause before that.
+    #[ram(unstable(rtc_fast, persistent))]
+    static mut LAST_START: [u32; 2] = [0; 2];
+
+    let last_start = &raw mut LAST_START;
+    let now = rtc().time_since_power_up().as_secs() as u32;
+    let [started, last_pause] = unsafe { last_start.read() };
+    let is_restart = started > 0;
+    let pause = if is_restart && now.saturating_sub(started) <= CALM_S {
+        last_pause
+            .saturating_mul(2)
+            .clamp(FIRST_PAUSE_S, LONGEST_PAUSE_S)
+    } else {
+        0
+    };
+    unsafe { last_start.write([(now + pause).max(1), pause]) };
+    if is_restart {
+        log::warn!(
+            "restarted by {:?}, waiting {pause} s",
+            reset_reason(Cpu::ProCpu)
+        );
+    }
+    Delay::new().delay_millis(pause * 1000);
+}
+
+/// Takes the voltage off the panel; the panic handler calls this before it writes its message.
+#[unsafe(no_mangle)]
+extern "Rust" fn custom_pre_backtrace() {
+    let peripherals = unsafe { Peripherals::steal() };
+    output(peripherals.GPIO12, Level::Low);
+    output(peripherals.GPIO11, Level::Low);
+    output(peripherals.GPIO21, Level::Low);
+    start_watchdog();
+}
+
+/// The panic handler calls this after its message.
+#[unsafe(no_mangle)]
+extern "Rust" fn custom_halt() -> ! {
+    software_reset()
 }
 
 fn output(pin: impl OutputPin + 'static, level: Level) -> Output<'static> {

@@ -15,7 +15,7 @@ Local paths are under `.scratch/research/src/hw/`. Nothing here was tested on a 
 ## 1. IT8951 variant and wiring
 - Part: U23 `IT8951E/DX`, LQFP-128 (SCH p7). /DX = D version with 32 Mbit (4 MB) SDRAM; only the "-64" parts have 8 MB (ITE p27 Table 5-14, p57 ordering).
 - 4 MB holds one full 8bpp frame: 1872 x 1404 = 2,628,288 B, leaving 4,194,304 - 2,628,288 = 1,566,016 B. So no second full 8bpp frame (inferred; the firmware's own memory use is unknown).
-- Power: GPIO21 enables a 1.8 V buck (ETA3410), and that rail enables the IT8951 3.3 V load switch U20. GPIO11 switches VSYS to the EPD PMIC through U22 (SCH p4).
+- Power: GPIO21 enables a 1.8 V buck (ETA3410), and that rail enables the IT8951 3.3 V load switch U20. GPIO11 switches VSYS to the EPD PMIC through U22 (SCH p4). Both enables have a 100k pull-down (R40 on GPIO21, R44 on GPIO11), so both supplies are off while the ESP32 is in reset.
 
 | Interface | State on E1003 | Evidence |
 |---|---|---|
