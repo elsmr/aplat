@@ -38,7 +38,7 @@ pub fn join(spawner: Spawner, wifi: WIFI<'static>, settings: &Settings) -> Stack
     )
     .expect("no Wi-Fi");
     controller
-        .set_power_saving(PowerSaveMode::Minimum)
+        .set_power_saving(PowerSaveMode::None)
         .expect("no Wi-Fi");
 
     static RESOURCES: StaticCell<StackResources<SOCKETS>> = StaticCell::new();
