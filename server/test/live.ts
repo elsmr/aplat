@@ -40,6 +40,7 @@ const SHADOW = `<body style="margin:0;background:#fff;touch-action:none"><div></
   events = []
   document.querySelector('div').attachShadow({ mode: 'open' }).innerHTML = '<img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'
   for (const type of ['pointerup', 'pointercancel', 'keydown', 'click']) addEventListener(type, ({ key, target }) => events.push(key ?? type + (target === document.documentElement ? ' outside' : '')))
+  addEventListener('fingers', ({ detail }) => events.push('fingers ' + detail.phase))
 </script>`
 const ESCAPE = `<body style="background:#fff"><script>
   tried = (async () => {
@@ -78,18 +79,23 @@ const canvasOf = async (window: BrowserWindow) => {
 }
 const isSame = async (window: BrowserWindow, page: WebContents) => (await canvasOf(window)).equals(await truth(page))
 
-/** Connects like a real screen. Resolves with the kinds of the messages that came back before `after` ms or the end. */
-const knock = (id: string, key: Buffer, options = {}, after = 700) => new Promise<{ kinds: number[], isOpen: boolean }>((resolve) => {
+/** Connects like a real screen that is always done at once. Resolves with the kinds of the messages that came back before `after` ms or the end. */
+const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
   const kinds: number[] = []
+  let session = 0
   const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`, options)
-  const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN }); socket.terminate() }
+  const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN, session }); socket.terminate() }
   socket.on('error', () => {})
   socket.on('close', end)
   socket.on('message', (data: Buffer) => {
     kinds.push(data[0])
+    if (data[0] === 3) session = data.readUInt32LE(1)
+    if (data[0] === 4 || data[0] === 11) socket.send(Buffer.concat([Buffer.of(5), data.subarray(1, 5)]))
     if (data[0] !== 1) return
+    const known = Buffer.alloc(4)
+    known.writeUInt32LE(last)
     const nonce = randomBytes(32)
-    socket.send(Buffer.concat([Buffer.of(2, 1, id.length), Buffer.from(id), Buffer.of(0), nonce, macOf('screen', key, data.subarray(2), nonce)]))
+    socket.send(Buffer.concat([Buffer.of(2, 2), known, Buffer.of(id.length), Buffer.from(id), Buffer.of(0), nonce, macOf('screen', key, data.subarray(2), nonce)]))
   })
   setTimeout(end, after)
 })
@@ -122,7 +128,7 @@ const run = async () => {
   const [sent, chip] = [await pictureOf('pretend', 'sent'), await pictureOf('pretend', 'chip')]
   assert.ok(sent.bits!.equals(await canvasOf(window)) && chip.bits!.equals(sent.bits!))
   assert.equal(chip.different, '0')
-  await window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('canvas').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
+  await window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('#memory').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')
   await pageOf('pretend').executeJavaScript('storm = true; change()')
   assert.equal((await pictureOf('pretend', 'chip')).code, 200)
@@ -145,6 +151,14 @@ const run = async () => {
 
   await pageOf('pretend').loadURL(url('touched'))
   await until('the ink is the touch page', () => isSame(window, pageOf('pretend')))
+  const tap = (touches: object[]) => fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify(touches) })
+  const at = { fingers: 1, x: 300, y: 200, ms: 20 }
+  assert.equal((await tap([{ phase: 'down', ...at }, { phase: 'up', ...at }])).status, 200)
+  await wait(100)
+  assert.deepEqual(await pageOf('pretend').executeJavaScript('events.splice(0)'), ['pointerdown 300 200 1', 'pointerup 300 200 0', 'click 300 200 0'])
+  assert.equal((await tap([{ phase: 'down', x: 1 }])).status, 503)
+  const page = await pictureOf('pretend', 'page')
+  assert.ok(page.bits!.equals(await truth(pageOf('pretend'))))
   const box = await window.webContents.executeJavaScript(`(({ x, y, width }) => ({ x, y, scale: width / ${WIDTH} }))(document.querySelector('canvas').getBoundingClientRect())`)
   const mouse = (type: 'mouseDown' | 'mouseMove' | 'mouseUp', x: number, y: number, modifiers: 'shift'[] = []) =>
     window.webContents.sendInputEvent({ type, x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), button: 'left', clickCount: 1, modifiers })
@@ -162,6 +176,7 @@ const run = async () => {
   assert.deepEqual(kinds.slice(-5), ['pointerup', 'click', 'ArrowLeft', 'ArrowRight', 'Escape'])
   const [, x, y] = events.at(-5)!.split(' ').map(Number)
   assert.ok(Math.abs(x - 800) < 3 && Math.abs(y - 100) < 3, 'the finger ends where the mouse does')
+  assert.equal(await pageOf('pretend').executeJavaScript(`document.querySelector(':hover')`), null)
   await until('the ink is the page after touch', () => isSame(window, pageOf('pretend')))
   await pageOf('pretend').loadURL(url('shadow'))
   await until('the ink is the page with a shadow', () => isSame(window, pageOf('pretend')))
@@ -174,8 +189,8 @@ const run = async () => {
   mouse('mouseDown', 800, 100)
   for (let x = 800; x >= 300; x -= 50) { mouse('mouseMove', x, 100, ['shift']); await wait(30) }
   mouse('mouseUp', 300, 100, ['shift'])
-  await until('the page turns', () => pageOf('pretend').executeJavaScript(`events.includes('ArrowRight')`))
-  assert.deepEqual(await pageOf('pretend').executeJavaScript('events'), ['pointerup outside', 'click outside', 'ArrowRight'])
+  await until('the page turns', () => pageOf('pretend').executeJavaScript(`events.includes('fingers end')`))
+  assert.deepEqual(await pageOf('pretend').executeJavaScript('events'), ['fingers start', 'ArrowRight', 'fingers end'])
   console.log('ok: a swipe, two fingers and the buttons reach the page')
 
   for (let i = 0; i < 5; i++) {
@@ -185,19 +200,24 @@ const run = async () => {
     }).on('error', () => {})
     await wait(100)
   }
-  assert.deepEqual(await knock('touched', randomBytes(32)), { kinds: [1], isOpen: false })
-  assert.deepEqual(await knock('nobody', touched.key), { kinds: [1], isOpen: false })
-  assert.deepEqual(await knock('touched', touched.key, { origin: `http://127.0.0.1:${PORT}` }), { kinds: [1], isOpen: false })
-  assert.deepEqual(await knock('touched', touched.key, { origin: 'http://elsewhere' }), { kinds: [], isOpen: false })
-  assert.deepEqual(await knock('touched', touched.key), { kinds: [1, 3, 4, 4, 4, 4, 4, 4, 4, 4], isOpen: true })
+  assert.deepEqual(await knock('touched', randomBytes(32)), { kinds: [1], isOpen: false, session: 0 })
+  assert.deepEqual(await knock('nobody', touched.key), { kinds: [1], isOpen: false, session: 0 })
+  assert.deepEqual(await knock('touched', touched.key, { origin: `http://127.0.0.1:${PORT}` }), { kinds: [1], isOpen: false, session: 0 })
+  assert.deepEqual(await knock('touched', touched.key, { origin: 'http://elsewhere' }), { kinds: [], isOpen: false, session: 0 })
+  const whole = [1, 3, ...Array(11).fill(4), 11]
+  const first = await knock('touched', touched.key)
+  assert.deepEqual([first.kinds, first.isOpen], [whole, true])
+  const back = await knock('touched', touched.key, {}, 700, first.session)
+  assert.deepEqual([back.kinds, back.session], [[1, 3], first.session])
+  assert.deepEqual((await knock('touched', touched.key, {}, 700, first.session ^ 1)).kinds, whole)
   const [older, newer] = await Promise.all([knock('touched', touched.key, {}, 900), wait(300).then(() => knock('touched', touched.key))])
   assert.deepEqual([older.isOpen, newer.isOpen], [false, true])
-  console.log('ok: a wrong key, an unknown id and a browser are refused, the newest connection wins')
+  console.log('ok: a wrong key, an unknown id and a browser are refused, the newest connection wins, a known one costs nothing')
 
   assert.deepEqual((await knock('down', down.key)).kinds, [1, 3])
   isDown = false
   await until('the page that was down opens', () => screens.find(({ id }) => id === 'down')!.page(), 70_000)
-  assert.equal((await knock('down', down.key)).kinds.length, 10)
+  assert.deepEqual((await knock('down', down.key)).kinds.slice(0, whole.length), whole)
   assert.deepEqual((await knock('away', away.key)).kinds, [1, 3])
   console.log('ok: a page that is down opens later, one that sends us elsewhere never does')
 

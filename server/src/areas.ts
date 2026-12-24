@@ -4,34 +4,47 @@ export const HEIGHT = 1404
 export const MOST = 8
 
 const STEP = 16
+/** The display chip loses words of areas only 16 pixels wide. The last column is 48 wide. */
+const COLUMN = 32
 const ROW = WIDTH / 8
-const COLUMNS = WIDTH / STEP
+const COLUMNS = Math.floor(WIDTH / COLUMN)
 const ROWS = Math.ceil(HEIGHT / STEP)
 const MOST_BYTES = 32768
-/** Two areas become one when that costs at most this many extra steps of 16 x 16. */
-const EXTRA = 64
+/** Two areas become one when that costs at most this many extra steps of 32 x 16. */
+const EXTRA = 32
 
 export type Area = { x: number, y: number, width: number, height: number }
 /** One bit per pixel, 8 in a byte, the left one in the high bit, 1 is white. */
 export type Picture = Buffer
-export type Sending = Area & { number: number, clean: boolean, pixels: Buffer }
+/** Goes to the memory of the display chip, and `waits` there for a `Showing` or is shown at once. */
+export type Sending = Area & { kind: 'area', number: number, waits: boolean, pixels: Buffer }
+/** Shows what waits in the memory, in one go. */
+export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'refresh' | 'flash' }
+/** A large change on its way to being shown at once. The page may move on meanwhile, this does not. */
+type Round = { page: Picture, areas: readonly Area[], toSend: readonly Area[], look: Showing['look'] }
 /** What the server knows about the ink. */
 export type Ink = {
-  /** Without the areas that are under way. */
+  /** Without what is under way. */
   standing: Picture
-  /** With the areas that are under way. */
+  /** With what is under way. */
   shown: Picture
-  unknown: readonly Area[]
-  underWay: readonly Sending[]
+  /** One byte per step of 32 x 16, 1 where nobody knows what the screen shows. */
+  unknown: Uint8Array
+  underWay: readonly (Sending | Showing)[]
+  round: Round | null
+  /** Nothing of ours was ever shown. */
+  isNew: boolean
   next: number
 }
 
-/** Edges in steps of 16. `right` and `bottom` are just outside. */
+/** Edges in columns and steps. `right` and `bottom` are just outside. */
 type Box = { left: number, top: number, right: number, bottom: number }
 /** First and last changed step in a line, -1 for none. */
 type Span = readonly [first: number, last: number]
 
 const PAGE: Box = { left: 0, top: 0, right: COLUMNS, bottom: ROWS }
+/** From here on a change is shown at once, in pixels. */
+const MUCH = WIDTH * HEIGHT / 4
 
 export const blank = (): Picture => Buffer.alloc(ROW * HEIGHT, 0xff)
 
@@ -39,30 +52,36 @@ export const overlap = (a: Area, b: Area) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 const toBox = ({ x, y, width, height }: Area): Box => ({
-  left: Math.floor(x / STEP), top: Math.floor(y / STEP), right: Math.ceil((x + width) / STEP), bottom: Math.ceil((y + height) / STEP),
+  left: x / COLUMN, top: Math.floor(y / STEP), right: x + width === WIDTH ? COLUMNS : (x + width) / COLUMN, bottom: Math.ceil((y + height) / STEP),
 })
 
 /** Full width areas become strips of 128 rows. */
 const toAreas = ({ left, top, right, bottom }: Box): Area[] => {
-  const width = right - left
-  const rows = Math.floor(MOST_BYTES / (width * 2 * STEP))
+  const x = left * COLUMN
+  const width = (right === COLUMNS ? WIDTH : right * COLUMN) - x
+  const rows = Math.floor(MOST_BYTES / (width / 8 * STEP))
   return Array.from({ length: Math.ceil((bottom - top) / rows) }, (_, i) => {
     const y = (top + i * rows) * STEP
-    return { x: left * STEP, y, width: width * STEP, height: Math.min((top + (i + 1) * rows) * STEP, bottom * STEP, HEIGHT) - y }
+    return { x, y, width, height: Math.min((top + (i + 1) * rows) * STEP, bottom * STEP, HEIGHT) - y }
   })
 }
 
-/** One byte per step of 16 x 16, 1 where the pictures differ outside `taken`. */
-const differences = (a: Picture, b: Picture, taken: readonly Box[]) => {
-  const grid = new Uint8Array(COLUMNS * ROWS)
+const fill = (grid: Uint8Array, boxes: readonly Box[], value: 0 | 1) => {
+  const result = Uint8Array.from(grid)
+  for (const { left, top, right, bottom } of boxes) {
+    for (let row = top; row < bottom; row++) result.fill(value, row * COLUMNS + left, row * COLUMNS + right)
+  }
+  return result
+}
+
+/** `unknown` and every step where the pictures differ. */
+const differences = (a: Picture, b: Picture, unknown: Uint8Array) => {
+  const grid = Uint8Array.from(unknown)
   for (let y = 0; y < HEIGHT; y++) {
     const start = y * ROW
     if (a.compare(b, start, start + ROW, start, start + ROW) === 0) continue
     const line = Math.floor(y / STEP) * COLUMNS
-    for (let i = 0; i < ROW; i++) if (a[start + i] !== b[start + i]) grid[line + (i >> 1)] = 1
-  }
-  for (const { left, top, right, bottom } of taken) {
-    for (let row = top; row < bottom; row++) grid.fill(0, row * COLUMNS + left, row * COLUMNS + right)
+    for (let i = 0; i < ROW; i++) if (a[start + i] !== b[start + i]) grid[line + Math.min(i >> 2, COLUMNS - 1)] = 1
   }
   return grid
 }
@@ -132,41 +151,89 @@ export const paste = (picture: Picture, { x, y, width, height }: Area, pixels: B
 
 export const wholePage = () => toAreas(PAGE)
 
-/** A screen that just connected: nobody is sure what is on it, but it was probably `standing`. */
-export const unknownInk = (standing = blank()): Ink => ({ standing, shown: standing, unknown: wholePage(), underWay: [], next: 1 })
+export const newInk = (): Ink => ({
+  standing: blank(), shown: blank(), unknown: new Uint8Array(COLUMNS * ROWS).fill(1), underWay: [], round: null, isNew: true, next: 1,
+})
+
+/** The same screen after a dropout: what was under way may or may not have arrived. */
+export const resume = (ink: Ink): Ink => ({
+  ...ink,
+  shown: ink.standing,
+  unknown: fill(ink.unknown, [...ink.underWay, ...ink.round?.areas ?? []].map(toBox), 1),
+  underWay: [],
+  round: null,
+})
 
 export const finish = (ink: Ink, number: number): Ink => {
-  const done = ink.underWay.find((area) => area.number === number)
+  const done = ink.underWay.find((one) => one.number === number)
   if (!done) return ink
-  return { ...ink, standing: paste(ink.standing, done, done.pixels), underWay: ink.underWay.filter((area) => area !== done) }
+  const underWay = ink.underWay.filter((one) => one !== done)
+  if (done.kind === 'show') return { ...ink, underWay, standing: ink.shown, round: null }
+  return { ...ink, underWay, standing: done.waits ? ink.standing : paste(ink.standing, done, done.pixels) }
 }
 
-export const isStill = (ink: Ink) => !ink.unknown.length && !ink.underWay.length
+/** Is there something that has to be finished before the ink can rest? */
+export const isInTheMiddle = (ink: Ink) => ink.round !== null || ink.unknown.includes(1)
+
+export const isStill = (ink: Ink) => !isInTheMiddle(ink) && !ink.underWay.length
 
 /** In how many pixels two pictures differ. */
 export const countDifferent = (a: Picture, b: Picture) =>
   a.reduce((count, byte, i) => (byte === b[i] ? count : count + (byte ^ b[i]).toString(2).replaceAll('0', '').length), 0)
 
-/** What to send now so that the ink becomes `page`, and the ink after that. */
-export const plan = (ink: Ink, page: Picture): { ink: Ink, send: Sending[] } => {
-  const room = MOST - ink.underWay.length
-  if (room <= 0) return { ink, send: [] }
-  const taken = [...ink.underWay, ...ink.unknown].map(toBox)
-  const changed = boxes(differences(ink.shown, page, taken), taken, PAGE).flatMap(toAreas)
-  const send = [...ink.unknown.map((area) => ({ ...area, clean: true })), ...changed.map((area) => ({ ...area, clean: false }))]
-    .slice(0, room)
-    .map((area, i) => ({ ...area, number: (ink.next + i) % 2 ** 32, pixels: cutOut(page, area) }))
-  if (!send.length) return { ink, send }
+const numberAfter = (number: number, more: number) => (number + more) % 2 ** 32
+
+const sendAreas = (ink: Ink, page: Picture, areas: readonly Area[], waits: boolean) => {
+  const send = areas.map((area, i): Sending => ({ ...area, kind: 'area', waits, number: numberAfter(ink.next, i), pixels: cutOut(page, area) }))
+  return { send, ink: { ...ink, underWay: [...ink.underWay, ...send], next: numberAfter(ink.next, send.length) } }
+}
+
+const pasteAll = (picture: Picture, page: Picture, areas: readonly Area[]) =>
+  areas.reduce((result, area) => paste(result, area, cutOut(page, area)), picture)
+
+const around = (areas: readonly Area[]): Area => {
+  const [x, y] = [Math.min(...areas.map((area) => area.x)), Math.min(...areas.map((area) => area.y))]
+  return { x, y, width: Math.max(...areas.map((area) => area.x + area.width)) - x, height: Math.max(...areas.map((area) => area.y + area.height)) - y }
+}
+
+/** First all areas into the memory, then one `show` for all of them. */
+const goOn = (ink: Ink, round: Round): Plan => {
+  if (round.toSend.length) {
+    const room = MOST - ink.underWay.length
+    const sent = sendAreas(ink, round.page, round.toSend.slice(0, room), true)
+    return { ...sent, ink: { ...sent.ink, round: { ...round, toSend: round.toSend.slice(room) } } }
+  }
+  if (ink.underWay.length) return { ink, send: [] }
+  const show: Showing = { ...around(round.areas), kind: 'show', number: ink.next, look: round.look }
   return {
-    send,
+    send: [show],
     ink: {
-      ...ink,
-      shown: send.reduce((shown, area) => paste(shown, area, area.pixels), ink.shown),
-      unknown: ink.unknown.slice(room),
-      underWay: [...ink.underWay, ...send],
-      next: (ink.next + send.length) % 2 ** 32,
+      ...ink, underWay: [show], next: numberAfter(ink.next, 1), isNew: false,
+      shown: pasteAll(ink.shown, round.page, round.areas), unknown: fill(ink.unknown, round.areas.map(toBox), 0),
     },
   }
+}
+
+export type Plan = { ink: Ink, send: readonly (Sending | Showing)[] }
+
+/** What to send now so that the ink becomes `page`, and the ink after that. */
+export const plan = (ink: Ink, page: Picture): Plan => {
+  if (ink.round) return goOn(ink, ink.round)
+  const changes = differences(ink.shown, page, ink.unknown)
+  if (!changes.includes(1)) return { ink, send: [] }
+  const areas = boxes(changes, [], PAGE).flatMap(toAreas)
+  const isLarge = areas.reduce((sum, { width, height }) => sum + width * height, 0) > MUCH
+  if (isLarge || areas.length > MOST) {
+    if (ink.underWay.length) return { ink, send: [] }
+    const round: Round = { page, areas, toSend: areas, look: ink.isNew ? 'flash' : isLarge ? 'refresh' : 'plain' }
+    return goOn({ ...ink, round }, round)
+  }
+  const taken = ink.underWay.map(toBox)
+  const free = taken.length ? boxes(fill(changes, taken, 0), taken, PAGE).flatMap(toAreas) : areas
+  const now = free.slice(0, MOST - ink.underWay.length)
+  if (!now.length) return { ink, send: [] }
+  const sent = sendAreas(ink, page, now, false)
+  return { ...sent, ink: { ...sent.ink, shown: pasteAll(ink.shown, page, now), unknown: fill(ink.unknown, now.map(toBox), 0) } }
 }
 
 /** 1 when a pixel (blue in the low byte, then green and red) is at least half as bright as white. */

@@ -2,17 +2,17 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
-import { areaMessage, challenge, isGenuine, macOf, newNonce, read, readBackMessage, welcome } from '../src/protocol.ts'
+import { areaMessage, challenge, isGenuine, macOf, newNonce, read, readBackMessage, showMessage, welcome } from '../src/protocol.ts'
 
 const key = randomBytes(32)
 const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer) =>
-  Buffer.concat([Buffer.of(2, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
+  Buffer.concat([Buffer.of(2, 2, 7, 0, 0, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
 
 test('a hello is genuine only with the right key and the right challenge', () => {
   const [theirs, mine] = [newNonce(), newNonce()]
   const said = read(hello('kitchen', 'v1 ü', mine, macOf('screen', key, theirs, mine)))
   assert.ok(said?.kind === 'hello')
-  assert.deepEqual([said.id, said.firmware], ['kitchen', 'v1 ü'])
+  assert.deepEqual([said.session, said.id, said.firmware], [0x01000007, 'kitchen', 'v1 ü'])
   assert.ok(isGenuine(key, theirs, said))
   assert.ok(!isGenuine(randomBytes(32), theirs, said))
   assert.ok(!isGenuine(key, newNonce(), said))
@@ -20,12 +20,12 @@ test('a hello is genuine only with the right key and the right challenge', () =>
 
 test('challenge and welcome have the layout of the protocol', () => {
   const [theirs, mine] = [newNonce(), newNonce()]
-  assert.deepEqual(challenge(theirs), Buffer.concat([Buffer.of(1, 1), theirs]))
-  assert.deepEqual(welcome(key, theirs, mine), Buffer.concat([Buffer.of(3), macOf('server', key, mine, theirs)]))
+  assert.deepEqual(challenge(theirs), Buffer.concat([Buffer.of(1, 2), theirs]))
+  assert.deepEqual(welcome(0x01000007, key, theirs, mine), Buffer.concat([Buffer.of(3, 7, 0, 0, 1), macOf('server', key, mine, theirs)]))
 })
 
 test('an area is packed when that is smaller', () => {
-  const area = { number: 0x01020304, x: 16, y: 5, width: 1856, height: 128, clean: true }
+  const area = { kind: 'area' as const, number: 0x01020304, x: 16, y: 5, width: 1856, height: 128, waits: true }
   const plain = Buffer.alloc(232 * 128, 0xff)
   const message = areaMessage({ ...area, pixels: plain })
   assert.deepEqual([...message.subarray(0, 15)], [4, 4, 3, 2, 1, 16, 0, 5, 0, 64, 7, 128, 0, 1, 1])
@@ -33,7 +33,12 @@ test('an area is packed when that is smaller', () => {
   size.writeUInt32LE(plain.length)
   assert.deepEqual(lz4.uncompressSync(Buffer.concat([size, message.subarray(15)])), plain)
   const noise = randomBytes(232 * 128)
-  assert.deepEqual(areaMessage({ ...area, clean: false, pixels: noise }).subarray(13), Buffer.concat([Buffer.of(0, 0), noise]))
+  assert.deepEqual(areaMessage({ ...area, waits: false, pixels: noise }).subarray(13), Buffer.concat([Buffer.of(0, 0), noise]))
+})
+
+test('show has the layout of the protocol', () => {
+  const message = showMessage({ kind: 'show', number: 5, x: 16, y: 3, width: 1856, height: 1401, look: 'flash' })
+  assert.deepEqual([...message], [11, 5, 0, 0, 0, 16, 0, 3, 0, 64, 7, 121, 5, 2])
 })
 
 test('touch, button, done and status are read', () => {
@@ -56,5 +61,5 @@ test('broken messages are refused', () => {
   const whole = hello('kitchen', 'v1', randomBytes(32), randomBytes(32))
   for (let length = 0; length < whole.length; length++) assert.equal(read(whole.subarray(0, length)), null)
   const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6, 0, 0, 0, 0, 0], [6, 3, 1, 0, 0, 0, 0], [6, 0, 1, 0x50, 7, 0, 0], [6, 0, 1, 0, 0, 0x7c, 5], [7, 3], [7], [8, 0]]
-  for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 2), whole.subarray(2)])]) assert.equal(read(bytes), null)
+  for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 1), whole.subarray(2)])]) assert.equal(read(bytes), null)
 })

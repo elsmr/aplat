@@ -28,13 +28,18 @@ Open http://127.0.0.1:4180/pretend on the computer that runs the server. It work
 
 On the computer that runs the server, with the `id` of a screen (the pretend screen is `pretend`):
 
-- http://127.0.0.1:4180/screens/kitchen/sent.png is what the server believes the screen shows.
-- http://127.0.0.1:4180/screens/kitchen/chip.png is read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs. The screen gets nothing new while this runs.
+| Address | What it is |
+|---|---|
+| http://127.0.0.1:4180/screens/kitchen/page.png | the page now |
+| http://127.0.0.1:4180/screens/kitchen/sent.png | what the server believes the screen shows |
+| http://127.0.0.1:4180/screens/kitchen/chip.png | read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs from `sent.png`. The screen gets nothing new while this runs |
+
+`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"phase": "down", "fingers": 1, "x": 300, "y": 200, "ms": 0}]`, where `ms` is the pause before each one. `pnpm look kitchen 5` taps through the prototype for five minutes and compares the three pictures after each rest.
 
 ## Pages
 
 - A page gets 1872 x 1404 pixels. Everything at least half as bright as white becomes white, the rest black.
-- A touch arrives as a mouse, one finger only. Dragging does not scroll. Two fingers sideways turn the page: the page gets ArrowRight or ArrowLeft. The buttons arrive as ArrowLeft, ArrowRight and Escape.
+- A touch arrives as a mouse, one finger only. Dragging does not scroll. Two fingers sideways turn the page: the page gets ArrowRight or ArrowLeft, and an event `fingers` on `window` with `detail.phase` `start` or `end`. The buttons arrive as ArrowLeft, ArrowRight and Escape.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 

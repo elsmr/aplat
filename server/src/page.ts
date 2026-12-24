@@ -129,12 +129,15 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     if (phase === 'up') contents()?.sendInputEvent({ type: 'mouseLeave', x, y })
   }
 
+  const tell = (code: string) => contents()?.executeJavaScript(code).catch(() => {})
+
   return {
     contents,
     act: (act: Act) => {
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.
       if (act.kind === 'cancel') mouse('up', -1, -1)
+      if (act.kind === 'fingers') tell(`dispatchEvent(new CustomEvent('fingers', { detail: { phase: '${act.phase}' } })); 0`)
       if (act.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) contents()?.sendInputEvent({ type, keyCode: KEYS[act.which] })
     },
   }

@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { HEIGHT, MOST, WIDTH, blank, countDifferent, finish, isStill, overlap, paste, pasteColours, plan, unknownInk } from '../src/areas.ts'
-import type { Area, Ink, Picture, Sending } from '../src/areas.ts'
+import { HEIGHT, MOST, WIDTH, blank, countDifferent, finish, isStill, overlap, newInk, paste, pasteColours, plan, resume } from '../src/areas.ts'
+import type { Area, Ink, Picture, Sending, Showing } from '../src/areas.ts'
 
 const SIZE = WIDTH / 8 * HEIGHT
-const inkOf = (shown: Picture): Ink => ({ standing: shown, shown, unknown: [], underWay: [], next: 1 })
+const inkOf = (shown: Picture): Ink => ({ ...newInk(), standing: shown, shown, unknown: new Uint8Array(58 * 88), isNew: false })
 const fill = (page: Picture, area: Area, byte = 0) => paste(page, area, Buffer.alloc(area.width / 8 * area.height, byte))
 const place = ({ x, y, width, height }: Area) => ({ x, y, width, height })
-const show = (page: Picture, areas: readonly Sending[]) => areas.reduce((shown, area) => paste(shown, area, area.pixels), page)
 
 /** Repeats the same numbers for the same seed. */
 const dice = (seed: number) => {
@@ -22,32 +21,70 @@ const randomArea = (roll: (below: number) => number): Area => {
   return { x, y, width: (1 + roll(Math.min(40, 117 - x / 16))) * 16, height: 1 + roll(Math.min(500, HEIGHT - y)) }
 }
 
-test('a new screen gets the whole page, clean, at most 8 strips at a time', () => {
-  const first = plan(unknownInk(), blank())
+const finishAll = (ink: Ink) => ink.underWay.reduce((after, { number }) => finish(after, number), ink)
+
+test('a new screen gets the whole page unseen, at most 8 strips at a time, then one flash', () => {
+  const first = plan(newInk(), blank())
   assert.equal(first.send.length, MOST)
-  assert.ok(first.send.every(({ clean, width, height }) => clean && width === WIDTH && height === 128))
-  const second = plan(first.send.reduce((ink, { number }) => finish(ink, number), first.ink), blank())
+  assert.ok(first.send.every((one) => one.kind === 'area' && one.waits && one.width === WIDTH && one.height === 128))
+  const second = plan(finishAll(first.ink), blank())
   assert.deepEqual(second.send.map(place).at(-1), { x: 0, y: 1280, width: WIDTH, height: 124 })
   assert.equal(second.send.length, 3)
+  assert.deepEqual(plan(finish(second.ink, 9), blank()).send, [])
+  const third = plan(finishAll(second.ink), blank())
+  assert.deepEqual(third.send, [{ kind: 'show', number: 12, look: 'flash', x: 0, y: 0, width: WIDTH, height: HEIGHT }])
+  assert.ok(isStill(finishAll(third.ink)))
 })
 
-test('one changed pixel is one step of 16 x 16', () => {
+test('a large change waits until the ink stands still, then is shown at once with a refresh', () => {
+  const [small, large] = [{ x: 0, y: 0, width: 16, height: 16 }, { x: 160, y: 160, width: 800, height: 900 }]
+  const { ink } = plan(inkOf(blank()), fill(blank(), small))
+  const page = fill(blank(), large)
+  assert.deepEqual(plan(ink, page).send, [])
+  const loading = plan(finishAll(ink), page)
+  assert.ok(loading.send.every((one) => one.kind === 'area' && one.waits))
+  const moved = fill(page, { x: 1600, y: 0, width: 32, height: 16 })
+  const showing = plan(finishAll(loading.ink), moved)
+  assert.deepEqual(showing.send.map((one) => one.kind === 'show' && one.look), ['refresh'])
+  assert.deepEqual(plan(showing.ink, moved).send, [])
+  assert.equal(countDifferent(finishAll(showing.ink).standing, page), 0)
+  assert.deepEqual(plan(finishAll(showing.ink), moved).send.map(place), [{ x: 1600, y: 0, width: 32, height: 16 }])
+})
+
+test('many small changes are shown at once too, but without a refresh', () => {
+  const page = Array.from({ length: 9 }, (_, i) => ({ x: i * 208, y: i * 160, width: 16, height: 16 })).reduce((all, area) => fill(all, area), blank())
+  const loading = plan(inkOf(blank()), page)
+  assert.equal(loading.send.length, 8)
+  const last = plan(finishAll(loading.ink), page)
+  assert.deepEqual(plan(finishAll(last.ink), page).send.map((one) => one.kind === 'show' && one.look), ['plain'])
+})
+
+test('after a dropout only what was not done is sent again', () => {
+  const area = { x: 320, y: 320, width: 64, height: 64 }
+  const page = fill(blank(), area)
+  const { ink } = plan(inkOf(blank()), page)
+  assert.deepEqual(plan(resume(ink), page).send.map(place), [area])
+  assert.deepEqual(plan(resume(ink), blank()).send.map(place), [area])
+  assert.deepEqual(plan(resume(finishAll(ink)), page).send, [])
+})
+
+test('one changed pixel is one step of 32 x 16', () => {
   const page = blank()
   page[100 * 234 + 50] = 0xfe
-  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 400, y: 96, width: 16, height: 16 }])
+  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 384, y: 96, width: 32, height: 16 }])
 })
 
 test('the last pixel of the page counts', () => {
   const page = blank()
   page[SIZE - 1] = 0xfe
-  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 1856, y: 1392, width: 16, height: 12 }])
+  assert.deepEqual(plan(inkOf(blank()), page).send.map(place), [{ x: 1824, y: 1392, width: 48, height: 12 }])
 })
 
 test('close changes are joined, far ones are not', () => {
-  const left = { x: 160, y: 160, width: 16, height: 16 }
-  const near = fill(fill(blank(), left), { ...left, x: 208 })
-  assert.deepEqual(plan(inkOf(blank()), near).send.map(place), [{ ...left, width: 64 }])
-  const low = { x: 1600, y: 1200, width: 16, height: 16 }
+  const left = { x: 160, y: 160, width: 32, height: 16 }
+  const near = fill(fill(blank(), left), { ...left, x: 224 })
+  assert.deepEqual(plan(inkOf(blank()), near).send.map(place), [{ ...left, width: 96 }])
+  const low = { x: 1600, y: 1200, width: 32, height: 16 }
   assert.deepEqual(plan(inkOf(blank()), fill(fill(blank(), left), low)).send.map(place), [left, low])
 })
 
@@ -62,7 +99,7 @@ test('a change that goes back before it was sent is not sent', () => {
 test('a change around an area under way is sent without that area', () => {
   const middle = { x: 320, y: 320, width: 64, height: 64 }
   const { ink } = plan(inkOf(blank()), fill(blank(), middle))
-  const { send } = plan(ink, fill(blank(), { x: 304, y: 304, width: 96, height: 96 }))
+  const { send } = plan(ink, fill(blank(), { x: 288, y: 304, width: 128, height: 96 }))
   assert.equal(send.length, 4)
   assert.ok(send.every((area) => !overlap(area, middle)))
 })
@@ -86,36 +123,65 @@ test('half as bright as white is white, a little less is black', () => {
   assert.deepEqual([...page.subarray(236, 239)], [0xf0, 0x0f, 0xff])
 })
 
-test('areas under way never overlap and the ink ends at the page, with random changes and random done', () => {
-  for (let seed = 1; seed <= 40; seed++) {
+/** A screen that does what the protocol says and complains when the server does not. */
+const newScreen = () => ({ memory: Buffer.alloc(SIZE, 0x5a) as Picture, ink: Buffer.alloc(SIZE, 0x5a) as Picture })
+const obey = (screen: ReturnType<typeof newScreen>, one: Sending | Showing) => {
+  const memory = one.kind === 'area' ? paste(screen.memory, one, one.pixels) : screen.memory
+  const isSeen = one.kind === 'show' || !one.waits
+  const rows = Array.from({ length: one.height }, (_, i) => memory.subarray((one.y + i) * WIDTH / 8 + one.x / 8, (one.y + i) * WIDTH / 8 + (one.x + one.width) / 8))
+  return { memory, ink: isSeen ? paste(screen.ink, one, Buffer.concat(rows)) : screen.ink }
+}
+
+test('with random changes, random done and dropouts nothing under way overlaps and the ink ends at the page', () => {
+  const seen = { flash: 0, refresh: 0, plain: 0, dropouts: 0 }
+  for (let seed = 1; seed <= 60; seed++) {
     const roll = dice(seed)
-    let [ink, page, screen]: [Ink, Picture, Picture] = [unknownInk(), blank(), Buffer.alloc(SIZE, 0x5a)]
-    let underWay: readonly Sending[] = []
+    let [ink, page, screen] = [newInk(), blank(), newScreen()]
+    let underWay: readonly (Sending | Showing)[] = []
+    let flashes = 0
     const step = () => {
       const { ink: after, send } = plan(ink, page)
-      for (const [i, area] of send.entries()) {
-        assert.ok([...underWay, ...send.slice(0, i)].every((other) => !overlap(area, other)), `seed ${seed}`)
-        assert.ok(area.x % 16 === 0 && area.width % 16 === 0 && area.width > 0 && area.height > 0)
-        assert.ok(area.x + area.width <= WIDTH && area.y + area.height <= HEIGHT)
-        assert.ok(area.pixels.length === area.width / 8 * area.height && area.pixels.length <= 32768)
+      for (const one of send) {
+        assert.ok(underWay.every((other) => !overlap(one, other)), `seed ${seed}`)
+        assert.ok(one.x % 16 === 0 && one.width % 16 === 0 && one.width >= 32 && one.height > 0)
+        assert.ok(one.x + one.width <= WIDTH && one.y + one.height <= HEIGHT)
+        if (one.kind === 'show') {
+          assert.equal(underWay.length, 0, 'a show is alone')
+          seen[one.look]++
+          if (one.look === 'flash') flashes++
+        } else {
+          assert.ok(one.pixels.length === one.width / 8 * one.height && one.pixels.length <= 32768)
+          assert.ok(underWay.every((other) => other.kind === 'area' && other.waits === one.waits), 'nothing else moves while areas wait')
+        }
+        underWay = [...underWay, one]
       }
-      underWay = [...underWay, ...send]
       ink = after
       assert.ok(underWay.length <= MOST)
     }
     const done = () => {
-      const area = underWay[roll(underWay.length)]
-      underWay = underWay.filter((other) => other !== area)
-      screen = show(screen, [area])
-      ink = finish(ink, area.number)
+      const one = underWay[roll(underWay.length)]
+      underWay = underWay.filter((other) => other !== one)
+      screen = obey(screen, one)
+      ink = finish(ink, one.number)
       step()
     }
-    for (let i = 0; i < 60; i++) {
-      page = fill(page, randomArea(roll), [0, 255, 0xa5][roll(3)])
+    const dropOut = () => {
+      seen.dropouts++
+      screen = underWay.slice(0, roll(underWay.length + 1)).reduce(obey, screen)
+      underWay = []
+      ink = resume(ink)
       step()
-      if (roll(2) && underWay.length) done()
+    }
+    for (let i = 0; i < 80; i++) {
+      page = fill(page, roll(3) ? { x: roll(100) * 16, y: roll(1300), width: 48, height: 40 } : randomArea(roll), [0, 255, 0xa5][roll(3)])
+      step()
+      if (roll(3) && underWay.length) done()
+      if (roll(15) === 0) dropOut()
     }
     while (underWay.length) done()
-    assert.ok(screen.equals(page) && ink.standing.equals(screen) && isStill(ink), `seed ${seed}`)
+    assert.ok(screen.ink.equals(page) && screen.memory.equals(page), `seed ${seed}`)
+    assert.ok(ink.standing.equals(page) && isStill(ink), `seed ${seed}`)
+    assert.equal(flashes, 1, 'only a new screen flashes')
   }
+  assert.ok(Object.values(seen).every((count) => count > 20), JSON.stringify(seen))
 })

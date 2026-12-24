@@ -1,17 +1,19 @@
+import { randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
+import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
-import { blank, countDifferent, finish, isStill, paste, plan, unknownInk, wholePage } from './areas.ts'
+import { HEIGHT, WIDTH, blank, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
-import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, welcome } from './protocol.ts'
-import type { FromScreen, ReadBack } from './protocol.ts'
+import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
+import type { FromScreen, ReadBack, Touch } from './protocol.ts'
 import type { Screen, Settings } from './settings.ts'
-import { follow, noHand } from './touch.ts'
+import { follow, letGo, noHand, readFingers, release } from './touch.ts'
 
 const SILENT = 15_000
 /** After so many silences in a row the screen is gone. */
@@ -19,12 +21,15 @@ const SILENCES = 3
 const MOST_FOR_HELLO = 10_000
 /** Areas that finish together free room for one larger area instead of several small ones. */
 const TOGETHER = 5
+/** A second finger that comes this soon makes a gesture of the first one, and the page never hears of it. */
+const HELD = 50
 const MOST_FOR_STILL = 10_000
 const MOST_FOR_STRIP = 5000
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
-type Said = Exclude<FromScreen, { kind: 'hello' }>
+type Hello = Extract<FromScreen, { kind: 'hello' }>
+type Said = Exclude<FromScreen, Hello>
 
 const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
 
@@ -37,25 +42,30 @@ const isLocal = ({ socket, headers }: IncomingMessage, port: number) =>
 const openScreen = (screen: Screen) => {
   const say = (text: string) => log(screen.id, text)
   let picture: Picture | null = null
-  let ink = unknownInk()
+  let ink = newInk()
+  let session = 0
   let socket: WebSocket | null = null
   let hand = noHand
+  let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
   let isLooking = false
   let answer: (strip: ReadBack | null) => void = () => {}
 
   const update = () => {
     clearTimeout(soon)
-    if (!picture || !socket || (isLooking && !ink.unknown.length)) return
+    if (!picture || !socket || (isLooking && !isInTheMiddle(ink))) return
     const next = plan(ink, picture)
     ink = next.ink
-    for (const area of next.send) socket.send(areaMessage(area))
+    for (const one of next.send) socket.send(one.kind === 'area' ? areaMessage(one) : showMessage(one))
   }
   const page = openPage(screen, (newest) => { picture = newest; update() }, say)
-  const forgetHand = () => {
-    if (hand.is === 'touching') page.act({ kind: 'cancel' })
-    hand = noHand
+  const move = (next: ReturnType<typeof follow>) => {
+    if (next.hand.is !== 'held') clearTimeout(held)
+    else if (hand.is !== 'held') held = setTimeout(() => move(release(hand)), HELD)
+    hand = next.hand
+    next.acts.forEach(page.act)
   }
+  const touch = (finger: Omit<Touch, 'kind'>) => move(follow(hand, finger))
 
   const ask = (from: WebSocket, strip: Area) => new Promise<ReadBack | null>((resolve) => {
     answer = resolve
@@ -95,20 +105,31 @@ const openScreen = (screen: Screen) => {
     page: page.contents,
     sent: () => ink.standing,
     look,
-    connect: (newest: WebSocket, firmware: string) => {
+    touch,
+    /** What the page looks like when it is asked, not when it last told us. */
+    now: async () => {
+      const image = await page.contents()?.capturePage()
+      if (!image) throw new Error('The page is not open.')
+      return pasteColours(blank(), { x: 0, y: 0, width: WIDTH, height: HEIGHT }, image.toBitmap())
+    },
+    /** Goes on from the last picture when the screen was only gone for a while. */
+    connect: (newest: WebSocket, nonce: Buffer, hello: Hello) => {
+      const isKnown = session !== 0 && hello.session === session
       socket?.close(REPLACED)
       answer(null)
-      forgetHand()
+      move(letGo(hand))
+      session = isKnown ? session : randomInt(1, 2 ** 32)
+      ink = isKnown ? resume(ink) : newInk()
       socket = newest
-      ink = unknownInk(ink.standing)
-      say(`Screen connected, firmware ${JSON.stringify(firmware)}`)
+      say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
+      newest.send(welcome(session, screen.key, nonce, hello.nonce))
       update()
     },
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
       answer(null)
-      forgetHand()
+      move(letGo(hand))
       say('Screen is gone')
     },
     hear: (from: WebSocket, said: Said) => {
@@ -116,12 +137,10 @@ const openScreen = (screen: Screen) => {
       if (said.kind === 'done') {
         ink = finish(ink, said.number)
         clearTimeout(soon)
-        soon = setTimeout(update, TOGETHER)
+        soon = setTimeout(update, ink.round ? 0 : TOGETHER)
       }
       if (said.kind === 'touch') {
-        const next = follow(hand, said)
-        hand = next.hand
-        next.acts.forEach(page.act)
+        touch(said)
       }
       if (said.kind === 'read') answer(said)
       if (said.kind === 'button') page.act({ kind: 'press', which: said.which })
@@ -173,8 +192,7 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
     if (!isGenuine(known.key, nonce, said)) return refuse(`wrong key for ${known.id}`)
     clearTimeout(tooLate)
     screen = known
-    socket.send(welcome(known.key, nonce, said.nonce))
-    screen.connect(socket, said.firmware)
+    known.connect(socket, nonce, said)
   })
   socket.send(challenge(nonce))
 }
@@ -189,20 +207,30 @@ export const serve = async ({ port, screens, pretend }: Settings) => {
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
       response.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
     const isFromOtherPage = !['none', 'same-origin', undefined].includes(request.headers['sec-fetch-site'] as string | undefined)
-    if (request.method !== 'GET' || !isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
-    const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/(sent|chip)\.png$/) ?? []
+    const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
-    if (screen && what === 'sent') return answer(200, 'image/png', png(screen.sent()))
-    if (screen) {
-      return screen.look().then(
-        ({ chip, different }) => answer(200, 'image/png', png(chip), { 'x-different-pixels': different }),
-        (error: Error) => answer(503, 'text/plain', `${error.message}\n`),
-      )
+    const route = `${request.method} ${screen ? what : request.url}`
+    try {
+      if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (pretend && route === 'GET /pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
+      if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex') }))
+      if (screen && route === 'GET page.png') return answer(200, 'image/png', png(await screen.now()))
+      if (screen && route === 'GET sent.png') return answer(200, 'image/png', png(screen.sent()))
+      if (screen && route === 'GET chip.png') {
+        const { chip, different } = await screen.look()
+        return answer(200, 'image/png', png(chip), { 'x-different-pixels': different })
+      }
+      if (screen && route === 'POST touch') {
+        for (const { ms, ...finger } of readFingers(await text(request))) {
+          await wait(ms)
+          screen.touch(finger)
+        }
+        return answer(200, 'text/plain', 'Done\n')
+      }
+      answer(404, 'text/plain', 'Not here')
+    } catch (error) {
+      answer(503, 'text/plain', `${(error as Error).message}\n`)
     }
-    if (!pretend) return answer(404, 'text/plain', 'Not here')
-    if (request.url === '/pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
-    if (request.url === '/pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex') }))
-    answer(404, 'text/plain', 'Not here')
   })
 
   /** Browsers always say where they come from, a real screen never does. Each only gets its own kind. */

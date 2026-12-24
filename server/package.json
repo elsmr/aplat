@@ -5,7 +5,8 @@
   "main": "src/main.ts",
   "scripts": {
     "start": "electron .",
-    "test": "node --test 'test/*.test.ts' && electron test/live.ts"
+    "test": "node --test 'test/*.test.ts' && electron test/live.ts",
+    "look": "node test/look.ts"
   },
   "dependencies": {
     "electron": "45.8.2",
