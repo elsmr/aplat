@@ -62,6 +62,7 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
   let isLeaving = false
   let failures = 0
   let openSince = 0
+  let leftAt = 0
   let timer: NodeJS.Timeout | undefined
 
   const lost = (why: string) => {
@@ -118,7 +119,11 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
       drawAgain()
     })
     // Between two pages there is nothing worth showing, and maybe the next one never comes.
-    page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) isLeaving = true })
+    page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (!isMainFrame || isSameDocument) return
+      isLeaving = true
+      leftAt = performance.now()
+    })
     page.on('did-stop-loading', () => { if (isLeaving) drawAgain() })
     page.on('did-navigate', (_, _url, code) => { if (code >= 400) lost(`The page answered ${code}`) })
     page.on('did-fail-load', (_, code, reason, _url, isMainFrame) => { if (isMainFrame && code !== -3) lost(`The page did not load: ${reason}`) })
@@ -185,6 +190,8 @@ export const openPage = ({ id, url, panel }: Screen, show: (picture: Picture) =>
 
   return {
     contents,
+    /** It may still miss pictures or things. */
+    isFresh: () => performance.now() - leftAt < TOO_LONG,
     act: (act: Act | Press) => {
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.

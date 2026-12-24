@@ -1,6 +1,6 @@
 /** What a model of screen is like. It says nothing about what is on the picture. */
 export type Panel = {
-  /** In pixels, the width a multiple of 8. */
+  /** In pixels, the width a multiple of 8. The height too when it `listens` sometimes, because it can be turned. */
   width: number
   height: number
   dpi: number
@@ -31,6 +31,11 @@ export const panels = {
   /** The first TRMNL, 7.5 inch. Its only button wakes it, no page hears of that. */
   trmnl: {
     width: 800, height: 480, dpi: 124, shades: 2, columns: { step: 8, from: 'left' }, rows: { step: 8 },
+    touch: 'none', buttons: [], listens: 'sometimes',
+  },
+  /** The seventh generation, in its browser. Its touches stay on the device. */
+  'kindle-paperwhite-3': {
+    width: 1072, height: 1448, dpi: 300, shades: 16, columns: { step: 8, from: 'left' }, rows: { step: 8 },
     touch: 'none', buttons: [], listens: 'sometimes',
   },
 } satisfies Record<string, Panel>

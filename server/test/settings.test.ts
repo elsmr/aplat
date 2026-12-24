@@ -10,7 +10,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false, panel: panels['reterminal-e1003'] }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false, panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 }, kitchen: { kind: 'norish', access: 'norish.json' } }
@@ -26,6 +26,20 @@ test('a screen may be another model', () => {
     assert.throws(() => readSettings(text([{ ...good, model }])), /reterminal-e1003, trmnl/)
     assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model } })), /reterminal-e1003, trmnl/)
   }
+})
+
+test('a screen that fetches a picture says how often, how it hangs and which device it is', () => {
+  const small = { ...good, model: 'trmnl' }
+  const [{ every, turn, mac, panel }] = readSettings(text([{ ...small, every: 30, turn: 90, mac: '94:a9:90:00:00:01' }])).screens
+  assert.deepEqual([every, turn, mac, panel], [30, 90, '94:A9:90:00:00:01', { ...panels.trmnl, width: 480, height: 800 }])
+  for (const wrong of [{ every: 0 }, { every: 1.5 }, { every: '5' }, { every: 1441 }, { turn: 45 }, { turn: '90' }, { mac: '94a990000001' }, { mac: 5 }]) {
+    assert.throws(() => readSettings(text([{ ...small, ...wrong }])), new RegExp(`"${Object.keys(wrong)[0]}" of screen "kitchen"`))
+  }
+  for (const more of [{ every: 5 }, { turn: 0 }, { mac: '94:A9:90:00:00:01' }]) assert.throws(() => readSettings(text([{ ...good, ...more }])), /changes at once/)
+  const other = { ...small, id: 'hall', key: 'cd'.repeat(32), mac: '94:A9:90:00:00:01' }
+  assert.throws(() => readSettings(text([{ ...small, mac: '94:a9:90:00:00:01' }, other])), /same "mac"/)
+  assert.throws(() => readSettings(text([good, { ...good, id: 'hall' }])), /same key/)
+  for (const one of Object.values(panels)) assert.ok(one.width % 8 === 0 && (one.listens === 'always' || one.height % 8 === 0))
 })
 
 test('mistakes are explained without showing the key', () => {

@@ -115,9 +115,10 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
 const run = async () => {
   await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
   const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
-  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false, panel: PANEL })
+  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false, panel: PANEL, every: 15, turn: 0 as const, mac: null })
   const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
-  const small = { ...screen('small'), panel: panels.trmnl }
+  const small = { ...screen('small'), panel: { ...panels.trmnl, width: 480, height: 800 }, turn: 90 as const, mac: '94:A9:90:00:00:01' }
+  const slow = { ...screen('shadow'), panel: panels['kindle-paperwhite-3'] }
   const home = await pretendHome()
   const kitchen = await pretendNorish()
   const folder = mkdtempSync(`${tmpdir()}/live-`)
@@ -130,8 +131,14 @@ const run = async () => {
     ['kitchen', { source: norish, settings: null, access: accessTo('norish', { url: kitchen.url, key: KEY }) }],
   ])
   const allowed = readAllowed({ lamp: { from: 'house', id: 'light.lamp', can: ['switch', 'dim'] }, other: { from: 'house', id: 'light.other' }, weather: { from: 'house', id: 'weather.town' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] }, dinners: { from: 'kitchen', id: 'meals', can: ['recipe'] } }, connections)
-  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away, small], pretend: { ...screen('pretend'), url: url('storm'), home: true }, things: { connections, mayChange: true, allowed } })
+  const started = performance.now()
+  const { screens, seen } = await serve({ port: PORT, screens: [touched, down, escape, away, small, slow], pretend: { ...screen('pretend'), url: url('storm'), home: true }, things: { connections, mayChange: true, allowed } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
+
+  const slowly = () => fetch(`http://127.0.0.1:${PORT}/screens/shadow/picture.png?key=${slow.key.toString('hex')}`)
+  await until('the slow page is open', () => screens.find(({ id }) => id === 'shadow')!.page())
+  const early = await slowly()
+  assert.deepEqual([early.status, early.headers.get('retry-after')], [503, '5'])
 
   const pictureOf = async (id: string, what: string, headers = {}) => {
     const answer = await fetch(`http://127.0.0.1:${PORT}/screens/${id}/${what}.png`, { headers })
@@ -326,11 +333,25 @@ const run = async () => {
   assert.deepEqual([older.isOpen, newer.isOpen], [false, true])
   console.log('ok: a wrong key, an unknown id and a browser are refused, the newest connection wins, a known one costs nothing')
 
-  assert.deepEqual((await knock('small', small.key)).kinds.slice(0, 5), [1, 3, 4, 4, 11])
-  assert.deepEqual(await pageOf('small').executeJavaScript('[innerWidth, innerHeight]'), [800, 480])
-  const shot = nativeImage.createFromBuffer(Buffer.from(await (await fetch(`http://127.0.0.1:${PORT}/screens/small/page.png`)).arrayBuffer()))
-  assert.deepEqual(shot.getSize(), { width: 800, height: 480 })
-  console.log('ok: another model gets a page and pictures in its own size')
+  assert.deepEqual((await knock('small', small.key)).kinds, [1], 'a key that travels in the open does not open a live connection')
+  assert.deepEqual(await pageOf('small').executeJavaScript('storm = false; [innerWidth, innerHeight]'), [480, 800])
+  await wait(500)
+  const shown = async (address: string, headers = {}) => nativeImage.createFromBuffer(Buffer.from(await (await fetch(address, { headers })).arrayBuffer()))
+  const upright = await shown(`http://127.0.0.1:${PORT}/screens/small/page.png`)
+  const { api_key: token } = await (await fetch(`http://127.0.0.1:${PORT}/api/setup`, { headers: { ID: small.mac } })).json()
+  const wake = { ID: small.mac, 'Access-Token': token, 'Battery-Voltage': '3.9' }
+  const { image_url: address } = await (await fetch(`http://127.0.0.1:${PORT}/api/display`, { headers: wake })).json()
+  const turned = await shown(address, wake)
+  assert.deepEqual([upright.getSize(), turned.getSize(), seen('small')?.volts], [{ width: 480, height: 800 }, { width: 800, height: 480 }, 3.9])
+  const [before90, after90] = [upright.toBitmap(), turned.toBitmap()]
+  for (let y = 0; y < 800; y++) for (let x = 0; x < 480; x++) assert.equal(after90[(x * 800 + 799 - y) * 4], before90[(y * 480 + x) * 4])
+  console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
+
+  await wait(Math.max(0, 33_000 - (performance.now() - started)))
+  const late = await slowly()
+  assert.equal(late.status, 200)
+  assert.deepEqual(nativeImage.createFromBuffer(Buffer.from(await late.arrayBuffer())).getSize(), { width: 1072, height: 1448 })
+  console.log('ok: a page that is still loading gives no picture, one that never finishes does after a while')
 
   assert.deepEqual((await knock('down', down.key)).kinds, [1, 3])
   isDown = false

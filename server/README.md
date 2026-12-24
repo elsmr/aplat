@@ -1,6 +1,6 @@
 # Screen server
 
-Keeps one web page open per screen and sends only what changes, in black and white. Touches and buttons on the screen go back to the page.
+Keeps one web page open per screen and sends only what changes, in black and white. Touches and buttons on the screen go back to the page. Screens that wake now and then fetch a picture instead.
 
 ## Start
 
@@ -25,6 +25,21 @@ Restart the server after a change. `pnpm start <file>` reads the settings from a
 
 Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, and on a touch screen every finger counts. The left and right arrow keys and Escape are the buttons. Other computers cannot open it.
 
+## Screens that fetch a picture
+
+For the models `trmnl` and `kindle-paperwhite-3`, a screen can also have:
+
+| Setting | What it is |
+|---|---|
+| `every` | minutes between two pictures, 15 unless you say otherwise |
+| `turn` | `90`, `180` or `270` turns the picture clockwise, for a screen that hangs upright or upside down. The page gets the turned size |
+| `mac` | the address of a TRMNL device, like `94:A9:90:00:00:01`. The device gets its key by itself |
+
+- **TRMNL**: enter `http://<this computer>:4180` as the server when you connect the device to Wi-Fi. The log tells you its `mac`. The device gets the key until it has used it. To set it up again, restart the server first.
+- **Anything that shows an address**: open `http://<this computer>:4180/screens/<id>/picture.png?key=<key>`. A browser gets a new picture by itself.
+
+While the page loads there is no picture, only the answer 503. The key of such a screen travels over your network unencrypted, so it opens nothing but this picture.
+
 ## See what is on a screen
 
 On the computer that runs the server, with the `id` of a screen (the pretend screen is `pretend`):
@@ -39,7 +54,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 ## Pages
 
-- A page gets as many pixels as the model of its screen has: 1872 x 1404 on the reTerminal E1003. Everything at least half as bright as white becomes white, the rest black.
+- A page gets as many pixels as the model of its screen has: 1872 x 1404 on the reTerminal E1003. Everything at least half as bright as white becomes white, the rest black. On a model with more shades each pixel gets the nearest one.
 - One finger arrives as a mouse, once it is clear what it does. A quick tap is down and up at once, after 120 ms the page sees it pressed, and after 3 mm it is a drag, which never clicks. Dragging does not scroll.
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The buttons arrive as ArrowLeft, ArrowRight and Escape.

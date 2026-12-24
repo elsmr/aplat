@@ -12,6 +12,7 @@ import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
+import { openPictures } from './screens/picture.ts'
 import type { Screen, Settings } from './settings.ts'
 import { openThings } from './things/things.ts'
 import type { Things } from './things/things.ts'
@@ -140,6 +141,12 @@ const openScreen = (screen: Screen, home: Things | null) => {
       const { width, height } = screen.panel
       return pasteColours(screen.panel, blank(screen.panel), { x: 0, y: 0, width, height }, image.toBitmap())
     },
+    /** Null while there is no page, or while it is still loading. What hangs for ever does not count for ever. */
+    capture: async () => {
+      const contents = page.contents()
+      if (!contents || (page.isFresh() && contents.isLoading())) return null
+      return { colours: (await contents.capturePage()).toBitmap(), isFresh: page.isFresh() }
+    },
     /** Goes on from the last picture when the screen was only gone for a while. */
     connect: (newest: WebSocket, nonce: Buffer, hello: Hello) => {
       const isKnown = session !== 0 && hello.session === session
@@ -215,17 +222,21 @@ export const serve = async ({ port, screens, pretend, things }: Settings) => {
   const real = screens.map((screen) => openScreen(screen, home))
   const pretended = pretend && openScreen(pretend, home)
   const all = pretended ? [...real, pretended] : real
+  const live = real.filter(({ panel }) => panel.listens === 'always')
+  const pictures = openPictures(real.filter((screen) => !live.includes(screen)), log)
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
-      response.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
+      response.writeHead(code, { 'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
     const { origin, host, 'sec-fetch-site': site } = request.headers
     const isFromOtherPage = ![undefined, `http://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
     const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
     try {
+      const picture = await pictures.answer(request)
+      if (picture) return answer(picture.code, picture.type, picture.body, picture.more)
       if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
       if (pretend && route === 'GET /pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
       if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex'), panel: pretend.panel }))
@@ -254,11 +265,11 @@ export const serve = async ({ port, screens, pretend, things }: Settings) => {
     const { origin, host } = request.headers
     const isPretend = isLocal(request, port) && origin === `http://${host}`
     if (request.url !== '/screen' || (origin !== undefined && !isPretend)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
-    const allowed = origin === undefined ? real : pretended ? [pretended] : []
+    const allowed = origin === undefined ? live : pretended ? [pretended] : []
     sockets.handleUpgrade(request, socket, head, (connection) => meet(connection, allowed))
   })
 
   await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(port, resolve) })
   log('server', `Ready on port ${port}${pretend ? `, pretend screen on http://127.0.0.1:${port}/pretend` : ''}`)
-  return { screens: all }
+  return { screens: all, seen: pictures.seen }
 }
