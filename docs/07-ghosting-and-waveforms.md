@@ -51,11 +51,23 @@ Video uses steps of 6 pushes (`it8951/src/steps.rs`, `firmware/src/stepped.rs`):
 | Same 640x360 clip | Rate | Judged by eye |
 |---|---|---|
 | Stock table, cut off after 14 scans | 5.9 fps | |
-| Steps | 8.7 fps | clearly better picture, smoother, fewer traces but not none |
+| Steps, pixels sent at 10 MHz | 8.7 fps | clearly better picture, smoother, fewer traces but not none |
+| Steps, pixels sent at 20 MHz | 11.7 fps | |
+| Same, without the rest scan | 13.3 fps | preferred over 11.7 |
 
-## Next ideas
+Sending at 20 MHz had no errors in 1.4 MB. Answers must be read at 10 MHz or slower, or the chip hangs at startup.
 
-1. **More speed.** 7 scans allow about 12 updates/s. Sending is the limit: a frame in which everything changes takes about 120 ms (45 bands of 2.7 ms in the trace) at 4 bits per pixel and 10 MHz. Options: send only changed tiles, 2 bits per pixel, or a faster SPI clock after checking it for errors.
-2. **The traces that are left.** Possible causes: charge in the ink, or white pixels that need slightly more than 24 pushes. Try a balanced black and white pulse for the pixels that changed most.
-3. **Clean up by itself**, as Modos does: count changes per tile and refresh a tile once the picture is still.
-4. **Greys when still:** the ramp shows that greys work without a flash, so a paused video or a photo could go from black and white to greys.
+## Traces on white (judged by eye)
+
+- Pixels that were just driven white are lighter than paper that was left alone. Flipping them 15 times instead of once, or 28 or 32 pushes instead of 24, made no visible difference.
+- So a changed pixel needs a small balanced pulse to match the rest:
+
+| Pulse on the changed pixels | Result |
+|---|---|
+| None | lighter |
+| 1 black, 1 white, twice | barely visible in a test pattern, no flash; after a video a very faint dark box and some traces |
+| 2 to 6 black, then as many white | darker |
+| 10 black, 10 white | invisible in a test pattern; after a video a barely visible light box, no picture, but a clear dark flash |
+| 10 and 10, every other pixel 10 scans later | darker, and it flashes |
+
+The video now uses the short pulse as soon as the picture is still. On the last frame itself, the long pulse made no visible difference.

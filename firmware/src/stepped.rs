@@ -117,7 +117,7 @@ impl<'a> SteppedVideo<'a> {
         Ok(changed_now.iter().any(|span| !span.is_empty()))
     }
 
-    /// Gives a short pulse to the pixels that moved, so that they match those that did not.
+    /// Gives a short pulse to white pixels that moved, so that they match those that did not.
     pub fn clean(&mut self) -> Result<()> {
         let buffer = self.back_buffer();
         self.display.screen.load_into(buffer)?;
@@ -147,13 +147,6 @@ impl<'a> SteppedVideo<'a> {
             .start_engine(Engine::FIRST, buffer, self.area, scans)?;
         self.back ^= 1;
         Ok(())
-    }
-
-    /// Returns the display to draw next to the video.
-    pub fn beside(&mut self) -> Result<&mut Display> {
-        self.display.settle()?;
-        self.display.screen.load_into(self.display.buffer)?;
-        Ok(self.display)
     }
 
     /// Brings every pixel all the way to a frame.

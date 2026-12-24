@@ -6,23 +6,15 @@ const EVERY_PIXEL: u32 = 0x1111_1111;
 const LEVELS_PER_STEP: u32 = 3;
 const MOVED_BIT: u32 = 3;
 const CLEANED_WHITE: Gray = Gray(10);
-const CLEANED_BLACK: Gray = Gray(1);
-const CLEANING_PUSHES: usize = 10;
+const CLEANING: [Push; 4] = [Push::Black, Push::White, Push::Black, Push::White];
 
 /// Waveform rule in which a level means how far a pixel is from black.
 ///
-/// Black and white are the same levels as in the chip's own modes. Two more levels stand for
-/// black and white that get a pulse, after which they match pixels that never changed.
+/// Black and white are the same levels as in the chip's own modes. One more level stands for
+/// white that gets a short pulse, after which it matches white that never changed.
 pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
-    let pulse = |first, second| match scan / CLEANING_PUSHES {
-        0 => first,
-        1 => second,
-        _ => Push::Nothing,
-    };
-    match (old, new) {
-        (Gray::WHITE, CLEANED_WHITE) => return pulse(Push::Black, Push::White),
-        (Gray::BLACK, CLEANED_BLACK) => return pulse(Push::White, Push::Black),
-        _ => {}
+    if (old, new) == (Gray::WHITE, CLEANED_WHITE) {
+        return CLEANING.get(scan).copied().unwrap_or(Push::Nothing);
     }
     let (old, new) = (pushes(old), pushes(new));
     match scan < usize::from(old.abs_diff(new)) {
@@ -36,7 +28,6 @@ pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
 fn pushes(level: Gray) -> u8 {
     match level {
         CLEANED_WHITE => PUSHES_TO_WHITE,
-        CLEANED_BLACK => 0,
         Gray(level) => (level * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE),
     }
 }
@@ -49,7 +40,7 @@ pub struct Progress(u32);
 impl Progress {
     pub const WHITE: Self = Self(4 * EVERY_PIXEL);
     pub const PUSHES_PER_STEP: u16 = 6;
-    pub const PUSHES_TO_CLEAN: u16 = 2 * CLEANING_PUSHES as u16;
+    pub const PUSHES_TO_CLEAN: u16 = CLEANING.len() as u16;
 
     /// * `white` - one bit per pixel, 1 to go towards white, the first pixel in the lowest bit
     ///
@@ -67,18 +58,15 @@ impl Progress {
         halves(self.levels())
     }
 
-    /// Returns the levels like `words`, but with a pulse for pixels at rest that have moved.
+    /// Returns the levels like `words`, but with a pulse for white pixels that have moved.
     pub fn cleaning_words(self) -> [u16; 2] {
         let white = self.moved() & self.at_white();
-        let black = self.moved() & self.at_black();
-        let back_from_white = u32::from(Gray::WHITE.0 - CLEANED_WHITE.0);
-        halves(self.levels() - white * back_from_white + black * u32::from(CLEANED_BLACK.0))
+        halves(self.levels() - white * u32::from(Gray::WHITE.0 - CLEANED_WHITE.0))
     }
 
     /// Returns the pixels after a cleaning.
     pub fn cleaned(self) -> Self {
-        let at_rest = self.at_white() | self.at_black();
-        Self(self.0 & !(at_rest << MOVED_BIT))
+        Self(self.0 & !(self.at_white() << MOVED_BIT))
     }
 
     fn levels(self) -> u32 {
@@ -170,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn only_pixels_that_moved_and_rest_are_cleaned() {
+    fn only_white_pixels_that_moved_are_cleaned() {
         let went_black_and_back = [0, 0, 0, 0, 1, 1, 1, 1];
         let once = went_black_and_back
             .iter()
@@ -182,19 +170,14 @@ mod tests {
             Progress::WHITE.towards(0xFE).cleaning_words(),
             [0x9FFF, 0xFFFF]
         );
-        let black = (0..4).fold(Progress::WHITE, |pixels, _| pixels.towards(0));
-        assert_eq!(black.cleaning_words(), [0x1111, 0x1111]);
-        assert_eq!(black.cleaned().cleaning_words(), [0, 0]);
     }
 
     #[test]
     fn cleaning_is_balanced_and_leaves_the_color_alone() {
-        for (rest, cleaned) in [(15, 10), (0, 1)] {
-            assert_eq!(net_pushes(rest, cleaned), 0);
-            assert_eq!(net_pushes(cleaned, rest), 0);
-            for step in [3, 9] {
-                assert_eq!(net_pushes(cleaned, step), net_pushes(rest, step));
-            }
+        assert_eq!(net_pushes(15, 10), 0);
+        assert_eq!(net_pushes(10, 15), 0);
+        for step in [0, 3, 9] {
+            assert_eq!(net_pushes(10, step), net_pushes(15, step));
         }
     }
 

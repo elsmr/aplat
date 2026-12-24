@@ -28,14 +28,8 @@ const VIDEO_FPS: u32 = 25;
 const FRAME_BYTES: usize = 640 * 360 / 8;
 static WHITE_FRAME: [u8; FRAME_BYTES] = [0xFF; FRAME_BYTES];
 const FULL: Scans = Scans::new(26).unwrap();
-const TIMER: Digits = Digits {
-    x: 1360,
-    y: 540,
-    count: 1,
-    block: 40,
-};
-const COUNTDOWN: u32 = 5;
-const PAUSE_MS: u32 = 4000;
+const FRAME_MS: u32 = 2000;
+const WHITE_MS: u32 = 5000;
 const LABEL: Digits = Digits {
     x: 896,
     y: 860,
@@ -87,16 +81,14 @@ fn play_in_steps(display: &mut Display, pixels: &mut [Progress], scans: Scans) -
     let mut video = SteppedVideo::start(display, VIDEO_AREA, pixels, scans)?;
     play(|frame| video.step(frame).map(|_| ()))?;
     let last = &VIDEO[VIDEO.len() - FRAME_BYTES..];
-    [last, &WHITE_FRAME].into_iter().try_for_each(|frame| {
-        while video.step(frame)? {}
-        (0..=COUNTDOWN).rev().try_for_each(|left| {
-            Delay::new().delay_millis(1000);
-            show_number(video.beside()?, TIMER, left)
-        })?;
-        video.clean()?;
-        Delay::new().delay_millis(PAUSE_MS);
-        Ok(())
-    })
+    [(last, FRAME_MS), (&WHITE_FRAME, WHITE_MS)]
+        .into_iter()
+        .try_for_each(|(frame, pause)| {
+            while video.step(frame)? {}
+            video.clean()?;
+            Delay::new().delay_millis(pause);
+            Ok(())
+        })
 }
 
 fn play(mut draw: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
