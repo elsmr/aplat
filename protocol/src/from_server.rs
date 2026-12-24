@@ -11,8 +11,28 @@ pub const MAX_FROM_SERVER: usize = 1 + PICTURE_FIELDS + MAX_BITS;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FromServer<'a> {
     Challenge(Nonce),
-    Welcome(Proof),
+    Welcome {
+        session: u32,
+        proof: Proof,
+    },
     Area(Picture<'a>),
+    /// Brings what waits in an area to the panel.
+    Show {
+        number: u32,
+        area: Area,
+        look: Look,
+    },
+    ReadBack(Area),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Look {
+    /// Moves only pixels that change.
+    Plain,
+    /// Moves the others away and back too, against traces.
+    Refresh,
+    /// Goes to black and to white first.
+    Flash,
 }
 
 /// Black and white pixels for a part of the page.
@@ -21,8 +41,8 @@ pub struct Picture<'a> {
     pub number: u32,
     /// Always within the page, with x and width in multiples of 16.
     pub area: Area,
-    /// Whether the area flashes first, against traces.
-    pub is_clean: bool,
+    /// Whether the area only goes to the memory of the display chip.
+    pub waits: bool,
     is_packed: bool,
     data: &'a [u8],
 }
@@ -45,11 +65,27 @@ impl<'a> FromServer<'a> {
                 .map(Self::Challenge)
                 .map_err(|_| Invalid::Message),
             [1, version, ..] => Err(Invalid::Version(*version)),
-            [3, proof @ ..] => proof
-                .try_into()
-                .map(Self::Welcome)
-                .map_err(|_| Invalid::Message),
+            [3, s0, s1, s2, s3, proof @ ..] => Ok(Self::Welcome {
+                session: u32::from_le_bytes([*s0, *s1, *s2, *s3]),
+                proof: proof.try_into().map_err(|_| Invalid::Message)?,
+            }),
             [4, picture @ ..] => Picture::parse(picture).map(Self::Area),
+            [9, area @ ..] => {
+                let area = parse_area(area.try_into().map_err(|_| Invalid::Message)?)?;
+                match bits_size(area) {
+                    ..=MAX_BITS => Ok(Self::ReadBack(area)),
+                    _ => Err(Invalid::Area(area)),
+                }
+            }
+            [11, n0, n1, n2, n3, area @ .., look] => Ok(Self::Show {
+                number: u32::from_le_bytes([*n0, *n1, *n2, *n3]),
+                area: parse_area(area.try_into().map_err(|_| Invalid::Message)?)?,
+                look: match look {
+                    1 => Look::Refresh,
+                    2 => Look::Flash,
+                    _ => Look::Plain,
+                },
+            }),
             _ => Err(Invalid::Message),
         }
     }
@@ -60,35 +96,15 @@ impl<'a> Picture<'a> {
         let (fields, data) = fields
             .split_first_chunk::<PICTURE_FIELDS>()
             .ok_or(Invalid::Message)?;
-        let &[
-            n0,
-            n1,
-            n2,
-            n3,
-            x0,
-            x1,
-            y0,
-            y1,
-            w0,
-            w1,
-            h0,
-            h1,
-            look,
-            packing,
-        ] = fields;
-        let area = Area {
-            x: u16::from_le_bytes([x0, x1]),
-            y: u16::from_le_bytes([y0, y1]),
-            width: u16::from_le_bytes([w0, w1]),
-            height: u16::from_le_bytes([h0, h1]),
-        };
-        if !is_on_page(area) || bits_size(area) > MAX_BITS {
+        let &[n0, n1, n2, n3, ref area @ .., look, packing] = fields;
+        let area = parse_area(area)?;
+        if bits_size(area) > MAX_BITS {
             return Err(Invalid::Area(area));
         }
         Ok(Self {
             number: u32::from_le_bytes([n0, n1, n2, n3]),
             area,
-            is_clean: look == 1,
+            waits: look == 1,
             is_packed: match packing {
                 0 => false,
                 1 => true,
@@ -98,7 +114,7 @@ impl<'a> Picture<'a> {
         })
     }
 
-    /// * `room` - for at least `MAX_BITS`
+    /// * `room` - for all pixels of the area, `MAX_BITS` at most
     ///
     /// Returns rows of eight pixels per byte, the left one in the high bit, 1 for white.
     pub fn unpack<'r>(&self, room: &'r mut [u8]) -> Result<&'r [u8], Invalid> {
@@ -117,6 +133,17 @@ impl<'a> Picture<'a> {
         };
         is_full.then_some(&*bits).ok_or(Invalid::Pixels)
     }
+}
+
+fn parse_area(bytes: &[u8; 8]) -> Result<Area, Invalid> {
+    let &[x0, x1, y0, y1, w0, w1, h0, h1] = bytes;
+    let area = Area {
+        x: u16::from_le_bytes([x0, x1]),
+        y: u16::from_le_bytes([y0, y1]),
+        width: u16::from_le_bytes([w0, w1]),
+        height: u16::from_le_bytes([h0, h1]),
+    };
+    is_on_page(area).then_some(area).ok_or(Invalid::Area(area))
 }
 
 fn is_on_page(area: Area) -> bool {
@@ -143,6 +170,8 @@ mod tests {
         width: 32,
         height: 5,
     };
+
+    const AREA_BYTES: [u8; 8] = [16, 0, 3, 0, 32, 0, 5, 0];
 
     fn message(area: Area, look: u8, packing: u8, data: &[u8]) -> Vec<u8> {
         let numbers = [area.x, area.y, area.width, area.height].map(u16::to_le_bytes);
@@ -171,7 +200,7 @@ mod tests {
             panic!("no area");
         };
         assert_eq!(
-            (picture.number, picture.area, picture.is_clean),
+            (picture.number, picture.area, picture.waits),
             (9, AREA, false)
         );
         assert_eq!(unpacked(&plain).as_ref(), Ok(&pixels));
@@ -179,12 +208,12 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_look_is_plain() {
-        let is_clean = |look| match FromServer::parse(&message(AREA, look, 0, &[0; 20])) {
-            Ok(FromServer::Area(picture)) => picture.is_clean,
+    fn an_area_with_an_unknown_look_does_not_wait() {
+        let waits = |look| match FromServer::parse(&message(AREA, look, 0, &[0; 20])) {
+            Ok(FromServer::Area(picture)) => picture.waits,
             other => panic!("{other:?}"),
         };
-        assert_eq!([0, 1, 2, 255].map(is_clean), [false, true, false, false]);
+        assert_eq!([0, 1, 2, 255].map(waits), [false, true, false, false]);
     }
 
     #[test]
@@ -245,7 +274,9 @@ mod tests {
     fn every_cut_message_is_refused() {
         let whole = [
             [&[1, VERSION][..], &[5; 32]].concat(),
-            [&[3][..], &[5; 32]].concat(),
+            [&[3][..], &[5; 36]].concat(),
+            [&[9][..], &AREA_BYTES].concat(),
+            [&[11, 9, 0, 0, 0][..], &AREA_BYTES, &[1]].concat(),
             message(AREA, 0, 0, &[0; 20]),
             message(AREA, 0, 1, &lz4_flex::block::compress(&[0; 20])),
         ];
@@ -260,9 +291,38 @@ mod tests {
     }
 
     #[test]
+    fn shows_and_reads_an_area() {
+        let show = |look| [&[11, 9, 0, 0, 0][..], &AREA_BYTES, &[look]].concat();
+        let looks = [0, 1, 2, 9].map(|look| match FromServer::parse(&show(look)) {
+            Ok(FromServer::Show {
+                number: 9,
+                area: AREA,
+                look,
+            }) => look,
+            other => panic!("{other:?}"),
+        });
+        assert_eq!(
+            looks,
+            [Look::Plain, Look::Refresh, Look::Flash, Look::Plain]
+        );
+        assert_eq!(
+            FromServer::parse(&[&[9][..], &AREA_BYTES].concat()),
+            Ok(FromServer::ReadBack(AREA))
+        );
+    }
+
+    #[test]
+    fn shows_a_whole_page_but_reads_only_a_strip() {
+        let page = [0, 0, 0, 0, 0x50, 0x07, 0x7C, 0x05];
+        let show = [&[11, 9, 0, 0, 0][..], &page, &[2]].concat();
+        assert!(FromServer::parse(&show).is_ok());
+        assert!(FromServer::parse(&[&[9][..], &page].concat()).is_err());
+    }
+
+    #[test]
     fn another_version_is_named() {
-        let message = [&[1, 2][..], &[0; 40]].concat();
-        assert_eq!(FromServer::parse(&message), Err(Invalid::Version(2)));
+        let message = [&[1, 1][..], &[0; 40]].concat();
+        assert_eq!(FromServer::parse(&message), Err(Invalid::Version(1)));
     }
 
     #[test]

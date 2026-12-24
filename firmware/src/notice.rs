@@ -1,74 +1,46 @@
-use embedded_graphics::{
-    geometry::{OriginDimensions, Point},
-    image::GetPixel,
-    mono_font::{MonoFont, ascii::FONT_10X20},
-    pixelcolor::BinaryColor,
-};
 use it8951::Area;
+use protocol::{FromServer, Notice, Picture};
 
-use crate::{canvas::Canvas, page::Frame};
+/// Rows of the widest picture that are packed together.
+pub const MAX_PART: usize = TEXT.width as usize / 8 * 16;
 
-const FONT: MonoFont = FONT_10X20;
-const SCALE: u16 = 3;
-const LETTER_WIDTH: u16 = FONT.character_size.width as u16 * SCALE;
 const TEXT: Area = Area {
-    x: 192,
-    y: 660,
-    width: 1488,
-    height: FONT.character_size.height as u16 * SCALE,
+    x: 112,
+    y: 585,
+    width: 1648,
+    height: 266,
 };
 const SIGN: Area = Area {
-    x: 1792,
-    y: 16,
-    width: 64,
-    height: 64,
+    x: 784,
+    y: 33,
+    width: 304,
+    height: 27,
 };
 
-/// Fills a frame with one line of text in the middle of the page.
-///
-/// * `text` - at most 49 letters of ASCII
-pub fn write(frame: &mut Frame, text: &str) {
-    let mut canvas = blank(frame, TEXT);
-    let glyphs = FONT.image.size().width as u16 / FONT.character_size.width as u16;
-    let from = TEXT.width.saturating_sub(text.len() as u16 * LETTER_WIDTH) / 2;
-    text.chars()
-        .zip((from..TEXT.width - LETTER_WIDTH).step_by(LETTER_WIDTH.into()))
-        .for_each(|(letter, x)| {
-            let index = FONT.glyph_mapping.index(letter) as u16;
-            let (column, row) = (index % glyphs, index / glyphs);
-            let letter = Area {
-                x,
-                y: 0,
-                width: LETTER_WIDTH,
-                height: TEXT.height,
-            };
-            canvas.draw(letter, |x, y| {
-                let x = column * FONT.character_size.width as u16 + x / SCALE;
-                let y = row * FONT.character_size.height as u16 + y / SCALE;
-                FONT.image.pixel(Point::new(x.into(), y.into())) == Some(BinaryColor::On)
-            });
-        });
+/// Returns where a notice is on the page.
+pub const fn area(notice: Notice) -> Area {
+    match notice {
+        Notice::Sign => SIGN,
+        _ => TEXT,
+    }
 }
 
-/// Fills a frame with a small exclamation mark for the corner of the page.
-pub fn write_sign(frame: &mut Frame) {
-    let mut canvas = blank(frame, SIGN);
-    let part = |x, y, width, height| Area {
-        x,
-        y,
-        width,
-        height,
+/// Returns the pixels of a notice, packed from top to bottom.
+pub fn parts(notice: Notice) -> impl Iterator<Item = Picture<'static>> {
+    let mut packed: &'static [u8] = match notice {
+        Notice::Setup => include_bytes!("../notices/setup.areas"),
+        Notice::Connecting => include_bytes!("../notices/connecting.areas"),
+        Notice::Wifi => include_bytes!("../notices/wifi.areas"),
+        Notice::Server => include_bytes!("../notices/server.areas"),
+        Notice::Sign => include_bytes!("../notices/sign.areas"),
     };
-    canvas.fill(part(8, 8, 48, 48), 24, true);
-    canvas.fill(part(29, 17, 6, 18), 3, false);
-    canvas.fill(part(29, 40, 6, 6), 3, false);
-}
-
-fn blank(frame: &mut Frame, area: Area) -> Canvas<'_> {
-    frame.area = area;
-    frame.is_clean = false;
-    frame.ticket = None;
-    let mut canvas = Canvas::new(&mut frame.bits, area.width);
-    canvas.clear();
-    canvas
+    core::iter::from_fn(move || {
+        let (&size, rest) = packed.split_first_chunk()?;
+        let (message, rest) = rest.split_at_checked(u16::from_le_bytes(size).into())?;
+        packed = rest;
+        match FromServer::parse(message) {
+            Ok(FromServer::Area(picture)) => Some(picture),
+            _ => None,
+        }
+    })
 }

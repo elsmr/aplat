@@ -25,6 +25,15 @@ const PRIMER: Area = Area {
     height: 32,
 };
 
+/// Waveform that the engines follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Table {
+    /// The chip's own fast black and white.
+    Stock,
+    /// What `use_table` stored last.
+    Own,
+}
+
 /// Screen with its origin at the top left, showing only black and white.
 pub struct Display {
     pub(crate) screen: Screen,
@@ -143,13 +152,13 @@ impl Display {
     /// Returns whether the chip stored the table.
     pub fn use_table(&mut self, rule: impl Fn(Gray, Gray, usize) -> Push + Copy) -> Result<bool> {
         self.settle()?;
-        let own = self.stock_table + OWN_TABLE_OFFSET;
+        let own = self.address(Table::Own);
         self.screen.write_memory(own, table(TABLE_SCANS, rule))?;
         let mut stored = [0; TABLE_SCANS * 32];
         self.screen.read_memory(own, &mut stored)?;
         let is_stored = table(TABLE_SCANS, rule).eq(stored);
         if is_stored {
-            self.screen.follow_table(own)?;
+            self.follow(Table::Own)?;
         }
         Ok(is_stored)
     }
@@ -157,7 +166,19 @@ impl Display {
     /// Goes back to the chip's own table.
     pub fn use_stock_table(&mut self) -> Result<()> {
         self.settle()?;
-        self.screen.follow_table(self.stock_table)
+        self.follow(Table::Stock)
+    }
+
+    /// Changes the waveform; all engines have to be idle.
+    pub(crate) fn follow(&mut self, table: Table) -> Result<()> {
+        self.screen.follow_table(self.address(table))
+    }
+
+    const fn address(&self, table: Table) -> u32 {
+        match table {
+            Table::Stock => self.stock_table,
+            Table::Own => self.stock_table + OWN_TABLE_OFFSET,
+        }
     }
 
     /// Waits until nothing on the screen changes any more.

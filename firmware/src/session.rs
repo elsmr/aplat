@@ -10,19 +10,21 @@ use embassy_net::{
 use embassy_sync::{
     blocking_mutex::raw::{CriticalSectionRawMutex, NoopRawMutex},
     channel::Channel,
+    pipe::Pipe,
     signal::Signal,
     zerocopy_channel::Sender,
 };
 use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
 use embedded_io_async::{ErrorType, Read, Write};
 use esp_hal::rng::Rng;
+use it8951::Area;
 use log::info;
 use protocol::{
-    Bytes, FromServer, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touch,
+    Bytes, FromServer, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touch, Trouble,
 };
 
 use crate::{
-    page::{Frame, Ticket},
+    page::{Frame, Order, Ticket},
     wifi,
 };
 
@@ -32,7 +34,8 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(8);
 const LONGEST_SILENCE: Duration = Duration::from_secs(45);
 /// For what a person does, which has to reach the network sooner than the rest.
 const ACKNOWLEDGE_WITHIN: Duration = Duration::from_secs(5);
-const JOIN_WITHIN: Duration = Duration::from_secs(20);
+/// Short enough to know what to tell after 15 seconds.
+const JOIN_WITHIN: Duration = Duration::from_secs(12);
 const STATUS_EVERY: Duration = Duration::from_secs(60);
 const LONGEST_CONTROL: usize = 125;
 const REQUEST: [&str; 3] = [
@@ -47,12 +50,19 @@ const LONGEST_ANSWER: usize = 1024;
 pub type Frames = Sender<'static, CriticalSectionRawMutex, Frame>;
 /// Room for every area that can be under way, and some touches.
 pub type Events = Channel<CriticalSectionRawMutex, Event, 32>;
+/// Pixels from the display chip, a little at a time.
+pub type Copied = Pipe<CriticalSectionRawMutex, 512>;
 
 /// Something that the server wants to know.
 #[derive(Clone, Copy, Debug)]
 pub enum Event {
     Done(Ticket),
     Input(ToServer<'static>),
+    /// The pixels of this area follow in `Copied`, for the connection with this number.
+    Read {
+        connection: u32,
+        area: Area,
+    },
 }
 
 /// Why there is no connection.
@@ -63,19 +73,17 @@ pub enum Lost {
     Refused,
     WrongKey,
     Silent,
+    /// The network did not take what was sent.
+    Unanswered,
     Closed,
     Invalid(Invalid),
 }
 
 impl Lost {
-    pub const fn text(self) -> &'static str {
+    pub const fn trouble(self) -> Trouble {
         match self {
-            Self::NoWifi => "Cannot join the Wi-Fi",
-            Self::NoServer => "Cannot reach the server",
-            Self::Refused => "The server does not know this screen",
-            Self::WrongKey => "The server has another key",
-            Self::Silent | Self::Closed => "Lost the server",
-            Self::Invalid(_) => "The server speaks another language",
+            Self::NoWifi => Trouble::NoWifi,
+            _ => Trouble::NoServer,
         }
     }
 }
@@ -102,26 +110,29 @@ impl Buffers {
 }
 
 pub struct Session<'a> {
-    pub number: u32,
+    pub connection: u32,
+    /// Number that the server gave; it changes with a new welcome.
+    pub session: &'a mut u32,
     pub stack: Stack<'static>,
     pub settings: &'a Settings<'a>,
     pub frames: &'a mut Frames,
     pub events: &'a Events,
+    pub copied: &'a Copied,
 }
 
 impl Session<'_> {
     /// Connects and serves the server until the connection is lost.
     ///
     /// * `welcomed` - called once both sides know each other
-    pub async fn run(self, buffers: &mut Buffers, welcomed: impl FnOnce()) -> Lost {
+    pub async fn run(self, buffers: &mut Buffers, welcomed: impl AsyncFnOnce()) -> Lost {
         let Err(lost) = self.serve(buffers, welcomed).await;
         lost
     }
 
     async fn serve(
-        self,
+        mut self,
         buffers: &mut Buffers,
-        welcomed: impl FnOnce(),
+        welcomed: impl AsyncFnOnce(),
     ) -> Result<Infallible, Lost> {
         let Buffers {
             from_network,
@@ -149,18 +160,19 @@ impl Session<'_> {
             .await
             .unwrap_or(Err(Lost::Silent))?;
         self.events.clear();
-        welcomed();
+        welcomed().await;
         info!("connected");
 
         let Self {
-            number,
+            connection,
             frames,
             events,
+            copied,
             ..
         } = self;
         let (Either3::First(end) | Either3::Second(end) | Either3::Third(end)) = select3(
-            receive(&mut reader, message, frames, number),
-            send(&mut writer, events, &pong, number),
+            receive(&mut reader, message, frames, connection),
+            send(&mut writer, events, copied, &pong, connection),
             watch(&heard),
         )
         .await;
@@ -183,7 +195,7 @@ impl Session<'_> {
 
     /// Opens the WebSocket, then lets both sides prove that they have the key.
     async fn greet(
-        &self,
+        &mut self,
         reader: &mut Reader<'_>,
         writer: &mut TcpWriter<'_>,
         buffer: &mut [u8],
@@ -203,6 +215,7 @@ impl Session<'_> {
         };
         let screen = random();
         let hello = ToServer::Hello {
+            session: *self.session,
             id,
             firmware: FIRMWARE,
             nonce: screen,
@@ -210,8 +223,13 @@ impl Session<'_> {
         };
         send_message(writer, hello).await?;
         match reader.next(buffer).await {
-            Ok(FromServer::Welcome(proof)) if key.is_server(&server, &screen, &proof) => Ok(()),
-            Ok(FromServer::Welcome(_)) => Err(Lost::WrongKey),
+            Ok(FromServer::Welcome { session, proof })
+                if key.is_server(&server, &screen, &proof) =>
+            {
+                *self.session = session;
+                Ok(())
+            }
+            Ok(FromServer::Welcome { .. }) => Err(Lost::WrongKey),
             Err(Lost::Closed) => Err(Lost::Refused),
             Ok(_) => Err(Invalid::Message.into()),
             Err(lost) => Err(lost),
@@ -294,20 +312,28 @@ async fn receive(
     reader: &mut Reader<'_>,
     buffer: &mut [u8],
     frames: &mut Frames,
-    session: u32,
+    connection: u32,
 ) -> Result<Infallible, Lost> {
     loop {
-        let FromServer::Area(picture) = reader.next(buffer).await? else {
-            return Err(Invalid::Message.into());
-        };
+        let message = reader.next(buffer).await?;
         let mut frame = frames.send().await;
-        picture.unpack(&mut frame.bits)?;
-        frame.area = picture.area;
-        frame.is_clean = picture.is_clean;
-        frame.ticket = Some(Ticket {
-            session,
-            number: picture.number,
-        });
+        let (order, area, number) = match message {
+            FromServer::Area(picture) => {
+                picture.unpack(&mut frame.bits)?;
+                let order = if picture.waits {
+                    Order::Wait
+                } else {
+                    Order::Change
+                };
+                (order, picture.area, picture.number)
+            }
+            FromServer::Show { number, area, look } => (Order::Show(look), area, number),
+            FromServer::ReadBack(area) => (Order::ReadBack, area, 0),
+            _ => return Err(Invalid::Message.into()),
+        };
+        frame.order = order;
+        frame.area = area;
+        frame.ticket = Ticket { connection, number };
         frame.send_done();
     }
 }
@@ -315,8 +341,9 @@ async fn receive(
 async fn send(
     writer: &mut TcpWriter<'_>,
     events: &Events,
+    copied: &Copied,
     pong: &Signal<NoopRawMutex, Bytes>,
-    session: u32,
+    connection: u32,
 ) -> Result<Infallible, Lost> {
     let mut status = Ticker::every(STATUS_EVERY);
     loop {
@@ -328,11 +355,15 @@ async fn send(
                     in_time(writer.flush()).await?;
                 }
             }
-            Either3::Second(Event::Done(ticket)) if ticket.session == session => {
+            Either3::Second(Event::Done(ticket)) if ticket.connection == connection => {
                 let number = ticket.number;
                 send_message(writer, ToServer::Done { number }).await?
             }
-            Either3::Second(Event::Done(_)) => {}
+            Either3::Second(Event::Read {
+                connection: asked,
+                area,
+            }) if asked == connection => send_copied(writer, area, copied).await?,
+            Either3::Second(Event::Done(_) | Event::Read { .. }) => {}
             Either3::Third(()) => send_message(writer, state()).await?,
         }
     }
@@ -362,30 +393,64 @@ async fn send_message(writer: &mut TcpWriter<'_>, message: ToServer<'_>) -> Resu
     send_frame(writer, FrameType::Binary(false), &bytes).await
 }
 
-/// Sends header and payload in one packet.
 async fn send_frame(
     writer: &mut TcpWriter<'_>,
     frame_type: FrameType,
     payload: &[u8],
 ) -> Result<(), Lost> {
+    start_frame(writer, frame_type, payload, payload.len())
+        .await
+        .map(|_| ())
+}
+
+/// Passes pixels of the display chip on while it reads them.
+async fn send_copied(writer: &mut TcpWriter<'_>, area: Area, copied: &Copied) -> Result<(), Lost> {
+    let start = ToServer::Read(area).to_bytes().ok_or(Invalid::Message)?;
+    let size = start.len() + usize::from(area.width / 8) * usize::from(area.height);
+    let header = start_frame(writer, FrameType::Binary(false), &start, size).await?;
+    let (mut sent, mut room) = (start.len(), [0; 256]);
+    while sent < size {
+        let most = room.len().min(size - sent);
+        let count = with_timeout(ANSWER_WITHIN, copied.read(&mut room[..most]))
+            .await
+            .map_err(|_| Lost::Silent)?;
+        header.mask(&mut room[..count], sent);
+        in_time(writer.write_all(&room[..count])).await?;
+        sent += count;
+    }
+    Ok(())
+}
+
+/// Sends a header and the start of a payload in one packet.
+///
+/// * `size` - of the whole payload
+///
+/// Returns the header, to mask the rest with.
+async fn start_frame(
+    writer: &mut TcpWriter<'_>,
+    frame_type: FrameType,
+    start: &[u8],
+    size: usize,
+) -> Result<FrameHeader, Lost> {
     let header = FrameHeader {
         frame_type,
-        payload_len: payload.len() as u64,
+        payload_len: size as u64,
         mask_key: Some(Rng::new().random()),
     };
     let mut packet = [0; FrameHeader::MAX_LEN + MAX_TO_SERVER];
-    let start = header.serialize(&mut packet).map_err(|_| Lost::Closed)?;
-    let end = start + payload.len();
-    let body = &mut packet[start..end];
-    body.copy_from_slice(payload);
+    let from = header.serialize(&mut packet).map_err(|_| Lost::Closed)?;
+    let end = from + start.len();
+    let body = &mut packet[from..end];
+    body.copy_from_slice(start);
     header.mask(body, 0);
-    in_time(writer.write_all(&packet[..end])).await
+    in_time(writer.write_all(&packet[..end])).await?;
+    Ok(header)
 }
 
 async fn in_time<E>(sent: impl Future<Output = Result<(), E>>) -> Result<(), Lost> {
     with_timeout(ACKNOWLEDGE_WITHIN, sent)
         .await
-        .map_err(|_| Lost::Silent)?
+        .map_err(|_| Lost::Unanswered)?
         .map_err(|_| Lost::Closed)
 }
 

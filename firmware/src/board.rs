@@ -21,9 +21,11 @@ use static_cell::StaticCell;
 use crate::{touch::Touch, trace::Recorder};
 
 /// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
-const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
+pub const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
 /// Fast enough for commands and slow enough to read the answers.
 pub const COMMAND_CLOCK: Rate = Rate::from_mhz(10);
+/// Slow enough for long answers.
+pub const READ_CLOCK: Rate = Rate::from_mhz(4);
 const LOG_BAUD: u32 = 460_800;
 /// Longer than the screen may take to answer and than any single update.
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -149,12 +151,16 @@ pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
         .expect("SPI clock out of range");
 }
 
-/// Runs the clock faster for a load of pixels, then back at the speed for commands.
-pub fn load_fast(screen: &mut Screen, load: impl FnOnce(&mut Screen) -> Result<()>) -> Result<()> {
-    set_spi_clock(screen, PIXEL_CLOCK);
-    let loaded = load(screen);
+/// Runs the clock at another speed for a transfer, then back at the speed for commands.
+pub fn at_clock(
+    screen: &mut Screen,
+    clock: Rate,
+    transfer: impl FnOnce(&mut Screen) -> Result<()>,
+) -> Result<()> {
+    set_spi_clock(screen, clock);
+    let result = transfer(screen);
     set_spi_clock(screen, COMMAND_CLOCK);
-    loaded
+    result
 }
 
 fn spi_config(clock: Rate) -> SpiConfig {

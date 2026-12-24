@@ -1,21 +1,23 @@
-//! What a screen and the server say to each other, version 1.
+//! What a screen and the server say to each other, version 2.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
 mod from_server;
 mod key;
+mod notice;
 mod settings;
 mod to_server;
 mod touch;
 
-pub use from_server::{FromServer, Invalid, MAX_BITS, MAX_FROM_SERVER, Picture};
+pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
+pub use notice::{Notice, Trouble, notice};
 pub use settings::{MAX_SETTINGS, Settings};
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Touch, touch_between};
 
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

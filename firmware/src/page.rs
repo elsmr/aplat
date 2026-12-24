@@ -1,72 +1,80 @@
 use embassy_time::{Duration, Instant};
-use it8951::{Area, Engine, Scans};
-use protocol::MAX_BITS;
+use esp_hal::time::Rate;
+use it8951::{Area, Engine, Scans, refresh};
+use protocol::{Look, MAX_BITS, Notice};
 
 use crate::{
-    board::{Board, Result, load_fast},
-    display::{Display, WHOLE, WIDTH, mirrored, mirrored_bits},
+    board::{Board, COMMAND_CLOCK, PIXEL_CLOCK, READ_CLOCK, Result, at_clock},
+    display::{Display, Table, WHOLE, WIDTH, mirrored, mirrored_bits},
+    notice,
 };
 
 const ENGINES: usize = Engine::COUNT as usize;
 /// 24 pushes and two scans of rest, like the chip's own fast mode.
 const FULL: Scans = Scans::new(26).unwrap();
 /// Nearly the time an engine needs for that.
-const FULL_TIME: Duration = Duration::from_millis(300);
+const FULL_TIME: Duration = Duration::from_millis(305);
 const LOOK_AGAIN: Duration = Duration::from_millis(2);
 /// Much longer than an engine needs; then the device restarts, to take the voltage off the panel.
 const PATIENCE: Duration = Duration::from_secs(2);
-/// Then the voltage comes off the panel.
-const REST_AFTER: Duration = Duration::from_secs(5);
+/// Then the voltage comes off the panel. It takes 0.15 seconds to come back.
+const REST_AFTER: Duration = Duration::from_secs(20);
 
-/// Black and white pixels on their way from the network to the panel.
+/// What to do with a part of the page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Load the pixels and show them.
+    Change,
+    /// Only load the pixels.
+    Wait,
+    /// Show the pixels that were loaded before.
+    Show(Look),
+    /// Tell what the display chip has in its memory.
+    ReadBack,
+}
+
+/// Order from the network for the display.
 pub struct Frame {
+    pub order: Order,
     /// With x and width in multiples of 16.
     pub area: Area,
-    /// Whether to drive every pixel to black and white first, against traces.
-    pub is_clean: bool,
-    /// Missing if nobody waits for this frame.
-    pub ticket: Option<Ticket>,
+    pub ticket: Ticket,
     /// Rows of eight pixels per byte, the left one in the high bit, 1 for white.
     pub bits: [u8; MAX_BITS],
 }
 
 impl Frame {
     pub const EMPTY: Self = Self {
+        order: Order::Wait,
         area: Area {
             x: 0,
             y: 0,
             width: 0,
             height: 0,
         },
-        is_clean: false,
-        ticket: None,
+        ticket: Ticket {
+            connection: 0,
+            number: 0,
+        },
         bits: [0; MAX_BITS],
     };
-
-    fn rows(&self) -> &[u8] {
-        &self.bits[..usize::from(self.area.width / 8) * usize::from(self.area.height)]
-    }
 }
 
-/// Names an area for the server that sent it.
+/// Names an order for the server that sent it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ticket {
-    pub session: u32,
+    pub connection: u32,
     pub number: u32,
 }
 
 /// Pictures of the whole page, side by side in the chip's memory.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum Layer {
     Picture,
     Black,
     White,
-}
-
-impl Layer {
-    const fn offset(self) -> u32 {
-        self as u32 * (WIDTH / 8) as u32
-    }
+    /// Pictures of the screen itself, so that the page below stays whole.
+    Notice,
 }
 
 /// Area that one engine takes through its layers.
@@ -74,6 +82,7 @@ impl Layer {
 struct Change {
     area: Area,
     ticket: Option<Ticket>,
+    table: Table,
     next: &'static [Layer],
     since: Instant,
 }
@@ -82,17 +91,29 @@ struct Change {
 pub struct Page {
     display: Display,
     changes: [Option<Change>; ENGINES],
+    table: Table,
     has_voltage: bool,
     last_change: Instant,
+    has_picture: bool,
+    notice: Option<Notice>,
 }
 
 impl Page {
     /// Returns a white page.
     pub fn start(board: Board) -> Result<Self> {
         let mut display = Display::start(board)?;
-        let buffer = display.buffer;
-        let screen = &mut display.screen;
-        screen.use_one_bit_images(true)?;
+        assert!(display.use_table(refresh)?, "the chip lost the waveform");
+        display.use_stock_table()?;
+        display.screen.use_one_bit_images(true)?;
+        let mut page = Self {
+            display,
+            changes: [None; ENGINES],
+            table: Table::Stock,
+            has_voltage: true,
+            last_change: Instant::now(),
+            has_picture: false,
+            notice: None,
+        };
         [
             (Layer::Black, 0),
             (Layer::White, u16::MAX),
@@ -101,17 +122,18 @@ impl Page {
         .into_iter()
         .try_for_each(|(layer, word)| {
             let words = usize::from(WHOLE.width / 16) * usize::from(WHOLE.height);
-            screen.load_into(buffer + layer.offset())?;
-            load_fast(screen, |screen| {
-                screen.load_bits(WHOLE, core::iter::repeat_n(word, words))
-            })
+            page.load(layer, WHOLE, core::iter::repeat_n(word, words))
         })?;
-        Ok(Self {
-            display,
-            changes: [None; ENGINES],
-            has_voltage: true,
-            last_change: Instant::now(),
-        })
+        Ok(page)
+    }
+
+    /// Returns whether something of the server was shown.
+    pub fn has_picture(&self) -> bool {
+        self.has_picture
+    }
+
+    pub fn notice(&self) -> Option<Notice> {
+        self.notice
     }
 
     /// Returns when `advance` has something to do, if nothing new comes in.
@@ -141,38 +163,69 @@ impl Page {
                 .any(|change| change.area.overlaps(area))
     }
 
-    /// Takes a frame, which `advance` then starts; `has_room` has to be true for its area.
-    pub fn show(&mut self, frame: &Frame) -> Result<()> {
-        let Frame { area, ticket, .. } = *frame;
-        if !self.has_voltage {
-            self.display.screen.hold_panel_power(true)?;
-            self.has_voltage = true;
+    /// Puts the voltage on the panel, if it is off.
+    pub fn wake(&mut self) -> Result<()> {
+        self.last_change = Instant::now();
+        if self.has_voltage {
+            return Ok(());
         }
-        load_fast(&mut self.display.screen, |screen| {
-            screen.load_bits(mirrored(area), mirrored_bits(frame.rows(), area.width))
+        self.has_voltage = true;
+        self.display.screen.hold_panel_power(true)?;
+        self.display.follow(self.table)
+    }
+
+    /// Takes an order, which `advance` then carries out; `has_room` has to be true for its area.
+    pub fn take(&mut self, frame: &Frame) -> Result<()> {
+        let Frame { area, .. } = *frame;
+        if matches!(frame.order, Order::Change | Order::Wait) {
+            let bytes = usize::from(area.width / 8) * usize::from(area.height);
+            let words = mirrored_bits(&frame.bits[..bytes], area.width);
+            self.load(Layer::Picture, area, words)?;
+        }
+        let (table, next): (_, &[Layer]) = match frame.order {
+            Order::Change | Order::Show(Look::Plain) => (Table::Stock, &[Layer::Picture]),
+            Order::Show(Look::Refresh) => (Table::Own, &[Layer::Picture]),
+            Order::Show(Look::Flash) => {
+                (Table::Stock, &[Layer::Black, Layer::White, Layer::Picture])
+            }
+            Order::Wait | Order::ReadBack => (self.table, &[]),
+        };
+        self.has_picture |= !next.is_empty();
+        self.add(area, Some(frame.ticket), table, next)
+    }
+
+    /// Shows a picture of the screen itself, or the page again.
+    ///
+    /// Does nothing for now if its area is still changing.
+    pub fn tell(&mut self, notice: Option<Notice>) -> Result<()> {
+        let Some(area) = notice.or(self.notice).map(notice::area) else {
+            return Ok(());
+        };
+        if notice == self.notice || !self.has_room(area) {
+            return Ok(());
+        }
+        self.notice = notice;
+        let Some(notice) = notice else {
+            return self.add(area, None, Table::Stock, &[Layer::Picture]);
+        };
+        let mut room = [0; notice::MAX_PART];
+        notice::parts(notice).try_for_each(|picture| {
+            let bits = picture.unpack(&mut room).expect("packed by ourselves");
+            let words = mirrored_bits(bits, picture.area.width);
+            self.load(Layer::Notice, picture.area, words)
         })?;
-        if let Some(free) = self.changes.iter_mut().find(|change| change.is_none()) {
-            *free = Some(Change {
-                area,
-                ticket,
-                next: match frame.is_clean {
-                    true => &[Layer::Black, Layer::White, Layer::Picture],
-                    false => &[Layer::Picture],
-                },
-                since: Instant::now(),
-            });
-        }
-        Ok(())
+        self.add(area, None, Table::Stock, &[Layer::Notice])
     }
 
     /// Lets every engine that is ready go on.
     ///
-    /// Returns the tickets of areas that stand still now.
+    /// Returns the tickets of orders that are done.
     pub fn advance(&mut self) -> Result<[Option<Ticket>; ENGINES]> {
         let busy = match self.is_changing() {
             true => self.display.screen.busy_engines()?,
             false => 0,
         };
+        let mut is_resting = busy == 0;
         let mut finished = [None; ENGINES];
         for ((slot, engine), finished) in self
             .changes
@@ -185,27 +238,31 @@ impl Page {
                 assert!(change.since.elapsed() < PATIENCE, "{engine:?} hangs");
                 continue;
             }
-            let since = Instant::now();
-            *slot = match change.next.split_first() {
-                Some((layer, next)) => {
-                    self.display.screen.start_engine(
-                        engine,
-                        self.display.buffer + layer.offset(),
-                        mirrored(change.area),
-                        FULL,
-                    )?;
-                    Some(Change {
-                        next,
-                        since,
-                        ..change
-                    })
-                }
-                None => {
-                    *finished = change.ticket;
-                    None
-                }
+            let Some((&layer, next)) = change.next.split_first() else {
+                *finished = change.ticket;
+                *slot = None;
+                continue;
             };
-            self.last_change = since;
+            if change.table != self.table {
+                if !is_resting {
+                    continue;
+                }
+                self.display.follow(change.table)?;
+                self.table = change.table;
+            }
+            is_resting = false;
+            self.display.screen.start_engine(
+                engine,
+                address(&self.display, layer),
+                mirrored(change.area),
+                FULL,
+            )?;
+            self.last_change = Instant::now();
+            *slot = Some(Change {
+                next,
+                since: self.last_change,
+                ..change
+            });
         }
         if self.has_voltage && !self.is_changing() && self.last_change.elapsed() >= REST_AFTER {
             self.display.screen.hold_panel_power(false)?;
@@ -213,4 +270,77 @@ impl Page {
         }
         Ok(finished)
     }
+
+    /// Reads pixels of the page back from the memory of the display chip.
+    ///
+    /// * `row` - a row of one pixel, with x and width in multiples of 16
+    ///
+    /// Returns eight pixels per byte, as they came from the server, and how many bytes count.
+    pub fn read_back(&mut self, row: Area) -> Result<([u8; WIDTH as usize / 8], usize)> {
+        let mut words = [0; WIDTH as usize / 16];
+        let used = &mut words[..usize::from(row.width / 16)];
+        let address = address(&self.display, Layer::Picture)
+            + u32::from(row.y) * u32::from(WIDTH)
+            + u32::from(mirrored(row).x / 8);
+        at_clock(&mut self.display.screen, READ_CLOCK, |screen| {
+            screen.read_memory(address, used)
+        })?;
+        let mut bytes = [0; WIDTH as usize / 8];
+        bytes
+            .as_chunks_mut()
+            .0
+            .iter_mut()
+            .zip(used.iter().rev())
+            .for_each(|(pair, word)| *pair = word.to_be_bytes());
+        Ok((bytes, usize::from(row.width / 8)))
+    }
+
+    fn add(
+        &mut self,
+        area: Area,
+        ticket: Option<Ticket>,
+        table: Table,
+        next: &'static [Layer],
+    ) -> Result<()> {
+        if !next.is_empty() {
+            self.wake()?;
+        }
+        if let Some(free) = self.changes.iter_mut().find(|change| change.is_none()) {
+            *free = Some(Change {
+                area,
+                ticket,
+                table,
+                next,
+                since: Instant::now(),
+            });
+        }
+        Ok(())
+    }
+
+    fn load(&mut self, layer: Layer, area: Area, words: impl Iterator<Item = u16>) -> Result<()> {
+        let clock = load_clock(area.width, self.is_changing());
+        let address = address(&self.display, layer);
+        let screen = &mut self.display.screen;
+        screen.load_into(address)?;
+        at_clock(screen, clock, |screen| {
+            screen.load_bits(mirrored(area), words)
+        })
+    }
+}
+
+/// Returns a safe speed to load pixels.
+///
+/// While engines run, the chip loses words if short rows come in fast: of rows of 16 pixels at
+/// 40 MHz almost half were wrong, of rows of 32 pixels a few, at 20 MHz none.
+fn load_clock(width: u16, is_changing: bool) -> Rate {
+    let fastest = if is_changing {
+        COMMAND_CLOCK
+    } else {
+        PIXEL_CLOCK
+    };
+    fastest.min(Rate::from_khz(u32::from(width) * 312))
+}
+
+fn address(display: &Display, layer: Layer) -> u32 {
+    display.buffer + layer as u32 * u32::from(WIDTH / 8)
 }

@@ -19,4 +19,4 @@ pub use screen::{Area, Gray, Mode};
 pub use spi::{Error, Observer, SpiLink};
 pub use steps::{Cell, Levels, Progress, quick_step, step};
 pub use still::still;
-pub use waveform::{Push, table};
+pub use waveform::{Push, refresh, table};

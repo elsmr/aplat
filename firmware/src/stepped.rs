@@ -3,7 +3,7 @@ use core::marker::PhantomData;
 use it8951::{Area, Cell, Engine, Gray, Levels, Progress, Scans};
 
 use crate::{
-    board::{Result, load_fast},
+    board::{PIXEL_CLOCK, Result, at_clock},
     display::{Display, WIDTH, mirrored},
 };
 
@@ -233,7 +233,9 @@ fn send<C: Cell>(
             .iter()
             .flat_map(move |&cell| words(C::from(cell)))
     });
-    load_fast(&mut display.screen, |screen| screen.load(part, words))
+    at_clock(&mut display.screen, PIXEL_CLOCK, |screen| {
+        screen.load(part, words)
+    })
 }
 
 /// * `pixels` - from right to left, as the panel is mounted

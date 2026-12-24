@@ -1,15 +1,18 @@
 use heapless::Vec;
+use it8951::Area;
 
 use crate::{Contact, Nonce, Proof, Touch, VERSION};
 
 /// A hello with two texts of 64 bytes.
-pub const MAX_TO_SERVER: usize = 196;
+pub const MAX_TO_SERVER: usize = 200;
 pub type Bytes = Vec<u8, MAX_TO_SERVER>;
 
 /// Message from a screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToServer<'a> {
     Hello {
+        /// The last one it got, 0 after a start.
+        session: u32,
         id: &'a str,
         firmware: &'a str,
         nonce: Nonce,
@@ -28,6 +31,8 @@ pub enum ToServer<'a> {
         lowest_free_heap: u32,
         wifi_dbm: i8,
     },
+    /// Part of the memory of the display chip; the pixels follow in the same message.
+    Read(Area),
 }
 
 impl ToServer<'_> {
@@ -35,12 +40,14 @@ impl ToServer<'_> {
     pub fn to_bytes(self) -> Option<Bytes> {
         match self {
             Self::Hello {
+                session,
                 id,
                 firmware,
                 nonce,
                 proof,
             } => join(&[
                 &[2, VERSION],
+                &session.to_le_bytes(),
                 &[id.len().try_into().ok()?],
                 id.as_bytes(),
                 &[firmware.len().try_into().ok()?],
@@ -70,6 +77,13 @@ impl ToServer<'_> {
                 &lowest_free_heap.to_le_bytes(),
                 &wifi_dbm.to_le_bytes(),
             ]),
+            Self::Read(area) => join(&[
+                &[10],
+                &area.x.to_le_bytes(),
+                &area.y.to_le_bytes(),
+                &area.width.to_le_bytes(),
+                &area.height.to_le_bytes(),
+            ]),
         }
     }
 }
@@ -91,6 +105,7 @@ mod tests {
     fn hello_starts_with_the_version_and_the_texts() {
         let hello = |id: &str| {
             ToServer::Hello {
+                session: 7,
                 id,
                 firmware: "0.1",
                 nonce: [7; 32],
@@ -99,8 +114,8 @@ mod tests {
             .to_bytes()
         };
         let bytes = hello("hall").unwrap();
-        assert_eq!(bytes[..11], *b"\x02\x01\x04hall\x030.1");
-        assert_eq!(bytes[11..], [[7; 32], [8; 32]].concat());
+        assert_eq!(bytes[..15], *b"\x02\x02\x07\0\0\0\x04hall\x030.1");
+        assert_eq!(bytes[15..], [[7; 32], [8; 32]].concat());
         assert!(hello(&"x".repeat(64)).is_some());
         assert_eq!(hello(&"x".repeat(300)), None);
     }

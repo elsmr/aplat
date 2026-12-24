@@ -5,19 +5,19 @@ use core::{array, future::pending};
 
 use e1003::{
     board::{Board, COMMAND_CLOCK, Controls, Result, still_alive},
-    notice,
-    page::{Frame, Page},
-    session::{Buffers, Event, Events, Frames, Session},
+    page::{Frame, Order, Page},
+    session::{Buffers, Copied, Event, Events, Frames, Session},
     touch::Finger,
     wifi,
 };
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either, select, select3};
+use embassy_futures::select::{Either3, select, select3};
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex,
+    channel,
     zerocopy_channel::{Channel, Receiver},
 };
-use embassy_time::{Duration, Instant, Timer};
+use embassy_time::{Duration, Instant, Timer, with_timeout};
 use esp_backtrace as _;
 use esp_hal::{
     Config,
@@ -28,8 +28,11 @@ use esp_hal::{
     timer::timg::{MwdtStage, TimerGroup, Wdt},
 };
 use esp_rtos::embassy::Executor;
+use it8951::Area;
 use log::{info, warn};
-use protocol::{Contact, MAX_SETTINGS, Settings, ToServer, pause_after, touch_between};
+use protocol::{
+    Contact, MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after, touch_between,
+};
 use static_cell::{ConstStaticCell, StaticCell};
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -37,7 +40,7 @@ esp_bootloader_esp_idf::esp_app_desc!();
 const SETTINGS_OFFSET: u32 = 0x9000;
 /// Next to the memory that the bootloader leaves behind.
 const HEAP_BYTES: usize = 36 * 1024;
-const DISPLAY_STACK_BYTES: usize = 8 * 1024;
+const DISPLAY_STACK_BYTES: usize = 12 * 1024;
 /// How often to tell the watchdogs that all is well while nothing happens.
 const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 /// One per engine and one that waits.
@@ -47,7 +50,21 @@ const TOUCH_PAUSE: Duration = Duration::from_micros(16_700);
 /// Then the device restarts, because the network part hangs.
 const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30);
 
+/// Longer than the network needs for a few hundred bytes.
+const COPY_WITHIN: Duration = Duration::from_secs(2);
+
 static EVENTS: Events = Events::new();
+static COPIED: Copied = Copied::new();
+static NEWS: channel::Channel<CriticalSectionRawMutex, News, 4> = channel::Channel::new();
+
+/// What the display has to know apart from pictures.
+#[derive(Clone, Copy)]
+enum News {
+    /// Something may change soon.
+    Touched,
+    Connected,
+    Lost(Trouble),
+}
 
 #[esp_hal::main]
 async fn main(spawner: Spawner) -> ! {
@@ -67,7 +84,7 @@ async fn main(spawner: Spawner) -> ! {
     static FRAMES: StaticCell<Channel<'static, CriticalSectionRawMutex, Frame>> = StaticCell::new();
     static STACK: StaticCell<Stack<DISPLAY_STACK_BYTES>> = StaticCell::new();
     static EXECUTOR: StaticCell<Executor> = StaticCell::new();
-    let (mut frames, to_show) = FRAMES.init(Channel::new(FRAME.take())).split();
+    let (frames, to_show) = FRAMES.init(Channel::new(FRAME.take())).split();
     esp_rtos::start_second_core(radio.second_core, STACK.init(Stack::new()), move || {
         EXECUTOR
             .init(Executor::new())
@@ -77,20 +94,12 @@ async fn main(spawner: Spawner) -> ! {
 
     match Settings::parse(stored) {
         Ok(settings) => {
-            tell(&mut frames, "Connecting").await;
             let stack = wifi::join(spawner, radio.wifi, &settings);
             stay_connected(stack, &settings, frames).await
         }
         Err(name) => {
             warn!("setting {name} is missing or wrong");
-            let text = match name {
-                "wifi" => "Setting missing or wrong: wifi",
-                "password" => "Setting missing or wrong: password",
-                "server" => "Setting missing or wrong: server",
-                "id" => "Setting missing or wrong: id",
-                _ => "Setting missing or wrong: key",
-            };
-            tell(&mut frames, text).await;
+            NEWS.send(News::Lost(Trouble::NoSettings)).await;
             forget_events().await
         }
     }
@@ -113,43 +122,29 @@ async fn stay_connected(
 ) -> ! {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
     let buffers = BUFFERS.take();
-    let (mut failures, mut has_page, mut told) = (0, false, None);
-    for number in 0.. {
-        let mut is_welcome = false;
-        let session = Session {
-            number,
+    let (mut failures, mut session) = (0, 0);
+    for connection in 0.. {
+        let lost = Session {
+            connection,
+            session: &mut session,
             stack,
             settings,
             frames: &mut frames,
             events: &EVENTS,
-        };
-        let lost = session.run(buffers, || is_welcome = true).await;
+            copied: &COPIED,
+        }
+        .run(buffers, async || {
+            failures = 0;
+            NEWS.send(News::Connected).await;
+        })
+        .await;
         warn!("no connection: {lost:?}");
-        if is_welcome {
-            (failures, has_page, told) = (0, true, None);
-        }
-        if told != Some(lost) {
-            match has_page {
-                true => show(&mut frames, notice::write_sign).await,
-                false => tell(&mut frames, lost.text()).await,
-            }
-            told = Some(lost);
-        }
+        NEWS.send(News::Lost(lost.trouble())).await;
         let pause = Timer::after_secs(pause_after(failures));
         select(pause, forget_events()).await;
         failures += 1;
     }
     unreachable!()
-}
-
-async fn tell(frames: &mut Frames, text: &str) {
-    show(frames, |frame| notice::write(frame, text)).await
-}
-
-async fn show(frames: &mut Frames, write: impl FnOnce(&mut Frame)) {
-    let mut frame = frames.send().await;
-    write(&mut frame);
-    frame.send_done();
 }
 
 /// Nobody has to know what happens while there is no connection.
@@ -172,22 +167,61 @@ async fn try_to_show(
     mut frames: Receiver<'static, CriticalSectionRawMutex, Frame>,
 ) -> Result<()> {
     let mut page = Page::start(board)?;
+    let (mut trouble, mut since) = (Some(Trouble::NoServer), Instant::now());
     loop {
         still_alive();
         for ticket in page.advance()?.into_iter().flatten() {
             EVENTS.send(Event::Done(ticket)).await;
         }
+        let seconds = since.elapsed().as_secs();
+        page.tell(notice(trouble, seconds, page.has_picture(), page.notice()))?;
         let alive = Instant::now() + SIGN_OF_LIFE;
         let look = page.next_look().map_or(alive, |look| look.min(alive));
-        match select(frames.receive(), Timer::at(look)).await {
-            Either::First(frame) if page.has_room(frame.area) => {
-                page.show(&frame)?;
+        match select3(frames.receive(), NEWS.receive(), Timer::at(look)).await {
+            Either3::First(frame) if page.has_room(frame.area) => {
+                match frame.order {
+                    Order::ReadBack => copy(&mut page, &frame).await?,
+                    _ => page.take(&frame)?,
+                }
                 frame.receive_done();
             }
-            Either::First(_) => Timer::at(look).await,
-            Either::Second(()) => {}
+            Either3::First(_) => Timer::at(look).await,
+            Either3::Second(News::Touched) => page.wake()?,
+            Either3::Second(News::Connected) => trouble = None,
+            Either3::Second(News::Lost(now)) => {
+                if trouble.is_none() {
+                    since = Instant::now();
+                }
+                trouble = Some(now);
+            }
+            Either3::Third(()) => {}
         }
     }
+}
+
+/// Reads an area from the display chip and passes it on row by row, to need no memory for it.
+async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
+    let Frame { area, ticket, .. } = *frame;
+    COPIED.clear();
+    let event = Event::Read {
+        connection: ticket.connection,
+        area,
+    };
+    EVENTS.send(event).await;
+    for y in area.y..area.y + area.height {
+        still_alive();
+        let row = Area {
+            y,
+            height: 1,
+            ..area
+        };
+        let (bytes, count) = page.read_back(row)?;
+        let written = COPIED.write_all(&bytes[..count]);
+        if with_timeout(COPY_WITHIN, written).await.is_err() {
+            return Ok(());
+        }
+    }
+    Ok(())
 }
 
 #[embassy_executor::task]
@@ -225,6 +259,9 @@ async fn watch_input(controls: Controls, mut watchdog: Wdt<TIMG0<'static>>) {
             Some(Finger::Lifted) => None,
             None => finger,
         };
+        if told.is_none() && finger.is_some() {
+            NEWS.try_send(News::Touched).unwrap_or(());
+        }
         if touch_between(told, finger).is_none_or(|touch| report(ToServer::Touch(touch))) {
             told = finger;
         }
