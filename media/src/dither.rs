@@ -95,23 +95,23 @@ fn position(light: f32, lights: &[f32]) -> f32 {
 
 /// Returns levels from 0 to 15, with rounding errors spread to the neighbours.
 pub fn sixteen_grays(gray: &[u8], width: usize) -> Vec<u8> {
-    let palette: Vec<(f32, u8)> = (0..16).map(|level| (f32::from(level), level)).collect();
+    let lights: Vec<f32> = (0_u8..16).map(f32::from).collect();
     diffuse(
         gray.iter().map(|&gray| f32::from(gray) / 17.0),
         width,
-        &palette,
+        &lights,
     )
 }
 
-/// * `palette` - how light each available level is, and the level
+/// * `lights` - how light each level is, from black at 0 to white at 1
 ///
 /// Returns the levels, with errors in light spread to the neighbours.
-pub fn uneven_grays(gray: &[u8], width: usize, palette: &[(f32, u8)]) -> Vec<u8> {
+pub fn uneven_grays(gray: &[u8], width: usize, lights: &[f32]) -> Vec<u8> {
     let light = |&gray: &u8| (f32::from(gray) / 255.0).powf(GRAYS_GAMMA);
-    diffuse(gray.iter().map(light), width, palette)
+    diffuse(gray.iter().map(light), width, lights)
 }
 
-fn diffuse(wanted: impl Iterator<Item = f32>, width: usize, palette: &[(f32, u8)]) -> Vec<u8> {
+fn diffuse(wanted: impl Iterator<Item = f32>, width: usize, lights: &[f32]) -> Vec<u8> {
     const NEIGHBOURS: [(isize, usize, f32); 4] = [
         (1, 0, 7.0 / 16.0),
         (-1, 1, 3.0 / 16.0),
@@ -122,10 +122,11 @@ fn diffuse(wanted: impl Iterator<Item = f32>, width: usize, palette: &[(f32, u8)
     (0..wanted.len())
         .map(|i| {
             let distance = |value: f32| (value - wanted[i]).abs();
-            let &(value, level) = palette
+            let (level, &value) = lights
                 .iter()
-                .min_by(|a, b| distance(a.0).total_cmp(&distance(b.0)))
-                .expect("a palette has levels");
+                .enumerate()
+                .min_by(|a, b| distance(*a.1).total_cmp(&distance(*b.1)))
+                .expect("at least one level");
             let error = wanted[i] - value;
             for (dx, dy, share) in NEIGHBOURS {
                 let Some(x) = (i % width).checked_add_signed(dx).filter(|&x| x < width) else {
@@ -135,7 +136,7 @@ fn diffuse(wanted: impl Iterator<Item = f32>, width: usize, palette: &[(f32, u8)
                     *neighbour += error * share;
                 }
             }
-            level
+            level as u8
         })
         .collect()
 }

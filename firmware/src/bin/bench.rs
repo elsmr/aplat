@@ -19,21 +19,10 @@ use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-static APPROVED: &[u8] = include_bytes!("../../assets/short.clip");
-static SELECTIVE: &[u8] = include_bytes!("../../assets/short-selective.clip");
-static RISING: &[u8] = include_bytes!("../../assets/short-rising.clip");
-static BARE: &[u8] = include_bytes!("../../assets/short-bare.clip");
+static CLIP_PLAN: &[u8] = include_bytes!("../../assets/short.clip");
 static STILL: &[u8] = include_bytes!("../../assets/page.still");
 
-const PAGES: [Page; 7] = [
-    Page::Clip(APPROVED),
-    Page::Clip(SELECTIVE),
-    Page::Clip(RISING),
-    Page::Clip(BARE),
-    Page::Stills,
-    Page::Panel,
-    Page::Wipe,
-];
+const PAGES: [Page; 4] = [Page::Clip, Page::Stills, Page::Panel, Page::Wipe];
 
 const CLIP: Area = Area {
     x: 616,
@@ -71,13 +60,13 @@ const WIPE_PAUSE_US: u32 = 700_000;
 /// 16 engines that each need 26 scans can start about 50 strips per second.
 const WIPE_FPS: u32 = 50;
 const STRIP: u16 = 16;
-const STILL_SCANS: Scans = Scans::new(37).unwrap();
+const STILL_SCANS: Scans = Scans::new(46).unwrap();
 /// Then the panel goes off, so that it does not stay under voltage.
 const PATIENCE_US: u32 = 600_000_000;
 
 #[derive(Clone, Copy)]
 enum Page {
-    Clip(&'static [u8]),
+    Clip,
     Stills,
     Panel,
     Wipe,
@@ -128,13 +117,13 @@ fn run(mut display: Display, mut controls: Controls) -> Result<()> {
         to_tour = to_tour.saturating_sub(1);
         info!("RESULT page {}", page + 1);
         match PAGES[page] {
-            Page::Clip(_) => display.use_table(step)?,
+            Page::Clip => display.use_table(step)?,
             Page::Stills => display.use_table(still)?,
             Page::Panel | Page::Wipe => display.use_table(quick_step)?,
         };
         show_number(&mut display, NUMBER, page as u32 + 1)?;
         let turn = match PAGES[page] {
-            Page::Clip(plan) => play(&mut display, &controls, &mut pixels[..CLIP_CELLS], plan)?,
+            Page::Clip => play(&mut display, &controls, &mut pixels[..CLIP_CELLS])?,
             Page::Stills => show_stills(&mut display, &controls, is_tour)?,
             Page::Panel => operate(&mut display, &mut controls, pixels, cells, is_tour)?,
             Page::Wipe => wipe(&mut display, &controls)?,
@@ -167,16 +156,11 @@ fn wait(controls: &Controls, microseconds: u32) -> Option<Turn> {
 }
 
 /// Plays the clip once, always to its end, so that every pixel is finished.
-fn play(
-    display: &mut Display,
-    controls: &Controls,
-    pixels: &mut [u32],
-    plan: &'static [u8],
-) -> Result<Option<Turn>> {
+fn play(display: &mut Display, controls: &Controls, pixels: &mut [u32]) -> Result<Option<Turn>> {
     let mut video = SteppedVideo::<Levels>::new(display, CLIP, pixels, QUICK_STEP);
     video.start()?;
     let from = trace::now_us();
-    let (mut plan, mut turn, mut count) = (Plan::new(plan), None, 0);
+    let (mut plan, mut turn, mut count) = (Plan::new(CLIP_PLAN), None, 0);
     while !plan.is_empty() {
         plan = video.play(plan)?;
         turn = pressed(controls).or(turn);
@@ -189,7 +173,7 @@ fn play(
     Ok(turn.or_else(|| wait(controls, PAUSE_US)))
 }
 
-/// Shows a picture in grays made from white on the left and made from black on the right.
+/// Shows a picture with two guesses for how light the grays are.
 fn show_stills(display: &mut Display, controls: &Controls, is_tour: bool) -> Result<Option<Turn>> {
     let pictures = STILLS.into_iter().zip(STILL.chunks_exact(STILL.len() / 2));
     pictures.clone().try_for_each(|(area, levels)| {

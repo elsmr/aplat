@@ -73,93 +73,46 @@ pub fn look_ahead(targets: &[f32]) -> Vec<u8> {
     steps
 }
 
-/// Where a pixel can be after an update.
-#[derive(Clone, Copy)]
-struct Place {
-    pushes_from_black: usize,
-    level: u8,
-    /// On the way down to black, without a stop.
-    is_passage: bool,
-}
-
-const fn rest(pushes_from_black: usize, level: u8) -> Place {
-    Place {
-        pushes_from_black,
-        level,
-        is_passage: false,
-    }
-}
-
-const fn passage(pushes_from_black: usize, level: u8) -> Place {
-    Place {
-        is_passage: true,
-        ..rest(pushes_from_black, level)
-    }
-}
+/// Pushes from black and the level for a place where a pixel can rest.
+type Place = (usize, u8);
 
 /// How far one update can push, and the places to rest that suit it.
 pub struct Stride {
     places: &'static [Place],
     max_pushes: usize,
-    /// Whether grays are only made on the way up from black.
-    is_rising: bool,
 }
 
 pub const NORMAL: Stride = Stride {
     places: &PLACES,
     max_pushes: 6,
-    is_rising: false,
 };
 pub const SHORT: Stride = Stride {
     places: &CLOSER_PLACES,
     max_pushes: 4,
-    is_rising: false,
-};
-
-pub const RISING: Stride = Stride {
-    places: &RISING_PLACES,
-    max_pushes: 4,
-    is_rising: true,
 };
 
 const PLACES: [Place; 9] = [
-    rest(0, 0),
-    rest(2, 1),
-    rest(3, 14),
-    rest(6, 3),
-    rest(12, 6),
-    rest(18, 9),
-    rest(21, 13),
-    rest(22, 11),
-    rest(24, WHITE_LEVEL),
+    (0, 0),
+    (2, 1),
+    (3, 14),
+    (6, 3),
+    (12, 6),
+    (18, 9),
+    (21, 13),
+    (22, 11),
+    (24, WHITE_LEVEL),
 ];
 const CLOSER_PLACES: [Place; 10] = [
-    rest(0, 0),
-    rest(2, 1),
-    rest(3, 14),
-    rest(6, 3),
-    rest(10, 5),
-    rest(14, 7),
-    rest(18, 9),
-    rest(21, 13),
-    rest(22, 11),
-    rest(24, WHITE_LEVEL),
-];
-const RISING_PLACES: [Place; 14] = [
-    rest(0, 0),
-    rest(2, 1),
-    rest(3, 14),
-    passage(4, 2),
-    rest(6, 3),
-    passage(8, 4),
-    rest(10, 5),
-    passage(12, 6),
-    rest(14, 7),
-    passage(16, 8),
-    rest(18, 9),
-    passage(20, 12),
-    rest(20, 12),
-    rest(24, WHITE_LEVEL),
+    (0, 0),
+    (2, 1),
+    (3, 14),
+    (6, 3),
+    (10, 5),
+    (14, 7),
+    (18, 9),
+    (21, 13),
+    (22, 11),
+    (24, WHITE_LEVEL),
 ];
 /// How light the grays look, from black to white.
 pub const GRAY_LIGHT: [f32; 5] = [0.0, 0.25, 0.46, 0.7, 1.0];
@@ -194,21 +147,16 @@ struct Path {
 impl Path {
     /// Returns the path extended by one update, if one update can get there.
     fn go(self, stride: &Stride, from: usize, to: usize, target: f32) -> Option<Self> {
-        let (origin, goal) = (stride.places[from], stride.places[to]);
-        let (start, end) = (origin.pushes_from_black, goal.pushes_from_black);
-        let is_possible = match end < start {
-            true => !stride.is_rising || goal.is_passage || end == 0,
-            false => !origin.is_passage && !goal.is_passage,
-        };
-        let (end_light, responses) = match end > start {
+        let (start, end) = (stride.places[from].0, stride.places[to].0);
+        let (goal, responses) = match end > start {
             true => (1.0, RESPONSE_TO_WHITE),
             false => (0.0, RESPONSE_TO_BLACK),
         };
         let distance = start.abs_diff(end);
-        if distance > stride.max_pushes || !is_possible {
+        if distance > stride.max_pushes {
             return None;
         }
-        let light = self.light + (end_light - self.light) * responses[distance]?;
+        let light = self.light + (goal - self.light) * responses[distance]?;
         let effort = if from == to { 0.0 } else { MOVE_COST };
         let is_unfinished = (target == 0.0 && end != 0) || (target == 1.0 && end != 24);
         let debt = if is_unfinished { UNFINISHED_COST } else { 0.0 };
@@ -220,26 +168,6 @@ impl Path {
             light,
             from,
         })
-    }
-}
-
-/// * `levels` - planned with the stride, ending white
-///
-/// Returns how many pushes to white came since the last one to black.
-pub fn last_rise(levels: &[u8], stride: &Stride) -> usize {
-    let pushes: Vec<usize> = levels
-        .iter()
-        .filter_map(|&level| stride.places.iter().find(|place| place.level == level))
-        .map(|place| place.pushes_from_black)
-        .collect();
-    let lowest = pushes
-        .windows(2)
-        .rev()
-        .take_while(|pair| pair[0] <= pair[1])
-        .last();
-    match (lowest, pushes.last()) {
-        (Some(pair), Some(end)) => end - pair[0],
-        _ => 0,
     }
 }
 
@@ -280,7 +208,7 @@ pub fn look_ahead_in_grays(targets: &[f32], stride: &Stride) -> Vec<u8> {
         .scan(white, |place, paths| {
             let here = *place;
             *place = paths[here].map_or(white, |path| path.from);
-            Some(stride.places[here].level)
+            Some(stride.places[here].1)
         })
         .collect();
     levels.reverse();
@@ -307,8 +235,12 @@ mod tests {
             let planned = look_ahead_in_grays(&targets, &stride);
             assert_eq!((planned[18], planned[42], planned[59]), (13, 14, 15));
             let pushes = |level| {
-                let place = stride.places.iter().find(|place| place.level == level);
-                place.unwrap().pushes_from_black
+                stride
+                    .places
+                    .iter()
+                    .find(|place| place.1 == level)
+                    .unwrap()
+                    .0
             };
             assert!(
                 planned
@@ -316,15 +248,6 @@ mod tests {
                     .all(|pair| pushes(pair[0]).abs_diff(pushes(pair[1])) <= stride.max_pushes)
             );
         }
-    }
-
-    #[test]
-    fn rising_grays_always_come_from_black() {
-        let targets = [[1.0; 12], [0.46; 12], [1.0; 12], [0.7; 12], [1.0; 12]].concat();
-        let planned = look_ahead_in_grays(&targets, &RISING);
-        assert_eq!((planned[20], planned[59]), (14, 15));
-        assert_eq!(last_rise(&planned, &RISING), 24);
-        assert_eq!(last_rise(&[15, 13, 13, 15, 15], &SHORT), 3);
     }
 
     #[test]
