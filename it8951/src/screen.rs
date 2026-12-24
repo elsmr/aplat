@@ -19,6 +19,16 @@ impl Area {
         })
     }
 
+    /// Returns whether the areas share a pixel.
+    pub fn overlaps(self, other: Self) -> bool {
+        let meet = |from: u16, size: u16, other_from: u16, other_size: u16| {
+            u32::from(from) < u32::from(other_from) + u32::from(other_size)
+                && u32::from(other_from) < u32::from(from) + u32::from(size)
+        };
+        meet(self.x, self.width, other.x, other.width)
+            && meet(self.y, self.height, other.y, other.height)
+    }
+
     pub(crate) const fn words(self) -> [u16; 4] {
         [self.x, self.y, self.width, self.height]
     }
@@ -50,5 +60,28 @@ impl Gray {
 
     pub const fn level(self) -> u8 {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbours_do_not_overlap() {
+        let area = |x, y| Area {
+            x,
+            y,
+            width: 16,
+            height: 10,
+        };
+        let middle = area(16, 10);
+        assert!(middle.overlaps(middle) && middle.overlaps(area(31, 19)));
+        assert!(area(1, 1).overlaps(middle));
+        assert!(
+            ![area(0, 10), area(32, 10), area(16, 0), area(16, 20)]
+                .iter()
+                .any(|&other| middle.overlaps(other))
+        );
     }
 }
