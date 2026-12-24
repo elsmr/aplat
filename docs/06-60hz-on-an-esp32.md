@@ -12,19 +12,19 @@ This is for a second ESP wired to the panel's data lines (see the README). It re
 
 ## What is left: memory speed
 
-`sim/drive.c` runs the bit-plane method next to a plain per-pixel version, compares every output, and counts memory traffic. Zero differences in all 16 runs. Build and run: `cc -O2 -o /tmp/drive sim/drive.c -lm && /tmp/drive`
+The `drive` crate is the bit-plane method in Rust. Its tests compare it with a plain counter per pixel (`cargo test`), and an example counts the memory traffic (`cargo run --release --example memory_load`).
 
 Load is memory traffic divided by measured speed: S3 84 read and 49 write MB/s, P4 181 and 180 MB/s with DMA ([source](https://qiita.com/RamTuckey/items/4d487f2b7f5e981c894e)). Above 100% does not fit. It leaves out receiving and unpacking the image, and overhead for small tiles, so aim for 60% at most.
 
 | 60 new images per second | Screen active | S3 | S3 interlaced | P4 | P4 interlaced |
 |---|---|---|---|---|---|
 | Growing bar | 0.1% | 0% | 0% | 0% | 0% |
-| Card 584x376 slides | 9% | 24% | 12% | 9% | 4% |
+| Card 584x376 slides | 9% | 27% | 14% | 10% | 5% |
 | Page wipe | 12% | 32% | 18% | 11% | 6% |
-| Dithered video 854x480 | 16% | 44% | 22% | 16% | 8% |
-| Text scroll 600x800 | 19% | 52% | 26% | 19% | 9% |
-| Text scroll, full screen | 94% | 262% | 131% | 92% | 46% |
-| Dithered video, full screen | 98% | 271% | 136% | 96% | 48% |
+| Dithered video 854x480 | 16% | 43% | 22% | 15% | 8% |
+| Text scroll 600x800 | 19% | 53% | 26% | 19% | 9% |
+| Text scroll, full screen | about 95% | 278% | 139% | 98% | 49% |
+| Dithered video, full screen | about 95% | 268% | 134% | 94% | 47% |
 
 ## Other limits
 
