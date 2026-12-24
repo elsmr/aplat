@@ -36,9 +36,9 @@ const STORM = `<body style="margin:0;overflow:hidden;background:#fff;font:40px s
   }
   change()
 </script>`
-const SHADOW = `<body style="margin:0;background:#fff;touch-action:none"><div></div><script>
+const SHADOW = `<body style="margin:0;background:#fff;touch-action:none"><div></div><img src="/never" width="1" height="1"><script>
   events = []
-  document.querySelector('div').attachShadow({ mode: 'open' }).innerHTML = '<img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'
+  document.querySelector('div').attachShadow({ mode: 'open' }).innerHTML = '<p>picture</p><img draggable="true" width="900" height="900" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">'
   for (const type of ['pointerup', 'pointercancel', 'keydown', 'click']) addEventListener(type, ({ key, target }) => events.push(key ?? type + (target === document.documentElement ? ' outside' : '')))
   addEventListener('fingers', ({ detail }) => events.push('fingers ' + detail.phase))
 </script>`
@@ -54,6 +54,7 @@ const ESCAPE = `<body style="background:#fff"><script>
 
 let isDown = true
 const pages = createServer(({ url }, response) => {
+  if (url === '/never') return
   if (url === '/away') return response.writeHead(302, { location: `http://localhost:${PAGES}/storm` }).end()
   if (url === '/down' && isDown) return response.writeHead(502).end('down')
   response.writeHead(200, { 'content-type': 'text/html' }).end({ '/touched': TOUCHED, '/escape': ESCAPE, '/shadow': SHADOW }[url!] ?? STORM)
@@ -114,6 +115,8 @@ const run = async () => {
     const isPng = answer.headers.get('content-type') === 'image/png'
     return { code: answer.status, different: answer.headers.get('x-different-pixels'), text: isPng ? '' : body.toString(), bits: isPng ? pasteColours(blank(), WHOLE, nativeImage.createFromBuffer(body).toBitmap()) : null }
   }
+  /** `executeJavaScript` of the whole page waits until everything has loaded. */
+  const inPage = (code: string) => pageOf('pretend').mainFrame.executeJavaScript(code)
   const window = new BrowserWindow({ show: false, width: 1400, height: 1120, webPreferences: { offscreen: true, backgroundThrottling: false } })
   const state = () => window.webContents.executeJavaScript(`document.querySelector('#state').textContent`)
   await window.loadURL(`http://127.0.0.1:${PORT}/pretend`)
@@ -157,6 +160,7 @@ const run = async () => {
   await wait(100)
   assert.deepEqual(await pageOf('pretend').executeJavaScript('events.splice(0)'), ['pointerdown 300 200 1', 'pointerup 300 200 0', 'click 300 200 0'])
   assert.equal((await tap([{ phase: 'down', x: 1 }])).status, 503)
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: '[]', headers: { origin: 'http://elsewhere' } })).status, 404)
   const page = await pictureOf('pretend', 'page')
   assert.ok(page.bits!.equals(await truth(pageOf('pretend'))))
   const box = await window.webContents.executeJavaScript(`(({ x, y, width }) => ({ x, y, scale: width / ${WIDTH} }))(document.querySelector('canvas').getBoundingClientRect())`)
@@ -178,19 +182,28 @@ const run = async () => {
   assert.ok(Math.abs(x - 800) < 3 && Math.abs(y - 100) < 3, 'the finger ends where the mouse does')
   assert.equal(await pageOf('pretend').executeJavaScript(`document.querySelector(':hover')`), null)
   await until('the ink is the page after touch', () => isSame(window, pageOf('pretend')))
-  await pageOf('pretend').loadURL(url('shadow'))
+  pageOf('pretend').loadURL(url('shadow')).catch(() => {})
+  await wait(500)
   await until('the ink is the page with a shadow', () => isSame(window, pageOf('pretend')))
   await wait(500)
   mouse('mouseDown', 100, 100)
   for (let x = 100; x <= 800; x += 50) { mouse('mouseMove', x, 100); await wait(30) }
   mouse('mouseUp', 800, 100)
-  await until('the finger is up', () => pageOf('pretend').executeJavaScript(`events.includes('click')`))
-  assert.deepEqual(await pageOf('pretend').executeJavaScript('events.splice(0)'), ['pointerup', 'click'])
+  await until('the finger is up', () => inPage(`events.includes('click')`))
+  assert.deepEqual(await inPage('events.splice(0)'), ['pointerup', 'click'])
   mouse('mouseDown', 800, 100)
   for (let x = 800; x >= 300; x -= 50) { mouse('mouseMove', x, 100, ['shift']); await wait(30) }
   mouse('mouseUp', 300, 100, ['shift'])
-  await until('the page turns', () => pageOf('pretend').executeJavaScript(`events.includes('fingers end')`))
-  assert.deepEqual(await pageOf('pretend').executeJavaScript('events'), ['fingers start', 'ArrowRight', 'fingers end'])
+  await until('the page turns', () => inPage(`events.includes('fingers end')`))
+  assert.deepEqual(await inPage('events'), ['fingers start', 'ArrowRight', 'fingers end'])
+  await inPage('events.splice(0)')
+  mouse('mouseDown', 800, 100)
+  await wait(150)
+  mouse('mouseMove', 790, 100, ['shift'])
+  await wait(50)
+  mouse('mouseUp', 790, 100, ['shift'])
+  await until('the late second finger is up', () => inPage(`events.includes('fingers end')`))
+  assert.deepEqual((await inPage('events') as string[]).toSorted(), ['fingers end', 'fingers start', 'pointerup outside'])
   console.log('ok: a swipe, two fingers and the buttons reach the page')
 
   for (let i = 0; i < 5; i++) {
@@ -200,6 +213,16 @@ const run = async () => {
     }).on('error', () => {})
     await wait(100)
   }
+  const before = await canvasOf(window)
+  assert.ok(before.some((byte) => byte !== 0xff))
+  isDown = true
+  await inPage(`location = '/down'; 0`)
+  await wait(900)
+  assert.ok((await canvasOf(window)).equals(before), 'the last picture stays when the page goes somewhere that is down')
+  await until('the first page is back', () => screens.at(-1)!.page())
+  await inPage('storm = false')
+  console.log('ok: a page that breaks while it is open leaves the last picture')
+
   assert.deepEqual(await knock('touched', randomBytes(32)), { kinds: [1], isOpen: false, session: 0 })
   assert.deepEqual(await knock('nobody', touched.key), { kinds: [1], isOpen: false, session: 0 })
   assert.deepEqual(await knock('touched', touched.key, { origin: `http://127.0.0.1:${PORT}` }), { kinds: [1], isOpen: false, session: 0 })
@@ -209,7 +232,7 @@ const run = async () => {
   assert.deepEqual([first.kinds, first.isOpen], [whole, true])
   const back = await knock('touched', touched.key, {}, 700, first.session)
   assert.deepEqual([back.kinds, back.session], [[1, 3], first.session])
-  assert.deepEqual((await knock('touched', touched.key, {}, 700, first.session ^ 1)).kinds, whole)
+  assert.deepEqual((await knock('touched', touched.key, {}, 700, (first.session ^ 1) >>> 0)).kinds, whole)
   const [older, newer] = await Promise.all([knock('touched', touched.key, {}, 900), wait(300).then(() => knock('touched', touched.key))])
   assert.deepEqual([older.isOpen, newer.isOpen], [false, true])
   console.log('ok: a wrong key, an unknown id and a browser are refused, the newest connection wins, a known one costs nothing')

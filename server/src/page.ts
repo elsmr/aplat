@@ -8,9 +8,15 @@ import type { Act } from './touch.ts'
 const TOO_LONG = 30_000
 const STEADY = 60_000
 const KEYS = { left: 'Left', right: 'Right', green: 'Escape' }
-/** A finger does not select text or carry pictures away, but the mouse that stands in for it does. */
+/** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
-const NO_DRAGGING = `addEventListener('dragstart', (event) => event.preventDefault(), true)`
+const LIKE_A_FINGER = `
+  addEventListener('dragstart', (event) => event.preventDefault(), true)
+  addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
+  0`
+
+/** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
+const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
 
 /** 1, 2, 4 and so on, at most 60 seconds. */
 const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
@@ -44,6 +50,7 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
   let state: 'loading' | 'open' | 'waiting' = 'loading'
   let picture = blank()
   let isWhole = false
+  let isLeaving = false
   let failures = 0
   let openSince = 0
   let timer: NodeJS.Timeout | undefined
@@ -72,9 +79,14 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
   }
 
   const listen = (page: WebContents) => {
+    const drawAgain = () => {
+      isWhole = false
+      isLeaving = false
+      page.invalidate()
+    }
     page.on('paint', (_, dirty, image) => {
       const size = image.getSize()
-      if (state !== 'open' || size.width !== WIDTH || size.height !== HEIGHT) return
+      if (state !== 'open' || isLeaving || size.width !== WIDTH || size.height !== HEIGHT) return
       const x = isWhole ? dirty.x & ~15 : 0
       const area = isWhole
         ? { x, y: dirty.y, width: Math.min(WIDTH, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(HEIGHT, dirty.y + dirty.height) - dirty.y }
@@ -86,15 +98,18 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     })
     page.on('dom-ready', () => {
       page.insertCSS(NO_SELECTING).catch(() => {})
-      page.executeJavaScript(NO_DRAGGING).catch(() => {})
-      if (state !== 'loading') return
-      clearTimeout(timer)
-      state = 'open'
-      isWhole = false
-      openSince = performance.now()
-      say('Page is open')
-      page.invalidate()
+      runIn(page, LIKE_A_FINGER)
+      if (state === 'loading') {
+        clearTimeout(timer)
+        state = 'open'
+        openSince = performance.now()
+        say('Page is open')
+      }
+      drawAgain()
     })
+    // Between two pages there is nothing worth showing, and maybe the next one never comes.
+    page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => { if (isMainFrame && !isSameDocument) isLeaving = true })
+    page.on('did-stop-loading', () => { if (isLeaving) drawAgain() })
     page.on('did-navigate', (_, _url, code) => { if (code >= 400) lost(`The page answered ${code}`) })
     page.on('did-fail-load', (_, code, reason, _url, isMainFrame) => { if (isMainFrame && code !== -3) lost(`The page did not load: ${reason}`) })
     page.on('render-process-gone', (_, { reason }) => lost(`The page crashed: ${reason}`))
@@ -129,15 +144,14 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     if (phase === 'up') contents()?.sendInputEvent({ type: 'mouseLeave', x, y })
   }
 
-  const tell = (code: string) => contents()?.executeJavaScript(code).catch(() => {})
-
   return {
     contents,
     act: (act: Act) => {
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.
       if (act.kind === 'cancel') mouse('up', -1, -1)
-      if (act.kind === 'fingers') tell(`dispatchEvent(new CustomEvent('fingers', { detail: { phase: '${act.phase}' } })); 0`)
+      const page = contents()
+      if (act.kind === 'fingers' && page) runIn(page, `dispatchEvent(new CustomEvent('fingers', { detail: { phase: '${act.phase}' } })); 0`)
       if (act.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) contents()?.sendInputEvent({ type, keyCode: KEYS[act.which] })
     },
   }

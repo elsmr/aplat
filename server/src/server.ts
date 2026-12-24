@@ -23,6 +23,8 @@ const MOST_FOR_HELLO = 10_000
 const TOGETHER = 5
 /** A second finger that comes this soon makes a gesture of the first one, and the page never hears of it. */
 const HELD = 50
+/** A screen that is never done would stay behind for ever. After a new connection it gets what is missing. */
+const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
 const MOST_FOR_STRIP = 5000
 /** Tells the pretend screen not to come back. */
@@ -48,6 +50,7 @@ const openScreen = (screen: Screen) => {
   let hand = noHand
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
+  let overdue: NodeJS.Timeout | undefined
   let isLooking = false
   let answer: (strip: ReadBack | null) => void = () => {}
 
@@ -57,6 +60,15 @@ const openScreen = (screen: Screen) => {
     const next = plan(ink, picture)
     ink = next.ink
     for (const one of next.send) socket.send(one.kind === 'area' ? areaMessage(one) : showMessage(one))
+    if (ink.underWay.length) overdue ??= setTimeout(giveUp, MOST_FOR_DONE)
+  }
+  const stopWaiting = () => {
+    clearTimeout(overdue)
+    overdue = undefined
+  }
+  const giveUp = () => {
+    say('The screen does not say that it is done')
+    socket?.terminate()
   }
   const page = openPage(screen, (newest) => { picture = newest; update() }, say)
   const move = (next: ReturnType<typeof follow>) => {
@@ -116,6 +128,7 @@ const openScreen = (screen: Screen) => {
     connect: (newest: WebSocket, nonce: Buffer, hello: Hello) => {
       const isKnown = session !== 0 && hello.session === session
       socket?.close(REPLACED)
+      stopWaiting()
       answer(null)
       move(letGo(hand))
       session = isKnown ? session : randomInt(1, 2 ** 32)
@@ -128,6 +141,7 @@ const openScreen = (screen: Screen) => {
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
+      stopWaiting()
       answer(null)
       move(letGo(hand))
       say('Screen is gone')
@@ -136,6 +150,7 @@ const openScreen = (screen: Screen) => {
       if (from !== socket) return
       if (said.kind === 'done') {
         ink = finish(ink, said.number)
+        stopWaiting()
         clearTimeout(soon)
         soon = setTimeout(update, ink.round ? 0 : TOGETHER)
       }
@@ -206,7 +221,8 @@ export const serve = async ({ port, screens, pretend }: Settings) => {
   const server = createServer(async (request, response) => {
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
       response.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
-    const isFromOtherPage = !['none', 'same-origin', undefined].includes(request.headers['sec-fetch-site'] as string | undefined)
+    const { origin, host, 'sec-fetch-site': site } = request.headers
+    const isFromOtherPage = ![undefined, `http://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
     const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
