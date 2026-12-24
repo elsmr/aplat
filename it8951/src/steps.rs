@@ -14,6 +14,8 @@ const CLEANED_WHITE: Gray = Gray(10);
 const HALF_FROM_BLACK: Gray = Gray(14);
 const HALF_FROM_WHITE: Gray = Gray(13);
 const PUSHES_TO_HALF: u8 = 3;
+const ALMOST_WHITE: Gray = Gray(12);
+const PUSHES_TO_ALMOST_WHITE: u8 = 20;
 const CLEANING: [Push; 4] = [Push::Black, Push::White, Push::Black, Push::White];
 
 /// Waveform rule in which a level means how far a pixel is from black.
@@ -50,6 +52,7 @@ fn pushes(level: Gray) -> u8 {
     match level {
         CLEANED_WHITE => PUSHES_TO_WHITE,
         HALF_FROM_BLACK => PUSHES_TO_HALF,
+        ALMOST_WHITE => PUSHES_TO_ALMOST_WHITE,
         HALF_FROM_WHITE => PUSHES_TO_WHITE - PUSHES_TO_HALF,
         Gray(level) => (level * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE),
     }

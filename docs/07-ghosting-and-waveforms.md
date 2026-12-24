@@ -81,8 +81,10 @@ Each one is compared with everything approved so far (`firmware/src/bin/compare.
 | Our waveform in steps, short cleaning pulse | kept |
 | Look-ahead | kept: fewer traces, 15% fewer pixel moves |
 | Greys in video | kept: much less grain, traces as before, 11.7 instead of 11.8 fps; at gamma 1.5 |
-| 16 greys when still | to do |
-| Our waveform on all 16 engines | to do |
+| Preventing traces: pulse only after a long way from black, greys only made from black, or no pulse | on the bench, being judged |
+| Still greys without a flash, 7 made from white or 7 made from black (`it8951/src/still.rs`) | on the bench, being judged |
+| Slider, switch and button by touch | on the bench, being judged |
+| Our waveform on all 16 engines | runs: a full-contrast wipe of 800x480 in 16-pixel strips at 50 strips per second, being judged; 16 engines with 26 scans each cannot start more |
 | Two-stage cleaning, the long pulse as a shimmer in 8 scattered groups | dropped: annoying, and the trace is no better |
 | Shorter steps, 4 pushes instead of 6 | kept: better video, 16.3 instead of 12.8 fps, and dragging feels at least as good |
 | Following the temperature | to do |

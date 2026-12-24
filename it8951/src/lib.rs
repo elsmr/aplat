@@ -8,6 +8,7 @@ mod link;
 mod screen;
 mod spi;
 mod steps;
+mod still;
 mod waveform;
 
 pub use command::Command;
@@ -17,4 +18,5 @@ pub use link::Link;
 pub use screen::{Area, Gray, Mode};
 pub use spi::{Error, Observer, SpiLink};
 pub use steps::{Cell, Levels, Progress, quick_step, step};
+pub use still::still;
 pub use waveform::{Push, table};
