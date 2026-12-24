@@ -5,7 +5,7 @@ use protocol::{Look, MAX_BITS, Notice};
 
 use crate::{
     board::{Board, COMMAND_CLOCK, PIXEL_CLOCK, READ_CLOCK, Result, at_clock},
-    display::{Display, Table, WHOLE, WIDTH, mirrored, mirrored_bits},
+    display::{Display, LAYER_BYTES, Table, WHOLE, WIDTH, mirrored, mirrored_bits},
     notice,
 };
 
@@ -349,5 +349,5 @@ fn store_tables(display: &mut Display, table: Table) -> Result<()> {
 }
 
 fn address(display: &Display, layer: Layer) -> u32 {
-    display.buffer + layer as u32 * u32::from(WIDTH / 8)
+    display.buffer + layer as u32 * LAYER_BYTES
 }

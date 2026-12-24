@@ -14,6 +14,10 @@ pub const WHOLE: Area = Area {
     height: HEIGHT,
 };
 
+/// Pictures of one bit per pixel lie side by side in the rows of the chip's memory, this many bytes
+/// apart: room for a row, and a multiple of 4 like the addresses of the chip's own firmware.
+pub(crate) const LAYER_BYTES: u32 = 256;
+
 const ROOM_CELSIUS: u16 = 22;
 /// The chip's own tables end before this.
 const OWN_TABLE_OFFSET: u32 = 0x1_0000;
@@ -234,7 +238,7 @@ impl Video<'_> {
     }
 
     fn back_buffer(&self) -> u32 {
-        self.display.buffer + (1 + self.back) * u32::from(WIDTH / 8)
+        self.display.buffer + (1 + self.back) * LAYER_BYTES
     }
 }
 
