@@ -411,7 +411,7 @@ async fn send_copied(writer: &mut TcpWriter<'_>, area: Area, copied: &Copied) ->
     let (mut sent, mut room) = (start.len(), [0; 256]);
     while sent < size {
         let most = room.len().min(size - sent);
-        let count = with_timeout(ANSWER_WITHIN, copied.read(&mut room[..most]))
+        let count = with_timeout(ACKNOWLEDGE_WITHIN, copied.read(&mut room[..most]))
             .await
             .map_err(|_| Lost::Silent)?;
         header.mask(&mut room[..count], sent);

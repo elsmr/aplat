@@ -102,8 +102,7 @@ impl Page {
     /// Returns a white page.
     pub fn start(board: Board) -> Result<Self> {
         let mut display = Display::start(board)?;
-        assert!(display.use_table(refresh)?, "the chip lost the waveform");
-        display.use_stock_table()?;
+        store_tables(&mut display, Table::Stock)?;
         display.screen.use_one_bit_images(true)?;
         let mut page = Self {
             display,
@@ -171,7 +170,7 @@ impl Page {
         }
         self.has_voltage = true;
         self.display.screen.hold_panel_power(true)?;
-        self.display.follow(self.table)
+        store_tables(&mut self.display, self.table)
     }
 
     /// Takes an order, which `advance` then carries out; `has_room` has to be true for its area.
@@ -339,6 +338,14 @@ fn load_clock(width: u16, is_changing: bool) -> Rate {
         PIXEL_CLOCK
     };
     fastest.min(Rate::from_khz(u32::from(width) * 312))
+}
+
+/// Stores the waveform for a refresh again, because the chip may drop it with the voltage.
+///
+/// * `table` - to follow from now on
+fn store_tables(display: &mut Display, table: Table) -> Result<()> {
+    assert!(display.use_table(refresh)?, "the chip lost the waveform");
+    display.follow(table)
 }
 
 fn address(display: &Display, layer: Layer) -> u32 {

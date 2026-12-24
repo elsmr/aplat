@@ -167,7 +167,11 @@ async fn try_to_show(
     mut frames: Receiver<'static, CriticalSectionRawMutex, Frame>,
 ) -> Result<()> {
     let mut page = Page::start(board)?;
-    let (mut trouble, mut since) = (Some(Trouble::NoServer), Instant::now());
+    let mut trouble = Some(match NEWS.try_receive() {
+        Ok(News::Lost(trouble)) => trouble,
+        _ => Trouble::NoServer,
+    });
+    let mut since = Instant::now();
     loop {
         still_alive();
         for ticket in page.advance()?.into_iter().flatten() {
