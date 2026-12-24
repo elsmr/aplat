@@ -26,6 +26,7 @@ const isTooMuch = () => {
 const isShort = (text) => typeof text === 'string' && text.length <= 40
 
 contextBridge.exposeInMainWorld('home', {
+  version: 1,
   /** Calls `fn` with everything now, and again at every change. Returns a function that ends it. */
   listen: (fn) => {
     const listener = { fn }
@@ -35,7 +36,7 @@ contextBridge.exposeInMainWorld('home', {
     isAsked = true
     return () => { listeners.delete(listener) }
   },
-  /** For example act('kitchen.counter', 'dim', 40). Fails with the reason when that is not allowed or not possible. */
+  /** For example act('kitchen.counter', 'dim', 40). Ends when it is done, fails with the reason when that is not allowed or not possible. */
   act: async (name, what, value) => {
     if (!isShort(name) || !isShort(what) || !['boolean', 'number'].includes(typeof value)) throw new Error('This page may not do that.')
     if (isTooMuch()) throw new Error('Too much at once.')

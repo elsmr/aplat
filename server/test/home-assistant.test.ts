@@ -4,9 +4,11 @@ import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
-import { readEntities, readEvent } from '../src/home-data.ts'
-import type { HomeData } from '../src/home-data.ts'
-import { followHome } from '../src/home.ts'
+import { readEntities, readEvent } from '../src/connections/home-assistant/data.ts'
+import type { HomeData } from '../src/connections/home-assistant/data.ts'
+import { followHome } from '../src/connections/home-assistant/follow.ts'
+import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import type { News } from '../src/things/kinds.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const until = async (isTrue: () => unknown, most = 8000) => {
@@ -117,13 +119,35 @@ test('stops asking when the token is wrong', async () => {
   await home.stop()
 })
 
+test('does what it is asked, says when that fails, and stays closed', async () => {
+  const home = await pretendHome()
+  const secret = { url: home.url, token: TOKEN }
+  assert.deepEqual(await homeAssistant.list(null, secret), [
+    { id: 'light.lamp', kind: 'light', label: 'Lamp' }, { id: 'light.other', kind: 'light', label: 'Other lamp' },
+    { id: 'weather.town', kind: 'weather', label: 'weather.town' }, { id: 'calendar.family', kind: 'calendar', label: 'Family' },
+  ])
+  let news!: News
+  const connection = homeAssistant.open(null, secret, ['light.lamp'], (newest) => { news = newest }, () => {})
+  await assert.rejects(connection.act('light.lamp', 'dim', 5), /is away/)
+  await until(() => news && !news.isAway)
+  await connection.act('light.lamp', 'dim', 5)
+  assert.deepEqual(home.heard.at(-1)!.service_data, { brightness_pct: 5 })
+  home.broken.add('call_service')
+  await assert.rejects(connection.act('light.lamp', 'dim', 6), /did not do it: not ready/)
+  connection.close()
+  await until(() => home.sockets() === 0)
+  await wait(2500)
+  assert.equal(home.sockets(), 0)
+  await home.stop()
+})
+
 test('lists what can go on a page, and nothing about people or locks', async () => {
   const home = await pretendHome()
   const file = `${await mkdtemp(`${tmpdir()}/home-`)}/home.json`
   const list = async (access: unknown) => {
     await writeFile(file, typeof access === 'string' ? access : JSON.stringify(access))
     return new Promise<{ code: unknown, out: string, problem: string }>((resolve) => {
-      execFile(process.execPath, [new URL('../src/home-list.ts', import.meta.url).pathname, file], (error, out, problem) => resolve({ code: error?.code ?? 0, out, problem }))
+      execFile(process.execPath, [new URL('../src/connections/home-assistant/list.ts', import.meta.url).pathname, file], (error, out, problem) => resolve({ code: error?.code ?? 0, out, problem }))
     })
   }
   const good = await list({ url: home.url, token: TOKEN })

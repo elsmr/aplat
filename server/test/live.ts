@@ -10,9 +10,10 @@ import { BrowserWindow, app, nativeImage } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
-import { readAllowed } from '../src/allowed.ts'
+import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
+import { readAllowed } from '../src/things/allowed.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const PORT = 4189
@@ -114,8 +115,9 @@ const run = async () => {
   const home = await pretendHome()
   const access = `${mkdtempSync(`${tmpdir()}/live-`)}/home.json`
   writeFileSync(access, JSON.stringify({ url: home.url, token: TOKEN }))
-  const allowed = readAllowed({ lamp: { id: 'light.lamp', can: ['switch', 'dim'] }, other: { id: 'light.other' }, weather: { id: 'weather.town' } })
-  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm'), home: true }, home: { access, mayChange: true, allowed } })
+  const connections = new Map([['house', { source: homeAssistant, settings: null, access }]])
+  const allowed = readAllowed({ lamp: { from: 'house', id: 'light.lamp', can: ['switch', 'dim'] }, other: { from: 'house', id: 'light.other' }, weather: { from: 'house', id: 'weather.town' } }, connections)
+  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm'), home: true }, things: { connections, mayChange: true, allowed } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
   const pictureOf = async (id: string, what: string, headers = {}) => {
@@ -144,14 +146,13 @@ const run = async () => {
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
   await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
-  assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require]'),
-    [['lamp', 'other', 'weather'], { kind: 'light', label: 'Lamp', isThere: true, isOn: true, level: 50 }, 'undefined'])
+  assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
+    [['lamp', 'other', 'weather'], { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 50 }, 'undefined', 1])
   home.set('light.lamp', 'on', { brightness: 255 })
   await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
   const orders = () => home.heard.filter(({ type }) => type === 'call_service')
   const start = performance.now()
-  await inPage(`(async () => { for (let i = 1; i <= 60; i++) { await home.act('lamp', 'dim', i); await new Promise((resolve) => setTimeout(resolve, 16)) } })()`)
-  await wait(400)
+  await inPage(`(async () => { const wishes = []; for (let i = 1; i <= 60; i++) { wishes.push(home.act('lamp', 'dim', i)); await new Promise((resolve) => setTimeout(resolve, 16)) } await Promise.all(wishes) })()`)
   assert.ok(orders().length <= Math.ceil((performance.now() - start) / 200) + 1 && orders().length >= 4, `${orders().length} orders`)
   assert.deepEqual(orders().at(-1)!.service_data, { brightness_pct: 60 })
   const count = orders().length
@@ -176,7 +177,7 @@ const run = async () => {
     await until('the home is there again', () => inPage('views.length > 0'))
   }
   await home.stop()
-  await until('the page knows that the home is away', () => inPage('views.at(-1).isAway && views.at(-1).at !== null && views.at(-1).things.lamp.level > 0'))
+  await until('the page knows that the home is away', () => inPage('views.at(-1).things.lamp.oldSince !== null && views.at(-1).things.lamp.level > 0'))
   console.log('ok: a page follows and changes only what it may, at most 5 times a second')
 
   await pageOf('pretend').executeJavaScript('storm = true; change()')

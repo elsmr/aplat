@@ -11,8 +11,10 @@ const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.
 const load = () => {
   try {
     const settings = readSettings(readFileSync(file, 'utf8'))
+    if (!settings.things) return settings
     // A file named in the settings is looked for next to the settings.
-    return { ...settings, home: settings.home && { ...settings.home, access: resolve(dirname(file), settings.home.access) } }
+    const connections = new Map([...settings.things.connections].map(([name, one]) => [name, { ...one, access: one.access && resolve(dirname(file), one.access) }]))
+    return { ...settings, things: { ...settings.things, connections } }
   } catch (error) {
     const isMissing = (error as NodeJS.ErrnoException).code === 'ENOENT'
     throw new Error(isMissing

@@ -7,7 +7,7 @@
     "start": "electron .",
     "test": "node --test --test-force-exit 'test/*.test.ts' && electron test/live.ts",
     "look": "node test/look.ts",
-    "home": "node src/home-list.ts"
+    "home": "node src/connections/home-assistant/list.ts"
   },
   "dependencies": {
     "electron": "45.8.2",

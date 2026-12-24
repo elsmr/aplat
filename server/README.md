@@ -17,7 +17,7 @@ pnpm start
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
 | `screens` | one entry per screen: `id`, `name`, `key` and `url` of its page. Make a key with `openssl rand -hex 32`; the screen needs the same one |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off |
-| `home` | what pages may see and change in Home Assistant, see below. Can be left out |
+| `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 
 Restart the server after a change. `pnpm start <file>` reads the settings from another file.
 
@@ -46,35 +46,39 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 
-## Home Assistant
+## Things
 
-1. Put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git.
-2. `pnpm home <that file>` lists what is in the home. It only looks.
-3. Choose, and add this to the settings:
+Pages can show and change things from one or more connections. They only know the short names in `things`:
 
 ```json
-"home": {
-  "access": "home.json",
-  "mayChange": false,
-  "allowed": {
-    "kitchen.counter": { "id": "light.example_counter", "can": ["switch", "dim"] },
-    "weather": { "id": "weather.example" }
-  }
-}
+"connections": {
+  "house": { "kind": "home-assistant", "access": "home.json" },
+  "outside": { "kind": "open-meteo", "latitude": 52.52, "longitude": 13.41 }
+},
+"things": {
+  "kitchen.counter": { "from": "house", "id": "light.example_counter", "can": ["switch", "dim"] },
+  "weather": { "from": "outside", "id": "weather" }
+},
+"mayChange": false
 ```
 
-4. Add `"home": true` to each screen whose page may use it. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
+- **`home-assistant`**: put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git and name it in `access`. `pnpm home <that file>` lists what is in the home. It only looks.
+- **`open-meteo`**: weather without a key, for the place that you give. Its only `id` is `weather`.
 
-Pages only know the short names. Nothing outside the list reaches them, and the server refuses everything else they ask. They can see lights, covers, climate, media players, sensors, weather and calendars, and change only lights. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+Add `"home": true` to each screen whose page may use the things. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
+
+Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather and calendars, and change only lights. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
 
 In the page:
 
 ```js
-const stop = home.listen(({ isAway, at, things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, isThere, isOn, level }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, isThere, oldSince, isOn, level }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 ```
 
-`listen` calls at once and at every change. When Home Assistant is away, the last data stays, `isAway` is true and `at` says from when it is. `act` may be called as often as you like: only the newest value goes out, at most 5 times a second. It says that the wish was sent, not that it worked: `things` shows what really happened. Weather and calendars also have `oldSince`: null, or the moment at which they were last known to be right.
+`listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `src/things/kinds.ts` has the fields, units and words of every kind.
+
+`act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 
 ## Test
 

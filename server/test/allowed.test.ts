@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { orderFor, readAllowed, viewOf } from '../src/allowed.ts'
-import { nothingKnown } from '../src/home-data.ts'
-import type { Entity, HomeData } from '../src/home-data.ts'
+import { nothingKnown } from '../src/connections/home-assistant/data.ts'
+import type { Entity, HomeData } from '../src/connections/home-assistant/data.ts'
+import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.ts'
+import { readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
 
-const allowed = readAllowed({
+const connections = new Map([['home', { source: homeAssistant }]])
+const read = (list: object) => readAllowed(Object.fromEntries(Object.entries(list).map(([name, one]) => [name, one && { from: 'home', ...one }])), connections)
+const allowed = read({
   'kitchen.counter': { id: 'light.lamp', can: ['switch', 'dim'] },
   'hall': { id: 'light.hall' },
   'blind': { id: 'cover.window' },
@@ -14,51 +18,75 @@ const allowed = readAllowed({
   'anna': { id: 'calendar.anna' },
 })
 const home = (entities: Record<string, Entity>): HomeData => ({ ...nothingKnown, isAway: false, at: new Date(0), entities })
+const see = (data: HomeData) =>
+  viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]])).things
 
 test('what is dangerous can never be in the list', () => {
   for (const id of ['lock.front', 'alarm_control_panel.home', 'camera.door', 'person.anna', 'device_tracker.phone', 'script.leave', 'automation.x', 'switch.door', 'scene.night', 'button.door', 'homeassistant.restart', 'constructor.x', 'light.a,lock.front', 'light', 'all']) {
-    assert.throws(() => readAllowed({ x: { id } }), /"x"/, id)
+    assert.throws(() => read({ x: { id } }), /"x"/, id)
   }
-  for (const can of [['open'], ['turn_on'], ['constructor'], 'switch']) assert.throws(() => readAllowed({ x: { id: 'light.a', can } }), /can only have/)
-  assert.throws(() => readAllowed({ x: { id: 'cover.a', can: ['open'] } }), /nothing/)
-  for (const wrong of [null, [], 'x', { 'Big': { id: 'light.a' } }, { '-x': { id: 'light.a' } }, { x: null }]) assert.throws(() => readAllowed(wrong))
+  for (const can of [['open'], ['turn_on'], ['constructor'], 'switch']) assert.throws(() => read({ x: { id: 'light.a', can } }), /can only have/)
+  assert.throws(() => read({ x: { id: 'cover.a', can: ['open'] } }), /nothing/)
+  for (const wrong of [null, [], 'x', { 'Big': { from: 'home', id: 'light.a' } }, { '-x': { from: 'home', id: 'light.a' } }, { x: null }]) assert.throws(() => readAllowed(wrong, connections))
+  assert.throws(() => readAllowed({ x: { from: 'elsewhere', id: 'light.a' } }, connections), /"from"/)
 })
 
 test('a page sees only allowed things, and of those only what it needs', () => {
-  const { things, isAway, at } = viewOf(allowed, {
+  const things = see({
     ...home({
       'light.lamp': { state: 'on', attributes: { friendly_name: 'Lamp', brightness: 128, secret: 1 } },
       'light.hall': { state: 'unavailable', attributes: {} },
       'cover.window': { state: 'open', attributes: { device_class: 'blind', current_position: 40 } },
       'cover.garage': { state: 'open', attributes: { device_class: 'garage' } },
       'media_player.box': { state: 'playing', attributes: { media_title: 'Song', volume_level: 0.25, entity_picture: '/api/x?token=secret' } },
-      'weather.town': { state: 'rainy', attributes: { temperature: 4, temperature_unit: '°C' } },
+      'weather.town': { state: 'rainy', attributes: { temperature: 50, temperature_unit: '°F', precipitation_unit: 'in' } },
       'lock.front': { state: 'locked', attributes: {} },
     }),
-    daily: { 'weather.town': { list: [{ temperature: 1 }], at: new Date(0), isOld: true } },
+    daily: { 'weather.town': { list: [{ datetime: '2026-12-25T00:00:00Z', condition: 'nonsense', temperature: 32, precipitation: 1, wind_speed: 5, secret: 1 }], at: new Date(0), isOld: true } },
   })
-  assert.deepEqual([isAway, at], [false, null])
   assert.deepEqual(things, {
-    'kitchen.counter': { kind: 'light', label: 'Lamp', isThere: true, isOn: true, level: 50 },
-    'hall': { kind: 'light', label: 'hall', isThere: false, isOn: false, level: 0 },
-    'blind': { kind: 'cover', label: 'blind', isThere: true, state: 'open', position: 40 },
-    'music': { kind: 'media_player', label: 'music', isThere: true, state: 'playing', title: 'Song', volume: 25 },
-    'weather': { kind: 'weather', label: 'weather', isThere: true, state: 'rainy', temperature: 4, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', daily: [{ temperature: 1 }], hourly: [] },
+    'kitchen.counter': { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 50 },
+    'hall': { kind: 'light', label: 'hall', isThere: false, oldSince: null, isOn: false, level: 0 },
+    'blind': { kind: 'cover', label: 'blind', isThere: true, oldSince: null, state: 'open', position: 40 },
+    'music': { kind: 'media', label: 'music', isThere: true, oldSince: null, state: 'playing', title: 'Song', volume: 25 },
+    'weather': { kind: 'weather', label: 'weather', isThere: true, state: 'rainy', temperature: 10, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', hourly: [], daily: [{
+      datetime: '2026-12-25T00:00:00Z', condition: null, temperature: 0, templow: null, precipitation: 25.4, precipitation_probability: null, wind_speed: null, wind_bearing: null, humidity: null,
+    }] },
   })
 })
 
-test('while the home is away the page knows how old everything is', () => {
-  const { isAway, at } = viewOf(allowed, { ...home({}), isAway: true })
-  assert.deepEqual([isAway, at], [true, '1970-01-01T00:00:00.000Z'])
+test('while a source is away its things say since when, those of others do not', () => {
+  const lamp = { kind: 'light', label: null, isThere: true, oldSince: null, isOn: true, level: 9 } as const
+  const both = readAllowed({ a: { from: 'home', id: 'light.a' }, b: { from: 'other', id: 'light.a' }, c: { from: 'never', id: 'light.a' } },
+    new Map(['home', 'other', 'never'].map((name) => [name, { source: homeAssistant }])))
+  const { things } = viewOf(both, new Map([
+    ['home', { isAway: true, at: new Date(1000), things: { 'light.a': lamp } }],
+    ['other', { isAway: false, at: new Date(2000), things: { 'light.a': lamp } }],
+  ]))
+  assert.deepEqual(Object.entries(things).map(([name, { oldSince }]) => [name, oldSince]), [['a', '1970-01-01T00:00:01.000Z'], ['b', null]])
 })
 
-test('a wish becomes an order only when it is allowed', () => {
-  const target = { entity_id: 'light.lamp' }
-  assert.deepEqual(orderFor(allowed, 'kitchen.counter', 'dim', 40.4), { domain: 'light', service: 'turn_on', service_data: { brightness_pct: 40 }, target })
-  assert.deepEqual(orderFor(allowed, 'kitchen.counter', 'dim', 0), { domain: 'light', service: 'turn_off', service_data: {}, target })
-  assert.deepEqual(orderFor(allowed, 'kitchen.counter', 'switch', true), { domain: 'light', service: 'turn_on', service_data: {}, target })
+test('a sensor gives a number where it is one', () => {
+  const one = (state: string) => Object(thingsOf(['sensor.a'], home({ 'sensor.a': { state, attributes: {} } }))['sensor.a']).state
+  assert.deepEqual(['21.5', '-3', 'on', '', 'unknown'].map(one), [21.5, -3, 'on', '', null])
+})
+
+test('a wish goes on only when it is allowed', () => {
+  const lamp = { from: 'home', id: 'light.lamp' }
+  assert.deepEqual(wishFor(allowed, 'kitchen.counter', 'dim', 40.4), { ...lamp, action: 'dim', value: 40, canSkip: true })
+  assert.deepEqual(wishFor(allowed, 'kitchen.counter', 'switch', false), { ...lamp, action: 'switch', value: false, canSkip: false })
   for (const [name, what, value] of [['hall', 'switch', true], ['blind', 'open', 1], ['light.lamp', 'switch', true], ['lock.front', 'unlock', 1], ['kitchen.counter', 'constructor', 1], ['constructor', 'x', 1], [{}, {}, {}],
     ['kitchen.counter', 'dim', 101], ['kitchen.counter', 'dim', NaN], ['kitchen.counter', 'dim', '50'], ['kitchen.counter', 'switch', 'lock.front'], ['kitchen.counter', 'switch', { entity_id: 'lock.front' }]] as unknown[][]) {
-    assert.throws(() => orderFor(allowed, name, what, value), JSON.stringify([name, what, value]))
+    assert.throws(() => wishFor(allowed, name, what, value), JSON.stringify([name, what, value]))
+  }
+})
+
+test('Home Assistant gets orders for lights and nothing else', () => {
+  const order = { domain: 'light', service: 'turn_on', service_data: {}, target: { entity_id: 'light.lamp' } }
+  assert.deepEqual(orderFor('light.lamp', 'dim', 40), { ...order, service_data: { brightness_pct: 40 } })
+  assert.deepEqual(orderFor('light.lamp', 'dim', 0), { ...order, service: 'turn_off' })
+  assert.deepEqual(orderFor('light.lamp', 'switch', true), order)
+  for (const [id, action, value] of [['lock.front', 'switch', true], ['cover.garage', 'switch', true], ['script.leave', 'switch', true], ['light.a,lock.front', 'switch', true], ['light.lamp', 'constructor', 1], ['light.lamp', 'switch', 'x']] as const) {
+    assert.throws(() => orderFor(id, action, value), id)
   }
 })

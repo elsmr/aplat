@@ -1,6 +1,7 @@
+import type { Event } from '../../things/kinds.ts'
+
 export type Entity = { state: string, attributes: Readonly<Record<string, unknown>> }
-export type Forecast = Readonly<Record<string, unknown>>
-export type Event = { title: string, start: string, end: string, place: string }
+type Forecast = Readonly<Record<string, unknown>>
 /** A list that arrives as a whole. `isOld` when nothing says any more that it is still right; `at` is when it was. */
 export type Part<T> = { list: readonly T[], at: Date, isOld: boolean }
 type Parts<T> = Readonly<Record<string, Part<T>>>

@@ -1,7 +1,8 @@
 /** Prints what is in a home, so that someone can choose what goes on a page. Only looks, changes nothing. */
+import { readFileSync } from 'node:fs'
 import { ERR_INVALID_AUTH } from 'home-assistant-js-websocket'
-import type { Access } from './home.ts'
-import { connectTo, readAccess } from './home.ts'
+import { accessOf, connectTo } from './follow.ts'
+import type { Access } from './follow.ts'
 
 /** Everything else stays out: people, trackers, locks, alarms, cameras and whatever comes later. */
 const KINDS = ['light', 'cover', 'climate', 'scene', 'script', 'media_player', 'weather', 'calendar',
@@ -43,6 +44,15 @@ export const describe = (things: readonly Thing[]) => {
     ...part('areas', [...new Set(things.map(({ area }) => area).filter(Boolean))]),
     ...KINDS.flatMap((kind) => part(kind, things.filter(({ id }) => kindOf(id) === kind).map(line))),
   ].join('\n')
+}
+
+/** The file holds a secret, so problems with it never show what is in it. */
+const readAccess = (file: string) => {
+  try {
+    return accessOf(JSON.parse(readFileSync(file, 'utf8')))
+  } catch {
+    throw new Error(`${file} must be a file like { "url": "http://homeassistant.local:8123", "token": "..." }`)
+  }
 }
 
 const explain = (error: unknown) => {

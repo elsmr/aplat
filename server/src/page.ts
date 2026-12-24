@@ -3,10 +3,10 @@ import { BrowserWindow, app, session } from 'electron'
 import type { WebContents, WebFrameMain } from 'electron'
 import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
-import type { View } from './allowed.ts'
-import type { Home } from './bridge.ts'
 import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
+import type { View } from './things/allowed.ts'
+import type { Things } from './things/things.ts'
 import type { Act } from './touch.ts'
 
 const TOO_LONG = 30_000
@@ -52,7 +52,7 @@ const refuseEverything = (partition: string) => {
 }
 
 /** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. */
-export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, say: (text: string) => void, home: Home | null = null) => {
+export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, say: (text: string) => void, home: Things | null = null) => {
   const partition = `screen-${id}`
   let window: BrowserWindow | undefined
   let state: 'loading' | 'open' | 'waiting' = 'loading'
@@ -141,7 +141,7 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     clearTimeout(timer)
   })
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = (home: Home, page: WebContents) => {
+  const offer = (home: Things, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin

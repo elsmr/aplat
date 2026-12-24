@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { readAllowed } from './allowed.ts'
-import type { Allowed } from './allowed.ts'
+import { homeAssistant } from './connections/home-assistant/source.ts'
+import { openMeteo } from './connections/open-meteo/source.ts'
+import { readAllowed } from './things/allowed.ts'
+import type { ThingsSettings } from './things/things.ts'
 
 export type Screen = { id: string, name: string, key: Buffer, url: string, home: boolean }
-export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, home: HomeSettings | null }
-/** `access` is the name of the file with the address and the token. */
-export type HomeSettings = { access: string, mayChange: boolean, allowed: Allowed }
+export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, things: ThingsSettings | null }
 
+const SOURCES = [homeAssistant, openMeteo]
 const PRETEND = 'pretend'
 
 const need = (ok: unknown, message: string) => {
@@ -34,10 +35,21 @@ const readScreen = ({ id, name, key, url, home = false }: Record<string, unknown
   return { id: id as string, name: name as string, key: Buffer.from(key as string, 'hex'), url: url as string, home: home as boolean }
 }
 
-const readHome = ({ access, mayChange = false, allowed }: Record<string, unknown>): HomeSettings => {
-  need(typeof access === 'string' && access, '"home" needs "access": the file with the address and token of Home Assistant.')
+const readConnection = (name: string, settings: Record<string, unknown>) => {
+  need(/^[a-z0-9-]{1,32}$/.test(name), `The connection "${name}" may only have small letters, digits and dashes in its name.`)
+  const source = SOURCES.find(({ kind }) => kind === settings.kind)
+  if (!source) throw new Error(`The connection "${name}" needs a "kind": ${SOURCES.map(({ kind }) => kind).join(' or ')}.`)
+  try {
+    return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? settings.access : null }
+  } catch (error) {
+    throw new Error(`Look at the connection "${name}": ${(error as Error).message}`)
+  }
+}
+
+const readThings = ({ connections = {}, things, mayChange = false }: Record<string, unknown>): ThingsSettings => {
   need(typeof mayChange === 'boolean', '"mayChange" must be true or false.')
-  return { access: access as string, mayChange: mayChange as boolean, allowed: readAllowed(allowed) }
+  const known = new Map(Object.entries(Object(connections)).map(([name, one]) => [name, readConnection(name, Object(one))]))
+  return { connections: known, allowed: readAllowed(things, known), mayChange: mayChange as boolean }
 }
 
 /** The pretend screen is only the url of its page, or { "url": "...", "home": true }. */
@@ -56,7 +68,7 @@ export const readSettings = (text: string): Settings => {
   const list = screens.map((screen: unknown, i: number) => readScreen(Object(screen), i))
   need(new Set(list.map(({ id }: Screen) => id)).size === list.length, 'Two screens have the same id.')
   const pretend = readPretend(more.pretend)
-  const home = more.home === undefined ? null : readHome(Object(more.home))
-  need(home || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there is no "home" with what it may see.')
-  return { port, screens: list, pretend, home }
+  const things = more.things === undefined ? null : readThings(more)
+  need(things || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
+  return { port, screens: list, pretend, things }
 }

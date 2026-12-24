@@ -1,20 +1,17 @@
-import { readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { Connection, ERR_INVALID_AUTH, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
 import type { ConnectionOptions } from 'home-assistant-js-websocket'
-import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './home-data.ts'
-import type { HomeData } from './home-data.ts'
+import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './data.ts'
+import type { HomeData } from './data.ts'
 
 type Stop = () => Promise<void>
 export type Access = { url: string, token: string }
 
-/** The file holds a secret, so problems with it never show what is in it. */
-export const readAccess = (file: string): Access => {
-  try {
-    const { url, token } = JSON.parse(readFileSync(file, 'utf8'))
-    if (typeof url === 'string' && URL.canParse(url) && typeof token === 'string' && token) return { url, token }
-  } catch {}
-  throw new Error(`${file} must be a file like { "url": "http://homeassistant.local:8123", "token": "..." }`)
+/** A problem with it never shows what is in it. */
+export const accessOf = (secret: unknown): Access => {
+  const { url, token } = Object(secret)
+  if (typeof url === 'string' && URL.canParse(url) && typeof token === 'string' && token) return { url, token }
+  throw new Error('The address and token must be in a file like { "url": "http://homeassistant.local:8123", "token": "..." }')
 }
 
 const SECOND = 1000
@@ -28,7 +25,7 @@ const DAY = 24 * HOUR
 /** 1, 2, 4 and so on, at most `most` seconds. */
 const pauseAfter = (failures: number, most: number) => Math.min(2 ** failures, most) * SECOND
 
-const inTime = async <T>(work: Promise<T>): Promise<T> => {
+export const inTime = async <T>(work: Promise<T>): Promise<T> => {
   const stop = new AbortController()
   const tooLate = wait(MOST_FOR_ANSWER, null, { signal: stop.signal }).then(() => { throw new Error('no answer') })
   try {
@@ -39,7 +36,7 @@ const inTime = async <T>(work: Promise<T>): Promise<T> => {
   }
 }
 
-const reasonOf = (error: unknown) => {
+export const reasonOf = (error: unknown) => {
   const { code, message } = Object(error)
   return String(message ?? code ?? error)
 }
@@ -91,6 +88,7 @@ export const connectTo = async ({ url, token }: Access) => {
 export const followHome = (access: Access, wanted: readonly string[], show: (data: HomeData) => void, say: (text: string) => void) => {
   let data = nothingKnown
   let current: Connection | null = null
+  const closing = new AbortController()
   const learn = (news: Partial<HomeData>) => {
     data = { ...data, ...news }
     show(data)
@@ -148,6 +146,7 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
 
   /** Fails with the reason when the connection is gone. */
   const live = async (connection: Connection, signal: AbortSignal) => {
+    signal.throwIfAborted()
     const { promise: gone, reject: fail } = Promise.withResolvers<never>()
     gone.catch(() => {})
     connection.addEventListener('disconnected', () => fail(new Error('connection lost')))
@@ -163,26 +162,33 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
   }
 
   const run = async () => {
-    for (let failures = 0; ; failures++) {
+    for (let failures = 0; !closing.signal.aborted; failures++) {
       const stop = new AbortController()
       const start = performance.now()
       try {
         current = await connectTo(access)
-        await live(current, stop.signal)
+        await live(current, AbortSignal.any([stop.signal, closing.signal]))
       } catch (error) {
         stop.abort()
         current?.close()
         current = null
+        if (closing.signal.aborted) return
         if (error === ERR_INVALID_AUTH) return say('Home Assistant refuses the token. Correct it and start the server again')
         if (performance.now() - start > 60 * SECOND) failures = 0
         if (!data.isAway || failures === 0) say(`Home Assistant is away: ${reasonOf(error)}`)
         data = { ...data, isAway: true }
         show(data)
       }
-      await wait(pauseAfter(failures, 60))
+      await wait(pauseAfter(failures, 60), null, { signal: closing.signal }).catch(() => {})
     }
   }
   if (wanted.length) run()
 
-  return { connection: () => current }
+  return {
+    connection: () => current,
+    close: () => {
+      closing.abort()
+      current?.close()
+    },
+  }
 }
