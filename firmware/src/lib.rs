@@ -17,4 +17,6 @@ pub mod stepped;
 pub mod touch;
 pub mod trace;
 #[cfg(feature = "screen")]
+pub mod trial;
+#[cfg(feature = "screen")]
 pub mod wifi;

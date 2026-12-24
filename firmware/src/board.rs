@@ -3,7 +3,7 @@ use esp_hal::{
     delay::Delay,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, OutputPin},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{CPU_CTRL, GPIO19, GPIO20, I2C0, Peripherals, RTC_TIMER, TIMG0, WIFI},
+    peripherals::{CPU_CTRL, FLASH, GPIO19, GPIO20, I2C0, Peripherals, RTC_TIMER, TIMG0, WIFI},
     ram,
     rtc_cntl::{Rtc, RwdtStage, RwdtStageAction, reset_reason},
     spi::{
@@ -58,6 +58,7 @@ pub struct Radio {
     pub wifi: WIFI<'static>,
     pub timers: TIMG0<'static>,
     pub second_core: CPU_CTRL<'static>,
+    pub flash: FLASH<'static>,
 }
 
 /// Switches the display off when dropped.
@@ -123,6 +124,7 @@ impl Board {
             wifi: peripherals.WIFI,
             timers: peripherals.TIMG0,
             second_core: peripherals.CPU_CTRL,
+            flash: peripherals.FLASH,
         };
         (board, controls, radio)
     }
@@ -260,7 +262,8 @@ fn output(pin: impl OutputPin + 'static, level: Level) -> Output<'static> {
     Output::new(pin, level, OutputConfig::default())
 }
 
-fn start_log(
+/// Writes the log to the USB port.
+pub fn start_log(
     uart: esp_hal::peripherals::UART0<'static>,
     tx: esp_hal::peripherals::GPIO43<'static>,
 ) {

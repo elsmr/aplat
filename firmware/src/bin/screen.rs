@@ -9,6 +9,7 @@ use e1003::{
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Frames, Session},
     touch::Touch,
+    trial::Trial,
     wifi,
 };
 use embassy_executor::Spawner;
@@ -75,6 +76,7 @@ enum News {
 #[esp_hal::main]
 async fn main(spawner: Spawner) -> ! {
     let mut peripherals = esp_hal::init(Config::default().with_cpu_clock(CpuClock::max()));
+    let trial = Trial::start(peripherals.FLASH.reborrow());
     let settings = Settings::parse(read_settings(peripherals.FLASH.reborrow()));
     let charger = settings
         .is_ok_and(|settings| !settings.has_battery)
@@ -124,7 +126,7 @@ async fn main(spawner: Spawner) -> ! {
     match settings {
         Ok(settings) => {
             let stack = wifi::join(spawner, radio.wifi, &settings);
-            stay_connected(stack, &settings, frames).await
+            stay_connected(stack, &settings, frames, trial, radio.flash).await
         }
         Err(name) => {
             warn!("setting {name} is missing or wrong");
@@ -148,6 +150,8 @@ async fn stay_connected(
     stack: embassy_net::Stack<'static>,
     settings: &Settings<'_>,
     mut frames: Frames,
+    mut trial: Option<Trial>,
+    mut flash: FLASH<'static>,
 ) -> ! {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
     let buffers = BUFFERS.take();
@@ -165,6 +169,10 @@ async fn stay_connected(
         }
         .run(buffers, async || {
             failures = 0;
+            if let Some(trial) = trial.take() {
+                let passed = trial.pass(flash.reborrow());
+                info!("new version passed: {passed:?}");
+            }
             NEWS.send(News::Connected).await;
         })
         .await;

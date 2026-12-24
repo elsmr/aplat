@@ -7,7 +7,7 @@ edition = "2024"
 critical-section = "1.2.0"
 embedded-hal = "1.0"
 esp-backtrace = { version = "0.21.0", features = ["esp32s3", "log-04", "panic-handler", "custom-halt", "custom-pre-backtrace"] }
-esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32s3", "log-04"] }
+esp-bootloader-esp-idf = { version = "0.7.0", features = ["esp32s3", "log-04", "unstable-hal"] }
 esp-hal = { version = "~1.3.0", features = ["esp32s3", "log-04", "unstable"] }
 it8951 = { path = "../it8951" }
 esp-log = { version = "0.1.0", features = ["esp32s3", "log-04"] }
@@ -45,6 +45,10 @@ screen = [
 
 [[bin]]
 name = "screen"
+required-features = ["screen"]
+
+[[bin]]
+name = "trial"
 required-features = ["screen"]
 
 [profile.dev]

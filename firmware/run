@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Usage: ./run <test> [seconds]
+# BOOTLOADER=bootloader.bin ./run screen: with the bootloader that can go back, see docs/08.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ~/export-esp.sh
@@ -12,6 +13,7 @@ mkdir -p "$(dirname "$log")"
 build=(--release --bin "$test") table=()
 if [ "$test" = screen ]; then
   build+=(--features screen) table=(--partition-table partitions.csv)
+  [ -z "${BOOTLOADER:-}" ] || table+=(--bootloader "$BOOTLOADER" --erase-parts otadata)
 fi
 code=$PWD/target/$test.ll
 build+=(-- --emit "llvm-ir=$code")
