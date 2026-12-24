@@ -1,0 +1,188 @@
+import { readFileSync } from 'node:fs'
+import { setTimeout as wait } from 'node:timers/promises'
+import { Connection, ERR_INVALID_AUTH, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
+import type { ConnectionOptions } from 'home-assistant-js-websocket'
+import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './home-data.ts'
+import type { HomeData } from './home-data.ts'
+
+type Stop = () => Promise<void>
+export type Access = { url: string, token: string }
+
+/** The file holds a secret, so problems with it never show what is in it. */
+export const readAccess = (file: string): Access => {
+  try {
+    const { url, token } = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof url === 'string' && URL.canParse(url) && typeof token === 'string' && token) return { url, token }
+  } catch {}
+  throw new Error(`${file} must be a file like { "url": "http://homeassistant.local:8123", "token": "..." }`)
+}
+
+const SECOND = 1000
+const MOST_FOR_ANSWER = 10 * SECOND
+const BETWEEN_PINGS = 30 * SECOND
+/** The days of a calendar are fixed when we ask, so we ask again every hour. */
+const HOUR = 3600 * SECOND
+const DAYS = 8
+const DAY = 24 * HOUR
+
+/** 1, 2, 4 and so on, at most `most` seconds. */
+const pauseAfter = (failures: number, most: number) => Math.min(2 ** failures, most) * SECOND
+
+const inTime = async <T>(work: Promise<T>): Promise<T> => {
+  const stop = new AbortController()
+  const tooLate = wait(MOST_FOR_ANSWER, null, { signal: stop.signal }).then(() => { throw new Error('no answer') })
+  try {
+    return await Promise.race([work, tooLate])
+  } finally {
+    tooLate.catch(() => {})
+    stop.abort()
+  }
+}
+
+const reasonOf = (error: unknown) => {
+  const { code, message } = Object(error)
+  return String(message ?? code ?? error)
+}
+
+type Socket = Awaited<ReturnType<ConnectionOptions['createSocket']>>
+
+/** Signs in. The same thing in the library waits for ever when Home Assistant takes the connection and then says nothing. */
+const createSocket = ({ auth }: ConnectionOptions) => new Promise<Socket>((resolve, reject) => {
+  if (!auth) return reject(new Error('no token'))
+  const socket = new WebSocket(auth.wsUrl)
+  const stop = (reason: unknown) => {
+    clearTimeout(tooLate)
+    socket.close()
+    reject(reason)
+  }
+  const tooLate = setTimeout(stop, MOST_FOR_ANSWER, new Error('no answer'))
+  const hear = ({ data }: MessageEvent) => {
+    const { type, ha_version: haVersion } = Object(parse(data))
+    if (type === 'auth_required') socket.send(JSON.stringify({ type: 'auth', access_token: auth.accessToken }))
+    if (type === 'auth_invalid') stop(ERR_INVALID_AUTH)
+    if (type !== 'auth_ok') return
+    clearTimeout(tooLate)
+    socket.removeEventListener('message', hear)
+    resolve(Object.assign(socket, { haVersion: String(haVersion) }))
+  }
+  socket.addEventListener('message', hear)
+  socket.addEventListener('close', () => stop(new Error('no connection')))
+  socket.addEventListener('error', () => stop(new Error('no connection')))
+})
+
+const parse = (text: unknown): unknown => {
+  try {
+    return JSON.parse(String(text))
+  } catch {
+    return null
+  }
+}
+
+export const connectTo = async ({ url, token }: Access) => {
+  const options = { auth: createLongLivedTokenAuth(url.replace(/\/$/, ''), token), setupRetry: 0, createSocket }
+  return new Connection(await createSocket(options), options)
+}
+
+/**
+ * Follows the entities in `wanted`, and only those: nothing else ever leaves Home Assistant.
+ * The library can connect again by itself, but then some subscriptions stay away without a word. So every
+ * connection here is a new one that asks for everything again.
+ */
+export const followHome = (access: Access, wanted: readonly string[], show: (data: HomeData) => void, say: (text: string) => void) => {
+  let data = nothingKnown
+  let current: Connection | null = null
+  const learn = (news: Partial<HomeData>) => {
+    data = { ...data, ...news }
+    show(data)
+  }
+
+  /** Asks until it works, for as long as this connection lives. Something may still be starting in Home Assistant. */
+  const keepAsking = async (what: string, signal: AbortSignal, ask: () => Promise<Stop>): Promise<Stop> => {
+    for (let failures = 0; !signal.aborted; failures++) {
+      const asked = ask()
+      try {
+        return await inTime(asked)
+      } catch (error) {
+        asked.then((stop) => stop(), () => {}).catch(() => {})
+        if (failures === 0 && !signal.aborted) say(`No ${what} yet: ${reasonOf(error)}`)
+      }
+      await wait(pauseAfter(failures + 2, 600), null, { signal }).catch(() => {})
+    }
+    return async () => {}
+  }
+
+  const followForecasts = (connection: Connection, signal: AbortSignal, id: string) => {
+    for (const type of ['daily', 'hourly'] as const) {
+      keepAsking(`${type} forecast of ${id}`, signal, () => connection.subscribeMessage<unknown>(
+        (message) => learn({ [type]: readPart(data[type], id, Object(message).forecast, (one) => one) }),
+        { type: 'weather/subscribe_forecast', entity_id: id, forecast_type: type },
+      ))
+    }
+  }
+
+  const followCalendar = async (connection: Connection, signal: AbortSignal, id: string) => {
+    while (!signal.aborted) {
+      const start = new Date(new Date().setHours(0, 0, 0, 0))
+      const stop = await keepAsking(`events of ${id}`, signal, () => connection.subscribeMessage<unknown>(
+        (message) => learn({ events: readPart(data.events, id, Object(message).events, readEvent) }),
+        { type: 'calendar/event/subscribe', entity_id: id, start: start.toISOString(), end: new Date(+start + DAYS * DAY).toISOString() },
+      ))
+      await wait(HOUR, null, { signal }).catch(() => {})
+      if (!signal.aborted) await stop().catch(() => {})
+    }
+  }
+
+  /** Resolves when the first states are there. Calls `fail` when they stop making sense. */
+  const followEntities = (connection: Connection, fail: (error: unknown) => void) => new Promise<void>((resolve, reject) => {
+    let entities: HomeData['entities'] = {}
+    connection.subscribeMessage<unknown>((message) => {
+      try {
+        entities = readEntities(entities, message)
+        learn({ ...(data.isAway ? makeOld(data) : {}), entities, isAway: false, at: new Date() })
+        resolve()
+      } catch (error) {
+        fail(error)
+      }
+    }, { type: 'subscribe_entities', entity_ids: wanted }).catch(reject)
+  })
+
+  /** Fails with the reason when the connection is gone. */
+  const live = async (connection: Connection, signal: AbortSignal) => {
+    const { promise: gone, reject: fail } = Promise.withResolvers<never>()
+    gone.catch(() => {})
+    connection.addEventListener('disconnected', () => fail(new Error('connection lost')))
+    await Promise.race([gone, inTime(followEntities(connection, fail))])
+    say('Home Assistant is there')
+    for (const id of wanted.filter((one) => one.startsWith('weather.'))) followForecasts(connection, signal, id)
+    for (const id of wanted.filter((one) => one.startsWith('calendar.'))) followCalendar(connection, signal, id)
+    while (true) {
+      await Promise.race([gone, wait(BETWEEN_PINGS, null, { signal })])
+      await Promise.race([gone, inTime(connection.ping())])
+      data = { ...data, at: new Date() }
+    }
+  }
+
+  const run = async () => {
+    for (let failures = 0; ; failures++) {
+      const stop = new AbortController()
+      const start = performance.now()
+      try {
+        current = await connectTo(access)
+        await live(current, stop.signal)
+      } catch (error) {
+        stop.abort()
+        current?.close()
+        current = null
+        if (error === ERR_INVALID_AUTH) return say('Home Assistant refuses the token. Correct it and start the server again')
+        if (performance.now() - start > 60 * SECOND) failures = 0
+        if (!data.isAway || failures === 0) say(`Home Assistant is away: ${reasonOf(error)}`)
+        data = { ...data, isAway: true }
+        show(data)
+      }
+      await wait(pauseAfter(failures, 60))
+    }
+  }
+  if (wanted.length) run()
+
+  return { connection: () => current }
+}

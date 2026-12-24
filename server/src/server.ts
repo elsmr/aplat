@@ -8,6 +8,9 @@ import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import { HEIGHT, WIDTH, blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
+import { openHome } from './bridge.ts'
+import type { Home } from './bridge.ts'
+import { readAccess } from './home.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
@@ -40,7 +43,7 @@ const isLocal = ({ socket, headers }: IncomingMessage, port: number) =>
   && [`127.0.0.1:${port}`, `localhost:${port}`].includes(headers.host ?? '')
 
 /** One screen: its page, and the connection when there is one. */
-const openScreen = (screen: Screen) => {
+const openScreen = (screen: Screen, home: Home | null) => {
   const say = (text: string) => log(screen.id, text)
   let picture: Picture | null = null
   let ink = newInk()
@@ -80,7 +83,7 @@ const openScreen = (screen: Screen) => {
     say('The screen does not say that it is done')
     socket?.terminate()
   }
-  const page = openPage(screen, (newest) => { picture = newest; update() }, say)
+  const page = openPage(screen, (newest) => { picture = newest; update() }, say, screen.home ? home : null)
   const move = (next: ReturnType<typeof follow>) => {
     clearTimeout(held)
     hand = next.hand
@@ -207,9 +210,10 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   socket.send(challenge(nonce))
 }
 
-export const serve = async ({ port, screens, pretend }: Settings) => {
-  const real = screens.map(openScreen)
-  const pretended = pretend && openScreen(pretend)
+export const serve = async ({ port, screens, pretend, home: homeSettings }: Settings) => {
+  const home = homeSettings && openHome({ ...homeSettings, access: readAccess(homeSettings.access) }, (text) => log('home', text))
+  const real = screens.map((screen) => openScreen(screen, home))
+  const pretended = pretend && openScreen(pretend, home)
   const all = pretended ? [...real, pretended] : real
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 

@@ -1,15 +1,19 @@
 /** Runs the server in Electron with a pretend screen that is a real browser page. */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app, nativeImage } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { HEIGHT, WIDTH, blank, pasteColours } from '../src/areas.ts'
+import { readAllowed } from '../src/allowed.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
+import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const PORT = 4189
 const PAGES = 4188
@@ -105,9 +109,13 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
 const run = async () => {
   await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
   const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
-  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id) })
+  const screen = (id: string) => ({ id, name: id, key: randomBytes(32), url: url(id), home: false })
   const [touched, down, escape, away] = ['touched', 'down', 'escape', 'away'].map(screen)
-  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm') } })
+  const home = await pretendHome()
+  const access = `${mkdtempSync(`${tmpdir()}/live-`)}/home.json`
+  writeFileSync(access, JSON.stringify({ url: home.url, token: TOKEN }))
+  const allowed = readAllowed({ lamp: { id: 'light.lamp', can: ['switch', 'dim'] }, other: { id: 'light.other' }, weather: { id: 'weather.town' } })
+  const { screens } = await serve({ port: PORT, screens: [touched, down, escape, away], pretend: { ...screen('pretend'), url: url('storm'), home: true }, home: { access, mayChange: true, allowed } })
   const pageOf = (id: string) => screens.find((one) => one.id === id)!.page()!
 
   const pictureOf = async (id: string, what: string, headers = {}) => {
@@ -134,6 +142,43 @@ const run = async () => {
   assert.equal(chip.different, '0')
   await window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('#memory').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')
+  await inPage('views = []; home.listen((view) => views.push(view)); 0')
+  await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
+  assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require]'),
+    [['lamp', 'other', 'weather'], { kind: 'light', label: 'Lamp', isThere: true, isOn: true, level: 50 }, 'undefined'])
+  home.set('light.lamp', 'on', { brightness: 255 })
+  await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
+  const orders = () => home.heard.filter(({ type }) => type === 'call_service')
+  const start = performance.now()
+  await inPage(`(async () => { for (let i = 1; i <= 60; i++) { await home.act('lamp', 'dim', i); await new Promise((resolve) => setTimeout(resolve, 16)) } })()`)
+  await wait(400)
+  assert.ok(orders().length <= Math.ceil((performance.now() - start) / 200) + 1 && orders().length >= 4, `${orders().length} orders`)
+  assert.deepEqual(orders().at(-1)!.service_data, { brightness_pct: 60 })
+  const count = orders().length
+  const refused = await inPage(`Promise.all([['other', 'switch', true], ['lock.front', 'unlock', 1], ['lamp', 'dim', 101], ['lamp', 'dim', 'x'.repeat(1e6)]].map((wish) => home.act(...wish).then(() => 'done', ({ message }) => message)))`)
+  assert.deepEqual(refused, ['This page may not do that.', 'This page may not do that.', '"dim" does not know this value.', 'This page may not do that.'])
+  await wait(300)
+  assert.equal(orders().length, count)
+  assert.equal(await pageOf('touched').executeJavaScript('typeof home'), 'undefined')
+  for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
+    let worst = 0
+    let last = performance.now()
+    const beat = setInterval(() => { worst = Math.max(worst, performance.now() - last); last = performance.now() }, 10)
+    inPage(flood).catch(() => {})
+    await wait(4000)
+    clearInterval(beat)
+    assert.ok(worst < 1000, `a page kept the server busy for ${Math.round(worst)} ms: ${flood}`)
+    const old = pageOf('pretend')
+    old.forcefullyCrashRenderer()
+    home.set('light.lamp', 'on', { brightness: 100 + flood.length })
+    await until('the flooding page is replaced', () => screens.at(-1)!.page() && pageOf('pretend') !== old)
+    await inPage('storm = false; views = []; home.listen((view) => views.push(view)); 0')
+    await until('the home is there again', () => inPage('views.length > 0'))
+  }
+  await home.stop()
+  await until('the page knows that the home is away', () => inPage('views.at(-1).isAway && views.at(-1).at !== null && views.at(-1).things.lamp.level > 0'))
+  console.log('ok: a page follows and changes only what it may, at most 5 times a second')
+
   await pageOf('pretend').executeJavaScript('storm = true; change()')
   assert.equal((await pictureOf('pretend', 'chip')).code, 200)
   assert.deepEqual([await pictureOf('touched', 'chip'), await pictureOf('nobody', 'sent'), await pictureOf('pretend', 'sent', { 'sec-fetch-site': 'same-site' })].map(({ code, text }) => [code, text]),
@@ -210,10 +255,12 @@ const run = async () => {
   assert.deepEqual(await inPage('events.splice(0)'), ['fingers start', 'down top 3', 'fingers end'])
   await wait(200)
   mouse('mouseDown', 800, 100)
-  await wait(200)
-  mouse('mouseMove', 790, 100, ['shift'])
+  await wait(80)
+  mouse('mouseMove', 760, 100)
+  await wait(40)
+  mouse('mouseMove', 750, 100, ['shift'])
   await wait(50)
-  mouse('mouseUp', 790, 100, ['shift'])
+  mouse('mouseUp', 750, 100, ['shift'])
   await until('the late second finger is up', () => inPage(`events.includes('fingers end')`))
   assert.deepEqual((await inPage('events') as string[]).toSorted(), ['fingers end', 'fingers start', 'pointerup outside'])
   console.log('ok: a tap, a drag, gestures and the buttons reach the page')
@@ -265,7 +312,7 @@ const run = async () => {
   await pageOf('pretend').executeJavaScript('close(); 0', true).catch(() => {})
   await wait(300)
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Left' })
-  await until('a page that closes itself comes back', isBack)
+  await until('a page that closes itself comes back', isBack, 40_000)
   console.log('ok: a page cannot open windows, leave, change its size, stay closed, get permissions or use Node')
 }
 

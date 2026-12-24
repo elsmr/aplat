@@ -1,7 +1,10 @@
+import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
-import type { WebContents } from 'electron'
+import type { WebContents, WebFrameMain } from 'electron'
 import { HEIGHT, WIDTH, blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
+import type { View } from './allowed.ts'
+import type { Home } from './bridge.ts'
 import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
 import type { Act } from './touch.ts'
@@ -24,11 +27,13 @@ const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScr
 /** 1, 2, 4 and so on, at most 60 seconds. */
 const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
 
-const openWindow = (partition: string) => {
+const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
+
+const openWindow = (partition: string, preload?: string) => {
   const window = new BrowserWindow({
     show: false, frame: false, width: WIDTH, height: HEIGHT, enableLargerThanScreen: true, backgroundColor: '#fff',
     webPreferences: {
-      offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false, partition,
+      offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false, partition, preload,
       sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, spellcheck: false,
     },
   })
@@ -47,7 +52,7 @@ const refuseEverything = (partition: string) => {
 }
 
 /** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. */
-export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, say: (text: string) => void) => {
+export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, say: (text: string) => void, home: Home | null = null) => {
   const partition = `screen-${id}`
   let window: BrowserWindow | undefined
   let state: 'loading' | 'open' | 'waiting' = 'loading'
@@ -73,9 +78,10 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = () => {
     window?.destroy()
-    window = openWindow(partition)
+    window = openWindow(partition, home ? PRELOAD : undefined)
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
+    if (home) offer(home, window.webContents)
     state = 'loading'
     timer = setTimeout(() => lost('The page takes too long'), TOO_LONG)
     window.loadURL(url).catch(() => {})
@@ -134,6 +140,21 @@ export const openPage = ({ id, url }: Screen, show: (picture: Picture) => void, 
     state = 'waiting'
     clearTimeout(timer)
   })
+  /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
+  const offer = (home: Home, page: WebContents) => {
+    const isOurs = (frame: WebFrameMain | null) => {
+      try {
+        return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
+      } catch {
+        return false // A frame that just died throws at every question.
+      }
+    }
+    const tell = (view: View) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('home', view) }
+    page.ipc.on('home:listen', ({ senderFrame }) => { if (isOurs(senderFrame)) tell(home.now()) })
+    page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : 'This page may not do that.'))
+    page.on('destroyed', home.listen(tell))
+  }
+
   refuseEverything(partition)
   load()
 
