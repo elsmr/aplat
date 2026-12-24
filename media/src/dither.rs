@@ -43,6 +43,49 @@ pub fn black_and_white(gray: &[u8], shown: &[bool], width: usize, noise: &[f32])
         .collect()
 }
 
+/// * `lights` - how light each level is, from black at 0 to white at 1
+/// * `shown` - what level the pixels have now; they keep it when the choice is close
+///
+/// Returns the index of a level for every pixel.
+pub fn few_grays(
+    gray: &[u8],
+    shown: &[u8],
+    width: usize,
+    noise: &[f32],
+    lights: &[f32],
+) -> Vec<u8> {
+    let top = (lights.len() - 1) as f32;
+    let positions: Vec<f32> = (0..=255)
+        .map(|gray| position((gray as f32 / 255.0).powf(GAMMA), lights))
+        .collect();
+    gray.iter()
+        .zip(shown)
+        .enumerate()
+        .map(|(i, (&gray, &shown))| {
+            let position = positions[usize::from(gray)];
+            let (x, y) = (i % width % NOISE_SIZE, i / width % NOISE_SIZE);
+            let level = position + 0.5 - noise[y * NOISE_SIZE + x];
+            let is_plain = position < 0.002 || position > top - 0.002;
+            match (level - f32::from(shown)).abs() < 0.5 + KEEP_MARGIN {
+                _ if is_plain => position.round() as u8,
+                true => shown,
+                false => level.round().clamp(0.0, top) as u8,
+            }
+        })
+        .collect()
+}
+
+/// Returns where a brightness lies on the scale of levels, such as 1.5 for halfway 1 and 2.
+fn position(light: f32, lights: &[f32]) -> f32 {
+    lights
+        .windows(2)
+        .zip(0_u8..)
+        .find(|(pair, _)| light <= pair[1])
+        .map_or((lights.len() - 1) as f32, |(pair, below)| {
+            f32::from(below) + (light - pair[0]) / (pair[1] - pair[0])
+        })
+}
+
 /// Returns levels from 0 to 15, with rounding errors spread to the neighbours.
 pub fn sixteen_grays(gray: &[u8], width: usize) -> Vec<u8> {
     const NEIGHBOURS: [(isize, usize, f32); 4] = [
@@ -89,6 +132,15 @@ mod tests {
         let gray: Vec<u8> = (0..4096).map(|i| (i / 16) as u8).collect();
         let first = black_and_white(&gray, &[true; 4096], 64, &noise);
         assert_eq!(black_and_white(&gray, &first, 64, &noise), first);
+    }
+
+    #[test]
+    fn few_grays_keep_the_average_light() {
+        let lights = [0.0, 0.15, 0.45, 0.8, 1.0];
+        let gray = [(0.3_f32.powf(1.0 / GAMMA) * 255.0) as u8; 4096];
+        let levels = few_grays(&gray, &[4; 4096], 64, &blue_noise(), &lights);
+        let sum: f32 = levels.iter().map(|&level| lights[usize::from(level)]).sum();
+        assert!((sum / 4096.0 - 0.3).abs() < 0.03);
     }
 
     #[test]

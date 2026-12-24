@@ -87,6 +87,20 @@ impl<'a> SteppedVideo<'a> {
     ///
     /// Returns whether anything changed.
     pub fn step(&mut self, frame: &[u8]) -> Result<bool> {
+        self.step_with(|cell, i| cell.towards(frame[i]))
+    }
+
+    /// Moves pixels as planned.
+    ///
+    /// * `moves` - for every eight pixels which go to white and which to black, the left one in
+    ///   the high bit
+    pub fn step_by(&mut self, moves: &[[u8; 2]]) -> Result<()> {
+        self.step_with(|cell, i| cell.by(moves[i][0], moves[i][1]))
+            .map(|_| ())
+    }
+
+    /// * `next` - told eight pixels and where they are, counted from the left and then down
+    fn step_with(&mut self, next: impl Fn(Progress, usize) -> Progress) -> Result<bool> {
         let columns = usize::from(self.area.width) / PIXELS_PER_CELL;
         let buffer = self.back_buffer();
         self.display.screen.load_into(buffer)?;
@@ -94,11 +108,11 @@ impl<'a> SteppedVideo<'a> {
         let bands = self
             .pixels
             .chunks_mut(columns * BAND_ROWS)
-            .zip(frame.chunks(columns * BAND_ROWS))
+            .zip((0..).step_by(columns * BAND_ROWS))
             .zip(changed_now.iter_mut().zip(&self.changed_before))
             .zip((self.area.y..).step_by(BAND_ROWS));
-        for (((pixels, frame), (now, &before)), y) in bands {
-            *now = advance(pixels, frame, columns);
+        for (((pixels, first), (now, &before)), y) in bands {
+            *now = advance(pixels, columns, |cell, i| next(cell, first + i));
             let part = Area {
                 y,
                 height: BAND_ROWS as u16,
@@ -190,17 +204,21 @@ fn send(
 /// * `pixels` - from right to left, as the panel is mounted
 ///
 /// Returns the columns that changed.
-fn advance(pixels: &mut [Progress], frame: &[u8], columns: usize) -> Span {
+fn advance(
+    pixels: &mut [Progress],
+    columns: usize,
+    next: impl Fn(Progress, usize) -> Progress,
+) -> Span {
     pixels
-        .chunks_exact_mut(columns)
-        .zip(frame.chunks_exact(columns))
-        .flat_map(|(row, frame)| row.iter_mut().zip(frame.iter().rev()).enumerate())
-        .fold(Span::EMPTY, |changed, (column, (cell, &white))| {
-            let next = cell.towards(white);
-            if next == *cell {
+        .iter_mut()
+        .enumerate()
+        .fold(Span::EMPTY, |changed, (i, cell)| {
+            let column = i % columns;
+            let moved = next(*cell, i - column + columns - 1 - column);
+            if moved == *cell {
                 return changed;
             }
-            *cell = next;
+            *cell = moved;
             changed.with(Span {
                 from: column,
                 to: column + 1,

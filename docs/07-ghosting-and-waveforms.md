@@ -71,3 +71,18 @@ Sending at 20 MHz had no errors in 1.4 MB. Answers must be read at 10 MHz or slo
 | 10 and 10, every other pixel 10 scans later | darker, and it flashes |
 
 The video now uses the short pulse as soon as the picture is still. On the last frame itself, the long pulse made no visible difference.
+
+## Tricks under test
+
+Each one is compared with everything approved so far (`firmware/src/bin/compare.rs`), then kept, dropped or changed. Kept ones stay on together.
+
+| Trick | Status |
+|---|---|
+| Our waveform in steps, short cleaning pulse | kept |
+| Look-ahead | kept: fewer traces, 15% fewer pixel moves |
+| Greys in video | needs work: seen from white, 6, 12 and 18 pushes to black look like about 20, 10 and under 10 percent white dots, much darker than assumed |
+| 16 greys when still | to do |
+| Our waveform on all 16 engines | to do |
+| Two-stage cleaning | to do |
+| Shorter steps | to do |
+| Following the temperature | to do |

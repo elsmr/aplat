@@ -46,11 +46,20 @@ impl Progress {
     ///
     /// Returns the pixels one step further.
     pub fn towards(self, white: u8) -> Self {
-        let Self(state) = self;
         let white = spread(white);
         let up = white & !self.at_white();
         let down = !white & EVERY_PIXEL & !self.at_black();
-        Self((state + up - down) | (up | down) << MOVED_BIT)
+        self.moved_by(up, down)
+    }
+
+    /// * `up`, `down` - pixels that go a step to white or to black, the first in the lowest bit;
+    ///   they must have room for it
+    pub fn by(self, up: u8, down: u8) -> Self {
+        self.moved_by(spread(up), spread(down))
+    }
+
+    fn moved_by(self, up: u32, down: u32) -> Self {
+        Self((self.0 + up - down) | (up | down) << MOVED_BIT)
     }
 
     /// Returns the levels, four pixels per word, the first one in the highest bits.
