@@ -16,8 +16,12 @@ const FINGERS: u8 = 0x0F;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Finger {
-    /// Position on the display, from the top left.
-    At(u16, u16),
+    /// Position of the first finger on the display, from the top left, and how many there are.
+    At {
+        x: u16,
+        y: u16,
+        fingers: u8,
+    },
     Lifted,
 }
 
@@ -27,7 +31,7 @@ pub struct Touch {
     address: u8,
     range: [u16; 2],
     _reset: Output<'static>,
-    _interrupt: Input<'static>,
+    interrupt: Input<'static>,
 }
 
 impl Touch {
@@ -54,8 +58,13 @@ impl Touch {
             address,
             range: [[x_low, x_high], [y_low, y_high]].map(u16::from_le_bytes),
             _reset: reset,
-            _interrupt: interrupt,
+            interrupt,
         })
+    }
+
+    /// Waits until a finger touches the screen; it keeps signalling for as long as it does.
+    pub async fn wait(&mut self) {
+        self.interrupt.wait_for_any_edge().await;
     }
 
     /// Returns what changed since the last call.
@@ -66,17 +75,18 @@ impl Touch {
         }
         let finger = match status & FINGERS {
             0 => Finger::Lifted,
-            _ => {
+            fingers => {
                 let [_, x_low, x_high, y_low, y_high] = self.read(FIRST_FINGER)?;
                 let scale = |raw: [u8; 2], range: u16, size: u16| {
                     let raw = u32::from(u16::from_le_bytes(raw));
                     let scaled = raw * u32::from(size) / u32::from(range.max(1));
                     scaled.min(u32::from(size) - 1) as u16
                 };
-                Finger::At(
-                    scale([x_low, x_high], self.range[0], WIDTH),
-                    scale([y_low, y_high], self.range[1], HEIGHT),
-                )
+                Finger::At {
+                    x: scale([x_low, x_high], self.range[0], WIDTH),
+                    y: scale([y_low, y_high], self.range[1], HEIGHT),
+                    fingers,
+                }
             }
         };
         let [high, low] = STATUS.to_be_bytes();

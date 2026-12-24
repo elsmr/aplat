@@ -13,7 +13,7 @@ pub use from_server::{FromServer, Invalid, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
 pub use settings::{MAX_SETTINGS, Settings};
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
-pub use touch::{Touch, touch_between};
+pub use touch::{Contact, Touch, touch_between};
 
 pub const VERSION: u8 = 1;
 pub const WIDTH: u16 = 1872;

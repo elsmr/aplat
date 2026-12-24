@@ -1,6 +1,6 @@
 use heapless::Vec;
 
-use crate::{Nonce, Proof, Touch, VERSION};
+use crate::{Contact, Nonce, Proof, Touch, VERSION};
 
 /// A hello with two texts of 64 bytes.
 pub const MAX_TO_SERVER: usize = 196;
@@ -50,12 +50,12 @@ impl ToServer<'_> {
             ]),
             Self::Done { number } => join(&[&[5], &number.to_le_bytes()]),
             Self::Touch(touch) => {
-                let (phase, x, y) = match touch {
-                    Touch::Down(x, y) => (0, x, y),
-                    Touch::Move(x, y) => (1, x, y),
-                    Touch::Up(x, y) => (2, x, y),
+                let (phase, Contact { fingers, x, y }) = match touch {
+                    Touch::Down(contact) => (0, contact),
+                    Touch::Move(contact) => (1, contact),
+                    Touch::Up(contact) => (2, contact),
                 };
-                join(&[&[6, phase], &x.to_le_bytes(), &y.to_le_bytes()])
+                join(&[&[6, phase, fingers], &x.to_le_bytes(), &y.to_le_bytes()])
             }
             Self::Button(which) => join(&[&[7, which]]),
             Self::Status {
@@ -110,8 +110,12 @@ mod tests {
         let bytes = |message: ToServer| message.to_bytes().unwrap().to_vec();
         assert_eq!(bytes(ToServer::Done { number: 0x0102 }), [5, 2, 1, 0, 0]);
         assert_eq!(
-            bytes(ToServer::Touch(Touch::Up(0x0304, 5))),
-            [6, 2, 4, 3, 5, 0]
+            bytes(ToServer::Touch(Touch::Up(Contact {
+                fingers: 2,
+                x: 0x0304,
+                y: 5
+            }))),
+            [6, 2, 2, 4, 3, 5, 0]
         );
         assert_eq!(bytes(ToServer::Button(2)), [7, 2]);
         assert_eq!(

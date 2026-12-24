@@ -10,6 +10,9 @@ use crate::{
 const ENGINES: usize = Engine::COUNT as usize;
 /// 24 pushes and two scans of rest, like the chip's own fast mode.
 const FULL: Scans = Scans::new(26).unwrap();
+/// Nearly the time an engine needs for that.
+const FULL_TIME: Duration = Duration::from_millis(300);
+const LOOK_AGAIN: Duration = Duration::from_millis(2);
 /// Much longer than an engine needs; then the device restarts, to take the voltage off the panel.
 const PATIENCE: Duration = Duration::from_secs(2);
 /// Then the voltage comes off the panel.
@@ -111,7 +114,20 @@ impl Page {
         })
     }
 
-    pub fn is_changing(&self) -> bool {
+    /// Returns when `advance` has something to do, if nothing new comes in.
+    pub fn next_look(&self) -> Option<Instant> {
+        let next_free = self
+            .changes
+            .iter()
+            .flatten()
+            .map(|change| change.since + FULL_TIME)
+            .min();
+        next_free
+            .map(|free| free.max(Instant::now() + LOOK_AGAIN))
+            .or(self.has_voltage.then(|| self.last_change + REST_AFTER))
+    }
+
+    fn is_changing(&self) -> bool {
         self.changes.iter().any(Option::is_some)
     }
 
@@ -191,7 +207,7 @@ impl Page {
             };
             self.last_change = since;
         }
-        if self.has_voltage && !self.is_changing() && self.last_change.elapsed() > REST_AFTER {
+        if self.has_voltage && !self.is_changing() && self.last_change.elapsed() >= REST_AFTER {
             self.display.screen.hold_panel_power(false)?;
             self.has_voltage = false;
         }

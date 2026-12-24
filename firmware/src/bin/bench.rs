@@ -254,7 +254,7 @@ const fn area(x: u16, y: u16, width: u16, height: u16) -> Area {
 impl Panel {
     /// * `finger` - position on the display
     fn touched(self, finger: Finger) -> Self {
-        let Finger::At(x, y) = finger else {
+        let Finger::At { x, y, .. } = finger else {
             return Self { held: None, ..self };
         };
         let (x, y) = (x.saturating_sub(DESK.x), y.saturating_sub(DESK.y));
@@ -375,7 +375,11 @@ fn operate(
             true => u32::from(Progress::<6>::PUSHES_PER_STEP) * SCAN_US - HEAD_START_US,
             false => 0,
         };
-        let pretended = Finger::At(DESK.x + TRACK.x + (elapsed / 6000) as u16, DESK.y + 100);
+        let pretended = Finger::At {
+            x: DESK.x + TRACK.x + (elapsed / 6000) as u16,
+            y: DESK.y + 100,
+            fingers: 1,
+        };
         let touched = match is_tour {
             true => panel.touched(pretended),
             false => listen(controls, panel, window_us),

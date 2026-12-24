@@ -1,7 +1,7 @@
 #![no_std]
 #![no_main]
 
-use core::array;
+use core::{array, future::pending};
 
 use e1003::{
     board::{Board, COMMAND_CLOCK, Controls, Result, still_alive},
@@ -12,12 +12,12 @@ use e1003::{
     wifi,
 };
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either, select};
+use embassy_futures::select::{Either, select, select3};
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex,
     zerocopy_channel::{Channel, Receiver},
 };
-use embassy_time::{Duration, Ticker, Timer};
+use embassy_time::{Duration, Instant, Timer};
 use esp_backtrace as _;
 use esp_hal::{
     Config,
@@ -29,7 +29,7 @@ use esp_hal::{
 };
 use esp_rtos::embassy::Executor;
 use log::{info, warn};
-use protocol::{MAX_SETTINGS, Settings, ToServer, pause_after, touch_between};
+use protocol::{Contact, MAX_SETTINGS, Settings, ToServer, pause_after, touch_between};
 use static_cell::{ConstStaticCell, StaticCell};
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -38,12 +38,12 @@ const SETTINGS_OFFSET: u32 = 0x9000;
 /// Next to the memory that the bootloader leaves behind.
 const HEAP_BYTES: usize = 36 * 1024;
 const DISPLAY_STACK_BYTES: usize = 8 * 1024;
-/// How often to look whether an engine is ready.
-const WHILE_CHANGING: Duration = Duration::from_millis(1);
-const WHILE_STILL: Duration = Duration::from_secs(1);
+/// How often to tell the watchdogs that all is well while nothing happens.
+const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
 /// One per engine and one that waits.
 const MOST_AREAS: usize = 17;
-const TOUCHES_PER_SECOND: u64 = 60;
+/// Between looks at a finger, for at most 60 moves per second.
+const TOUCH_PAUSE: Duration = Duration::from_micros(16_700);
 /// Then the device restarts, because the network part hangs.
 const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30);
 
@@ -177,16 +177,14 @@ async fn try_to_show(
         for ticket in page.advance()?.into_iter().flatten() {
             EVENTS.send(Event::Done(ticket)).await;
         }
-        let pause = match page.is_changing() {
-            true => WHILE_CHANGING,
-            false => WHILE_STILL,
-        };
-        match select(frames.receive(), Timer::after(pause)).await {
+        let alive = Instant::now() + SIGN_OF_LIFE;
+        let look = page.next_look().map_or(alive, |look| look.min(alive));
+        match select(frames.receive(), Timer::at(look)).await {
             Either::First(frame) if page.has_room(frame.area) => {
                 page.show(&frame)?;
                 frame.receive_done();
             }
-            Either::First(_) => Timer::after(WHILE_CHANGING).await,
+            Either::First(_) => Timer::at(look).await,
             Either::Second(()) => {}
         }
     }
@@ -195,27 +193,42 @@ async fn try_to_show(
 #[embassy_executor::task]
 async fn watch_input(controls: Controls, mut watchdog: Wdt<TIMG0<'static>>) {
     let Controls {
-        left,
-        right,
-        green,
+        mut left,
+        mut right,
+        mut green,
         mut touch,
     } = controls;
     watchdog.set_timeout(MwdtStage::Stage0, PATIENCE);
     watchdog.enable();
-    let mut ticker = Ticker::every(Duration::from_hz(TOUCHES_PER_SECOND));
-    let (mut finger, mut told, mut were_down) = (None, None, [false; 3]);
+    let (mut finger, mut told) = (None, None);
+    let (mut are_down, mut were_down) = ([false; 3], [false; 3]);
     loop {
-        ticker.next().await;
+        if finger.is_some() || told.is_some() || are_down.contains(&true) {
+            Timer::after(TOUCH_PAUSE).await;
+        } else {
+            let touched = async {
+                match &mut touch {
+                    Some(touch) => touch.wait().await,
+                    None => pending().await,
+                }
+            };
+            let pressed = select3(
+                left.wait_for_low(),
+                right.wait_for_low(),
+                green.wait_for_low(),
+            );
+            select3(touched, pressed, Timer::after(SIGN_OF_LIFE)).await;
+        }
         watchdog.feed();
         finger = match touch.as_mut().and_then(|touch| touch.poll().ok().flatten()) {
-            Some(Finger::At(x, y)) => Some((x, y)),
+            Some(Finger::At { x, y, fingers }) => Some(Contact { fingers, x, y }),
             Some(Finger::Lifted) => None,
             None => finger,
         };
         if touch_between(told, finger).is_none_or(|touch| report(ToServer::Touch(touch))) {
             told = finger;
         }
-        let are_down = [&left, &right, &green].map(|button| button.is_low());
+        are_down = [&left, &right, &green].map(|button| button.is_low());
         were_down = array::from_fn(|which| {
             are_down[which] && (were_down[which] || report(ToServer::Button(which as u8)))
         });

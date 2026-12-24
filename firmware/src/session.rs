@@ -1,7 +1,7 @@
 use core::{cell::Cell, convert::Infallible};
 
 use edge_ws::{FrameHeader, FrameType};
-use embassy_futures::select::{Either3, Either4, select3, select4};
+use embassy_futures::select::{Either3, select3};
 use embassy_net::{
     Stack,
     dns::DnsQueryType,
@@ -25,8 +25,9 @@ use crate::{
 };
 
 const FIRMWARE: &str = env!("CARGO_PKG_VERSION");
-const PING_AFTER: Duration = Duration::from_secs(2);
-const GIVE_UP_AFTER: Duration = Duration::from_secs(8);
+const ANSWER_WITHIN: Duration = Duration::from_secs(8);
+/// The server pings after 15 seconds of silence.
+const LONGEST_SILENCE: Duration = Duration::from_secs(45);
 const JOIN_WITHIN: Duration = Duration::from_secs(20);
 const STATUS_EVERY: Duration = Duration::from_secs(60);
 const LONGEST_CONTROL: usize = 125;
@@ -128,7 +129,7 @@ impl Session<'_> {
             .map_err(|_| Lost::NoWifi)?;
         let mut socket = TcpSocket::new(self.stack, from_network, to_network);
         socket.set_nagle_enabled(false);
-        with_timeout(GIVE_UP_AFTER, self.connect(&mut socket))
+        with_timeout(ANSWER_WITHIN, self.connect(&mut socket))
             .await
             .unwrap_or(Err(Lost::NoServer))?;
 
@@ -140,7 +141,7 @@ impl Session<'_> {
             heard: &heard,
             pong: &pong,
         };
-        with_timeout(GIVE_UP_AFTER, self.greet(&mut reader, &mut writer, message))
+        with_timeout(ANSWER_WITHIN, self.greet(&mut reader, &mut writer, message))
             .await
             .unwrap_or(Err(Lost::Silent))?;
         self.events.clear();
@@ -155,7 +156,7 @@ impl Session<'_> {
         } = self;
         let (Either3::First(end) | Either3::Second(end) | Either3::Third(end)) = select3(
             receive(&mut reader, message, frames, number),
-            send(&mut writer, events, &heard, &pong, number),
+            send(&mut writer, events, &pong, number),
             watch(&heard),
         )
         .await;
@@ -310,35 +311,27 @@ async fn receive(
 async fn send(
     writer: &mut TcpWriter<'_>,
     events: &Events,
-    heard: &Cell<Instant>,
     pong: &Signal<NoopRawMutex, Bytes>,
     session: u32,
 ) -> Result<Infallible, Lost> {
     let mut status = Ticker::every(STATUS_EVERY);
-    let mut pinged = Instant::now();
     loop {
-        let ping = Timer::at(heard.get().max(pinged) + PING_AFTER);
-        match select4(pong.wait(), events.receive(), status.next(), ping).await {
-            Either4::First(payload) => send_frame(writer, FrameType::Pong, &payload).await?,
-            Either4::Second(Event::Input(message)) => send_message(writer, message).await?,
-            Either4::Second(Event::Done(ticket)) if ticket.session == session => {
+        match select3(pong.wait(), events.receive(), status.next()).await {
+            Either3::First(payload) => send_frame(writer, FrameType::Pong, &payload).await?,
+            Either3::Second(Event::Input(message)) => send_message(writer, message).await?,
+            Either3::Second(Event::Done(ticket)) if ticket.session == session => {
                 let number = ticket.number;
                 send_message(writer, ToServer::Done { number }).await?
             }
-            Either4::Second(Event::Done(_)) => {}
-            Either4::Third(()) => send_message(writer, state()).await?,
-            Either4::Fourth(()) if heard.get().elapsed() >= PING_AFTER => {
-                pinged = Instant::now();
-                send_frame(writer, FrameType::Ping, &[]).await?
-            }
-            Either4::Fourth(()) => {}
+            Either3::Second(Event::Done(_)) => {}
+            Either3::Third(()) => send_message(writer, state()).await?,
         }
     }
 }
 
 async fn watch(heard: &Cell<Instant>) -> Result<Infallible, Lost> {
-    while heard.get().elapsed() < GIVE_UP_AFTER {
-        Timer::at(heard.get() + GIVE_UP_AFTER).await;
+    while heard.get().elapsed() < LONGEST_SILENCE {
+        Timer::at(heard.get() + LONGEST_SILENCE).await;
     }
     Err(Lost::Silent)
 }
