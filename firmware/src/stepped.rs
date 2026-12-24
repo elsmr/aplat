@@ -1,5 +1,5 @@
 use esp_hal::time::Rate;
-use it8951::{Area, Engine, Gray, Progress, Scans};
+use it8951::{Area, Cell, Engine, Gray, Levels, Progress, Scans};
 
 use crate::{
     board::{Result, set_spi_clock},
@@ -44,26 +44,26 @@ impl Span {
 }
 
 /// Part of the display that moves every pixel a step at a time and always finishes it.
-pub struct SteppedVideo<'a> {
+pub struct SteppedVideo<'a, C> {
     display: &'a mut Display,
     area: Area,
-    pixels: &'a mut [Progress],
+    pixels: &'a mut [C],
     changed_before: [Span; MAX_BANDS],
     back: u32,
     scans: Scans,
 }
 
-impl<'a> SteppedVideo<'a> {
+impl<'a, C: Cell> SteppedVideo<'a, C> {
     /// * `area` - white, with x, width and height multiples of 8, in the upper half of the display
     /// * `pixels` - room for one entry per 8 pixels of the area
     /// * `scans` - length of a step
     pub fn start(
         display: &'a mut Display,
         area: Area,
-        pixels: &'a mut [Progress],
+        pixels: &'a mut [C],
         scans: Scans,
     ) -> Result<Self> {
-        pixels.fill(Progress::WHITE);
+        pixels.fill(C::WHITE);
         let mut video = Self {
             display,
             area: mirrored(area),
@@ -81,26 +81,8 @@ impl<'a> SteppedVideo<'a> {
         Ok(video)
     }
 
-    /// Moves every pixel one step towards a frame.
-    ///
-    /// * `frame` - rows of eight pixels per byte, the left one in the high bit, 1 for white
-    ///
-    /// Returns whether anything changed.
-    pub fn step(&mut self, frame: &[u8]) -> Result<bool> {
-        self.step_with(|cell, i| cell.towards(frame[i]))
-    }
-
-    /// Moves pixels as planned.
-    ///
-    /// * `moves` - for every eight pixels which go to white and which to black, the left one in
-    ///   the high bit
-    pub fn step_by(&mut self, moves: &[[u8; 2]]) -> Result<()> {
-        self.step_with(|cell, i| cell.by(moves[i][0], moves[i][1]))
-            .map(|_| ())
-    }
-
     /// * `next` - told eight pixels and where they are, counted from the left and then down
-    fn step_with(&mut self, next: impl Fn(Progress, usize) -> Progress) -> Result<bool> {
+    fn step_with(&mut self, next: impl Fn(C, usize) -> C) -> Result<bool> {
         let columns = usize::from(self.area.width) / PIXELS_PER_CELL;
         let buffer = self.back_buffer();
         self.display.screen.load_into(buffer)?;
@@ -118,34 +100,14 @@ impl<'a> SteppedVideo<'a> {
                 height: BAND_ROWS as u16,
                 ..self.area
             };
-            send(
-                self.display,
-                part,
-                pixels,
-                now.with(before),
-                Progress::words,
-            )?;
+            send(self.display, part, pixels, now.with(before), C::words)?;
         }
         self.changed_before = changed_now;
         self.flip(self.scans)?;
         Ok(changed_now.iter().any(|span| !span.is_empty()))
     }
 
-    /// Gives a short pulse to white pixels that moved, so that they match those that did not.
-    pub fn clean(&mut self) -> Result<()> {
-        let buffer = self.back_buffer();
-        self.display.screen.load_into(buffer)?;
-        self.send_all(Progress::cleaning_words)?;
-        self.flip(CLEANING)?;
-        self.display.settle()?;
-        self.send_all(Progress::words)?;
-        self.pixels
-            .iter_mut()
-            .for_each(|cell| *cell = cell.cleaned());
-        Ok(())
-    }
-
-    fn send_all(&mut self, words: impl Fn(Progress) -> [u16; 2] + Copy) -> Result<()> {
+    fn send_all(&mut self, words: impl Fn(C) -> [u16; 2] + Copy) -> Result<()> {
         let all = Span {
             from: 0,
             to: usize::from(self.area.width) / PIXELS_PER_CELL,
@@ -163,9 +125,8 @@ impl<'a> SteppedVideo<'a> {
         Ok(())
     }
 
-    /// Brings every pixel all the way to a frame.
-    pub fn finish(mut self, frame: &[u8]) -> Result<()> {
-        while self.step(frame)? {}
+    /// Waits for the last step and returns the display to normal drawing.
+    pub fn stop(self) -> Result<()> {
         self.display.settle()?;
         self.display.screen.load_into(self.display.buffer)
     }
@@ -175,13 +136,54 @@ impl<'a> SteppedVideo<'a> {
     }
 }
 
+impl SteppedVideo<'_, Levels> {
+    /// Brings every pixel to its planned level.
+    ///
+    /// * `levels` - for every eight pixels their levels, the left one in the lowest bits
+    pub fn play(&mut self, levels: &[[u8; 4]]) -> Result<()> {
+        self.step_with(|_, i| Levels(u32::from_le_bytes(levels[i])))
+            .map(|_| ())
+    }
+}
+
+impl SteppedVideo<'_, Progress> {
+    /// Moves every pixel one step towards a frame.
+    ///
+    /// * `frame` - rows of eight pixels per byte, the left one in the high bit, 1 for white
+    ///
+    /// Returns whether anything changed.
+    pub fn step(&mut self, frame: &[u8]) -> Result<bool> {
+        self.step_with(|cell, i| cell.towards(frame[i]))
+    }
+
+    /// Gives a short pulse to white pixels that moved, so that they match those that did not.
+    pub fn clean(&mut self) -> Result<()> {
+        let buffer = self.back_buffer();
+        self.display.screen.load_into(buffer)?;
+        self.send_all(Progress::cleaning_words)?;
+        self.flip(CLEANING)?;
+        self.display.settle()?;
+        self.send_all(Progress::words)?;
+        self.pixels
+            .iter_mut()
+            .for_each(|cell| *cell = cell.cleaned());
+        Ok(())
+    }
+
+    /// Brings every pixel all the way to a frame.
+    pub fn finish(mut self, frame: &[u8]) -> Result<()> {
+        while self.step(frame)? {}
+        self.stop()
+    }
+}
+
 /// Sends the columns of an area that changed.
-fn send(
+fn send<C: Cell>(
     display: &mut Display,
     area: Area,
-    pixels: &[Progress],
+    pixels: &[C],
     Span { from, to }: Span,
-    words: impl Fn(Progress) -> [u16; 2] + Copy,
+    words: impl Fn(C) -> [u16; 2] + Copy,
 ) -> Result<()> {
     if (Span { from, to }).is_empty() {
         return Ok(());
@@ -204,11 +206,7 @@ fn send(
 /// * `pixels` - from right to left, as the panel is mounted
 ///
 /// Returns the columns that changed.
-fn advance(
-    pixels: &mut [Progress],
-    columns: usize,
-    next: impl Fn(Progress, usize) -> Progress,
-) -> Span {
+fn advance<C: Cell>(pixels: &mut [C], columns: usize, next: impl Fn(C, usize) -> C) -> Span {
     pixels
         .iter_mut()
         .enumerate()

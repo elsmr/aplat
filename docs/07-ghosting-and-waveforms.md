@@ -80,9 +80,19 @@ Each one is compared with everything approved so far (`firmware/src/bin/compare.
 |---|---|
 | Our waveform in steps, short cleaning pulse | kept |
 | Look-ahead | kept: fewer traces, 15% fewer pixel moves |
-| Greys in video | needs work: seen from white, 6, 12 and 18 pushes to black look like about 20, 10 and under 10 percent white dots, much darker than assumed |
+| Greys in video | kept: much less grain, traces as before, 11.7 instead of 11.8 fps; brightness being tuned |
 | 16 greys when still | to do |
 | Our waveform on all 16 engines | to do |
 | Two-stage cleaning | to do |
 | Shorter steps | to do |
 | Following the temperature | to do |
+
+### How fast the ink responds (judged by eye)
+
+| Looks like dots that are | Pushes from white | Pushes from black |
+|---|---|---|
+| 75 percent white | 2, not a close match | 6 |
+| 50 percent white | 3 | 3 |
+| 25 percent white | 5 | 2 |
+
+So the first pushes do most of the visible work, and a pixel can look black long before it has had all 24. Such a pixel must still get the rest: a plan that skipped them left a big trace. Greys made from white are grainier than greys made from black.

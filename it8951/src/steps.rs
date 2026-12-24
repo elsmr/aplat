@@ -6,6 +6,10 @@ const EVERY_PIXEL: u32 = 0x1111_1111;
 const LEVELS_PER_STEP: u32 = 3;
 const MOVED_BIT: u32 = 3;
 const CLEANED_WHITE: Gray = Gray(10);
+/// Half gray, for pixels that come from black and from white.
+const HALF_FROM_BLACK: Gray = Gray(14);
+const HALF_FROM_WHITE: Gray = Gray(13);
+const PUSHES_TO_HALF: u8 = 3;
 const CLEANING: [Push; 4] = [Push::Black, Push::White, Push::Black, Push::White];
 
 /// Waveform rule in which a level means how far a pixel is from black.
@@ -28,6 +32,8 @@ pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
 fn pushes(level: Gray) -> u8 {
     match level {
         CLEANED_WHITE => PUSHES_TO_WHITE,
+        HALF_FROM_BLACK => PUSHES_TO_HALF,
+        HALF_FROM_WHITE => PUSHES_TO_WHITE - PUSHES_TO_HALF,
         Gray(level) => (level * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE),
     }
 }
@@ -49,22 +55,7 @@ impl Progress {
         let white = spread(white);
         let up = white & !self.at_white();
         let down = !white & EVERY_PIXEL & !self.at_black();
-        self.moved_by(up, down)
-    }
-
-    /// * `up`, `down` - pixels that go a step to white or to black, the first in the lowest bit;
-    ///   they must have room for it
-    pub fn by(self, up: u8, down: u8) -> Self {
-        self.moved_by(spread(up), spread(down))
-    }
-
-    fn moved_by(self, up: u32, down: u32) -> Self {
         Self((self.0 + up - down) | (up | down) << MOVED_BIT)
-    }
-
-    /// Returns the levels, four pixels per word, the first one in the highest bits.
-    pub fn words(self) -> [u16; 2] {
-        halves(self.levels())
     }
 
     /// Returns the levels like `words`, but with a pulse for white pixels that have moved.
@@ -92,6 +83,34 @@ impl Progress {
 
     fn moved(self) -> u32 {
         self.0 >> MOVED_BIT & EVERY_PIXEL
+    }
+}
+
+/// Eight pixels of a picture that moves in steps.
+pub trait Cell: Copy + PartialEq {
+    const WHITE: Self;
+
+    /// Returns the levels, four pixels per word, the first one in the highest bits.
+    fn words(self) -> [u16; 2];
+}
+
+impl Cell for Progress {
+    const WHITE: Self = Self::WHITE;
+
+    fn words(self) -> [u16; 2] {
+        halves(self.levels())
+    }
+}
+
+/// Levels of eight pixels that were planned beforehand, the first one in the highest bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Levels(pub u32);
+
+impl Cell for Levels {
+    const WHITE: Self = Self(u32::MAX);
+
+    fn words(self) -> [u16; 2] {
+        halves(self.0)
     }
 }
 
@@ -188,6 +207,13 @@ mod tests {
         for step in [0, 3, 9] {
             assert_eq!(net_pushes(10, step), net_pushes(15, step));
         }
+    }
+
+    #[test]
+    fn grays_take_few_pushes_from_the_nearest_end() {
+        assert_eq!([1, 14, 3].map(|gray| net_pushes(0, gray)), [2, 3, 6]);
+        assert_eq!([11, 13, 9].map(|gray| net_pushes(15, gray)), [-2, -3, -6]);
+        assert_eq!(net_pushes(14, 3) + net_pushes(3, 0), -3);
     }
 
     #[test]

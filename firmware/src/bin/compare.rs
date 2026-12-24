@@ -5,33 +5,41 @@ use e1003::{
     board::{Board, Result},
     digits::Digits,
     display::Display,
-    stepped::SteppedVideo,
+    stepped::{HASTY_STEP, SteppedVideo},
     trace,
 };
 use esp_backtrace as _;
 use esp_hal::{Config, clock::CpuClock, delay::Delay, main, time::Rate};
-use it8951::{Area, Progress, Scans, step};
+use it8951::{Area, Cell, Levels, Scans, step};
 use log::{error, info};
 use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-static MOVES: &[u8] = include_bytes!("../../assets/compare.bin");
+static LEVELS: &[u8] = include_bytes!("../../assets/compare.bin");
 
-const PAIR: Area = Area {
-    x: 448,
+const CLIP: Area = Area {
+    x: 616,
     y: 420,
-    width: 976,
-    height: 272,
+    width: 640,
+    height: 360,
 };
-const CELLS: usize = PAIR.width as usize * PAIR.height as usize / 8;
+const CELLS: usize = CLIP.width as usize * CLIP.height as usize / 8;
 /// Ends after about 8 minutes, so that the panel does not stay under voltage.
-const PLAYS: u32 = 50;
+const ROUNDS: u32 = 30;
 const PAUSE_MS: u32 = 2500;
 const FULL: Scans = Scans::new(26).unwrap();
-const STEP: Scans = Scans::new(7).unwrap();
-const LABELS_X: [u16; 2] = [664, 1160];
-const LABELS_Y: u16 = 730;
+const NUMBER: Digits = Digits {
+    x: CLIP.x + CLIP.width + 12,
+    y: CLIP.y + CLIP.height - 90,
+    count: 1,
+    block: 8,
+};
+const FPS: Digits = Digits {
+    y: CLIP.y + CLIP.height - 40,
+    count: 2,
+    ..NUMBER
+};
 
 #[main]
 fn main() -> ! {
@@ -48,44 +56,52 @@ fn main() -> ! {
 }
 
 fn show(mut display: Display) -> Result<()> {
-    static PIXELS: StaticCell<[Progress; CELLS]> = StaticCell::new();
-    let pixels = PIXELS.init_with(|| [Progress::WHITE; CELLS]);
+    static PIXELS: StaticCell<[Levels; CELLS]> = StaticCell::new();
+    let pixels = PIXELS.init_with(|| [Levels::WHITE; CELLS]);
 
-    LABELS_X
-        .into_iter()
-        .zip(1..)
-        .try_for_each(|(x, number)| show_number(&mut display, x, LABELS_Y, number))?;
     if !display.use_table(step)? {
         info!("RESULT the chip did not store the table");
         return display.stop();
     }
-    let mut video = SteppedVideo::start(&mut display, PAIR, pixels, STEP)?;
-    (1..=PLAYS).try_for_each(|play| {
-        let updates = MOVES.as_chunks::<2>().0.chunks_exact(CELLS);
-        let (from, count) = (trace::now_us(), updates.len() as u32);
-        updates
-            .into_iter()
-            .try_for_each(|moves| video.step_by(moves))?;
-        let took = trace::now_us().wrapping_sub(from) / 1000;
-        video.clean()?;
-        if play == 1 {
-            info!("RESULT {count} updates in {took} ms, repeating");
+    let updates = LEVELS.as_chunks::<4>().0;
+    let clips = updates.chunks_exact(updates.len() / 2);
+    (1..=ROUNDS).try_for_each(|round| {
+        clips.clone().zip(1..).try_for_each(|(clip, number)| {
+            show_number(&mut display, NUMBER, number)?;
+            let fps_tenths = play(&mut display, clip, pixels)?;
+            show_number(&mut display, FPS, (fps_tenths + 5) / 10)?;
+            if round == 1 {
+                info!(
+                    "RESULT clip {number}: {}.{} fps",
+                    fps_tenths / 10,
+                    fps_tenths % 10
+                );
+            }
+            Delay::new().delay_millis(PAUSE_MS);
+            Ok(())
+        })?;
+        if round == 1 {
             info!("DONE");
         }
-        Delay::new().delay_millis(PAUSE_MS);
         Ok(())
     })?;
-    video.finish(&[0xFF; CELLS])?;
     display.stop()
 }
 
-fn show_number(display: &mut Display, x: u16, y: u16, number: u32) -> Result<()> {
-    let digits = Digits {
-        x,
-        y,
-        count: 1,
-        block: 12,
-    };
+/// Returns tenths of updates per second.
+fn play(display: &mut Display, clip: &[[u8; 4]], pixels: &mut [Levels]) -> Result<u32> {
+    let mut video = SteppedVideo::start(display, CLIP, pixels, HASTY_STEP)?;
+    let updates = clip.chunks_exact(CELLS);
+    let (from, count) = (trace::now_us(), updates.len() as u32);
+    updates
+        .into_iter()
+        .try_for_each(|levels| video.play(levels))?;
+    let took_ms = trace::now_us().wrapping_sub(from) / 1000;
+    video.stop()?;
+    Ok(count * 10_000 / took_ms)
+}
+
+fn show_number(display: &mut Display, digits: Digits, number: u32) -> Result<()> {
     display.paint(digits.area(), |x, y| digits.is_black(number, x, y))?;
     display.show(digits.area(), FULL)?;
     display.settle()

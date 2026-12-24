@@ -8,15 +8,14 @@ use source::Size;
 
 const USAGE: &str = "usage: media photo <in> <out> <width> <height>
        media video <in> <out> <width> <height> <fps> <start seconds> <seconds>
-       media compare <in> <out> <start seconds> <seconds> <left> <right>
-       where left and right are plain, ahead, grays or grays+ahead";
+       media compare <in> <out> <start seconds> <seconds> <first> <second>
+       where first and second are plain, ahead or grays";
 
-const TILE: Size = Size {
-    width: 480,
-    height: 272,
+const CLIP: Size = Size {
+    width: 640,
+    height: 360,
 };
-const GAP: usize = 16;
-const UPDATES_PER_SECOND: &str = "11.7";
+const UPDATES_PER_SECOND: &str = "13.3";
 const UPDATES_TO_WHITE: usize = 5;
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -28,9 +27,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             let clip = ["-ss", start, "-t", seconds];
             (out, video(input, size(width, height)?, fps, &clip)?)
         }
-        ["compare", input, out, start, seconds, left, right] => {
+        ["compare", input, out, start, seconds, first, second] => {
             let clip = ["-ss", start, "-t", seconds];
-            (out, compare(input, &clip, [left, right])?)
+            (out, compare(input, &clip, [first, second])?)
         }
         _ => return Err(USAGE.into()),
     };
@@ -82,61 +81,43 @@ fn video(input: &str, size: Size, fps: &str, clip: &[&str]) -> Result<Vec<u8>, B
         .collect())
 }
 
-/// Plays a clip in two ways, next to each other.
+/// Plans a clip in two ways.
 ///
-/// Returns two bytes per eight pixels for every update: which move a step to white, and which to
-/// black, the left one in the highest bit.
+/// Returns the levels of all pixels for every update of the first and then of the second way, two
+/// per byte, the left one in the low half.
 fn compare(input: &str, clip: &[&str], variants: [&str; 2]) -> Result<Vec<u8>, Box<dyn Error>> {
-    let gray = source::decode(input, TILE, &["-r", UPDATES_PER_SECOND], clip)?;
+    let gray = source::decode(input, CLIP, &["-r", UPDATES_PER_SECOND], clip)?;
     let noise = dither::blue_noise();
-    let tiles = variants
+    let plans = variants
         .iter()
         .map(|variant| plan(&gray, &noise, variant))
         .collect::<Result<Vec<_>, _>>()?;
-    let width = 2 * TILE.width + GAP;
-    let step_at = |x: usize, y: usize, update: usize| {
-        let (tile, x) = (x / (TILE.width + GAP), x % (TILE.width + GAP));
-        match x < TILE.width {
-            true => tiles[tile][y * TILE.width + x][update],
-            false => steps::WHITE,
-        }
-    };
-    let step_at = &step_at;
-    Ok((0..tiles[0][0].len())
-        .flat_map(|update| {
-            (0..width * TILE.height / 8).flat_map(move |cell| {
-                (0..8).fold([0, 0], |[up, down], bit| {
-                    let (x, y) = (cell * 8 % width + bit, cell * 8 / width);
-                    let before = match update {
-                        0 => steps::WHITE,
-                        _ => step_at(x, y, update - 1),
-                    };
-                    let now = step_at(x, y, update);
-                    [
-                        up << 1 | u8::from(now > before),
-                        down << 1 | u8::from(now < before),
-                    ]
-                })
+    Ok(plans
+        .iter()
+        .flat_map(|paths| {
+            (0..paths[0].len()).flat_map(move |update| {
+                paths
+                    .chunks_exact(2)
+                    .map(move |pair| pair[0][update] | pair[1][update] << 4)
             })
         })
         .collect())
 }
 
-/// Returns for every pixel its step after each update, white at the end.
+/// Returns for every pixel its level after each update, white and cleaned at the end.
 fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
     let (lights, method): (&[f32], fn(&[f32]) -> Vec<u8>) = match variant {
         "plain" => (&[0.0, 1.0], steps::follow),
         "ahead" => (&[0.0, 1.0], steps::look_ahead),
-        "grays" => (&steps::STEP_LIGHT, steps::follow),
-        "grays+ahead" => (&steps::STEP_LIGHT, steps::look_ahead),
+        "grays" => (&steps::GRAY_LIGHT, steps::look_ahead_in_grays),
         _ => return Err(USAGE.into()),
     };
-    let pixels = TILE.width * TILE.height;
+    let pixels = CLIP.width * CLIP.height;
     let white = vec![(lights.len() - 1) as u8; pixels];
     let frames: Vec<Vec<u8>> = gray
         .chunks_exact(pixels)
         .scan(white.clone(), |shown, frame| {
-            *shown = dither::few_grays(frame, shown, TILE.width, noise, lights);
+            *shown = dither::few_grays(frame, shown, CLIP.width, noise, lights);
             Some(shown.clone())
         })
         .chain(std::iter::repeat_n(white, UPDATES_TO_WHITE))
@@ -147,7 +128,14 @@ fn plan(gray: &[u8], noise: &[f32], variant: &str) -> Result<Vec<Vec<u8>>, Box<d
                 .iter()
                 .map(|frame| lights[usize::from(frame[i])])
                 .collect();
-            method(&targets)
+            let levels = method(&targets);
+            assert_eq!(levels.last(), Some(&steps::WHITE_LEVEL));
+            let has_moved = levels.iter().any(|&level| level != steps::WHITE_LEVEL);
+            let cleaning = match has_moved {
+                true => steps::CLEANED_LEVEL,
+                false => steps::WHITE_LEVEL,
+            };
+            [levels, vec![cleaning, steps::WHITE_LEVEL]].concat()
         })
         .collect();
     let moves = paths
