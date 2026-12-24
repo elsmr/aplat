@@ -13,7 +13,9 @@ use log::{error, info};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const CLOCKS_MHZ: [u32; 3] = [20, 27, 40];
+const CLOCKS_MHZ: [u32; 1] = [40];
+/// Each pass takes about one and a half minutes per clock.
+const PASSES: usize = 150;
 const SAFE_MHZ: u32 = 4;
 const ROUNDS: u32 = 40;
 const AREA: Area = Area {
@@ -32,8 +34,8 @@ fn main() -> ! {
     info!("BOOT clock");
     let outcome = board.power_on().and_then(|(mut screen, _power)| {
         let buffer = screen.device_info()?.image_buffer;
-        CLOCKS_MHZ
-            .into_iter()
+        core::iter::repeat_n(CLOCKS_MHZ, PASSES)
+            .flatten()
             .try_for_each(|clock| test(&mut screen, buffer, clock))
     });
     match outcome {
