@@ -21,17 +21,41 @@ const STRIP: Area = Area {
     width: 8 * PITCH,
     height: 200,
 };
-const CYCLES: u32 = 15;
+const CYCLES: u32 = 5;
 const STEP: Scans = Scans::new(7).unwrap();
 const TO_WHITE: Scans = Scans::new(16).unwrap();
-const PULSE: Scans = Scans::new(46).unwrap();
+const PULSE: Scans = Scans::new(26).unwrap();
 
 const WHITE: u8 = 15;
-const WHITE_AFTER_28: u8 = 13;
-const WHITE_AFTER_32: u8 = 14;
-const PULSED_6: u8 = 10;
-const PULSED_12: u8 = 11;
-const PULSED_22: u8 = 8;
+/// Levels that stand for white after a pulse, and the pushes of that pulse.
+const PULSED: [(u8, &[(usize, Push)]); 8] = [
+    (1, &[(1, Push::White), (1, Push::Black)]),
+    (2, &[(2, Push::White), (2, Push::Black)]),
+    (4, &[(3, Push::White), (3, Push::Black)]),
+    (
+        5,
+        &[
+            (1, Push::Black),
+            (1, Push::White),
+            (1, Push::Black),
+            (1, Push::White),
+        ],
+    ),
+    (
+        7,
+        &[
+            (1, Push::Black),
+            (1, Push::White),
+            (1, Push::Black),
+            (1, Push::White),
+            (1, Push::Black),
+            (1, Push::White),
+        ],
+    ),
+    (8, &[(1, Push::White), (2, Push::Black), (1, Push::White)]),
+    (10, &[(10, Push::Black), (10, Push::White)]),
+    (11, &[(12, Push::Black), (12, Push::White)]),
+];
 
 #[main]
 fn main() -> ! {
@@ -48,26 +72,22 @@ fn main() -> ! {
 }
 
 fn rule(old: Gray, new: Gray, scan: usize) -> Push {
-    let pushes = |level: u8| match level {
-        WHITE_AFTER_28 => 28,
-        WHITE_AFTER_32 => 32,
-        12.. => 24,
-        _ => 2 * level,
-    };
-    let pulse = |length| match scan {
-        scan if scan < length => Push::Black,
-        scan if scan < 2 * length => Push::White,
-        _ => Push::Nothing,
-    };
-    match (old.level(), new.level()) {
-        (WHITE, PULSED_6) => pulse(6),
-        (WHITE, PULSED_12) => pulse(12),
-        (WHITE, PULSED_22) => pulse(22),
-        (old, new) => match scan < usize::from(pushes(old).abs_diff(pushes(new))) {
-            true if new > old => Push::White,
-            true => Push::Black,
-            false => Push::Nothing,
-        },
+    let (old, new) = (old.level(), new.level());
+    let pulse = PULSED
+        .iter()
+        .find(|&&(level, _)| (old, new) == (WHITE, level));
+    if let Some((_, parts)) = pulse {
+        return parts
+            .iter()
+            .flat_map(|&(count, push)| core::iter::repeat_n(push, count))
+            .nth(scan)
+            .unwrap_or(Push::Nothing);
+    }
+    let pushes = |level: u8| (2 * level).min(24);
+    match scan < usize::from(pushes(old).abs_diff(pushes(new))) {
+        true if new > old => Push::White,
+        true => Push::Black,
+        false => Push::Nothing,
     }
 }
 
@@ -89,41 +109,30 @@ fn draw(display: &mut Display, scans: Scans, level: impl Fn(u16, bool) -> u8) ->
     display.settle()
 }
 
-fn white(patch: u16) -> u8 {
-    match patch {
-        3 => WHITE_AFTER_28,
-        4 => WHITE_AFTER_32,
-        _ => WHITE,
-    }
-}
-
 fn show(mut display: Display) -> Result<()> {
     if !display.use_table(rule)? {
         info!("RESULT the chip did not store the table");
         return display.stop();
     }
-    (1..=CYCLES).try_for_each(|cycle| {
+    (1..=CYCLES).try_for_each(|_| {
         let mut go = |scans, level| {
-            draw(&mut display, scans, |patch, inside| match inside {
-                true if patch != 2 || cycle == CYCLES => level,
-                true => WHITE,
-                false => WHITE,
-            })
+            draw(
+                &mut display,
+                scans,
+                |_, inside| {
+                    if inside { level } else { WHITE }
+                },
+            )
         };
         go(TO_WHITE, 9)?;
         [6, 3, 0, 3, 6, 9]
             .into_iter()
             .try_for_each(|level| go(STEP, level))?;
-        draw(&mut display, TO_WHITE, |patch, inside| {
-            if inside { white(patch) } else { WHITE }
-        })
+        go(TO_WHITE, WHITE)
     })?;
-    draw(&mut display, PULSE, |patch, inside| match (patch, inside) {
-        (5, _) | (7, true) => PULSED_6,
-        (6, _) => PULSED_12,
-        (8, _) => PULSED_22,
-        (patch, true) => white(patch),
-        _ => WHITE,
+    draw(&mut display, PULSE, |patch, inside| match inside {
+        true => PULSED[usize::from(patch) - 1].0,
+        false => WHITE,
     })?;
     Delay::new().delay_millis(500);
     display.stop()
