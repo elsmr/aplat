@@ -7,6 +7,10 @@ const SCANS: u16 = 0x10C0;
 const ACTIVE: u16 = 0x1114;
 const START: u16 = 0x1134;
 const SELECTED: u16 = 0x1270;
+const DEPTH: u16 = 0x113A;
+const ONE_BIT: u16 = 1 << 2;
+const BIT_COLORS: u16 = 0x1250;
+const BLACK_FOR_0_WHITE_FOR_1: u16 = 0x00FF;
 
 /// One of the chip's 16 units that each move the ink of one area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +18,7 @@ pub struct Engine(u16);
 
 impl Engine {
     pub const COUNT: u16 = 16;
+    pub const FIRST: Self = Self(0);
 
     /// * `busy` - one bit per engine, set while it runs
     pub fn first_free(busy: u16) -> Option<Self> {
@@ -36,6 +41,18 @@ impl Scans {
 }
 
 impl<L: Link> Controller<L> {
+    /// * `on` - whether the next updates read one bit per pixel instead of eight
+    pub fn use_one_bit_images(&mut self, on: bool) -> Result<(), L::Error> {
+        let depth = self.register(Register(DEPTH))?;
+        let depth = if on {
+            depth | ONE_BIT
+        } else {
+            depth & !ONE_BIT
+        };
+        self.set_registers(Register(BIT_COLORS), &[BLACK_FOR_0_WHITE_FOR_1])?;
+        self.set_registers(Register(DEPTH), &[depth])
+    }
+
     /// Starts an update without the chip's firmware, in the mode it used last.
     ///
     /// The panel power has to be on.

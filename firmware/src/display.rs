@@ -44,12 +44,45 @@ impl Display {
         Ok(display)
     }
 
+    /// Shows a picture in 16 grays, which takes about a second.
+    ///
+    /// * `area` - x and width must be multiples of 4
+    /// * `pixels` - rows of two pixels per byte, the left one in the high half
+    pub fn picture(&mut self, area: Area, pixels: &[u8]) -> Result<()> {
+        let words = pixels
+            .chunks_exact(usize::from(area.width) / 2)
+            .flat_map(|row| row.rchunks_exact(2))
+            .map(|pair| u16::from_be_bytes([pair[1].rotate_left(4), pair[0].rotate_left(4)]));
+        self.settle()?;
+        self.screen.load(mirrored(area), words)?;
+        self.screen
+            .display_from(self.buffer, mirrored(area), Mode::Gc16)?;
+        self.settle()?;
+        self.prime()
+    }
+
+    /// * `area` - x and width must be multiples of 16
+    pub fn video(&mut self, area: Area) -> Result<Video<'_>> {
+        self.settle()?;
+        self.screen.use_one_bit_images(true)?;
+        Ok(Video {
+            display: self,
+            area: mirrored(area),
+            back: 0,
+        })
+    }
+
     /// Flashes the whole screen to remove every trace of earlier images.
     pub fn clear(&mut self) -> Result<()> {
         self.settle()?;
         self.screen.fill(WHOLE, Gray::WHITE)?;
         self.screen.display_and_wait(WHOLE, Mode::Init)?;
         self.settle()?;
+        self.prime()
+    }
+
+    /// Loads the fast black and white mode that directly started engines use.
+    fn prime(&mut self) -> Result<()> {
         self.screen.hold_panel_power(true)?;
         self.screen.display_from(self.buffer, PRIMER, Mode::Du)?;
         self.settle()
@@ -102,6 +135,50 @@ impl Display {
         self.screen.hold_panel_power(false)?;
         trace::mark("display stopped", 0);
         Ok(())
+    }
+}
+
+/// Part of the display that plays black and white frames from two buffers.
+pub struct Video<'a> {
+    display: &'a mut Display,
+    area: Area,
+    back: u32,
+}
+
+impl Video<'_> {
+    /// Sends the next frame, also while the previous one is still being drawn.
+    ///
+    /// * `frame` - rows of eight pixels per byte, the left one in the high bit, 1 for white
+    pub fn load(&mut self, frame: &[u8]) -> Result<()> {
+        let words = frame
+            .chunks_exact(usize::from(self.area.width) / 8)
+            .flat_map(|row| row.rchunks_exact(2))
+            .map(|pair| u16::from_be_bytes([pair[1], pair[0]]));
+        let buffer = self.back_buffer();
+        self.display.screen.load_into(buffer)?;
+        self.display.screen.load_bits(self.area, words)
+    }
+
+    /// Waits until the previous frame is done, then starts drawing the one last loaded.
+    pub fn flip(&mut self, scans: Scans) -> Result<()> {
+        let buffer = self.back_buffer();
+        self.display.settle()?;
+        self.display
+            .screen
+            .start_engine(Engine::FIRST, buffer, self.area, scans)?;
+        self.back ^= 1;
+        Ok(())
+    }
+
+    /// Returns the display to normal drawing.
+    pub fn stop(self) -> Result<()> {
+        self.display.settle()?;
+        self.display.screen.use_one_bit_images(false)?;
+        self.display.screen.load_into(self.display.buffer)
+    }
+
+    fn back_buffer(&self) -> u32 {
+        self.display.buffer + (1 + self.back) * u32::from(WIDTH / 8)
     }
 }
 

@@ -4,6 +4,8 @@ use crate::{Area, Command, Gray, Link, Mode};
 
 const BURST_WORDS: usize = 512;
 const FOUR_BITS_BIG_ENDIAN: u16 = 0x0120;
+const EIGHT_BITS_BIG_ENDIAN: u16 = 0x0130;
+const LOAD_ADDRESS: Register = Register(0x0208);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Register(pub u16);
@@ -89,6 +91,29 @@ impl<L: Link> Controller<L> {
         )?;
         self.link.stream(words)?;
         self.link.send(Command::EndLoad, &[])
+    }
+
+    /// Changes the image buffer only, for updates that read one bit per pixel.
+    ///
+    /// * `area` - x and width must be multiples of 16
+    /// * `words` - rows of 16 pixels each, 1 for white, the leftmost of every 8 in the low bit
+    pub fn load_bits(
+        &mut self,
+        area: Area,
+        words: impl Iterator<Item = u16>,
+    ) -> Result<(), L::Error> {
+        let [x, y, width, height] = area.words();
+        self.link.send(
+            Command::LoadArea,
+            &[EIGHT_BITS_BIG_ENDIAN, x / 8, y, width / 8, height],
+        )?;
+        self.link.stream(words)?;
+        self.link.send(Command::EndLoad, &[])
+    }
+
+    /// * `buffer` - address in the chip's memory where the next images are loaded
+    pub fn load_into(&mut self, buffer: u32) -> Result<(), L::Error> {
+        self.set_registers(LOAD_ADDRESS, &split(buffer))
     }
 
     /// Starts an update; the chip answers nothing else until all updates have ended.

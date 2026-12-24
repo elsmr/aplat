@@ -15,11 +15,11 @@ use log::{error, info};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const TARGET_RATE: u32 = 60;
+const RATES: [u32; 3] = [60, 82, 1000];
 const MEASURE_US: u32 = 500_000;
 const REPEATS: usize = 3;
 const FULL_BLACK: Scans = scans(26);
-const SPEEDS: [u16; 4] = [20, 14, 10, 7];
+const SPEED: u16 = 10;
 const COUNTER: Digits = Digits {
     x: 1700,
     y: 24,
@@ -58,37 +58,37 @@ fn main() -> ! {
 }
 
 fn animate(mut display: Display) -> Result<()> {
-    SPEEDS.into_iter().try_for_each(|speed| {
+    RATES.into_iter().try_for_each(|rate| {
         (0..REPEATS).try_for_each(|_| {
-            sweep(&mut display, BAR, 16, true, speed)?;
-            sweep(&mut display, BAR, 16, false, speed)
+            sweep(&mut display, BAR, 16, true, rate)?;
+            sweep(&mut display, BAR, 16, false, rate)
         })?;
-        sweep(&mut display, PAGE, 24, true, speed)?;
-        sweep(&mut display, PAGE, 24, false, speed)
+        sweep(&mut display, PAGE, 24, true, rate)?;
+        sweep(&mut display, PAGE, 24, false, rate)
     })?;
     display.clear()?;
     compare_blacks(&mut display)?;
     display.stop()
 }
 
-fn sweep(display: &mut Display, area: Area, step: u16, black: bool, speed: u16) -> Result<()> {
+fn sweep(display: &mut Display, area: Area, step: u16, black: bool, rate: u32) -> Result<()> {
     display.settle()?;
     display.paint(area, |_, _| black)?;
-    let mut frames = Frames::per_second(TARGET_RATE);
+    let mut frames = Frames::per_second(rate);
     let mut slowest = u32::MAX;
     area.strips(step).try_for_each(|strip| {
         frames.wait();
-        display.show(strip, scans(speed))?;
+        display.show(strip, scans(SPEED))?;
         match frames.measure(MEASURE_US) {
-            Some(rate) => {
-                slowest = slowest.min(rate);
-                show_number(display, COUNTER, rate)
+            Some(measured) => {
+                slowest = slowest.min(measured);
+                show_number(display, COUNTER, measured)
             }
             None => Ok(()),
         }
     })?;
     info!(
-        "RESULT {speed} scans, {} px high: at least {slowest} fps, {} late",
+        "RESULT aiming for {rate} fps, {} px high: at least {slowest} fps, {} late",
         area.height, frames.late
     );
     Ok(())

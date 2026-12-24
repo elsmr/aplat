@@ -10,7 +10,7 @@ log=../.scratch/runs/$(date +%m%d-%H%M%S)-$test.log
 mkdir -p "$(dirname "$log")"
 
 cargo build --release --quiet --bin "$test" 2>/dev/null || cargo build --release --bin "$test"
-espflash flash --chip esp32s3 --port "$port" --baud 460800 --flash-size 32mb \
+espflash flash --chip esp32s3 --port "$port" --baud 921600 --flash-size 32mb \
   --non-interactive --monitor --monitor-baud 460800 \
   "target/xtensa-esp32s3-none-elf/release/$test" >"$log" 2>&1 &
 flash=$!
