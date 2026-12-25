@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isLive } from './words.ts'
-import type { Dashboard, Screen, Version } from './words.ts'
+import type { Connection, Dashboard, Offer, Screen, Source, Thing, Version } from './words.ts'
 
 type Picture = { src: string, width: number, height: number }
 
@@ -14,10 +14,10 @@ const always = { networkMode: 'always', refetchOnWindowFocus: true } as const
 const reach = (address: string, options?: RequestInit) =>
   fetch(address, options).catch(() => { throw new Error('The server does not answer. Check that it is on.') })
 
-export const ask = async <T>(path: string, body?: object): Promise<T> => {
-  const answer = await reach(`/api/${path}`, body && { method: 'POST', body: JSON.stringify(body) })
-  const said = await answer.json().catch(() => ({ problem: 'The server does not answer as it should. Try again in a moment.' }))
-  if (said.problem && !Array.isArray(said)) throw new Error(said.problem)
+export const ask = async <T>(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<T> => {
+  const answer = await reach(`/api/${path}`, { method, body: body && JSON.stringify(body) })
+  const said = await answer.json().catch(() => null)
+  if (!answer.ok || said === null) throw new Error(said?.problem ?? 'The server does not answer as it should. Try again in a moment.')
   return said
 }
 
@@ -40,6 +40,10 @@ const draw = async (address: string): Promise<Picture> => {
 export const useScreens = () => useQuery({ queryKey: ['screens'], queryFn: () => ask<Screen[]>('screens'), refetchInterval: OFTEN, ...always })
 export const useDashboards = () => useQuery({ queryKey: ['dashboards'], queryFn: () => ask<Dashboard[]>('dashboards'), refetchInterval: SOMETIMES, ...always })
 export const useVersions = (id: string) => useQuery({ queryKey: ['versions', id], queryFn: () => ask<Version[]>(`dashboards/${id}/versions`), refetchInterval: SOMETIMES, ...always })
+export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => ask<{ connections: Connection[], kinds: Source[] }>('connections'), refetchInterval: OFTEN, ...always })
+export const useThings = () => useQuery({ queryKey: ['things'], queryFn: () => ask<{ mayChange: boolean, things: Thing[] }>('things'), refetchInterval: SOMETIMES, ...always })
+/** The server asks the connection for this each time, which can take a while. */
+export const useOffers = (name: string) => useQuery({ queryKey: ['offers', name], queryFn: () => ask<Offer[]>(`connections/${name}/things`), retry: false, networkMode: 'always', refetchOnWindowFocus: false })
 
 /** What is on the screen. When only the page knows that, what the page looks like. */
 export const usePicture = (screen: Screen) => {
@@ -66,3 +70,9 @@ export const useGoBack = (id: string) => {
     .finally(() => Promise.all([['versions', id], ['dashboards']].map((queryKey) => client.invalidateQueries({ queryKey }))))
 }
 
+/** Connections, things and what dashboards get hang together, so after a change all of it is asked again. */
+export const useHomeChange = () => {
+  const client = useQueryClient()
+  return <T>(change: () => Promise<T>) => change()
+    .finally(() => Promise.all([['connections'], ['things'], ['dashboards']].map((queryKey) => client.invalidateQueries({ queryKey }))))
+}

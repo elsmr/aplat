@@ -1,10 +1,11 @@
-import { useId } from 'react'
-import { Alert, notify } from 'etikit'
+import { useId, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Alert, Field, Form, notify } from 'etikit'
 import { cn, useRun } from 'etikit/behaviour'
 import { ChevronDown } from 'lucide-react'
 import { useChange, usePicture } from './api.ts'
 import { millimetres, panelOf, when } from './words.ts'
-import type { Dashboard, Screen } from './words.ts'
+import type { Connection, Dashboard, Screen, Source } from './words.ts'
 
 /** How many millimetres are as wide as the room for a picture. All screens share it, so they keep their real sizes next to each other. */
 const ROOM = 236
@@ -58,6 +59,29 @@ export function Choose({ screen, dashboards }: { screen: Screen, dashboards: rea
         <ChevronDown aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
       </div>
     </div>
+  )
+}
+
+const LONGEST_KEY = 4000
+type Filled = Record<string, unknown>
+/** What a source wants to know, in the words of the server. With `known` it changes a connection that is there. */
+export function SourceForm({ source, known, submit, done, onSave, children }: {
+  source: Source, known?: Connection['fields'], submit: string, done: string, onSave: (values: Filled) => Promise<unknown>, children?: ReactNode
+}) {
+  const [isTrying, setIsTrying] = useState(false)
+  const save = (values: Filled) => {
+    setIsTrying(true)
+    return onSave(values).finally(() => setIsTrying(false))
+  }
+  return (
+    <Form submit={submit} done={done} values={Object.fromEntries(Object.entries(known ?? {}).filter(([, value]) => value !== null)) as Filled} onSubmit={save}>
+      {children}
+      {source.fields.map(({ name, label, help, type, isSecret }) => (type === 'number' && !isSecret
+        ? <Field key={name} type="number" name={name} label={label} hint={help} />
+        : <Field key={name} type={isSecret ? 'password' : type === 'address' ? 'url' : 'text'} name={name} label={label} autoComplete="off" maxLength={LONGEST_KEY} optional={isSecret && !!known}
+            hint={isSecret ? `${known ? 'Leave this empty to keep the one you have.' : help} It stays on this computer and is never shown again.` : help} />))}
+      <p role="status" className="text-sm text-muted-foreground">{isTrying ? 'Trying it now. This can take 30 seconds.' : 'It is tried first, and only saved when it works.'}</p>
+    </Form>
   )
 }
 

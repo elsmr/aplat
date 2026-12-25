@@ -1,42 +1,11 @@
 import { useState } from 'react'
-import { Alert, Button, DetailPage, List, ready, Section, useParams } from 'etikit'
+import { Alert, Button, DetailPage, List, Section, useParams } from 'etikit'
 import { useDashboards, useGoBack, useScreens, useVersions } from '../api.ts'
+import { Needs } from '../needs.tsx'
 import { kept, Lost } from '../parts.tsx'
-import { capital, kindOf, nameOf, shownOn, statusOf, when } from '../words.ts'
-import type { Need } from '../words.ts'
+import { shownOn, statusOf, when } from '../words.ts'
 
 const FEW = 10
-
-const Names = ({ needs }: { needs: readonly Need[] }) => (
-  <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-8 gap-y-1 text-base">
-    {needs.map((need) => <li key={need.name}>{nameOf(need)} <span className="text-muted-foreground">{kindOf(need)}</span></li>)}
-  </ul>
-)
-
-function Needs({ needs }: { needs: readonly Need[] }) {
-  const missing = needs.filter(({ problem }) => problem)
-  const [connected, spare] = [true, false].map((is) => needs.filter(({ problem, thing }) => !problem && !!thing === is))
-  if (!needs.length) return <p className="text-base text-muted-foreground">Nothing. It works by itself.</p>
-  return (
-    <>
-      {missing.length > 0 && (
-        <Section title="Not connected yet" body="For now this is done in the settings of the server.">
-          <List label="what is not connected" query={ready(missing.map((need) => ({ ...need, id: need.name })))} empty={{ title: '' }} item={(need) => ({
-            title: nameOf(need),
-            body: need.thing ? need.problem! : capital(kindOf(need)),
-          })} />
-        </Section>
-      )}
-      {connected.length > 0 && <Section title="Connected"><Names needs={connected} /></Section>}
-      {spare.length > 0 && (
-        <details className="text-base">
-          <summary className="w-fit cursor-pointer rounded-md">{spare.length} more could be connected, but it works without</summary>
-          <div className="pt-4"><Names needs={spare} /></div>
-        </details>
-      )}
-    </>
-  )
-}
 
 function Versions({ id }: { id: string }) {
   const [most, setMost] = useState(FEW)
@@ -75,7 +44,7 @@ export function DashboardPage() {
             <Lost queries={[screens, dashboards]} />
             {dashboard.problem
               ? <Alert tone="danger" title="No screen can show this now" body={`${dashboard.problem} Go back to an older version below.`} />
-              : <Section title="What it needs"><Needs needs={dashboard.needs} /></Section>}
+              : <Needs dashboard={dashboard} />}
             <Section title="Versions"><Versions id={dashboard.id} /></Section>
           </>
         ),

@@ -60,7 +60,7 @@ const ONLY_ITSELF = {
 
 /** The page to manage all screens. Each of its places is the same file. Null for any other address. */
 const readManager = async (address: string) => {
-  const name = /^\/(dashboards|(dashboards|screens)\/[a-z0-9-]+)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(dashboards|connections|(dashboards|screens|connections(\/add)?)\/[a-z0-9-]+)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../manager/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The page to manage your screens is not built yet. Run "npm install" and "npm run build" in the folder "manager".')
