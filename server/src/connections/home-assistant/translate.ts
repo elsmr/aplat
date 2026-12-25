@@ -7,10 +7,11 @@ export type Order = { domain: string, service: string, service_data: Record<stri
 type HomeKind = Exclude<Kind, 'list' | 'meals'>
 
 /**
- * The domains a page may see. Whatever is not here is refused: locks, alarms, cameras, people, scripts, scenes and every domain that is yet to come.
+ * The domains a page may see. Whatever is not here is refused: locks, alarms, cameras, people, scripts and every domain that is yet to come.
  */
 const KINDS: ReadonlyMap<string, HomeKind> = new Map([
   ['light', 'light'], ['cover', 'cover'], ['climate', 'climate'], ['media_player', 'media'], ['sensor', 'sensor'], ['weather', 'weather'], ['calendar', 'calendar'],
+  ['scene', 'scene'],
 ])
 /** A garage door is a cover too, so a cover has to say that it is one of these. */
 const SAFE_COVERS = ['awning', 'blind', 'curtain', 'shade', 'shutter']
@@ -68,6 +69,8 @@ const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data
       state: wordOf(WORDS.weather, state), temperature: measure(attributes.temperature, attributes.temperature_unit), unit: '°C',
       daily: listOf(data.daily[id]).map(forecastOf(attributes)), hourly: listOf(data.hourly[id]).map(forecastOf(attributes)),
     }
+    /** A scene that was never started is "unknown". */
+    case 'scene': return { kind, ...common, isThere: state !== 'unavailable', startedAt: isThere ? state : null }
     case 'calendar': return { kind, ...common, oldSince: oldSince(data.events[id]), events: listOf<Event>(data.events[id]) }
   }
 }
@@ -86,5 +89,6 @@ export const orderFor = (id: string, action: string, value: unknown): Order => {
   if (kindOf(id) === 'light' && action === 'switch' && typeof value === 'boolean') return { domain, service: value ? 'turn_on' : 'turn_off', service_data: {}, target }
   if (kindOf(id) === 'light' && action === 'dim' && value === 0) return { domain, service: 'turn_off', service_data: {}, target }
   if (kindOf(id) === 'light' && action === 'dim' && typeof value === 'number') return { domain, service: 'turn_on', service_data: { brightness_pct: value }, target }
+  if (kindOf(id) === 'scene' && action === 'start') return { domain: 'scene', service: 'turn_on', service_data: {}, target }
   throw new Error(`Home Assistant cannot do "${action}" with this.`)
 }

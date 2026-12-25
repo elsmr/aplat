@@ -16,6 +16,7 @@ export const MOODS = {
 }
 /** A lamp rounds its brightness, so it is seldom exactly what was asked. */
 const CLOSE = 3
+const SCENE_STAYS = 6 * HOUR
 
 const SKIES = {
   sunny: ['sun', 'Sunny'], 'clear-night': ['moon-star', 'Clear'], partlycloudy: ['cloud-sun', 'Partly cloudy'], cloudy: ['cloud', 'Cloudy'], fog: ['cloud-fog', 'Fog'],
@@ -60,6 +61,7 @@ export const messageOf = ([newest, ...others], now) => (!newest ? null : {
 /** What was asked and is not there yet, shown as if it is. A wish is a level for a light, or whether an item is done under "list item". */
 export const withWishes = (things, wishes) => Object.fromEntries(Object.entries(things).map(([name, thing]) => {
   if (thing.kind === 'light' && wishes[name]) return [name, { ...thing, level: wishes[name].value, isOn: wishes[name].value > 0 }]
+  if (thing.kind === 'scene' && wishes[name]) return [name, { ...thing, startedAt: wishes[name].value }]
   if (thing.kind === 'list') return [name, { ...thing, items: thing.items.map((item) => ({ ...item, done: wishes[`${name} ${item.id}`]?.value ?? item.done })) }]
   return [name, thing]
 }))
@@ -103,14 +105,25 @@ const roomsOf = (things) => {
 
 /** Late, going to bed takes the place of cooking. */
 const isBedtime = (now) => now.getHours() >= 21 || now.getHours() < 5
-/** Only moods that light at least one lamp, and "Off". */
-const moodsOf = (lamps, now) => {
-  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
-    { name, icon, levels: Object.fromEntries(lamps.filter((lamp) => lamp.name in levels).map((lamp) => [lamp.name, levels[lamp.name]])) }))
-  const off = { name: 'Off', icon: 'power', levels: Object.fromEntries(lamps.map(({ name }) => [name, 0])) }
-  return lamps.length ? [...known.filter(({ levels }) => Object.values(levels).some((level) => level > 0)), off] : []
+/** A scene of the home with the name of a mood goes before our own levels. */
+const sceneOf = (things, name) => {
+  const key = `mood.${name.toLowerCase()}`
+  return things[key]?.kind === 'scene' && canNow(things[key], 'start') ? { key, startedAt: things[key].startedAt } : null
 }
-const isMood = (lamps) => ({ levels }) => lamps.every(({ name, level }) => !(name in levels) || (levels[name] === 0 ? level === 0 : Math.abs(level - levels[name]) <= CLOSE))
+/** Only moods that light at least one lamp, and "Off". */
+const moodsOf = (things, lamps, now) => {
+  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
+    { name, icon, scene: sceneOf(things, name), levels: Object.fromEntries(lamps.filter((lamp) => lamp.name in levels).map((lamp) => [lamp.name, levels[lamp.name]])) }))
+  const off = { name: 'Off', icon: 'power', scene: null, levels: Object.fromEntries(lamps.map(({ name }) => [name, 0])) }
+  return lamps.length ? [...known.filter(({ scene, levels }) => scene || Object.values(levels).some((level) => level > 0)), off] : []
+}
+const hasLevels = (lamps) => ({ levels }) => lamps.every(({ name, level }) => !(name in levels) || (levels[name] === 0 ? level === 0 : Math.abs(level - levels[name]) <= CLOSE))
+/** Only the home knows what is in a scene, so the last one that started counts while a lamp is on, but not for ever. */
+const moodNow = (moods, lamps, now) => {
+  const levels = moods.find((mood) => !mood.scene && hasLevels(lamps)(mood))
+  const started = moods.filter(({ scene }) => scene?.startedAt && now - new Date(scene.startedAt) < SCENE_STAYS)
+  return (levels ?? started.toSorted((a, b) => new Date(b.scene.startedAt) - new Date(a.scene.startedAt))[0])?.name ?? null
+}
 
 /** Home Assistant says when the sun comes up and goes down next. When it comes up first, it is dark now. */
 const isDark = (things, now) => {
@@ -223,7 +236,7 @@ export const homeOf = (given, now) => {
   const all = Object.values(things)
   const rooms = roomsOf(things)
   const lamps = rooms.flatMap(({ lights }) => lights).filter(({ canChange }) => canChange)
-  const moods = moodsOf(lamps, now)
+  const moods = moodsOf(things, lamps, now)
   const calendars = all.filter(({ kind }) => kind === 'calendar')
   const calendar = calendars.length ? { oldSince: oldest(...calendars.map(({ oldSince }) => oldSince)) } : null
   const events = eventsOf(calendars)
@@ -232,7 +245,7 @@ export const homeOf = (given, now) => {
   const dark = isDark(things, now)
   const part = partOf(now)
   return {
-    part, isDark: dark, rooms, lamps, moods, mood: moods.find(isMood(lamps))?.name ?? null,
+    part, isDark: dark, rooms, lamps, moods, mood: moodNow(moods, lamps, now),
     outside: outsideOf(things, now, dark), rain: rainOf(things, now),
     calendar, days: calendar || things.weather?.daily.length ? daysOf(things, events, now) : null,
     /** What is today, the whole day. */

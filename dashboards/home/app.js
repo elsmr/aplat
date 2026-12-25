@@ -323,7 +323,14 @@ const lampsOf = (target) => home.lamps.filter(({ name }) => name === target || n
 const dimTo = (target, level) => dim(Object.fromEntries(lampsOf(target).map(({ name }) => [name, level])))
 const levelsNow = () => Object.fromEntries(home.lamps.map(({ name, level }) => [name, level]))
 const levelOf = (target) => Math.max(0, ...lampsOf(target).map(({ level }) => level))
-const setMood = (name) => dim(home.moods.find((one) => one.name === name)?.levels ?? {})
+const setMood = async (name) => {
+  const mood = home.moods.find((one) => one.name === name)
+  if (!mood?.scene) return dim(mood?.levels ?? {})
+  const { key } = mood.scene
+  const asked = wish(key, new Date().toISOString(), () => source.act(key, 'start', true))
+  draw()
+  if (!await asked) failed(`${name} did not start`)
+}
 
 const leave = (what) => {
   if (what === 'start') return set({ stack: [], slide: 0, isQuick: false, leaving: { end: Date.now() + LEAVING, before: null } })

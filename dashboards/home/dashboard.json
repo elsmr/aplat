@@ -2,6 +2,10 @@
   "name": "Home",
   "messages": ["read", "seen"],
   "needs": {
+    "mood.cooking": { "kind": "scene", "can": ["start"], "optional": true },
+    "mood.dining": { "kind": "scene", "can": ["start"], "optional": true },
+    "mood.tv": { "kind": "scene", "can": ["start"], "optional": true },
+    "mood.bed": { "kind": "scene", "can": ["start"], "optional": true },
     "kitchen.ceiling": { "kind": "light", "can": ["dim"], "optional": true },
     "kitchen.counter": { "kind": "light", "can": ["dim"], "optional": true },
     "kitchen.heating": { "kind": "climate", "optional": true },

@@ -47,6 +47,8 @@ type Fields = {
   sensor: { state: number | string | null, unit: string | null }
   weather: { state: Word<'weather'>, temperature: number | null, unit: '°C', daily: readonly Forecast[], hourly: readonly Forecast[] }
   calendar: { events: readonly Event[] }
+  /** What the home sets in one go, like the lamps for cooking. `startedAt` like 2026-12-25T18:00:00Z, null when it never was. */
+  scene: { startedAt: string | null }
   /** In the order of the source, each group together. */
   list: { items: readonly Item[] }
   /** Today and later, in order. */
@@ -75,6 +77,7 @@ export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Action>>>> =
     switch: { read: (value) => (typeof value === 'boolean' ? value : null), canSkip: false },
     dim: { read: (value) => (typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : null), canSkip: true },
   },
+  scene: { start: { read: (value) => value === true || null, canSkip: false } },
   list: {
     tick: {
       read: (value) => {

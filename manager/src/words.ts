@@ -20,9 +20,9 @@ export type Thing = Offer & { name: string, from: string, can: string[], usedBy:
 export type Standing = { tone: 'neutral' | 'success' | 'warning' | 'danger', label: string, advice: string | null, look?: string }
 
 const MODELS: Record<string, string> = { 'reterminal-e1003': 'reTerminal E1003', trmnl: 'TRMNL', 'kindle-paperwhite-3': 'Kindle Paperwhite 3' }
-const KINDS: Record<string, string> = { light: 'light', cover: 'blinds', climate: 'heating', media: 'music or TV', sensor: 'measurement', weather: 'weather', calendar: 'calendar', list: 'list', meals: 'meals' }
-const MANY: Record<string, string> = { light: 'lights', media: 'music and TV', sensor: 'measurements', calendar: 'calendars', list: 'lists' }
-const RIGHTS: Record<string, string> = { switch: 'switch on and off', dim: 'dim', tick: 'tick off', recipe: 'show recipes', read: 'read', seen: 'close' }
+const KINDS: Record<string, string> = { light: 'light', cover: 'blinds', climate: 'heating', media: 'music or TV', sensor: 'measurement', weather: 'weather', calendar: 'calendar', scene: 'scene', list: 'list', meals: 'meals' }
+const MANY: Record<string, string> = { light: 'lights', media: 'music and TV', sensor: 'measurements', calendar: 'calendars', scene: 'scenes', list: 'lists' }
+const RIGHTS: Record<string, string> = { switch: 'switch on and off', dim: 'dim', start: 'start', tick: 'tick off', recipe: 'show recipes', read: 'read', seen: 'close' }
 const ABOUT: Record<string, string> = { 'home-assistant': 'Lamps, blinds, heating, music and what your home measures.', 'open-meteo': 'The weather where you live. You need no account.', norish: 'Your groceries and the meals you planned.' }
 /** In volts, for the battery of a TRMNL. */
 const LOW = 3.5

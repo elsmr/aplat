@@ -24,7 +24,7 @@ const see = (data: HomeData) =>
   viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]]), true).things
 
 test('what is dangerous can never be in the list', () => {
-  for (const id of ['lock.front', 'alarm_control_panel.home', 'camera.door', 'person.anna', 'device_tracker.phone', 'script.leave', 'automation.x', 'switch.door', 'scene.night', 'button.door', 'homeassistant.restart', 'constructor.x', 'light.a,lock.front', 'light', 'all']) {
+  for (const id of ['lock.front', 'alarm_control_panel.home', 'camera.door', 'person.anna', 'device_tracker.phone', 'script.leave', 'automation.x', 'switch.door', 'button.door', 'homeassistant.restart', 'constructor.x', 'light.a,lock.front', 'light', 'all']) {
     assert.throws(() => read({ x: { id } }), /"x"/, id)
   }
   for (const can of [['open'], ['turn_on'], ['constructor'], 'switch']) assert.throws(() => read({ x: { id: 'light.a', can } }), /can only have/)
@@ -95,12 +95,22 @@ test('a wish goes on only when it is allowed', () => {
   }
 })
 
-test('Home Assistant gets orders for lights and nothing else', () => {
+test('Home Assistant gets orders for lights and scenes and nothing else', () => {
   const order = { domain: 'light', service: 'turn_on', service_data: {}, target: { entity_id: 'light.lamp' } }
   assert.deepEqual(orderFor('light.lamp', 'dim', 40), { ...order, service_data: { brightness_pct: 40 } })
   assert.deepEqual(orderFor('light.lamp', 'dim', 0), { ...order, service: 'turn_off' })
   assert.deepEqual(orderFor('light.lamp', 'switch', true), order)
-  for (const [id, action, value] of [['lock.front', 'switch', true], ['cover.garage', 'switch', true], ['script.leave', 'switch', true], ['light.a,lock.front', 'switch', true], ['light.lamp', 'constructor', 1], ['light.lamp', 'switch', 'x']] as const) {
+  assert.deepEqual(orderFor('scene.tv', 'start', true), { domain: 'scene', service: 'turn_on', service_data: {}, target: { entity_id: 'scene.tv' } })
+  for (const [id, action, value] of [['lock.front', 'switch', true], ['cover.garage', 'switch', true], ['script.leave', 'switch', true], ['script.leave', 'start', true], ['light.lamp', 'start', true], ['light.a,lock.front', 'switch', true], ['light.lamp', 'constructor', 1], ['light.lamp', 'switch', 'x']] as const) {
     assert.throws(() => orderFor(id, action, value), id)
   }
+})
+
+test('a scene that was never started is there, and one that is gone is not', () => {
+  const states = { 'scene.new': 'unknown', 'scene.used': '2026-12-25T18:00:00+00:00', 'scene.gone': 'unavailable' }
+  const data = home(Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { state, attributes: {} }])))
+  const common = { kind: 'scene', label: null, oldSince: null }
+  assert.deepEqual(thingsOf(Object.keys(states), data), {
+    'scene.new': { ...common, isThere: true, startedAt: null }, 'scene.used': { ...common, isThere: true, startedAt: '2026-12-25T18:00:00+00:00' }, 'scene.gone': { ...common, isThere: false, startedAt: null },
+  })
 })

@@ -6,7 +6,7 @@ import { MOODS, ageOf, homeOf, messageOf, stepsOf, withWishes } from '../things.
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
 const local = (text) => new Date(text).toISOString()
-const CAN = { light: ['dim'], list: ['tick'] }
+const CAN = { light: ['dim'], list: ['tick'], scene: ['start'] }
 const thing = (kind, fields) => ({ kind, label: null, can: CAN[kind] ?? [], isThere: true, oldSince: null, ...fields })
 const light = (level, more) => thing('light', { level, isOn: level > 0, ...more })
 const calendar = (...events) => thing('calendar', { events: events.map(([title, start, end = start]) => ({ title, start, end, place: '' })) })
@@ -151,4 +151,16 @@ test('from nine in the evening Bed takes the place of Cooking: stairs and bedroo
   assert.deepEqual(['20:59', '21:00', '04:59', '05:00'].map((clock) => at(clock)[at(clock).length - 2].name), ['Dining', 'Bed', 'Bed', 'Dining'])
   assert.ok(!at('23:00').some(({ name }) => name === 'Cooking'))
   assert.deepEqual(at('23:00').find(({ name }) => name === 'Bed').levels, { 'kitchen.ceiling': 0, 'dining.table': 0, 'stairs.ceiling': 30, 'bedroom.bedside': 40 })
+})
+
+test('a scene of the home goes before our levels, and the last one that started is on while a lamp is', () => {
+  const scene = (startedAt) => thing('scene', { startedAt: startedAt && local(startedAt) })
+  const things = { 'living.sofa': light(77), 'mood.cooking': scene('2026-12-24T14:00'), 'mood.dining': scene('2026-12-24T14:30'), 'mood.tv': scene(null) }
+  const { moods, mood, rooms } = homeOf(things, now)
+  assert.deepEqual(moods.map(({ name, scene }) => [name, scene?.key]), [['Cooking', 'mood.cooking'], ['Dining', 'mood.dining'], ['TV', 'mood.tv'], ['Off', undefined]])
+  assert.deepEqual([mood, rooms.length], ['Dining', 1])
+  assert.equal(homeOf(withWishes(things, { 'mood.tv': { value: local('2026-12-24T14:52') } }), now).mood, 'TV')
+  assert.equal(homeOf({ ...things, 'living.sofa': light(0) }, now).mood, 'Off')
+  assert.equal(homeOf(things, new Date('2026-12-24T20:40')).mood, null)
+  assert.equal(homeOf({ ...things, 'mood.dining': thing('scene', { startedAt: null, isThere: false }) }, now).moods.find(({ name }) => name === 'Dining'), undefined)
 })

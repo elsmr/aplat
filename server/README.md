@@ -143,7 +143,7 @@ These commands do the same without a restart, under the same rules as those for 
 
 Add `"home": true` to each screen whose `url` may use the things. A dashboard gets what you connect to it, see above. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 
-Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, lists and meals, and change only lights and lists. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, scenes, lists and meals, and change only lights and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people cannot be in the list, and a garage door is never shown.
 
 In the page:
 
