@@ -120,7 +120,10 @@ const focus = () => {
   const { when, what, then } = home.focus
   if (isGone()) return { when: '', what: 'See you later', then: lampsOn() ? `${plural(lampsOn(), 'lamp')} still on` : 'All lamps are off', actions: [['I am back', 'leave', 'stop', true]] }
   if (state.leaving) return { when: '', what: `Leaving in ${countdown(state.leaving.end)}`, then: lampsOn() ? `${plural(lampsOn(), 'lamp')} will go off` : 'All lamps are off', actions: [['Leave now', 'leave', 'now', true], ['Stay', 'leave', 'stop']] }
-  if (home.part === 'Night' && lampsOn()) return { when, what, then: `${plural(lampsOn(), 'lamp')} still on`, actions: [['All off', 'mood', 'Off', true]] }
+  if (home.part === 'Night' && lampsOn() && home.mood !== 'Bed') {
+    const toBed = home.moods.some(({ name }) => name === 'Bed') && ['To bed', 'mood', 'Bed', true]
+    return { when, what, then: `${plural(lampsOn(), 'lamp')} still on`, actions: [toBed, ['All off', 'mood', 'Off', !toBed]].filter(Boolean) }
+  }
   const light = home.moods.find(({ name }) => name === (home.part === 'Cooking' ? 'Cooking' : 'Dining'))
   if (home.part !== 'Night' && home.isDark && light && !lampsOn()) return { when: '', what: 'It is dark', then: when ? `${what} ${when === 'Tonight' ? 'tonight' : when === 'Now' ? 'now' : `at ${when}`}` : '', actions: [['Lights on', 'mood', light.name, true]], oldSince: home.focus.oldSince }
   return { ...home.focus, actions: [] }

@@ -34,7 +34,7 @@ let things = {
   'dining.table': light('Table'), 'dining.wall': light('Wall'), 'dining.blinds': blinds(), 'dining.heating': heating(20.5),
   'living.ceiling': light('Living room ceiling'), 'living.sofa': light('Living room sofa'), 'living.shelf': light('Shelf'), 'living.blinds': blinds(), 'living.heating': heating(21),
   'living.music': thing('media', { state: 'paused', title: 'Clair de lune', volume: 30 }, 'Music'),
-  'hallway.ceiling': light('Hallway ceiling'),
+  'hallway.ceiling': light('Hallway ceiling'), 'stairs.ceiling': light('Stairs'), 'bedroom.bedside': light('Bedside'),
   'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20 }, 'Living room TV'),
   'bedroom.tv': thing('media', { state: 'off', title: null, volume: null }, 'Bedroom TV'),
   weather: thing('weather', {

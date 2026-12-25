@@ -11,6 +11,8 @@ export const MOODS = {
   Cooking: { icon: 'cooking-pot', levels: { 'kitchen.ceiling': 100, 'kitchen.counter': 100, 'dining.table': 40, 'dining.wall': 0, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 0, 'hallway.ceiling': 30 } },
   Dining: { icon: 'utensils', levels: { 'kitchen.ceiling': 0, 'kitchen.counter': 30, 'dining.table': 60, 'dining.wall': 30, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 20, 'hallway.ceiling': 20 } },
   TV: { icon: 'tv', levels: { 'kitchen.ceiling': 0, 'kitchen.counter': 0, 'dining.table': 0, 'dining.wall': 0, 'living.ceiling': 0, 'living.sofa': 15, 'living.shelf': 10, 'hallway.ceiling': 0 } },
+  /** The way to bed. The bathroom stays as it is: someone may be brushing their teeth. */
+  Bed: { icon: 'bed', levels: { 'stairs.ceiling': 30, 'bedroom.ceiling': 40, 'bedroom.bedside': 40, 'kitchen.ceiling': 0, 'kitchen.counter': 0, 'dining.table': 0, 'dining.wall': 0, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 0, 'hallway.ceiling': 0 } },
 }
 /** A lamp rounds its brightness, so it is seldom exactly what was asked. */
 const CLOSE = 3
@@ -99,9 +101,11 @@ const roomsOf = (things) => {
   return Object.entries(Object.groupBy(named, ([name]) => name.split('.')[0])).map(roomOf)
 }
 
+/** Late, going to bed takes the place of cooking. */
+const isBedtime = (now) => now.getHours() >= 21 || now.getHours() < 5
 /** Only moods that light at least one lamp, and "Off". */
-const moodsOf = (lamps) => {
-  const known = Object.entries(MOODS).map(([name, { icon, levels }]) => (
+const moodsOf = (lamps, now) => {
+  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
     { name, icon, levels: Object.fromEntries(lamps.filter((lamp) => lamp.name in levels).map((lamp) => [lamp.name, levels[lamp.name]])) }))
   const off = { name: 'Off', icon: 'power', levels: Object.fromEntries(lamps.map(({ name }) => [name, 0])) }
   return lamps.length ? [...known.filter(({ levels }) => Object.values(levels).some((level) => level > 0)), off] : []
@@ -219,7 +223,7 @@ export const homeOf = (given, now) => {
   const all = Object.values(things)
   const rooms = roomsOf(things)
   const lamps = rooms.flatMap(({ lights }) => lights).filter(({ canChange }) => canChange)
-  const moods = moodsOf(lamps)
+  const moods = moodsOf(lamps, now)
   const calendars = all.filter(({ kind }) => kind === 'calendar')
   const calendar = calendars.length ? { oldSince: oldest(...calendars.map(({ oldSince }) => oldSince)) } : null
   const events = eventsOf(calendars)

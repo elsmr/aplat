@@ -144,3 +144,11 @@ test('what this page may not change has no control', () => {
   const { rooms, lamps, moods, groceries } = homeOf({ 'dining.table': light(41, { can: [] }), groceries: thing('list', { items: [], can: [] }) }, now)
   assert.deepEqual([rooms[0].lights[0].canChange, lamps, moods, groceries.canChange], [false, [], [], false])
 })
+
+test('from nine in the evening Bed takes the place of Cooking: stairs and bedroom on, the rest off, the bathroom as it is', () => {
+  const things = Object.fromEntries(['kitchen.ceiling', 'dining.table', 'bathroom.mirror', 'stairs.ceiling', 'bedroom.bedside'].map((name) => [name, light(0)]))
+  const at = (clock) => homeOf(things, new Date(`2026-12-24T${clock}`)).moods
+  assert.deepEqual(['20:59', '21:00', '04:59', '05:00'].map((clock) => at(clock)[at(clock).length - 2].name), ['Dining', 'Bed', 'Bed', 'Dining'])
+  assert.ok(!at('23:00').some(({ name }) => name === 'Cooking'))
+  assert.deepEqual(at('23:00').find(({ name }) => name === 'Bed').levels, { 'kitchen.ceiling': 0, 'dining.table': 0, 'stairs.ceiling': 30, 'bedroom.bedside': 40 })
+})

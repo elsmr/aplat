@@ -16,6 +16,7 @@
     "living.heating": { "kind": "climate", "optional": true },
     "living.music": { "kind": "media", "optional": true },
     "hallway.ceiling": { "kind": "light", "can": ["dim"], "optional": true },
+    "stairs.ceiling": { "kind": "light", "can": ["dim"], "optional": true },
     "bedroom.ceiling": { "kind": "light", "can": ["dim"], "optional": true },
     "bedroom.bedside": { "kind": "light", "can": ["dim"], "optional": true },
     "bedroom.blinds": { "kind": "cover", "optional": true },
