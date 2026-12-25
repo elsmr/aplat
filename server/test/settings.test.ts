@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { panels } from '../src/panels/panel.ts'
-import { changeScreen, readSettings } from '../src/settings.ts'
+import { changeHome, changeScreen, readSettings, withoutThings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
 const good = { id: 'kitchen', name: 'Kitchen', key, url: 'http://127.0.0.1/' }
@@ -16,7 +16,7 @@ test('good settings are read', () => {
   const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 }, kitchen: { kind: 'norish', access: 'norish.json' } }
   const things = { lamp: { from: 'house', id: 'light.lamp' }, sky: { from: 'outside', id: 'weather' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] } }
   const withHome = readSettings(text([{ ...good, home: true }], { connections, things, pretend: { url: 'https://example.org/', home: true } }))
-  assert.deepEqual([withHome.things?.mayChange, withHome.screens[0].home, withHome.pretend?.home], [false, true, true])
+  assert.deepEqual([withHome.things.mayChange, withHome.screens[0].home, withHome.pretend?.home], [false, true, true])
 })
 
 test('a screen may be another model', () => {
@@ -56,6 +56,15 @@ test('a screen shows a dashboard or a url, and only what was asked is changed in
   assert.throws(() => changeScreen(before, 'nobody', { name: 'x' }), /no screen "nobody"/)
   for (const wrong of [{ '../x': {} }, { clock: { lamp: { thing: 'other' } } }, { clock: { lamp: 'counter' } }, { clock: { lamp: { thing: 'counter', can: 'dim' } } }]) assert.throws(() => readSettings(text([], { connections, things, dashboards: wrong })), /dashboard/)
   for (const dashboard of ['../x', 'Clock', '', 'xn--a', null]) assert.throws(() => readSettings(text([{ ...good, dashboard }])), /name of a folder/)
+})
+
+test('things that go away also leave the dashboards, and all else in the file stays', () => {
+  const light = { from: 'house', id: 'light.a' }
+  const before = text([good], { mine: 1, connections: { house: { kind: 'home-assistant', access: 'home.json' } }, things: { a: light, b: light }, dashboards: { clock: { one: { thing: 'a' }, two: { thing: 'b' } } } })
+  const after = changeHome(before, (settings) => withoutThings(settings, (name) => name === 'a'))
+  assert.deepEqual(JSON.parse(after), { ...JSON.parse(before), things: { b: light }, dashboards: { clock: { two: { thing: 'b' } } } })
+  assert.equal(readSettings(before, '/somewhere').things.connections.get('house')?.access, '/somewhere/home.json')
+  assert.equal(readSettings(text([])).things.connections.size, 0)
 })
 
 test('mistakes are explained without showing the key', () => {

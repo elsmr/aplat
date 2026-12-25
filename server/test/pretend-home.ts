@@ -54,6 +54,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       if (mood.isMute) return
       if (message.type === 'auth') return send(socket, { type: message.access_token === TOKEN ? 'auth_ok' : 'auth_invalid', ha_version: '2026.12.3' })
       if (message.type === 'ping') return send(socket, { id: message.id, type: 'pong' })
+      if (message.type === 'unsubscribe_events') follows.set(socket, follows.get(socket)!.filter(({ id }) => id !== message.subscription))
       const isKnown = message.type in results || message.type in first || ['unsubscribe_events', 'call_service'].includes(message.type)
       if (broken.has(message.type) || !isKnown) return send(socket, { id: message.id, type: 'result', success: false, error: { code: 'not_found', message: 'not ready' } })
       send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.() ?? null })
@@ -77,7 +78,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
     broken,
     /** Changes a state and tells who follows it. */
     set: (id: string, state: string, attributes: Record<string, unknown> = {}) => {
-      states[id] = { s: state, a: { ...states[id].a, ...attributes } }
+      states[id] = { s: state, a: { ...states[id]?.a, ...attributes } }
       for (const [socket, messages] of follows) for (const { id: number, type, entity_ids } of messages) {
         if (type === 'subscribe_entities' && entity_ids!.includes(id)) event(socket, number, { c: { [id]: { '+': { s: state, a: attributes } } } })
       }

@@ -51,6 +51,14 @@ export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyM
   }
 }
 
+const wordsOf = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).toSorted().join(' ')
+
+/** The thing that clearly fits a need: the only one of its kind with the same words in its short name or label. Only to propose it, the owner decides. */
+export const suggestionFor = ({ name, kind }: { name: string, kind: Kind }, things: readonly { name: string, kind: Kind, label: string }[]) => {
+  const fitting = things.filter((one) => one.kind === kind && [one.name, one.label].some((text) => wordsOf(text) === wordsOf(name)))
+  return fitting.length === 1 ? fitting[0].name : null
+}
+
 /** The earliest moment, or null when there is none. */
 const earliest = (...moments: (string | null)[]) => moments.filter((one) => one !== null).toSorted()[0] ?? null
 

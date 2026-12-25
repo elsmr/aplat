@@ -114,7 +114,7 @@ test('stops asking when the token is wrong', async () => {
   followHome({ url: home.url, token: 'wrong-token' }, ['light.lamp'], () => {}, (text) => said.push(text))
   await until(() => said.length)
   await wait(2500)
-  assert.deepEqual(said, ['Home Assistant refuses the token. Correct it and start the server again'])
+  assert.deepEqual(said, ['Home Assistant refuses the token'])
   assert.equal(home.heard.length, 1)
   await home.stop()
 })

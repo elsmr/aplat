@@ -110,12 +110,21 @@ export type Connection = {
   picture?: (id: string) => Promise<{ type: string, bytes: Buffer }>
   /** Whether any page listens, at first none. A source that is asked again and again can be asked less while nobody does. */
   listening?: (isListening: boolean) => void
+  /** Follows these from now on, at least one, without a gap for what it follows already. A source without this is opened again. */
+  want?: (wanted: readonly string[]) => void
   close: () => void
 }
+
+/** What the owner fills in for a connection. An `address` starts with http:// or https://. */
+export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean }
 
 export type Source<Settings = any> = {
   /** Its name in the settings. */
   kind: string
+  /** Its name for people. */
+  label: string
+  /** When one of them is secret, all of them are in the file that the settings name in "access". */
+  fields: readonly Field[]
   /** Checks what is in the settings. Errors say what to correct. */
   read: (settings: Record<string, unknown>) => Settings
   /** What an id is, or null when a page can never have it. */

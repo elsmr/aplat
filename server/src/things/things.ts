@@ -6,7 +6,7 @@ import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
 import type { Connection, News, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
-type Configured = { source: Source, settings: unknown, access: string | null }
+export type Configured = { source: Source, settings: unknown, access: string | null }
 export type ThingsSettings = { connections: ReadonlyMap<string, Configured>, allowed: Allowed, mayChange: boolean }
 
 /** At most 5 changes a second for each thing. */
@@ -17,6 +17,10 @@ const MOST_WAITING = 20
 const MOST_PICTURES_WAITING = 100
 /** What changes together goes to the pages together. */
 const TOGETHER = 50
+/** After a connection is opened again, pages keep what they had until all of it had the time to arrive. */
+const SETTLING = 3000
+/** For signing in and one answer, with a person who waits for it. */
+const MOST_FOR_TRYING = 15_000
 
 type Waiting = Pick<Wish, 'action' | 'value'> & { end: PromiseWithResolvers<void> }
 
@@ -59,7 +63,7 @@ export const oneByOne = (carryOut: (action: string, value: Wish['value']) => Pro
 }
 
 /** The error of JSON.parse shows a part of the text, and that is a secret. */
-const secretIn = (file: string): unknown => {
+export const secretIn = (file: string): unknown => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'))
   } catch {
@@ -82,12 +86,27 @@ const answered = async <T>(work: () => Promise<T>): Promise<Answer<T>> => {
   }
 }
 
+/** Whether a connection works, before it is saved. Fails with the reason. */
+export const tryOut = async ({ source, settings }: Pick<Configured, 'source' | 'settings'>, secret: unknown) => {
+  const [one] = await inTime(source.list(settings, secret), MOST_FOR_TRYING)
+  if (!one) return
+  const { promise, resolve, reject } = Promise.withResolvers<void>()
+  let said = 'It does not work.'
+  const connection = source.open(settings, secret, [one.id], ({ isAway }) => (isAway ? reject(new Error(said)) : resolve()), (text) => { said = text })
+  await inTime(promise, MOST_FOR_TRYING).finally(connection.close)
+}
+
+/** `latest` is what it said last, which pages may not have yet. `said` is the last text for the log. */
+type Opened = { like: string, wanted: readonly string[], connection: Connection | null, latest: News | null, said: string | null, isClosed: boolean }
+
 export type Things = ReturnType<typeof openThings>
 export type Home = Pick<Things, 'visit' | 'act'>
 
 /** All things for all pages: what they may see, and what they may change. */
-export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, say: (who: string, text: string) => void) => {
+export const openThings = (first: ThingsSettings, say: (who: string, text: string) => void) => {
   const listeners = new Set<() => void>()
+  let current = first
+  let opened: ReadonlyMap<string, Opened> = new Map()
   let news: ReadonlyMap<string, News> = new Map()
   let soon: NodeJS.Timeout | undefined
 
@@ -95,37 +114,100 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
     soon = undefined
     for (const listener of listeners) listener()
   }
+  const tellSoon = () => { soon ??= setTimeout(tell, TOGETHER) }
 
-  const open = (name: string, { source, settings, access }: Configured): Connection | null => {
-    const wanted = [...new Set([...allowed.values()].filter(({ from }) => from === name).map(({ id }) => id))]
-    try {
-      return source.open(settings, access && secretIn(access), wanted, (newest) => {
-        news = new Map([...news, [name, newest]])
-        soon ??= setTimeout(tell, TOGETHER)
-      }, (text) => say(name, text))
-    } catch (error) {
-      say(name, `This connection does not work: ${reasonOf(error)}`)
-      return null
+  const open = (name: string, { source, settings, access }: Configured, like: string, wanted: readonly string[]): Opened => {
+    const self: Opened = { like, wanted, connection: null, latest: null, said: null, isClosed: false }
+    const before = news.get(name)
+    let isSettling = before !== undefined
+    const publish = () => {
+      if (self.isClosed || isSettling || !self.latest) return
+      news = new Map([...news, [name, self.latest]])
+      tellSoon()
     }
+    if (isSettling) setTimeout(() => { isSettling = false; publish() }, SETTLING)
+    const hear = (newest: News) => { self.latest = newest; publish() }
+    const tellLog = (text: string) => {
+      if (self.isClosed) return
+      self.said = text
+      say(name, text)
+    }
+    try {
+      self.connection = source.open(settings, access && secretIn(access), wanted, hear, tellLog)
+      if (listeners.size) self.connection.listening?.(true)
+    } catch (error) {
+      tellLog(`This connection does not work: ${reasonOf(error)}`)
+      hear({ at: null, things: {}, ...before, isAway: true })
+    }
+    return self
   }
-  const opened = new Map([...connections].map(([name, one]) => [name, open(name, one)]))
+  const close = (one: Opened) => {
+    one.isClosed = true
+    one.connection?.close()
+  }
 
-  const queues = new Map([...allowed.values()].map(({ from, id }) =>
-    [`${from} ${id}`, oneByOne(async (action, value) => opened.get(from)?.act(id, action, value))]))
+  /** Takes other settings. Only connections that are different are opened again, and the one that is `changed`, because its secret is not in the settings. */
+  const become = (next: ThingsSettings, changed?: string) => {
+    const before = opened
+    current = next
+    opened = new Map([...next.connections].map(([name, one]) => {
+      const like = JSON.stringify([one.source.kind, one.settings, one.access])
+      const wanted = [...new Set([...next.allowed.values()].filter(({ from }) => from === name).map(({ id }) => id))]
+      const old = before.get(name)
+      const isSame = old?.like === like && name !== changed
+      if (old && isSame && wanted.length === old.wanted.length && wanted.every((id) => old.wanted.includes(id))) return [name, old]
+      if (old?.connection?.want && isSame && wanted.length && old.wanted.length) {
+        old.wanted = wanted
+        old.connection.want(wanted)
+        return [name, old]
+      }
+      if (old) close(old)
+      return [name, open(name, one, like, wanted)]
+    }))
+    for (const [name, old] of before) if (!opened.has(name)) close(old)
+    news = new Map([...news].filter(([name]) => opened.get(name)?.wanted.length))
+    tellSoon()
+  }
+  become(first)
+
+  /** Whether a connection works. One that nothing is chosen from is not followed, so nobody knows. */
+  const stateOf = (name: string): { state: 'works' | 'away' | 'starting' | 'unused', awaySince: Date | null, problem: string | null } => {
+    const { connection, wanted, latest, said } = opened.get(name)!
+    const state = connection && !wanted.length ? 'unused' : connection && !latest ? 'starting' : !latest || latest.isAway ? 'away' : 'works'
+    return { state, awaySince: state === 'away' ? latest?.at ?? null : null, problem: state === 'away' ? said : null }
+  }
+  /** What there is to choose from in one connection. */
+  const offer = async (name: string) => {
+    const { source, settings, access } = current.connections.get(name)!
+    return inTime(source.list(settings, access && secretIn(access)), MOST_FOR_TRYING)
+  }
 
   const connectionOf = (name: unknown, from: string): Connection => {
-    const connection = opened.get(from)
-    if (!connection || (news.get(from)?.isAway ?? true)) throw new Error(`"${name}" is away.`)
+    const { connection, latest } = opened.get(from) ?? {}
+    if (!connection || (latest?.isAway ?? true)) throw new Error(`"${name}" is away.`)
     return connection
   }
-  const tellListening = (isListening: boolean) => opened.forEach((connection) => connection?.listening?.(isListening))
+  const tellListening = (isListening: boolean) => opened.forEach(({ connection }) => connection?.listening?.(isListening))
 
-  const pagesWith = (allowed: Allowed) => ({
-    now: () => viewOf(allowed, news, mayChange),
+  const queues = new Map<string, ReturnType<typeof oneByOne>>()
+  /** A wish can wait for a while, so what the owner allows is looked at again when it is its turn. */
+  const queueOf = (from: string, id: string) => {
+    const known = queues.get(`${from} ${id}`) ?? oneByOne(async (action, value) => {
+      const mayStill = [...current.allowed.values()].some((one) => one.from === from && one.id === id && one.can.includes(action))
+      if (!current.mayChange || !mayStill) throw new Error('This may not be changed any more.')
+      await connectionOf(id, from).act(id, action, value)
+    })
+    queues.set(`${from} ${id}`, known)
+    return known
+  }
+
+  /** `allowedNow` is asked every time, because the owner can change it while a page is open. */
+  const pagesWith = (allowedNow: () => Allowed) => ({
+    now: () => viewOf(allowedNow(), news, current.mayChange),
     /** For one page. It can load only the pictures that something it got has named. */
     visit: () => {
       const named = new Set<string>()
-      const remember = (name: string, value: unknown) => { for (const id of picturesIn(value)) named.add(`${name} ${id}`) }
+      const remember = (name: string, from: string, value: unknown) => { for (const id of picturesIn(value)) named.add(`${name} ${from} ${id}`) }
       let pictures: Promise<unknown> = Promise.resolve()
       let waiting = 0
 
@@ -134,11 +216,12 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
         listen: (listener: (view: View) => void) => {
           let last = ''
           const hear = () => {
-            const newest = viewOf(allowed, news, mayChange)
+            const allowed = allowedNow()
+            const newest = viewOf(allowed, news, current.mayChange)
             const text = JSON.stringify(newest)
             if (text === last) return
             last = text
-            for (const [name, thing] of Object.entries(newest.things)) remember(name, thing)
+            for (const [name, thing] of Object.entries(newest.things)) remember(name, allowed.get(name)!.from, thing)
             listener(newest)
           }
           listeners.add(hear)
@@ -147,17 +230,17 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
           return () => { if (listeners.delete(hear) && !listeners.size) tellListening(false) }
         },
         ask: (name: unknown, question: unknown, value: unknown) => answered(async () => {
-          const { from, id, ...wish } = questionFor(allowed, name, question, value)
+          const { from, id, ...wish } = questionFor(allowedNow(), name, question, value)
           const { ask } = connectionOf(name, from)
           if (!ask) throw new Error(`"${name}" has no answers.`)
           const answer = await inTime(ask(id, wish.question, wish.value))
-          remember(name as string, answer)
+          remember(name as string, from, answer)
           return answer
         }),
         /** The picture as the address for an `img`. One at a time, because they are big. */
         picture: (name: unknown, id: unknown) => answered(async () => {
-          const thing = typeof name === 'string' ? allowed.get(name) : undefined
-          if (!thing || typeof id !== 'string' || !named.has(`${name} ${id}`)) throw new Error('This page does not have this picture.')
+          const thing = typeof name === 'string' ? allowedNow().get(name) : undefined
+          if (!thing || typeof id !== 'string' || !named.has(`${name} ${thing.from} ${id}`)) throw new Error('This page does not have this picture.')
           if (waiting >= MOST_PICTURES_WAITING) throw new Error('Too much at once.')
           waiting++
           const loading = pictures.then(async () => {
@@ -176,15 +259,15 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
     /** Ends when the source has done it. Resolves with the reason when it is refused or fails. */
     act: async (name: unknown, action: unknown, value: unknown): Promise<string | null> => {
       try {
-        const wish = wishFor(allowed, name, action, value)
-        if (!mayChange) return 'Changing things is switched off in the settings.'
+        const wish = wishFor(allowedNow(), name, action, value)
+        if (!current.mayChange) return 'Changing things is switched off in the settings.'
         connectionOf(name, wish.from)
-        await queues.get(`${wish.from} ${wish.id}`)!(wish)
+        await queueOf(wish.from, wish.id)(wish)
         return null
       } catch (error) {
         return reasonOf(error)
       }
     },
   })
-  return { ...pagesWith(allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith }
+  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer }
 }

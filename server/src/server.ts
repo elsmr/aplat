@@ -17,7 +17,7 @@ import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openPictures } from './screens/picture.ts'
-import type { Screen, Settings } from './settings.ts'
+import type { Owned, Screen, Settings } from './settings.ts'
 import { connect } from './things/allowed.ts'
 import { openThings } from './things/things.ts'
 import { HOLD, follow, hold, letGo, noHand, readTouches } from './touch.ts'
@@ -266,19 +266,22 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. */
 export const serve = async ({ port, screens, pretend, things, rights }: Settings, file: string) => {
-  const home = openThings(things ?? { connections: new Map(), allowed: new Map(), mayChange: false }, log)
+  /** What the manager can change while pages are open. */
+  let owned: Owned = { things, rights }
+  const home = openThings(things, log)
   const store = openStore(resolve(dirname(file), 'dashboards'))
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
-  const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, rights.get(dashboard) ?? new Map(), things?.allowed ?? new Map())
+  const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
   const open: Open = (screen, show, say) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     if (!screen.dashboard) return screen.home ? home : null
     try {
-      const { allowed, needs } = connected(screen.dashboard, (await store.read(screen.dashboard)).needs)
-      for (const { name, problem } of needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
-      return home.only(allowed)
+      const { needs } = await store.read(screen.dashboard)
+      const now = () => connected(screen.dashboard!, needs)
+      for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
+      return home.only(() => now().allowed)
     } catch (error) {
       say((error as Error).message)
-      return home.only(new Map())
+      return home.only(() => new Map())
     }
   })
   const real = screens.map((screen) => openScreen(screen, open))
@@ -291,7 +294,13 @@ export const serve = async ({ port, screens, pretend, things, rights }: Settings
     const seen = pictures.seen(id)
     return seen ? { ...state(), lastSeen: seen.at, volts: seen.volts, isOnline: Date.now() - seen.at.getTime() < every * 2.5 * 60_000 } : { ...state(), volts: null }
   }
-  const manage = openManager({ file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected })
+  const manage = openManager({
+    file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, owned: () => owned,
+    own: (next, changed) => {
+      owned = next
+      home.become(next.things, changed)
+    },
+  })
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {

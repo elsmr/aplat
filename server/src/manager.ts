@@ -1,11 +1,17 @@
 import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
 import { readChanges } from './dashboards/dashboard.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
-import { changeScreen, readSettings } from './settings.ts'
+import { SOURCES, changeHome, changeScreen, isWebPage, readSettings, withoutThings } from './settings.ts'
+import type { Owned } from './settings.ts'
+import { suggestionFor } from './things/allowed.ts'
 import type { connect } from './things/allowed.ts'
-import type { Need } from './things/kinds.ts'
+import { rightsOf } from './things/kinds.ts'
+import type { Field, Need } from './things/kinds.ts'
+import { secretIn, tryOut } from './things/things.ts'
+import type { Configured, Things } from './things/things.ts'
 
 type Parts = {
   /** The settings, which also hold the keys. */
@@ -13,14 +19,17 @@ type Parts = {
   store: Store
   screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
+  home: Pick<Things, 'now' | 'stateOf' | 'offer'>
+  owned: () => Owned
+  /** Uses this from now on. `changed` is the connection that got another secret. */
+  own: (next: Owned, changed?: string) => void
 }
 
-/** Whoever reads the file sees the old text or the new one, never a part. */
-const replace = async (file: string, text: string) => {
-  const real = await realpath(file)
-  const { mode } = await stat(real)
+/** Whoever reads the file sees the old text or the new one, never a part. A new file needs a `mode`. */
+const replace = async (file: string, text: string, mode?: number) => {
+  const real = await realpath(file).catch(() => file)
   await rm(`${real}.new`, { force: true })
-  await writeFile(`${real}.new`, text, { mode, flush: true })
+  await writeFile(`${real}.new`, text, { mode: mode ?? (await stat(real)).mode, flush: true })
   await rename(`${real}.new`, real)
 }
 
@@ -32,9 +41,60 @@ const parse = (body: string): Record<string, unknown> => {
   }
 }
 
+const need = (ok: unknown, message: string) => {
+  if (!ok) throw new Error(message)
+}
+
+type Values = Readonly<Record<string, unknown>>
+const hasSecret = (fields: readonly Field[]) => fields.some(({ isSecret }) => isSecret)
+
+/** What is filled in for a connection, with its secret. Nothing when the file with it is gone, so that it can be filled in again. */
+const valuesOf = ({ source, settings, access }: Configured): Values => {
+  try {
+    const all = Object(access ? secretIn(access) : settings)
+    return Object.fromEntries(source.fields.flatMap(({ name }) => (all[name] === undefined ? [] : [[name, all[name]]])))
+  } catch {
+    return {}
+  }
+}
+/** An address can have a password in it. */
+const withoutPassword = (address: unknown) => {
+  if (!isWebPage(address)) return null
+  const { origin, pathname } = new URL(address as string)
+  return origin + pathname
+}
+const shownOf = (one: Configured) => {
+  const values = valuesOf(one)
+  return Object.fromEntries(one.source.fields.filter(({ isSecret }) => !isSecret).map(({ name, type }) => [name, (type === 'address' ? withoutPassword(values[name]) : values[name]) ?? null]))
+}
+
+/** What is left empty stays as it was. Not a secret when the address changes: it would go to someone else. */
+const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values => {
+  const all = Object(given)
+  for (const name of Object.keys(all)) need(fields.some((one) => one.name === name), `There is no field "${name}".`)
+  const filled = fields.map((field) => {
+    const value = typeof all[field.name] === 'string' ? all[field.name].trim() : all[field.name]
+    return { ...field, value: [undefined, null, ''].includes(value) ? old[field.name] : value }
+  })
+  const isMoved = filled.some(({ name, type, value }) => type === 'address' && old[name] !== undefined && withoutPassword(value) !== withoutPassword(old[name]))
+  const again = filled.filter(({ name, isSecret }) => isSecret && isMoved && !all[name]).map(({ label }) => label)
+  need(!again.length, `The address is another one, so fill this in again: ${again.join(', ')}.`)
+  const empty = filled.filter(({ value }) => value === undefined).map(({ label }) => label)
+  need(!empty.length, `Fill this in too: ${empty.join(', ')}.`)
+  for (const { label, type, value } of filled) {
+    if (type === 'number') need(Number.isFinite(value), `"${label}" must be a number.`)
+    else need(typeof value === 'string', `"${label}" must be a text.`)
+    if (type === 'address') need(isWebPage(value) && withoutPassword(value)!.replace(/\/$/, '') === new URL(value).href.replace(/\/$/, ''), `"${label}" must start with http:// or https://, without a password or anything after a ? or #.`)
+  }
+  return Object.fromEntries(filled.map(({ name, value }) => [name, value]))
+}
+
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, owned, own }: Parts) => {
   const inTurn = oneAtATime()
+  /** Trying a connection can take a while, and must not hold up the screens. */
+  const connectionsInTurn = oneAtATime()
+  const read = (text: string) => readSettings(text, dirname(file))
 
   const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
     if (name === undefined && dashboard === undefined) throw new Error('Give a "name", a "dashboard" or both.')
@@ -42,7 +102,7 @@ export const openManager = ({ file, store, screens, connected }: Parts) => {
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
     if (dashboard) await store.read(dashboard)
     const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard })
-    const settings = readSettings(text)
+    const settings = read(text)
     const next = [...settings.screens, settings.pretend].find((one) => one?.id === id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
@@ -58,16 +118,141 @@ export const openManager = ({ file, store, screens, connected }: Parts) => {
     return { version }
   }
 
+  const changeOwned = (change: Parameters<typeof changeHome>[1], changed?: string) => inTurn(async () => {
+    const text = changeHome(await readFile(file, 'utf8'), change)
+    const { things, rights } = read(text)
+    await replace(file, text)
+    own({ things, rights }, changed)
+  })
+
+  const usersOf = (names: readonly string[]) =>
+    [...owned().rights].filter(([, needs]) => [...needs.values()].some(({ thing }) => names.includes(thing))).map(([dashboard]) => dashboard)
+  const things = () => {
+    const seen = home.now().things
+    return [...owned().things.allowed].map(([name, { from, id, kind, can }]) =>
+      ({ name, label: seen[name]?.label ?? name, from, id, kind, can, possible: rightsOf(kind), usedBy: usersOf([name]) }))
+  }
+  const thing = (name: string) => {
+    const found = things().find((one) => one.name === name)
+    if (!found) throw new Error(`There is no thing "${name}".`)
+    return found
+  }
+
+  const connection = (name: string) => {
+    const known = owned().things.connections.get(name)
+    if (!known) throw new Error(`There is no connection "${name}".`)
+    const chosen = things().filter(({ from }) => from === name).map((one) => one.name)
+    return { name, kind: known.source.kind, ...home.stateOf(name), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
+  }
+  const connections = () => ({
+    connections: [...owned().things.connections.keys()].map(connection),
+    kinds: SOURCES.map(({ kind, label, fields }) => ({ kind, label, fields })),
+  })
+
+  const secretFileOf = (name: string) => `${file}.${name}.secret`
+
+  /** Adds one when it says a kind, else changes the one that is there. It is tried first, and only saved when it works. */
+  const saveConnection = (name: string, { kind, fields }: Record<string, unknown>) => connectionsInTurn(async () => {
+    const known = owned().things.connections.get(name)
+    need(known || kind !== undefined, `There is no connection "${name}". Give a "kind" to add it.`)
+    need(!known || kind === undefined, `There already is a connection "${name}".`)
+    const source = known?.source ?? SOURCES.find((one) => one.kind === kind)
+    if (!source) throw new Error(`"kind" must be one of: ${SOURCES.map((one) => one.kind).join(', ')}.`)
+    const values = fillIn(source.fields, known ? valuesOf(known) : {}, fields)
+    const secret = hasSecret(source.fields) ? values : null
+    const entry = { kind: source.kind, ...(secret ? { access: basename(secretFileOf(name)) } : values) }
+    const change: Parameters<typeof changeHome>[1] = (settings) => ({ connections: { ...settings.connections, [name]: entry } })
+    await tryOut(read(changeHome(await readFile(file, 'utf8'), change)).things.connections.get(name)!, secret)
+    if (secret) await replace(secretFileOf(name), JSON.stringify(secret), 0o600)
+    await changeOwned(change, name)
+    return connection(name)
+  })
+
+  const removeConnection = (name: string) => connectionsInTurn(async () => {
+    const { usedBy, things: gone } = connection(name)
+    await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
+    await rm(secretFileOf(name), { force: true })
+    return { things: gone, usedBy }
+  })
+
+  const offered = async (name: string) => {
+    connection(name)
+    const chosen = things().filter(({ from }) => from === name)
+    return (await home.offer(name)).map((one) => ({ ...one, possible: rightsOf(one.kind), names: chosen.filter(({ id }) => id === one.id).map((thing) => thing.name) }))
+  }
+
+  /** Chooses a thing when it says where it comes from, else changes the one that is there. */
+  const saveThing = async (name: string, { from, id, can }: Record<string, unknown>) => {
+    const isNew = from !== undefined || id !== undefined
+    if (isNew) {
+      need(typeof from === 'string' && (await offered(from)).some((one) => one.id === id), `"${from}" does not offer this thing.`)
+    }
+    await changeOwned(({ things }) => {
+      const known = Object.hasOwn(things, name)
+      need(isNew || known, `There is no thing "${name}". Give "from" and "id" to choose it.`)
+      need(!isNew || !known, `There already is a thing "${name}".`)
+      need(isNew || can !== undefined, 'Give in "can" what may be done with it.')
+      return { things: { ...things, [name]: isNew ? { from, id, can } : { ...things[name], can } } }
+    })
+    return thing(name)
+  }
+  const removeThing = async (name: string) => {
+    const { usedBy } = thing(name)
+    await changeOwned((settings) => withoutThings(settings, (one) => one === name))
+    return { usedBy }
+  }
+
+  const allow = async ({ mayChange }: Record<string, unknown>) => {
+    need(typeof mayChange === 'boolean', '"mayChange" must be true or false.')
+    await changeOwned(() => ({ mayChange }))
+    return { mayChange }
+  }
+
+  const needsOf = (id: string, needs: Readonly<Record<string, Need>>) => {
+    const all = things()
+    return connected(id, needs).needs.map((one) => ({ ...one, suggestion: all.some(({ name }) => name === one.thing) ? null : suggestionFor(one, all) }))
+  }
+  /** Connects only the needs that are named. Null lets go of one. */
+  const connectNeeds = async (id: string, wishes: Record<string, unknown>) => {
+    const { needs } = await store.read(id)
+    need(Object.keys(wishes).length, 'Name a need of the dashboard, with a "thing" and what it "can", or null.')
+    await changeOwned(({ dashboards }) => {
+      const known = owned().things.allowed
+      const given = Object.entries(wishes).map(([name, wish]) => {
+        need(Object.hasOwn(needs, name), `"${id}" has no need "${name}".`)
+        if (wish === null) return [name, undefined]
+        const { thing, can = [] } = Object(wish)
+        const found = known.get(thing)
+        if (!found) throw new Error(`"${name}" must have a "thing" that you chose before.`)
+        need(found.kind === needs[name].kind, `"${name}" must be a ${needs[name].kind}, but "${thing}" is a ${found.kind}.`)
+        need(Array.isArray(can) && can.every((what) => needs[name].can.includes(what)), `"${name}" only asks for: ${needs[name].can.join(', ') || 'nothing'}.`)
+        need(can.every((what: string) => found.can.includes(what)), `"${thing}" only allows: ${found.can.join(', ') || 'nothing'}.`)
+        return [name, { thing, can }]
+      })
+      return { dashboards: { ...dashboards, [id]: { ...dashboards[id], ...Object.fromEntries(given) } } }
+    })
+    return needsOf(id, needs)
+  }
+
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? connected(id, dashboard.needs).needs : [], problem }))
+    ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
-    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards)(?:\/([a-z0-9-]+)(\/versions|\/back)?)?$/) ?? []
+    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/things)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens/id') return change(id, parse(body))
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
+    if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))
+    if (route === 'GET connections') return connections()
+    if (route === 'POST connections/id') return saveConnection(id, parse(body))
+    if (route === 'DELETE connections/id') return removeConnection(id)
+    if (route === 'GET connections/id/things') return offered(id)
+    if (route === 'GET things') return { mayChange: owned().things.mayChange, things: things() }
+    if (route === 'POST things') return allow(parse(body))
+    if (route === 'POST things/id') return saveThing(id, parse(body))
+    if (route === 'DELETE things/id') return removeThing(id)
     const { version, files, to } = method === 'POST' ? parse(body) : {}
     if (route === 'POST dashboards/id') return saved(id, version, store.save(id, version, readChanges(files)))
     if (route === 'POST dashboards/id/back') return saved(id, version, store.goBack(id, version, to))

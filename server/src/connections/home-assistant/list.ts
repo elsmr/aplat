@@ -1,7 +1,6 @@
 /** Prints what is in a home, so that someone can choose what goes on a page. Only looks, changes nothing. */
 import { readFileSync } from 'node:fs'
-import { ERR_INVALID_AUTH } from 'home-assistant-js-websocket'
-import { accessOf, connectTo } from './follow.ts'
+import { accessOf, connectTo, explain } from './follow.ts'
 import type { Access } from './follow.ts'
 
 /** Everything else stays out: people, trackers, locks, alarms, cameras and whatever comes later. */
@@ -53,12 +52,6 @@ const readAccess = (file: string) => {
   } catch {
     throw new Error(`${file} must be a file like { "url": "http://homeassistant.local:8123", "token": "..." }`)
   }
-}
-
-const explain = (error: unknown) => {
-  if (error === ERR_INVALID_AUTH) return 'Home Assistant refuses the token.'
-  const reason = String(Object(error).message ?? error)
-  return ['no answer', 'no connection'].includes(reason) ? 'Home Assistant does not answer at this address.' : reason
 }
 
 if (import.meta.main) {

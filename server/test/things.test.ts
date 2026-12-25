@@ -56,6 +56,55 @@ test('a connection that throws or hangs does not stop another', async () => {
   assert.equal(done.length, 1)
 })
 
+test('other settings open only what is different, and a page keeps what it had', async () => {
+  const log: string[] = []
+  let send: (news: News) => void = () => {}
+  const following = (name: string, canWant: boolean): Source => source((_, _secret, wanted, news) => {
+    log.push(`${name} opens ${wanted}`)
+    send = news
+    news({ ...there, things: Object.fromEntries(wanted.map((id) => [id, light])) })
+    return { act: async () => {}, close: () => { log.push(`${name} closes`) }, ...(canWant && { want: (next: readonly string[]) => { log.push(`${name} wants ${next}`); news({ ...there, things: Object.fromEntries(next.map((id) => [id, light])) }) } }) }
+  })
+  const connections = new Map(Object.entries({ a: following('a', true), b: following('b', false) }).map(([name, one]) => [name, { source: one, settings: null, access: null }]))
+  const having = (ids: Record<string, string>, mayChange = true) => ({ connections, mayChange, allowed: readAllowed(Object.fromEntries(Object.entries(ids).map(([id, from]) => [id, { from, id, can: ['switch'] }])), connections) })
+  const things = openThings(having({ one: 'a', two: 'b' }), () => {})
+  const seen: string[][] = []
+  const stop = things.visit().listen((view) => { seen.push(Object.entries(view.things).filter(([, { oldSince }]) => oldSince === null).map(([name]) => name)) })
+  await wait(80)
+  things.become(having({ one: 'a', three: 'a', two: 'b' }))
+  await wait(80)
+  assert.deepEqual(log.splice(0), ['a opens one', 'b opens two', 'a wants one,three'])
+  assert.deepEqual(seen.at(-1), ['one', 'three', 'two'])
+
+  const count = seen.length
+  things.become(having({ one: 'a', three: 'a', two: 'b' }), 'b')
+  send({ isAway: true, at: null, things: {} })
+  assert.deepEqual([things.stateOf('a').state, things.stateOf('b').state], ['works', 'away'])
+  send(there)
+  await wait(80)
+  assert.deepEqual(log.splice(0), ['b closes', 'b opens two'])
+  assert.equal(seen.length, count, 'opening it again changes nothing on a page')
+
+  things.become(having({ one: 'a', three: 'a' }, false))
+  await wait(80)
+  assert.deepEqual([things.stateOf('b').state, seen.at(-1), things.now().things.one.can], ['unused', ['one', 'three'], []])
+  things.become({ ...having({ one: 'a' }), connections: new Map([['a', connections.get('a')!]]) })
+  assert.deepEqual(log.splice(0), ['b closes', 'b opens ', 'a wants one', 'b closes'])
+  assert.equal(await things.act('three', 'switch', true), 'This page may not do that.')
+  stop()
+})
+
+test('a wish that waits is refused when the owner allows it no more', async () => {
+  const done: unknown[] = []
+  const connections = new Map([['a', { source: answering(async (_id, _action, value) => { done.push(value) }), settings: null, access: null }]])
+  const having = (mayChange: boolean) => ({ connections, mayChange, allowed: readAllowed({ lamp: { from: 'a', id: 'lamp', can: ['switch'] } }, connections) })
+  const things = openThings(having(true), () => {})
+  const wishes = [true, false].map((value) => things.act('lamp', 'switch', value))
+  things.become(having(false))
+  assert.deepEqual(await Promise.all(wishes), [null, 'This may not be changed any more.'])
+  assert.deepEqual(done, [true])
+})
+
 test('a file with a secret that is broken is not shown', async () => {
   const said: string[] = []
   const connections = new Map([['a', { source: answering(async () => {}), settings: null, access: import.meta.filename }]])

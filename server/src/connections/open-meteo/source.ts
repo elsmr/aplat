@@ -75,6 +75,11 @@ const ask = async ({ latitude, longitude }: Place, signal: AbortSignal): Promise
 /** Weather without a key, for one place. */
 export const openMeteo: Source<Place> = {
   kind: 'open-meteo',
+  label: 'Open-Meteo',
+  fields: [
+    { name: 'latitude', label: 'Latitude', help: 'How far north, like 52.52. South of the equator it is below zero.', type: 'number', isSecret: false },
+    { name: 'longitude', label: 'Longitude', help: 'How far east, like 13.41. West of Greenwich it is below zero.', type: 'number', isSecret: false },
+  ],
   read: ({ latitude, longitude }) => {
     const isWithin = (value: unknown, most: number): value is number => typeof value === 'number' && Math.abs(value) <= most
     if (!isWithin(latitude, 90) || !isWithin(longitude, 180)) throw new Error('it needs the place as numbers, "latitude" from -90 to 90 and "longitude" from -180 to 180.')

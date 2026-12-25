@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect, createServer as createListener } from 'node:net'
 import type { AddressInfo } from 'node:net'
@@ -206,6 +206,66 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   assert.equal((await choose('left', null)).code, 200)
   await until('the url is back', () => pageOf('left')?.getURL() === `http://127.0.0.1:${PAGES}/touched`)
   console.log('ok: another name changes only the name, and without a dashboard the url is back')
+}
+
+/** A second server, that starts with nothing at all. */
+const fromNothing = async (port: number) => {
+  const home = await pretendHome()
+  const file = `${mkdtempSync(`${tmpdir()}/live-`)}/screens.json`
+  writeFileSync(file, JSON.stringify({ port, screens: [{ id: 'new', name: 'New', key: randomBytes(32).toString('hex'), dashboard: 'lamps' }] }))
+  const said: string[] = []
+  const { log } = console
+  console.log = (...text) => { said.push(text.join(' ')); log(...text) }
+  const { screens } = await serve(readSettings(readFileSync(file, 'utf8')), file)
+  const command = async (method: string, path: string, body?: object) => {
+    const answer = await fetch(`http://127.0.0.1:${port}/api/${path}`, { method, body: body && JSON.stringify(body) })
+    const text = await answer.text()
+    said.push(text)
+    assert.equal(answer.status, 200, text)
+    return JSON.parse(text)
+  }
+  assert.deepEqual((await command('GET', 'connections')).connections, [])
+  await command('POST', 'dashboards/lamps', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Lamps', needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } }),
+    'index.html': '<body><script>views = []; home.listen((view) => views.push(view))</script>',
+  } })
+  const page = () => screens[0].page()
+  const inPage = async (code: string) => page()?.mainFrame.executeJavaScript(code).catch(() => null)
+  await until('the dashboard is open without things', () => inPage('views.length === 1 && Object.keys(views[0].things).length === 0'))
+  const first = page()
+
+  const start = performance.now()
+  await command('POST', 'connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
+  assert.ok((await command('GET', 'connections/house/things')).some(({ id }: { id: string }) => id === 'light.lamp'))
+  await command('POST', 'things/sky', { from: 'house', id: 'weather.town' })
+  await command('POST', 'dashboards/lamps/needs', { sky: { thing: 'sky' } })
+  await until('the weather arrives', () => inPage('views.at(-1).things.sky?.daily.length === 1 && views.at(-1).things.sky.hourly.length === 1'))
+  await inPage('views = [views.at(-1)]; 0')
+  await command('POST', 'things/lamp', { from: 'house', id: 'light.lamp', can: ['dim'] })
+  const { needs } = (await command('GET', 'dashboards'))[0]
+  assert.deepEqual([needs[0].thing, needs[0].suggestion, await inPage('Object.keys(views.at(-1).things)')], [null, 'lamp', ['sky']])
+  await command('POST', 'dashboards/lamps/needs', { lamp: { thing: 'lamp', can: ['dim'] } })
+  await until('the lamp arrives', () => inPage('views.at(-1).things.lamp?.level === 50'))
+  assert.deepEqual(await inPage(`[views.at(-1).things.lamp.can, await home.act('lamp', 'dim', 40).catch(({ message }) => message)]`.replace(/^(.*)$/, '(async () => $1)()')), [[], 'Changing things is switched off in the settings.'])
+  await command('POST', 'things', { mayChange: true })
+  await until('the page may dim', () => inPage(`views.at(-1).things.lamp.can.includes('dim')`))
+  await inPage(`home.act('lamp', 'dim', 40)`)
+  assert.deepEqual(home.heard.filter(({ type }) => type === 'call_service').map(({ service_data }) => service_data), [{ brightness_pct: 40 }])
+  const took = Math.round(performance.now() - start)
+
+  await command('POST', 'connections/house', { fields: { token: '' } })
+  await wait(4000)
+  assert.ok(await inPage('views.every(({ things: { sky } }) => sky.daily.length === 1 && sky.hourly.length === 1 && sky.oldSince === null)'), 'the weather never went away')
+  assert.equal(await inPage('views.length'), 3, 'the page heard only of the lamp, and that it may dim it')
+  assert.equal(page(), first, 'the page was never loaded again')
+  assert.deepEqual((await command('DELETE', 'things/lamp')).usedBy, ['lamps'])
+  await until('the lamp is gone', () => inPage('!views.at(-1).things.lamp'))
+  assert.equal(await inPage(`home.act('lamp', 'dim', 40).catch(({ message }) => message)`), 'This page may not do that.')
+  assert.equal(statSync(`${file}.house.secret`).mode & 0o777, 0o600)
+  assert.ok(!said.join().includes(TOKEN) && !readFileSync(file, 'utf8').includes(TOKEN))
+  console.log = log
+  await home.stop()
+  console.log(`ok: from no connections to a page that dims a lamp without a restart, in ${took} ms`)
 }
 
 const run = async () => {
@@ -479,6 +539,10 @@ const run = async () => {
   window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Left' })
   await until('a page that closes itself comes back', isBack, 40_000)
   console.log('ok: a page cannot open windows, leave, change its size, stay closed, get permissions or use Node')
+
+  pages.close()
+  pages.closeAllConnections()
+  await fromNothing(PAGES)
 }
 
 app.disableHardwareAcceleration()

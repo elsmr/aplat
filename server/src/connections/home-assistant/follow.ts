@@ -41,6 +41,13 @@ export const reasonOf = (error: unknown) => {
   return String(message ?? code ?? error)
 }
 
+/** For someone who just filled in the address and token. */
+export const explain = (error: unknown) => {
+  if (error === ERR_INVALID_AUTH) return 'Home Assistant refuses the token.'
+  const reason = reasonOf(error)
+  return ['no answer', 'no connection'].includes(reason) ? 'Home Assistant does not answer at this address.' : reason
+}
+
 type Socket = Awaited<ReturnType<ConnectionOptions['createSocket']>>
 
 /** Signs in. The same thing in the library waits for ever when Home Assistant takes the connection and then says nothing. */
@@ -85,8 +92,11 @@ export const connectTo = async ({ url, token }: Access) => {
  * The library can connect again by itself, but then some subscriptions stay away without a word. So every
  * connection here is a new one that asks for everything again.
  */
-export const followHome = (access: Access, wanted: readonly string[], show: (data: HomeData) => void, say: (text: string) => void) => {
+export const followHome = (access: Access, first: readonly string[], show: (data: HomeData) => void, say: (text: string) => void) => {
+  let wanted = first
   let data = nothingKnown
+  /** Follows what is wanted now in the connection that is open. A new connection does that by itself. */
+  let followAgain = () => {}
   let current: Connection | null = null
   const closing = new AbortController()
   const learn = (news: Partial<HomeData>) => {
@@ -130,18 +140,20 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
     }
   }
 
-  /** Resolves when the first states are there. Calls `fail` when they stop making sense. */
-  const followEntities = (connection: Connection, fail: (error: unknown) => void) => new Promise<void>((resolve, reject) => {
+  /** Resolves when the first states are there, with what ends it. Calls `fail` when they stop making sense. */
+  const followEntities = (connection: Connection, ids: readonly string[], fail: (error: unknown) => void) => new Promise<Stop>((resolve, reject) => {
     let entities: HomeData['entities'] = {}
-    connection.subscribeMessage<unknown>((message) => {
+    const asked = connection.subscribeMessage<unknown>((message) => {
       try {
         entities = readEntities(entities, message)
+        resolve(asked)
+        if (ids !== wanted) return
         learn({ ...(data.isAway ? makeOld(data) : {}), entities, isAway: false, at: new Date() })
-        resolve()
       } catch (error) {
         fail(error)
       }
-    }, { type: 'subscribe_entities', entity_ids: wanted }).catch(reject)
+    }, { type: 'subscribe_entities', entity_ids: ids })
+    asked.catch(reject)
   })
 
   /** Fails with the reason when the connection is gone. */
@@ -150,10 +162,27 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
     const { promise: gone, reject: fail } = Promise.withResolvers<never>()
     gone.catch(() => {})
     connection.addEventListener('disconnected', () => fail(new Error('connection lost')))
-    await Promise.race([gone, inTime(followEntities(connection, fail))])
+    /** The lists of a thing that is not wanted any more still arrive until the connection ends. No page sees them. */
+    const withLists = new Set<string>()
+    const follow = async (before: Promise<Stop>) => {
+      const stopBefore = await before
+      const ids = wanted
+      const stop = await inTime(followEntities(connection, ids, fail))
+      stopBefore().catch(() => {})
+      for (const id of ids.filter((one) => !withLists.has(one))) {
+        withLists.add(id)
+        if (id.startsWith('weather.')) followForecasts(connection, signal, id)
+        if (id.startsWith('calendar.')) followCalendar(connection, signal, id)
+      }
+      return stop
+    }
+    let following = follow(Promise.resolve(async () => {}))
+    followAgain = () => {
+      following = follow(following)
+      following.catch(fail)
+    }
+    await Promise.race([gone, following])
     say('Home Assistant is there')
-    for (const id of wanted.filter((one) => one.startsWith('weather.'))) followForecasts(connection, signal, id)
-    for (const id of wanted.filter((one) => one.startsWith('calendar.'))) followCalendar(connection, signal, id)
     while (true) {
       await Promise.race([gone, wait(BETWEEN_PINGS, null, { signal })])
       await Promise.race([gone, inTime(connection.ping())])
@@ -173,7 +202,10 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
         current?.close()
         current = null
         if (closing.signal.aborted) return
-        if (error === ERR_INVALID_AUTH) return say('Home Assistant refuses the token. Correct it and start the server again')
+        if (error === ERR_INVALID_AUTH) {
+          say('Home Assistant refuses the token')
+          return show({ ...data, isAway: true })
+        }
         if (performance.now() - start > 60 * SECOND) failures = 0
         if (!data.isAway || failures === 0) say(`Home Assistant is away: ${reasonOf(error)}`)
         data = { ...data, isAway: true }
@@ -186,6 +218,10 @@ export const followHome = (access: Access, wanted: readonly string[], show: (dat
 
   return {
     connection: () => current,
+    want: (next: readonly string[]) => {
+      wanted = next
+      followAgain()
+    },
     close: () => {
       closing.abort()
       current?.close()

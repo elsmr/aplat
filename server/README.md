@@ -70,7 +70,7 @@ A dashboard is a folder in `dashboards/`, next to the settings. The server makes
 { "name": "Kitchen", "needs": { "lamp": { "kind": "light", "can": ["dim"] } } }
 ```
 
-You choose in the settings which of the `things` below it gets for that. After a change here, restart the server:
+You choose which of the `things` below it gets for that, with the commands under Things or in the settings:
 
 ```json
 "dashboards": { "kitchen": { "lamp": { "thing": "kitchen.counter", "can": ["dim"] } } }
@@ -115,6 +115,24 @@ Pages can show and change things from one or more connections. They only know th
 - **`home-assistant`**: put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git and name it in `access`. `pnpm home <that file>` lists what is in the home. It only looks.
 - **`open-meteo`**: weather without a key, for the place that you give. Its only `id` is `weather`.
 - **`norish`**: put `{ "url": "https://norish.example.com", "key": "..." }` in a file outside git and name it in `access`. Make the key in Norish, in the account settings under API keys. The `id`s are `groceries` and `meals`, the planned meals of today and the six days after it. Groceries are at most 15 seconds old while a page listens, meals 5 minutes.
+
+These commands do the same without a restart, under the same rules as those for dashboards. Only the connection that changed is opened again, and open pages get the new things without loading again.
+
+| Command | What it does |
+|---|---|
+| `GET /api/connections` | `connections`: `name`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number` or `address`), `isSecret` |
+| `POST /api/connections/<name>` | adds: `{ "kind": "home-assistant", "fields": { "url": "...", "token": "..." } }`. Without `kind` it changes the one that is there, and what you leave out or empty stays. Another address needs the secret again. It is tried first, for up to 30 seconds, and only saved when it works |
+| `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something |
+| `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`) and `names`, the short names that it has already |
+| `GET /api/things` | `mayChange`, and `things` with `name`, `label`, `from`, `id`, `kind`, `can`, `possible`, `usedBy` |
+| `POST /api/things` | `{ "mayChange": true }` or `false` |
+| `POST /api/things/<name>` | chooses: `{ "from": "house", "id": "light.example_counter", "can": ["dim"] }`. With only `can` it changes the one that is there |
+| `DELETE /api/things/<name>` | removes it, also from the dashboards. Answers with those in `usedBy` |
+| `POST /api/dashboards/<id>/needs` | connects: `{ "lamp": { "thing": "kitchen.counter", "can": ["dim"] }, "sky": null }`. `null` lets go, what you leave out stays |
+
+- `state` is `works`, `away`, `starting`, or `unused` while no thing is chosen from it: then nothing is followed.
+- In `GET /api/dashboards`, `suggestion` of a need is the one thing of the same kind with the same words in its name, or `null`. Nothing is connected until you do it.
+- A secret goes to a file of its own next to the settings, like `screens.json.house.secret`, that only you can read. No command ever gives it back. A file that you made yourself stays where it is, but is not used any more after a change with a command.
 
 Add `"home": true` to each screen whose `url` may use the things. A dashboard gets what you connect to it, see above. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 

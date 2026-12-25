@@ -70,16 +70,23 @@ type Part = { thing: Thing, at: Date, isOld: boolean }
 /** Groceries and planned meals, through the documented API of Norish. */
 export const norish: Source<null> = {
   kind: 'norish',
+  label: 'Norish',
+  fields: [
+    { name: 'url', label: 'Address', help: 'What you open in the browser for Norish, like https://norish.example.com.', type: 'address', isSecret: false },
+    { name: 'key', label: 'API key', help: 'Make one in Norish, in the account settings under API keys.', type: 'text', isSecret: true },
+  ],
   read: ({ access }) => {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the address and key of Norish.')
     return null
   },
   kindOf: (id) => IDS.get(id)?.kind ?? null,
   list: async () => [...IDS].map(([id, one]) => ({ id, ...one })),
-  open: (_, secret, wanted, news, say) => {
+  open: (_, secret, first, news, say) => {
     const { base, key } = accessOf(secret)
     const closing = new AbortController()
     const [forUs, forPages] = [budget(MOST_FOR_US), budget(MOST_FOR_PAGES)]
+    const following = new Set<string>()
+    let wanted = first
     let parts: Readonly<Record<string, Part>> = {}
     let groceries: readonly Row[] = []
     let shops: { rows: readonly Row[], at: number } | null = null
@@ -113,7 +120,7 @@ export const norish: Source<null> = {
 
     const tell = () => {
       if (closing.signal.aborted) return
-      const all = Object.entries(parts)
+      const all = Object.entries(parts).filter(([id]) => wanted.includes(id))
       news({
         isAway: all.every(([, { isOld }]) => isOld),
         at: all.map(([, { at }]) => at).toSorted((a, b) => b.getTime() - a.getTime())[0] ?? null,
@@ -142,7 +149,7 @@ export const norish: Source<null> = {
     }
 
     const keep = async (id: string) => {
-      for (let failures = 0; !closing.signal.aborted;) {
+      for (let failures = 0; !closing.signal.aborted && wanted.includes(id);) {
         let atLeast = 0
         try {
           const thing = await readers[id](request(forUs))
@@ -161,7 +168,14 @@ export const norish: Source<null> = {
         await wait(pause, null, { signal: failures ? closing.signal : AbortSignal.any([closing.signal, alarm.signal]) }).catch(() => {})
       }
     }
-    for (const id of wanted) keep(id)
+    const follow = () => {
+      for (const id of wanted) {
+        if (following.has(id)) continue
+        following.add(id)
+        keep(id).finally(() => following.delete(id))
+      }
+    }
+    follow()
 
     /** Norish does nothing when the version is not the newest, and says that it was stale. */
     const tick = async (item: string, done: boolean) => {
@@ -198,6 +212,11 @@ export const norish: Source<null> = {
         if (!is) return
         alarm.abort()
         alarm = new AbortController()
+      },
+      want: (next) => {
+        wanted = next
+        follow()
+        if (wanted.some((id) => parts[id])) tell()
       },
       close: () => closing.abort(),
     }

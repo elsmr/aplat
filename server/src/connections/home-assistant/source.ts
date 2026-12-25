@@ -1,17 +1,22 @@
 import type { Source } from '../../things/kinds.ts'
 import type { Entity } from './data.ts'
-import { accessOf, connectTo, followHome, inTime, reasonOf } from './follow.ts'
+import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
 import { isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
 
 export const homeAssistant: Source<null> = {
   kind: 'home-assistant',
+  label: 'Home Assistant',
+  fields: [
+    { name: 'url', label: 'Address', help: 'What you open in the browser for Home Assistant, like http://homeassistant.local:8123.', type: 'address', isSecret: false },
+    { name: 'token', label: 'Token', help: 'Make one in Home Assistant: your profile, Security, Long-lived access tokens.', type: 'text', isSecret: true },
+  ],
   read: ({ access }) => {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the address and token of Home Assistant.')
     return null
   },
   kindOf,
   list: async (_, secret) => {
-    const connection = await connectTo(accessOf(secret))
+    const connection = await connectTo(accessOf(secret)).catch((error) => { throw new Error(explain(error)) })
     try {
       const states = await inTime(connection.sendMessagePromise<(Entity & { entity_id: string })[]>({ type: 'get_states' }))
       return states.flatMap(({ entity_id: id, attributes }) => {
@@ -23,7 +28,7 @@ export const homeAssistant: Source<null> = {
     }
   },
   open: (_, secret, wanted, news, say) => {
-    const { connection, close } = followHome(accessOf(secret), wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(wanted, data) }), say)
+    const { connection, want, close } = followHome(accessOf(secret), wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say)
     return {
       act: async (id, action, value) => {
         const order = orderFor(id, action, value)
@@ -35,6 +40,7 @@ export const homeAssistant: Source<null> = {
           throw new Error(`Home Assistant did not do it: ${reasonOf(error)}`)
         }
       },
+      want,
       close,
     }
   },

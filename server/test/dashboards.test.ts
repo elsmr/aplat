@@ -7,8 +7,9 @@ import { test } from 'node:test'
 import { readChanges, readDashboard } from '../src/dashboards/dashboard.ts'
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
-import { connect } from '../src/things/allowed.ts'
+import { connect, suggestionFor } from '../src/things/allowed.ts'
 import type { Allowed } from '../src/things/allowed.ts'
+import { openThings } from '../src/things/things.ts'
 
 const folder = () => mkdtempSync(`${tmpdir()}/dashboards-`)
 const json = (more = {}) => JSON.stringify({ name: 'Clock', ...more })
@@ -108,6 +109,13 @@ test('a need gets only the thing that the owner chose, and never more than it as
     ['lamp', null], ['dark', 'The thing does not allow: dim.'], ['more', 'Waits for you to allow: dim.'], ['counter', 'Not connected to a thing.'], ['extra', null], ['sky', 'Connected to a light, but this must be a weather.']])
 })
 
+test('a thing is only proposed when its kind and name clearly fit', () => {
+  const things = [{ name: 'counter', kind: 'light', label: 'Kitchen Counter' }, { name: 'hall', kind: 'light', label: 'Lamp' }, { name: 'bed', kind: 'light', label: 'Lamp' }, { name: 'sky', kind: 'weather', label: 'Küche' }] as const
+  const propose = (name: string, kind: 'light' | 'weather' = 'light') => suggestionFor({ name, kind }, things)
+  assert.deepEqual([propose('kitchen.counter'), propose('counter'), propose('sky', 'weather')], ['counter', 'counter', 'sky'])
+  assert.deepEqual([propose('kitchen'), propose('lamp'), propose('sky'), propose('kitchen.ceiling')], [null, null, null, null])
+})
+
 test('commands change the file in one step and only the screens concerned, and never show a key', async () => {
   const root = folder()
   const file = join(root, 'screens.json')
@@ -123,7 +131,11 @@ test('commands change the file in one step and only the screens concerned, and n
       reload: () => { done.push([id, 'reload']) },
     }
   }
-  const manage = openManager({ file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()) })
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const manage = openManager({
+    file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()),
+    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map() }), own: () => {},
+  })
   const post = async (path: string, body: object) => {
     const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))
     return { code: answer.code, body: Object(answer.body) }
@@ -142,7 +154,7 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.deepEqual([settings.mine, settings.screens[0].dashboard, settings.screens[1].name, statSync(file).mode & 0o777, existsSync(`${file}.new`)], ['stays', 'clock', 'Bed', 0o600, false])
   const lists = await Promise.all(['screens', 'dashboards', 'dashboards/clock/versions'].map((path) => manage('GET', `/api/${path}`, '')))
   assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 1], [200, 3]])
-  assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.' }])
+  assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
   for (const [method, path] of [['GET', 'nope'], ['DELETE', 'screens/a'], ['POST', 'dashboards'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
   rmSync(root, { recursive: true })

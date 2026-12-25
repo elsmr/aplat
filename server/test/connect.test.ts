@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+import { norish } from '../src/connections/norish/source.ts'
+import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import { openStore } from '../src/dashboards/store.ts'
+import { openManager } from '../src/manager.ts'
+import { readSettings } from '../src/settings.ts'
+import type { Owned } from '../src/settings.ts'
+import { connect } from '../src/things/allowed.ts'
+import type { News } from '../src/things/kinds.ts'
+import { openThings } from '../src/things/things.ts'
+import { TOKEN, pretendHome } from './pretend-home.ts'
+import { KEY, pretendNorish } from './pretend-norish.ts'
+
+const until = async (isTrue: () => unknown, most = 8000) => {
+  const end = performance.now() + most
+  while (!isTrue()) {
+    assert.ok(performance.now() < end, `waited too long for ${isTrue}`)
+    await wait(20)
+  }
+}
+
+/** The manager with real things, without screens. `heard` is all that it ever answered or logged. */
+const start = (settings = {}) => {
+  const folder = mkdtempSync(`${tmpdir()}/connect-`)
+  const file = `${folder}/screens.json`
+  writeFileSync(file, JSON.stringify({ port: 1, screens: [], mine: 'stays', ...settings }), { mode: 0o600 })
+  const heard: string[] = []
+  let owned: Owned = readSettings(readFileSync(file, 'utf8'), folder)
+  const home = openThings(owned.things, (...text) => heard.push(text.join(' ')))
+  const manage = openManager({
+    file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
+    connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed),
+    own: (next, changed) => { owned = next; home.become(next.things, changed) },
+  })
+  const call = async (method: string, path: string, body?: object) => {
+    const answer = await manage(method, `/api/${path}`, body ? JSON.stringify(body) : '')
+    heard.push(JSON.stringify(answer))
+    return { code: answer.code, body: JSON.parse(JSON.stringify(answer.body)) }
+  }
+  return { folder, file, heard, home, call, saved: () => JSON.parse(readFileSync(file, 'utf8')) }
+}
+
+test('a connection is tried, saved with its secret apart, changed and removed', async (t) => {
+  const house = await pretendHome()
+  t.after(house.stop)
+  const { folder, file, heard, call, saved } = start()
+  const before = readFileSync(file, 'utf8')
+  const { kinds, connections } = (await call('GET', 'connections')).body
+  assert.deepEqual([connections, kinds.map(({ kind }: { kind: string }) => kind)], [[], ['home-assistant', 'norish', 'open-meteo']])
+  assert.ok(kinds.every(({ label, fields }: { label: string, fields: { label: string, help: string }[] }) => label && fields.length && fields.every((one) => one.label && one.help)))
+
+  const add = (fields: object, name = 'house', kind = 'home-assistant') => call('POST', `connections/${name}`, { kind, fields })
+  const problems = [
+    [await add({ url: house.url, token: 'wrong-token' }), /refuses the token/],
+    [await add({ url: 'http://127.0.0.1:1', token: TOKEN }), /does not answer at this address/],
+    [await add({ url: 'homeassistant.local:8123', token: TOKEN }), /"Address" must start with http/],
+    [await add({ url: 'http://me:hidden@127.0.0.1', token: TOKEN }), /without a password/],
+    [await add({ url: house.url }), /Fill this in too: Token/],
+    [await add({ url: house.url, token: TOKEN, access: '/etc/passwd' }), /no field "access"/],
+    [await add({}, 'house', 'x'), /"kind" must be one of/],
+    [await add({ url: house.url, token: TOKEN }, 'my.house'), /small letters/],
+    [await add({ latitude: 91, longitude: 0 }, 'sky', 'open-meteo'), /from -90 to 90/],
+    [await call('POST', 'connections/house', { fields: { token: TOKEN } }), /no connection "house"/],
+  ] as const
+  for (const [{ code, body }, problem] of problems) {
+    assert.equal(code, 400)
+    assert.match(body.problem, problem)
+  }
+  assert.deepEqual([readFileSync(file, 'utf8'), readdirSync(folder).toSorted()], [before, ['dashboards', 'screens.json']])
+
+  assert.deepEqual((await add({ url: house.url, token: ` ${TOKEN}\n` })).body,
+    { name: 'house', kind: 'home-assistant', state: 'unused', awaySince: null, problem: null, fields: { url: `${house.url}/` }, things: [], usedBy: [] })
+  const secret = `${folder}/screens.json.house.secret`
+  assert.deepEqual([saved(), statSync(secret).mode & 0o777, JSON.parse(readFileSync(secret, 'utf8'))],
+    [{ port: 1, screens: [], mine: 'stays', connections: { house: { kind: 'home-assistant', access: 'screens.json.house.secret' } } }, 0o600, { url: house.url, token: TOKEN }])
+  assert.match((await add({ url: house.url, token: TOKEN })).body.problem, /already is a connection/)
+
+  assert.equal((await call('POST', 'connections/house', { fields: { url: `${house.url}/`, token: '' } })).code, 200)
+  assert.deepEqual(JSON.parse(readFileSync(secret, 'utf8')), { url: `${house.url}/`, token: TOKEN })
+  assert.match((await call('POST', 'connections/house', { fields: { url: 'http://127.0.0.1:1' } })).body.problem, /fill this in again: Token/, 'the token never goes to another address by itself')
+  assert.equal((await call('POST', 'connections/house', { fields: { token: 'wrong-token' } })).code, 400)
+  assert.equal(JSON.parse(readFileSync(secret, 'utf8')).token, TOKEN)
+
+  assert.deepEqual((await call('DELETE', 'connections/house')).body, { things: [], usedBy: [] })
+  assert.deepEqual([saved().connections, existsSync(secret), (await call('DELETE', 'connections/house')).code], [{}, false, 400])
+  assert.ok(!heard.join().includes(TOKEN) && !heard.join().includes('wrong-token') && !heard.join().includes('hidden'))
+})
+
+test('things are chosen from what is offered, connected to a dashboard, and leave it when they are removed', async (t) => {
+  const house = await pretendHome()
+  t.after(house.stop)
+  house.set('cover.garage', 'closed', { device_class: 'garage', friendly_name: 'Garage' })
+  const { folder, home, heard, call, saved } = start()
+  await call('POST', 'connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })
+  const offered = (await call('GET', 'connections/house/things')).body
+  assert.deepEqual(offered.map(({ id }: { id: string }) => id), ['light.lamp', 'light.other', 'weather.town', 'calendar.family'])
+  assert.deepEqual(offered[0], { id: 'light.lamp', kind: 'light', label: 'Lamp', possible: ['switch', 'dim'], names: [] })
+  for (const id of ['lock.front', 'person.someone', 'cover.garage', 'light.nowhere']) assert.match((await call('POST', 'things/x', { from: 'house', id })).body.problem, /does not offer/)
+  assert.match((await call('POST', 'things/x', { from: 'house', id: 'light.lamp', can: ['unlock'] })).body.problem, /can only have/)
+
+  const lamp = { name: 'counter', from: 'house', id: 'light.lamp', kind: 'light', possible: ['switch', 'dim'], usedBy: [] }
+  assert.deepEqual((await call('POST', 'things/counter', { from: 'house', id: 'light.lamp' })).body, { ...lamp, can: [], label: 'counter' })
+  assert.match((await call('POST', 'things/counter', { from: 'house', id: 'light.other' })).body.problem, /already is a thing/)
+  await until(() => home.now().things.counter)
+  assert.deepEqual((await call('POST', 'things/counter', { can: ['dim'] })).body, { ...lamp, can: ['dim'], label: 'Lamp' })
+  assert.deepEqual((await call('GET', 'connections/house/things')).body[0].names, ['counter'])
+  assert.deepEqual((await call('POST', 'things', { mayChange: true })).body, { mayChange: true })
+  assert.equal((await call('POST', 'things', { mayChange: 'yes' })).code, 400)
+
+  const { version } = (await call('POST', 'dashboards/clock', { version: null, files: { 'index.html': 'x', 'dashboard.json': JSON.stringify({ name: 'Clock', needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } }) } })).body
+  assert.ok(version)
+  const [need] = (await call('GET', 'dashboards')).body[0].needs
+  assert.deepEqual([need.suggestion, need.thing, saved().dashboards], ['counter', null, undefined])
+  for (const [wish, problem] of [[{ door: null }, /no need "door"/], [{ sky: { thing: 'counter' } }, /must be a weather/], [{ lamp: { thing: 'x' } }, /chose before/], [{ lamp: { thing: 'counter', can: ['switch'] } }, /only asks for: dim/], [{}, /Name a need/]] as const) {
+    assert.match((await call('POST', 'dashboards/clock/needs', wish)).body.problem, problem)
+  }
+  const [connected] = (await call('POST', 'dashboards/clock/needs', { lamp: { thing: 'counter', can: ['dim'] } })).body
+  assert.deepEqual([connected.thing, connected.problem, connected.suggestion, saved().dashboards], ['counter', null, null, { clock: { lamp: { thing: 'counter', can: ['dim'] } } }])
+  const [{ state, things, usedBy }] = (await call('GET', 'connections')).body.connections
+  assert.deepEqual([state, things, usedBy], ['works', ['counter'], ['clock']])
+  await call('POST', 'dashboards/clock/needs', { lamp: null })
+  assert.deepEqual(saved().dashboards, { clock: {} })
+  await call('POST', 'dashboards/clock/needs', { lamp: { thing: 'counter', can: ['dim'] } })
+  assert.deepEqual((await call('DELETE', 'things/counter')).body, { usedBy: ['clock'] })
+  assert.deepEqual([saved().things, saved().dashboards, home.now().things], [{}, { clock: {} }, {}])
+
+  await call('POST', 'things/counter', { from: 'house', id: 'light.lamp' })
+  await until(() => home.stateOf('house').state === 'works')
+  await house.stop()
+  await until(() => home.stateOf('house').state === 'away')
+  const [away] = (await call('GET', 'connections')).body.connections
+  assert.ok(away.awaySince && /away/.test(away.problem))
+  await call('DELETE', 'connections/house')
+  assert.deepEqual([saved().connections, saved().things, existsSync(`${folder}/screens.json.house.secret`)], [{}, {}, false])
+  assert.ok(!heard.join().includes(TOKEN))
+})
+
+test('commands at once all count, and a slow connection does not hold up the others', async (t) => {
+  const [mute, house] = await Promise.all([pretendHome(0, { isMute: true }), pretendHome()])
+  t.after(() => Promise.all([mute.stop(), house.stop()]))
+  const { call, saved } = start()
+  await call('POST', 'connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })
+  const slow = call('POST', 'connections/mute', { kind: 'home-assistant', fields: { url: mute.url, token: TOKEN } })
+  const started = performance.now()
+  await Promise.all(['a', 'b', 'c'].map((name) => call('POST', `things/${name}`, { from: 'house', id: 'light.lamp' })))
+  assert.ok(performance.now() - started < 3000)
+  assert.deepEqual(Object.keys(saved().things).toSorted(), ['a', 'b', 'c'])
+  assert.match((await slow).body.problem, /does not answer/)
+  assert.deepEqual(Object.keys(saved().connections), ['house'])
+})
+
+test('Home Assistant and Norish follow more without a gap', async (t) => {
+  const [house, kitchen] = await Promise.all([pretendHome(), pretendNorish()])
+  t.after(() => Promise.all([house.stop(), kitchen.stop()]))
+  for (const { source, secret, first, more, isWhole } of [
+    { source: homeAssistant, secret: { url: house.url, token: TOKEN }, first: ['weather.town'], more: ['weather.town', 'light.lamp', 'calendar.family'], isWhole: (one: any) => one?.daily.length === 1 && one.hourly.length === 1 },
+    { source: norish, secret: { url: kitchen.url, key: KEY }, first: ['groceries'], more: ['groceries', 'meals'], isWhole: (one: any) => one?.items.length === 3 },
+  ]) {
+    const all: News[] = []
+    const connection = source.open(null, secret, first, (news) => all.push(news), () => {})
+    await until(() => isWhole(all.at(-1)?.things[first[0]]))
+    all.splice(0)
+    connection.want!([...more, 'light.other'].filter((id) => source.kindOf(id)))
+    connection.want!(more)
+    await until(() => more.every((id) => all.at(-1)?.things[id]))
+    connection.want!(first)
+    await wait(100)
+    const count = all.length
+    connection.want!(more)
+    await until(() => all.length > count && more.every((id) => all.at(-1)?.things[id]))
+    assert.ok(all.every(({ isAway, things }) => !isAway && isWhole(things[first[0]])), source.kind)
+    if (source === homeAssistant) {
+      house.set('light.lamp', 'on', { brightness: 255 })
+      await until(() => Object(all.at(-1)?.things['light.lamp']).level === 100)
+      assert.equal(house.sockets(), 1)
+      assert.ok(house.heard.every(({ type, entity_ids }) => type !== 'subscribe_entities' || entity_ids!.length))
+    }
+    connection.close()
+  }
+})
