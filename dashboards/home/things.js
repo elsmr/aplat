@@ -49,6 +49,12 @@ export const ageOf = (oldSince, now) => {
   return at >= midnight(now, -1) ? 'from yesterday' : `from ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
 }
 
+/** The newest message, and how many more there are. A text that the page does not show is a reason to open it too. */
+export const messageOf = ([newest, ...others], now) => (!newest ? null : {
+  id: newest.id, title: newest.title, text: newest.text, canOpen: newest.hasMore || newest.text !== '',
+  when: [ageOf(newest.at, now), others.length > 0 && `${others.length} more`].filter(Boolean).join(', '),
+})
+
 /** What was asked and is not there yet, shown as if it is. A wish is a level for a light, or whether an item is done under "list item". */
 export const withWishes = (things, wishes) => Object.fromEntries(Object.entries(things).map(([name, thing]) => {
   if (thing.kind === 'light' && wishes[name]) return [name, { ...thing, level: wishes[name].value, isOn: wishes[name].value > 0 }]

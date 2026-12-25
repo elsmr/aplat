@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MOODS, ageOf, homeOf, stepsOf, withWishes } from '../things.js'
+import { MOODS, ageOf, homeOf, messageOf, stepsOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -54,6 +54,20 @@ test('only moods that light something, and the one that is on', () => {
   assert.equal(homeOf({ ...things, 'dining.table': light(0) }, now).mood, 'Off')
   assert.equal(homeOf({ ...things, 'dining.table': light(80) }, now).mood, null)
   assert.deepEqual(homeOf({ 'bedroom.ceiling': light(0) }, now).moods.map(({ name }) => name), ['Off'])
+})
+
+test('the newest message is shown, with how many more there are', () => {
+  const message = (id, at, more) => ({ id, title: id, text: '', at: local(at), hasMore: false, ...more })
+  const washing = message('washing', '2026-12-24T14:20')
+  assert.equal(messageOf([], now), null)
+  assert.deepEqual(messageOf([washing], now), { id: 'washing', title: 'washing', text: '', canOpen: false, when: 'from 14:20' })
+  assert.equal(messageOf([washing, message('door', '2026-12-24T13:00'), message('post', '2026-12-23T18:00')], now).when, 'from 14:20, 2 more')
+  assert.equal(messageOf([message('post', '2026-12-23T18:00')], now).when, 'from yesterday')
+})
+
+test('a message opens when it has more, or a text that the page does not show', () => {
+  const canOpen = (more) => messageOf([{ id: '1', title: 'Door', text: '', at: local('2026-12-24T14:20'), hasMore: false, ...more }], now).canOpen
+  assert.deepEqual([canOpen({}), canOpen({ hasMore: true }), canOpen({ text: 'Front door' })], [false, true, true])
 })
 
 test('a wish is shown as if it is done', () => {

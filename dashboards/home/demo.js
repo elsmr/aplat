@@ -62,6 +62,17 @@ const RECIPE = {
   ],
 }
 
+/** Only for `?demo=message`. */
+const messagesOf = (first) => {
+  let lines = first
+  const readers = new Set()
+  return {
+    listen: (fn) => { readers.add(fn); queueMicrotask(() => fn(lines)); return () => { readers.delete(fn) } },
+    seen: (id) => { lines = lines.filter((one) => one.id !== id); readers.forEach((fn) => fn(lines)) },
+    open: () => {},
+  }
+}
+
 const listeners = new Set()
 const later = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 const change = (name, fields) => {
@@ -79,6 +90,7 @@ export const home = {
   act: async (name, action, value) => { await later(100); actions[action](name, value) },
   ask: async () => { await later(100); return RECIPE },
   picture: async () => { throw new Error('There are no pictures here.') },
+  ...(new URLSearchParams(location.search).get('demo') === 'message' && { messages: messagesOf([{ id: 'washing', title: 'Washing is done', text: '', at: new Date(Date.now() - HOUR / 2).toISOString(), hasMore: false }]) }),
 }
 setInterval(() => { change('energy.sun.now', { state: power(SUN, hourNow()) }); change('energy.use.now', { state: power(USE, hourNow()) }) }, 60_000)
 

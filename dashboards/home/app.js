@@ -1,4 +1,4 @@
-import { ageOf, clockOf, dateOf, homeOf, stepsOf, withWishes } from './things.js'
+import { ageOf, clockOf, dateOf, homeOf, messageOf, stepsOf, withWishes } from './things.js'
 import { icon as drawIcon } from './icons.js'
 import './cat/cat.js'
 
@@ -16,6 +16,8 @@ let things = {}
 /** What was asked and is not there yet: `{ value }` by the name of a light, or by "list item". */
 let wishes = {}
 let samples = earlier
+/** The messages for this screen, the newest first. */
+let mail = []
 /** Recipes by id, null while one is on its way. */
 let recipes = {}
 let home = homeOf({}, new Date())
@@ -82,11 +84,20 @@ const shownTv = () => home.tvs.find(({ name }) => name === state.tv) ?? home.tvs
 
 const line = (figure) => html`<div class="line">${figure}</div>`
 const note = ([sign, text, key, value, end, oldSince]) => html`<button class="note" data-${key}="${value}">${icon(sign)}<span>${text}</span>${end && icon(end)}${old(oldSince)}</button>`
-/** What wants attention on any page. */
-const messages = () => [
-  state.problem && ['circle-alert', state.problem.text, 'problem', 'off', 'check'],
-  state.timerEnd !== null && (isTimeUp() ? ['timer', 'Time is up', 'timer', 'off', 'check'] : ['timer', `${Math.ceil((state.timerEnd - Date.now()) / 60_000)} min left`, 'open', 'Food']),
-].filter(Boolean)
+const letter = ({ id, title, when, canOpen }) => {
+  const about = html`${icon('bell')}<span>${title}<small>${when}</small></span>`
+  return html`<div class="message">${canOpen ? html`<button data-letter="${id}">${about}${icon('chevron-right')}</button>` : html`<div>${about}</div>`}<button data-seen="${id}">Seen</button></div>`
+}
+/** What wants attention on any page, the most important first: most pages have a place for one. */
+const messages = () => {
+  const newest = messageOf(mail, new Date())
+  return [
+    state.problem && ['circle-alert', note(['circle-alert', state.problem.text, 'problem', 'off', 'check'])],
+    isTimeUp() && ['time-up', note(['timer', 'Time is up', 'timer', 'off', 'check'])],
+    newest && ['message', letter(newest)],
+    state.timerEnd !== null && !isTimeUp() && ['timer', note(['timer', `${Math.ceil((state.timerEnd - Date.now()) / 60_000)} min left`, 'open', 'Food'])],
+  ].filter(Boolean)
+}
 const notes = () => {
   const dinner = home.meals?.tonight
   const usual = [
@@ -95,7 +106,7 @@ const notes = () => {
     dinner && home.part !== 'Night' && (home.focus.isDinner ? recipe() && ['utensils', 'Open the recipe', 'open', 'Recipe'] : ['utensils', dinner.title, 'open', recipe() ? 'Recipe' : 'Food', null, home.meals.oldSince]),
     home.groceries && home.part !== 'Night' && ['shopping-basket', toBuy(), 'open', 'Food', null, home.groceries.oldSince],
   ].filter(Boolean)
-  return html`<div class="notes">${[...messages(), ...usual].slice(0, 3).map(note)}</div>`
+  return html`<div class="notes">${[...messages().map(([, drawn]) => drawn), ...usual.map(note)].slice(0, 3)}</div>`
 }
 
 const moods = (more) => home.moods.length > 0 && html`<div class="segments moods">${home.moods.map(({ name, icon: sign }) => html`<button data-mood="${name}" aria-pressed="${home.mood === name}">${icon(sign)}${name}</button>`)}${more}</div>`
@@ -199,10 +210,12 @@ const shopping = () => {
 /** The most important first: what does not fit on the screen is left out. */
 const facts = () => {
   const { focus: { what, isDinner }, calendar, days, meals, groceries: list } = home
+  const newest = messageOf(mail, new Date())
   const planned = (calendar ? days : []).flatMap(({ name, events }, i) => events.map(([time, title]) => ({ title, name, isToday: i === 0, isWhole: time === 'All day', time })))
   const events = planned.filter(({ title }, i) => title !== what && planned.findIndex((other) => other.title === title) === i)
     .map(({ title, name, isToday, isWhole, time }) => (isToday ? [isWhole ? name : time, title] : [name.slice(0, 3), isWhole ? title : `${time} ${title}`]))
   return [
+    newest && [icon('bell'), [newest.title, newest.text].filter(Boolean).join(': ')],
     meals?.tonight && !isDinner && home.part !== 'Night' && [icon('utensils'), meals.tonight.title, meals.oldSince],
     list?.left > 0 && [icon('shopping-basket'), shopping(), list.oldSince],
     ...events.slice(0, 3),
@@ -259,12 +272,12 @@ const draw = () => {
   home = homeOf(withWishes(things, wishes), new Date())
   state = { ...state, stack: state.stack.filter(isOpenable), slide: Math.min(state.slide, slides().length - 1), isQuick: state.isQuick && home.lamps.length > 0, step: Math.min(state.step, (recipe()?.steps.length ?? Infinity) - 1) }
   const [name] = page().split(':')
-  const message = messages().find(([sign]) => sign !== 'timer' || !['Food', 'Recipe'].includes(name))
+  const message = messages().find(([about]) => !['timer', 'time-up'].includes(about) || !['Food', 'Recipe'].includes(name))?.[1]
   const frame = state.stack.length
-    ? html`<header class="bar"><button data-back>${icon('arrow-left', 64)}Back</button><h2>${name === 'Recipe' ? home.meals.tonight.title : name === 'Room' ? room().name : name}</h2>${message && note(message)}</header>`
-    : html`${dock()}${name !== 'Home' && message && note(message)}`
+    ? html`<header class="bar"><button data-back>${icon('arrow-left', 64)}Back</button><h2>${name === 'Recipe' ? home.meals.tonight.title : name === 'Room' ? room().name : name}</h2>${message}</header>`
+    : html`${dock()}${name !== 'Home' && message}`
   const kind = state.isQuick ? 'on-quick dashboard' : `on-${name.toLowerCase()} ${state.stack.length ? 'stacked' : 'dashboard'}`
-  const next = textOf(isOnlyRead() ? onlyRead() : html`<div class="${kind}">${state.isQuick ? html`${quick()}${message && note(message)}` : html`<div class="page">${views[name]()}</div>${frame}`}</div>`)
+  const next = textOf(isOnlyRead() ? onlyRead() : html`<div class="${kind}">${state.isQuick ? html`${quick()}${message}` : html`<div class="page">${views[name]()}</div>${frame}`}</div>`)
   if (next !== shown) screen.innerHTML = next
   shown = next
 }
@@ -379,6 +392,8 @@ document.addEventListener('click', ({ target }) => {
   if (d.tv) set({ tv: d.tv })
   if (d.leave) leave(d.leave)
   if (d.problem) set({ problem: null })
+  if (d.letter) source.messages.open(d.letter)
+  if (d.seen) source.messages.seen(d.seen)
 })
 document.addEventListener('keydown', ({ key, target }) => {
   const slide = target.closest?.('[data-slide]')?.dataset.slide
@@ -417,5 +432,9 @@ source?.listen((newest) => {
   things = newest.things
   draw()
   fetchRecipe()
+})
+source?.messages?.listen((newest) => {
+  mail = newest
+  draw()
 })
 draw()
