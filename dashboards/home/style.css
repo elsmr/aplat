@@ -57,3 +57,18 @@ footer { position: absolute; inset: 1092px 112px auto; display: flex; gap: 28px 
 /* Quick settings, a page of its own over the others. */
 .quick { position: absolute; inset: 0; padding: 104px 112px 0 } .quick .devices { margin-top: -20px } .quick .devices li { height: 200px }
 .choices { position: absolute; inset: 800px 112px auto; display: flex; gap: 28px } .choices button { flex: 1; justify-content: center }
+
+/* A small screen that is only read, from two metres. The letters are at least as large as on the big one. */
+#screen:has(.read) { width: 100%; height: 100%; font-size: 28px; font-weight: 500 }
+.read { height: 100%; padding: 1em 1.3em .8em; display: flex; flex-direction: column } .read > * { flex: none } .read .icon { width: 1.2em; height: 1.2em } .read .cat { right: 0; zoom: .55 } .read .old { font-size: 1em; gap: .3em }
+.read header { white-space: nowrap } .read header > :first-child { flex: 1; min-width: 0 } .day { font-size: 2.5em; font-weight: 600; line-height: 1; letter-spacing: -.045em; margin-left: -.05em }
+.weather { text-align: right } .weather p:first-child { display: flex; align-items: center; justify-content: flex-end; gap: .3em; font-size: 2em; line-height: 1.25 } .weather b { letter-spacing: -.045em }
+.read section { margin-top: auto; min-height: 6em; max-width: 13.6em; display: flex; flex-direction: column; justify-content: flex-end } .read h1 { font-size: 1.7em }
+.read .line { position: relative; inset: auto; height: .08em; margin-top: .3em }
+.read ul { flex: 0 1 auto; min-height: 0; display: flex; flex-flow: column wrap; overflow: hidden } .read li { display: flex; flex-wrap: wrap; width: 100%; padding-top: .3em } .read li b { width: 3.25em } .read li span:not(.old) { max-width: calc(100% - 3.25em); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .read li .old { margin-left: auto }
+/* What does not fit goes to a second column, out of sight. This lets the first one go there too. */
+.read ul::before { content: ''; width: 100% }
+@media (min-width: 1000px), (min-height: 1000px) { #screen:has(.read) { font-size: 64px } .read .cat { zoom: .75 } .read section { min-height: 4em } }
+@media (orientation: landscape) { .read li:nth-child(n + 4) { display: none } }
+@media (orientation: portrait) { .read header { display: block; padding-bottom: 6em } .weather { text-align: left; margin-top: .4em } .weather p:first-child { justify-content: flex-start } .read .line { margin-top: auto } .read section { order: 1; margin-top: .5em; min-height: 0; max-width: none } .read ul { order: 2 } }
+@media (orientation: portrait) and (min-width: 1000px) { .read header { padding-bottom: .3em } .read header:has(.old) { padding-bottom: 1.8em } }

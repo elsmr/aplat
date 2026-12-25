@@ -1,0 +1,1 @@
+{ "extends": "etikit/tsconfig.json", "compilerOptions": { "allowImportingTsExtensions": true }, "include": ["src"], "exclude": ["src/*.test.ts"] }

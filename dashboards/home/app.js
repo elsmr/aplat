@@ -186,6 +186,38 @@ const views = {
     <dl>${periods.map(({ name, lines, oldSince: since }) => html`<div><dt>${name}</dt>${lines.map((text) => html`<dd>${text}</dd>`)}${old(since)}</div>`)}</dl>` },
 }
 
+/** A smaller screen than the page was made for has no touch and gets a new picture only now and then. */
+const isOnlyRead = () => innerWidth < 1872 || innerHeight < 1404
+/** In letters, of what there is to buy. */
+const MOST_TO_BUY = 24
+const shopping = () => {
+  const names = home.groceries.items.filter(({ done }) => !done).map(({ text }) => text)
+  const shown = names.filter((_, i) => names.slice(0, i + 1).join(', ').length <= MOST_TO_BUY)
+  if (!shown.length) return toBuy()
+  return `${shown.join(', ')}${shown.length < names.length ? ` and ${names.length - shown.length} more` : ''}`
+}
+/** The most important first: what does not fit on the screen is left out. */
+const facts = () => {
+  const { focus: { what, isDinner }, calendar, days, meals, groceries: list } = home
+  const planned = (calendar ? days : []).flatMap(({ name, events }, i) => events.map(([time, title]) => ({ title, name, isToday: i === 0, isWhole: time === 'All day', time })))
+  const events = planned.filter(({ title }, i) => title !== what && planned.findIndex((other) => other.title === title) === i)
+    .map(({ title, name, isToday, isWhole, time }) => (isToday ? [isWhole ? name : time, title] : [name.slice(0, 3), isWhole ? title : `${time} ${title}`]))
+  return [
+    meals?.tonight && !isDinner && home.part !== 'Night' && [icon('utensils'), meals.tonight.title, meals.oldSince],
+    list?.left > 0 && [icon('shopping-basket'), shopping(), list.oldSince],
+    ...events.slice(0, 3),
+  ].filter(Boolean)
+}
+/** Everything on one page without buttons, with the day in the place of the time. */
+const onlyRead = () => {
+  const { focus: { when, what, oldSince }, outside } = home
+  const [day, ...date] = dateOf(new Date()).split(' ')
+  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}</p></div>
+    ${outside && html`<div class="weather"><p>${outside.sign && icon(outside.sign)}${outside.degrees !== null && html`<b>${outside.degrees}°</b>`}</p><p>${outside.outlook}</p>${old(outside.oldSince)}</div>`}</header>
+    <section><p>${when}</p><h1>${what}</h1>${old(oldSince)}</section>${line(cat(mood()))}
+    <ul>${facts().map(([sign, text, since]) => html`<li><b>${sign}</b><span>${text}</span>${old(since)}</li>`)}</ul></div>`
+}
+
 const lamp = (target, label, level) => html`<button class="switch" role="switch" aria-checked="${level > 0}" aria-label="${label}" data-lamp="${target}"><i></i></button><b>${label}</b>
   <div class="slide" data-slide="${target}" role="slider" tabindex="0" aria-label="${label} brightness" aria-valuenow="${level}" aria-valuemin="0" aria-valuemax="100" style="--level:${level}%"><i></i></div><output>${level ? `${level}%` : 'Off'}</output>`
 const reading = (sign, label, text, oldSince) => html`${icon(sign, 64)}<b>${label}</b><p>${aged(text, oldSince)}</p>`
@@ -232,7 +264,7 @@ const draw = () => {
     ? html`<header class="bar"><button data-back>${icon('arrow-left', 64)}Back</button><h2>${name === 'Recipe' ? home.meals.tonight.title : name === 'Room' ? room().name : name}</h2>${message && note(message)}</header>`
     : html`${dock()}${name !== 'Home' && message && note(message)}`
   const kind = state.isQuick ? 'on-quick dashboard' : `on-${name.toLowerCase()} ${state.stack.length ? 'stacked' : 'dashboard'}`
-  const next = textOf(html`<div class="${kind}">${state.isQuick ? html`${quick()}${message && note(message)}` : html`<div class="page">${views[name]()}</div>${frame}`}</div>`)
+  const next = textOf(isOnlyRead() ? onlyRead() : html`<div class="${kind}">${state.isQuick ? html`${quick()}${message && note(message)}` : html`<div class="page">${views[name]()}</div>${frame}`}</div>`)
   if (next !== shown) screen.innerHTML = next
   shown = next
 }

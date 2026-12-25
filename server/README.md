@@ -20,6 +20,8 @@ pnpm start
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 
+To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer.
+
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 
 ## Without a device

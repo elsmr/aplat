@@ -1,0 +1,47 @@
+{
+  "kit": 1,
+  "name": "Starter",
+  "source": "Written by hand. Replace this file with a generated kit.",
+  "color": {
+    "light": {
+      "bg": "#ffffff",
+      "surface": "#fbfaf7",
+      "text": "#1d1b16",
+      "muted": "#666158",
+      "border": "#e3dfd5",
+      "primary": "#1f5f4a"
+    }
+  },
+  "type": {
+    "family": { "heading": "Schibsted Grotesk", "body": "Schibsted Grotesk", "mono": "ui-monospace" },
+    "display": [60, 500, 1.05, -0.03],
+    "title": [36, 500, 1.15, -0.02],
+    "label": [14, 500, 1.4, 0],
+    "body": [16, 400, 1.55, 0],
+    "small": [13, 400, 1.45, 0]
+  },
+  "shape": { "marketing": { "control": 8, "card": 12 } },
+  "space": { "unit": 4, "gutter": 24, "section": 112, "maxWidth": 1200 },
+  "motion": { "fast": 120, "base": 200, "enter": 300, "ease": [0.2, 0.8, 0.2, 1] },
+  "recipe": {
+    "containment": "hairline",
+    "density": "default",
+    "secondary": "outline",
+    "selection": "fill",
+    "frame": "tinted",
+    "rows": "lined",
+    "headingTone": "two-tone",
+    "hero": "left",
+    "sections": "rows",
+    "media": "product-ui",
+    "icons": "stroke",
+    "motion": "functional"
+  },
+  "voice": {
+    "case": { "app": "sentence", "marketing": "sentence" },
+    "person": "you",
+    "terms": {},
+    "sample": "See every contract before it renews."
+  },
+  "asset": { "logo": null, "hero": null }
+}

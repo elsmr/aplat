@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
-import { dirname, resolve } from 'node:path'
+import { dirname, extname, resolve } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
@@ -10,7 +10,7 @@ import type { WebSocket } from 'ws'
 import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
-import { openStore } from './dashboards/store.ts'
+import { TYPES, openStore } from './dashboards/store.ts'
 import { openManager } from './manager.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
@@ -56,6 +56,16 @@ const addressOf = ({ dashboard, url }: Screen, port: number) => (dashboard ? `ht
 const ONLY_ITSELF = {
   'content-security-policy': "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'",
   'x-content-type-options': 'nosniff',
+}
+
+/** The page to manage all screens. Each of its places is the same file. Null for any other address. */
+const readManager = async (address: string) => {
+  const name = /^\/(dashboards|(dashboards|screens)\/[a-z0-9-]+)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  if (!name) return null
+  const bytes = await readFile(new URL(`../../manager/dist/${name}`, import.meta.url)).catch(() => {
+    throw new Error('The page to manage your screens is not built yet. Run "npm install" and "npm run build" in the folder "manager".')
+  })
+  return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
 }
 
 type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void) => ReturnType<typeof openPage>
@@ -326,6 +336,8 @@ export const serve = async ({ port, screens, pretend, things, rights }: Settings
         const { code, body } = await manage(request.method!, request.url, request.method === 'POST' ? await text(request) : '')
         return answer(code, 'application/json', JSON.stringify(body))
       }
+      const manager = request.method === 'GET' ? await readManager(request.url!) : null
+      if (manager) return answer(200, manager.type, manager.bytes)
       if (pretend && route === 'GET /pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
       if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex'), panel: pretend.panel }))
       if (screen && route === 'GET page.png') return answer(200, 'image/png', png(screen.panel, await screen.now()))
