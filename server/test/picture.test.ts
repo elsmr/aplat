@@ -26,11 +26,11 @@ const readPng = (image: Buffer) => {
   return { width, height, bits, at: (x: number, y: number) => rows[y * row + 1 + (x * bits >> 3)] >> 8 - bits - (x * bits & 7) & 2 ** bits - 1 }
 }
 
-const open = async (t: TestContext, more: Partial<FetchingScreen> = {}) => {
+const open = async (t: TestContext, more: Partial<FetchingScreen> = {}, used: Parameters<typeof openPictures>[2] = { all: [], keep: async () => {} }) => {
   const said: string[] = []
   const page = { colours: greysOf(800, 480, (x) => (x < 10 ? 0 : 255)), isFresh: true }
   const state: { page: typeof page | null } = { page }
-  const pictures = openPictures([{ id: 'hall', key: Buffer.from(KEY, 'hex'), panel: panels.trmnl, every: 30, turn: 0, mac: MAC, capture: async () => state.page, ...more }], (who, text) => said.push(`${who}: ${text}`))
+  const pictures = openPictures([{ id: 'hall', key: Buffer.from(KEY, 'hex'), panel: panels.trmnl, every: 30, turn: 0, mac: MAC, capture: async () => state.page, ...more }], (who, text) => said.push(`${who}: ${text}`), used)
   const server = createServer(async (request, response) => {
     const answer = await pictures.answer(request)
     response.writeHead(answer?.code ?? 404, { 'content-type': answer?.type ?? 'text/plain', ...answer?.more }).end(answer?.body)
@@ -89,6 +89,18 @@ test('the key is given to the right device, and only until it is used', async (t
   assert.equal((await get('/api/setup', { ID: MAC })).status, 200)
   await get('/api/display', { 'Access-Token': KEY })
   assert.equal((await get('/api/setup', { ID: MAC })).status, 404)
+})
+
+test('a key that was used stays used after a restart, and a new key is given once more', async (t) => {
+  let all: readonly string[] = []
+  const start = (more = {}) => open(t, more, { all, keep: async (now) => { all = now } })
+  await (await start()).get('/api/display', { 'Access-Token': KEY })
+  const { said, get } = await start()
+  assert.equal((await get('/api/setup', { ID: MAC })).status, 404)
+  assert.match(said.join(), /give its screen a new key/)
+  assert.ok(all.length === 1 && !all[0].includes(KEY))
+  const again = await start({ key: Buffer.from('cd'.repeat(32), 'hex') })
+  assert.equal((await again.get('/api/setup', { ID: MAC })).status, 200)
 })
 
 test('anything else gets the picture with the key in its address', async (t) => {

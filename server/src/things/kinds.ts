@@ -114,6 +114,8 @@ export type Picture = { type: string, bytes: Buffer }
 /** What only the sender of a message knows how to do. `button` is null when it was only seen. */
 export type Sender = {
   name: string
+  /** When one connection sends for several. Each has its own tags. */
+  phone?: string
   picture: (address: string) => Promise<Picture>
   seen: (message: { id: string, title: string, tag: string | null }, button: string | null) => Promise<void>
 }
@@ -125,7 +127,7 @@ export type Post = {
   keep: (value: unknown) => Promise<void>
   /** Fails with the reason when the message is refused. */
   send: (input: unknown, sender: Omit<Sender, 'name'>) => void
-  withdraw: (tag: string) => void
+  withdraw: (tag: string, phone?: string) => void
 }
 
 /** Always everything that is wanted, never a part. `at` is the last moment at which this was right, null before the first time. */

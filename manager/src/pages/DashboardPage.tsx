@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, DetailPage, List, Section, useParams } from 'etikit'
 import { useDashboards, useGoBack, useScreens, useVersions } from '../api.ts'
-import { Needs } from '../needs.tsx'
+import { Messages, Needs } from '../needs.tsx'
 import { kept, Lost } from '../parts.tsx'
 import { shownOn, statusOf, when } from '../words.ts'
 
@@ -45,6 +45,7 @@ export function DashboardPage() {
             {dashboard.problem
               ? <Alert tone="danger" title="No screen can show this now" body={`${dashboard.problem} Go back to an older version below.`} />
               : <Needs dashboard={dashboard} />}
+            {dashboard.messages.can.length > 0 && <Messages dashboard={dashboard} />}
             <Section title="Versions"><Versions id={dashboard.id} /></Section>
           </>
         ),

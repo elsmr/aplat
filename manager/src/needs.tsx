@@ -100,6 +100,21 @@ function Groups({ dashboard, needs, things }: { dashboard: string, needs: readon
   )
 }
 
+export function Messages({ dashboard: { id, messages: { can, problem } } }: { dashboard: Dashboard }) {
+  const change = useHomeChange()
+  return (
+    <Section title="Messages">
+      <DataTable
+        label="messages" query={ready([{ id, name: 'Messages for its screen', may: !problem }])} empty={{ title: '' }}
+        columns={[
+          { key: 'name', header: 'On the dashboard' },
+          { key: 'may', header: `May ${rightsOf(can)}`, editable: () => true, onChange: (_, may: boolean) => change(() => ask(`dashboards/${id}/messages`, { can: may ? can : [] })) },
+        ]}
+      />
+    </Section>
+  )
+}
+
 export function Needs({ dashboard: { id, needs } }: { dashboard: Dashboard }) {
   const query = kept(useThings())
   const [waiting, others] = [true, false].map((is) => needs.filter(({ problem }) => !!problem === is))

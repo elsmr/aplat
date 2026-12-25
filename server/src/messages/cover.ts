@@ -1,13 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { png } from '../png.ts'
 import type { Message } from './messages.ts'
 
 /** There is nothing on this page that can run, and it loads only its own picture. */
 export const POLICY = "default-src 'none'; img-src 'self' data:; font-src data:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-const FONT = new URL('../../../dashboards/home/fonts/inter-latin-wght-normal.woff2', import.meta.url)
 /** In the page itself, so that the first picture of the page already has its letters. */
-const font = existsSync(FONT) ? `@font-face { font-family: Inter; src: url(data:font/woff2;base64,${readFileSync(FONT, 'base64')}); font-weight: 100 900 }` : ''
+const font = `@font-face { font-family: Inter; src: url(data:font/woff2;base64,${readFileSync(new URL('inter-latin-wght-normal.woff2', import.meta.url), 'base64')}); font-weight: 100 900 }`
 
 /** The order in which dots become white as a place gets lighter, never as dark as black or as light as white. */
 const DOTS = png({ width: 8, height: 8 }, Buffer.from(Array.from({ length: 64 }, (_, i) => {

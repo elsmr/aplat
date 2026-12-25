@@ -65,6 +65,23 @@ test('what was changed by hand is kept as a version', async () => {
   assert.equal(await textOf(store), 'by hand')
 })
 
+test('what git ignores for the owner is kept too, and a save that is refused leaves nothing of it', async (t) => {
+  const [root, home] = [folder(), folder()]
+  writeFileSync(join(home, 'ignore'), '*.log\n')
+  writeFileSync(join(home, '.gitconfig'), `[core]\nexcludesFile = ${join(home, 'ignore')}\n`)
+  const { HOME } = process.env
+  t.after(() => { process.env.HOME = HOME })
+  process.env.HOME = home
+  const store = openStore(root)
+  const one = await store.save('clock', null, files('one'))
+  writeFileSync(join(root, 'clock/my.log'), 'by hand')
+  await assert.rejects(store.save('clock', one, readChanges({ 'my.log': 'theirs' })), Outdated)
+  assert.equal(await textOf(store, 'my.log'), 'by hand')
+  const [{ version }] = await store.versions('clock')
+  await assert.rejects(store.save('clock', version, readChanges({ 'new.log': 'x', 'dashboard.json': '{' })), /not valid JSON/)
+  assert.ok(!existsSync(join(root, 'clock/new.log')))
+})
+
 test('nothing outside the folder is read or written, and the repository around it is left alone', async () => {
   const outside = folder()
   execFileSync('git', ['init', '-q', outside])
@@ -90,8 +107,9 @@ test('nothing outside the folder is read or written, and the repository around i
 
 test('a dashboard says what it needs', () => {
   assert.deepEqual(readDashboard(json({ needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } })),
-    { name: 'Clock', needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } } })
-  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } })]) {
+    { name: 'Clock', needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
+  assert.deepEqual(readDashboard(json({ messages: ['read', 'seen'] })).messages, ['read', 'seen'])
+  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] })]) {
     assert.throws(() => readDashboard(wrong), /dashboard.json|need/)
   }
 })
@@ -134,7 +152,7 @@ test('commands change the file in one step and only the screens concerned, and n
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const manage = openManager({
     file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()),
-    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map() }), own: () => {},
+    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), own: () => {},
   })
   const post = async (path: string, body: object) => {
     const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))

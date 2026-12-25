@@ -4,6 +4,7 @@ import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
+import { MAIL } from './messages/messages.ts'
 import { panels } from './panels/panel.ts'
 import type { Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
@@ -22,8 +23,8 @@ export type Screen = {
 }
 /** For each dashboard what the owner chose for each of its needs. */
 export type Rights = ReadonlyMap<string, ReadonlyMap<string, Right>>
-/** What the owner connected, chose and allowed. */
-export type Owned = { things: ThingsSettings, rights: Rights }
+/** What the owner connected, chose and allowed. `mail` is what each dashboard may do with the messages of its screen. */
+export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<string, readonly string[]> }
 /** Who may send messages: these connections, and other apps, each with a key. `answer` is the address that hears what was seen. */
 export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
 export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders } & Owned
@@ -127,6 +128,11 @@ const readMessages = (messages: unknown): Senders => {
   return { from, apps: known }
 }
 
+const readMail = (messages: unknown): Owned['mail'] => new Map(Object.entries(Object(Object(messages).dashboards)).map(([name, can]) => {
+  need(isDashboard(name) && Array.isArray(can) && can.every((what) => MAIL.includes(what)), `"${name}" in "dashboards" of "messages" must be the name of a dashboard, with a list of: ${MAIL.join(', ')}.`)
+  return [name, can as string[]]
+}))
+
 /** Reads the text of screens.json, with the files that it names in `folder`. Errors say what to change and never show a key. */
 export const readSettings = (text: string, folder = '.'): Settings => {
   const { port, screens, ...more } = parse(text)
@@ -143,7 +149,7 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, screens: list, pretend, messages, things, rights: readRights(more.dashboards, things.allowed) }
+  return { port, screens: list, pretend, messages, things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
 }
 
 const textOf = (settings: object) => `${JSON.stringify(settings, null, 2)}\n`
@@ -163,11 +169,11 @@ export const changeScreen = (text: string, id: string, { name, dashboard }: { na
 }
 
 type Json = Readonly<Record<string, any>>
-/** The text of screens.json with other connections, things, or what dashboards get. All else stays. */
-export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json }) => object) => {
+/** The text of screens.json with other connections, things, or what dashboards get and do. All else stays. */
+export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json }) => object) => {
   const settings = parse(text)
-  const { connections = {}, things = {}, dashboards = {} } = settings
-  return textOf({ ...settings, ...change({ connections, things, dashboards }) })
+  const { connections = {}, things = {}, dashboards = {}, messages = {} } = settings
+  return textOf({ ...settings, ...change({ connections, things, dashboards, messages }) })
 }
 
 /** The same settings without some things, also where dashboards use them. */

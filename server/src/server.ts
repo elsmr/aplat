@@ -11,7 +11,7 @@ import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, p
 import type { Area, Picture } from './areas.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
-import { keptFileOf, openManager, parse, replace } from './manager.ts'
+import { keptFileOf, openManager, parse, replace, usedFileOf } from './manager.ts'
 import { NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -78,7 +78,8 @@ const readManager = async (address: string) => {
 }
 
 type Page = ReturnType<typeof openPage>
-type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void) => Page
+/** `isAgain` when it takes the place of a page that showed something. */
+type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean) => Page
 type OpenCover = (screen: Screen, message: string, show: (picture: Picture) => void, say: (text: string) => void) => Page
 type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
@@ -136,7 +137,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, openCover: OpenCover)
   const openIt = () => open(screen, (newest) => {
     below = newest
     if (!cover) show(newest)
-  }, say)
+  }, say, below !== null)
   let page = openIt()
   const reload = () => {
     page.close()
@@ -322,44 +323,48 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, screens, pretend, messages, things, rights }: Settings, file: string) => {
+export const serve = async ({ port, screens, pretend, messages, things, rights, mail }: Settings, file: string) => {
   /** What the manager can change while pages are open. */
-  let owned: Owned = { things, rights }
+  let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
   const desk = openDesk(everyScreen.map(({ id, panel, every }) => ({ id, extra: panel.listens === 'always' ? 0 : every * 60_000 })), (text) => log('messages', text))
   const senders = messages.apps.map(({ name, key, answer }) => ({ key, sender: webSender(name, answer) }))
   for (const name of messages.from) if (!things.connections.has(name)) log('messages', `There is no connection "${name}".`)
   const keepInTurn = oneAtATime()
-  const keptOf = (name: string) => {
+  const keptIn = (path: string) => {
     try {
-      return secretIn(keptFileOf(file, name))
+      return secretIn(path)
     } catch {
       return null
     }
   }
+  const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
   const postFor = (name: string): Post | undefined => (!messages.from.includes(name) ? undefined : {
     screens: everyScreen.map(({ id, name }) => ({ id, name })),
-    kept: keptOf(name),
-    keep: (value) => keepInTurn(() => replace(keptFileOf(file, name), JSON.stringify(value), 0o600)),
+    kept: keptIn(keptFileOf(file, name)),
+    keep: (value) => keep(keptFileOf(file, name), value),
     send: (input, sender) => { desk.send({ name, ...sender }, input) },
-    withdraw: (tag) => desk.withdraw(name, tag),
+    withdraw: (tag, phone) => desk.withdraw({ name, phone }, tag),
   })
   const home = openThings(things, log, postFor)
   const store = openStore(resolve(dirname(file), 'dashboards'))
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
-  const open: Open = (screen, show, say) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
-    if (!screen.dashboard) return screen.home ? home : null
+  const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
+    const noMail = desk.of(screen.id, () => [])
+    if (!screen.dashboard) return screen.home ? { home, mail: noMail } : null
     try {
-      const { needs } = await store.read(screen.dashboard)
+      const { needs, messages } = await store.read(screen.dashboard)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
-      return home.only(() => now().allowed)
+      const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
+      if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow) }
     } catch (error) {
       say((error as Error).message)
-      return home.only(() => new Map())
+      return { home: home.only(() => new Map()), mail: noMail }
     }
-  }, desk.of(screen.id))
+  }, isAgain)
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
     openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
   const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), openCover)
@@ -367,7 +372,8 @@ export const serve = async ({ port, screens, pretend, messages, things, rights }
   const pretended = pretend && start(pretend)
   const all = pretended ? [...real, pretended] : real
   const live = real.filter(({ panel }) => panel.listens === 'always')
-  const pictures = openPictures(real.filter((screen) => !live.includes(screen)), log)
+  const used = keptIn(usedFileOf(file))
+  const pictures = openPictures(real.filter((screen) => !live.includes(screen)), log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: OpenScreen) => {
     const seen = pictures.seen(id)
@@ -378,6 +384,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights }
     own: (next, changed) => {
       owned = next
       home.become(next.things, changed)
+      desk.tell()
     },
   })
   /** From any app on the network that has a key. */
@@ -424,8 +431,6 @@ export const serve = async ({ port, screens, pretend, messages, things, rights }
     const route = `${request.method} ${screen ? what : request.url}`
     const dashboard = host?.split('.localhost:')[0]
     try {
-      const picture = await pictures.answer(request)
-      if (picture) return answer(picture.code, picture.type, picture.body, picture.more)
       if (isDashboard(dashboard) && isLocal(request, port, [hostOf(dashboard)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
@@ -436,6 +441,8 @@ export const serve = async ({ port, screens, pretend, messages, things, rights }
         const { code, type, body } = (isFromOtherPage ? null : await answerCover(request)) ?? { code: 404, type: 'text/plain', body: 'Not here' }
         return answer(code, type, body, { 'content-security-policy': POLICY, 'x-content-type-options': 'nosniff' })
       }
+      const picture = await pictures.answer(request)
+      if (picture) return answer(picture.code, picture.type, picture.body, picture.more)
       if (request.url === '/api/messages' && !isFromOtherPage) {
         const { code, body } = await receive(request)
         return answer(code, 'application/json', JSON.stringify(body))

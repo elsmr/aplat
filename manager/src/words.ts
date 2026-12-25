@@ -6,7 +6,7 @@ export type Screen = {
   isOnline: boolean, lastSeen: string | null, lastStatus: { wifi: number } | null, volts: number | null
 }
 export type Need = { name: string, kind: string, can: string[], optional: boolean, thing: string | null, problem: string | null, suggestion: string | null }
-export type Dashboard = { id: string, name: string, version: string | null, needs: Need[], problem: string | null }
+export type Dashboard = { id: string, name: string, version: string | null, needs: Need[], messages: { can: string[], problem: string | null }, problem: string | null }
 export type Version = { version: string, at: string, text: string }
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean }
 export type Source = { kind: string, label: string, fields: readonly Field[] }
@@ -22,7 +22,7 @@ export type Standing = { tone: 'neutral' | 'success' | 'warning' | 'danger', lab
 const MODELS: Record<string, string> = { 'reterminal-e1003': 'reTerminal E1003', trmnl: 'TRMNL', 'kindle-paperwhite-3': 'Kindle Paperwhite 3' }
 const KINDS: Record<string, string> = { light: 'light', cover: 'blinds', climate: 'heating', media: 'music or TV', sensor: 'measurement', weather: 'weather', calendar: 'calendar', list: 'list', meals: 'meals' }
 const MANY: Record<string, string> = { light: 'lights', media: 'music and TV', sensor: 'measurements', calendar: 'calendars', list: 'lists' }
-const RIGHTS: Record<string, string> = { switch: 'switch on and off', dim: 'dim', tick: 'tick off', recipe: 'show recipes' }
+const RIGHTS: Record<string, string> = { switch: 'switch on and off', dim: 'dim', tick: 'tick off', recipe: 'show recipes', read: 'read', seen: 'close' }
 const ABOUT: Record<string, string> = { 'home-assistant': 'Lamps, blinds, heating, music and what your home measures.', 'open-meteo': 'The weather where you live. You need no account.', norish: 'Your groceries and the meals you planned.' }
 /** In volts, for the battery of a TRMNL. */
 const LOW = 3.5
@@ -49,6 +49,8 @@ export const when = (at: string | number, now = new Date()) => {
 export const wifiOf = (dbm: number) => (dbm >= -60 ? 'Strong' : dbm >= -72 ? 'Good' : 'Weak. Move it closer to your Wi-Fi if it reacts slowly.')
 export const batteryOf = (volts: number) => `${volts < LOW ? 'Low' : 'Good'} (${volts.toFixed(1)} V)`
 
+const waitingIn = ({ needs, messages }: Dashboard) => [...needs, messages].filter(({ problem }) => problem).length
+
 /** `dashboards` is undefined while they are not known. */
 export const standingOf = (screen: Screen, dashboards: readonly Dashboard[] | undefined): Standing => {
   const { isOnline, lastSeen, volts } = screen
@@ -62,7 +64,7 @@ export const standingOf = (screen: Screen, dashboards: readonly Dashboard[] | un
   const dashboard = dashboards?.find(({ id }) => id === screen.dashboard)
   if (screen.dashboard && dashboards && (!dashboard || dashboard.problem)) return { tone: 'warning', label: 'Dashboard does not work', advice: 'Choose another dashboard, or go back to an older version of this one.', look: dashboard?.id }
   if (volts !== null && volts < LOW) return { tone: 'warning', label: 'Battery low', advice: 'Charge it soon.' }
-  const waiting = dashboard?.needs.filter(({ problem }) => problem).length ?? 0
+  const waiting = dashboard ? waitingIn(dashboard) : 0
   if (waiting) return { tone: 'warning', label: 'Waits for you', advice: `${dashboard!.name} still needs ${waiting} ${waiting === 1 ? 'thing' : 'things'} from you.`, look: dashboard!.id }
   return { tone: 'success', label: 'On', advice: null }
 }
@@ -81,9 +83,9 @@ export const shownOn = (dashboard: string, screens: readonly Screen[]) => {
   return names.length ? `Shown on ${listOf(names)}` : 'Not shown now'
 }
 /** Undefined when all is well. */
-export const statusOf = ({ needs, problem }: Dashboard) => {
-  const waiting = needs.filter((need) => need.problem).length
-  return problem ? { tone: 'danger' as const, label: 'Does not work' } : waiting ? { tone: 'warning' as const, label: `${waiting} ${waiting === 1 ? 'waits' : 'wait'} for you` } : undefined
+export const statusOf = (dashboard: Dashboard) => {
+  const waiting = waitingIn(dashboard)
+  return dashboard.problem ? { tone: 'danger' as const, label: 'Does not work' } : waiting ? { tone: 'warning' as const, label: `${waiting} ${waiting === 1 ? 'waits' : 'wait'} for you` } : undefined
 }
 
 export const aboutOf = ({ kind }: Source) => ABOUT[kind]

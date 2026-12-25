@@ -23,6 +23,8 @@ export type FetchingScreen = {
   /** The page as blue, green, red and alpha. Null while it may still miss something, `isFresh` when it only just opened. */
   capture: () => Promise<{ colours: Buffer, isFresh: boolean } | null>
 }
+/** Which keys a device has used, also before a restart. */
+export type UsedKeys = { all: readonly string[], keep: (all: readonly string[]) => Promise<void> }
 export type Seen = { at: Date, volts: number | null }
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string | number> }
 
@@ -81,21 +83,32 @@ const openPicture = (screen: FetchingScreen) => {
   }
 }
 
+/** Tells which key was used without showing it. Another device or a new key is another one. */
+const markOf = ({ mac, key }: FetchingScreen) => createHash('sha256').update(`${mac} `).update(key).digest('hex')
+
 const json = (body: object): Answer => ({ code: 200, type: 'application/json', body: JSON.stringify(body) })
 const notYet: Answer = { code: 503, type: 'text/plain', body: 'The page is still loading.\n', more: { 'retry-after': AGAIN, refresh: AGAIN } }
 
 /** For screens that wake now and then and fetch a picture: a TRMNL device, or anything that can show an address. */
-export const openPictures = (screens: readonly FetchingScreen[], log: (who: string, text: string) => void) => {
+export const openPictures = (screens: readonly FetchingScreen[], log: (who: string, text: string) => void, { all, keep }: UsedKeys) => {
   const pictures = screens.map(openPicture)
+  let used = all
 
-  /** Anyone can claim to have an address, so the key is only given until the device uses it. */
+  const use = async (picture: ReturnType<typeof openPicture>, headers: IncomingHttpHeaders) => {
+    picture.hear(headers)
+    if (!picture.mac || used.includes(markOf(picture))) return
+    used = [...used, markOf(picture)]
+    await keep(used).catch(({ message }) => log(picture.id, `Nobody will remember that this key was used: ${message}`))
+  }
+
+  /** Anyone can claim to have an address, so the key is only given until a device uses it. */
   const setUp = (mac: string): Answer | null => {
     const picture = pictures.find((one) => one.mac === mac)
-    if (picture && !picture.seen()) {
+    if (picture && !used.includes(markOf(picture))) {
       log(picture.id, 'The device got its key')
       return json({ status: 200, api_key: picture.key.toString('hex'), friendly_id: picture.id, is_paired: true })
     }
-    if (picture) log(picture.id, 'The device asks for its key again. Restart the server to allow that')
+    if (picture) log(picture.id, 'The device asks for its key again. To allow that, give its screen a new key')
     else if (/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) log('server', `A device wants to be set up. If it is yours, add "mac": "${mac}" to its screen`)
     return null
   }
@@ -114,21 +127,21 @@ export const openPictures = (screens: readonly FetchingScreen[], log: (who: stri
       const picture = pictures.find(({ key }) => holds(key, token))
       if (!picture) return null
       if (route === 'GET /api/display') {
-        picture.hear(headers)
+        await use(picture, headers)
         const drawn = await picture.draw()
         if (!drawn) return notYet
         // The device keeps pictures by `filename` and does not fetch one that it has.
         return json({ status: 0, image_url: `http://${headers.host}/screens/${picture.id}/picture.png?name=${drawn.name}`, filename: drawn.name, refresh_rate: picture.every * 60 })
       }
       if (route === `GET /screens/${picture.id}/picture.png`) {
-        picture.hear(headers)
+        await use(picture, headers)
         const last = picture.last()
         const drawn = last && url?.searchParams.get('name') === last.name ? last : await picture.draw()
         return drawn ? { code: 200, type: 'image/png', body: drawn.image, more: { refresh: picture.every * 60 } } : notYet
       }
       if (route === 'POST /api/log') {
         if (!(Number(headers['content-length']) <= MOST_FOR_LOG)) return { code: 413, type: 'text/plain', body: 'Too long\n' }
-        picture.hear(headers)
+        await use(picture, headers)
         for (const line of readLog(await text(request))) log(picture.id, `The device writes: ${line}`)
         return { code: 200, type: 'text/plain', body: 'Done\n' }
       }

@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { PICTURES } from '../things/kinds.ts'
 import type { Picture, Sender } from '../things/kinds.ts'
-import { STAYS, add, count, cover, covering, linesOf, nextMoment, readDraft, remove, withdraw, withoutOld } from './messages.ts'
+import { MAIL, STAYS, add, count, cover, covering, linesOf, nextMoment, readDraft, remove, withdraw, withoutOld } from './messages.ts'
 import type { Message } from './messages.ts'
 
 export class TooMany extends Error {}
+
+/** Each phone of a home has its own tags. A name has no spaces. */
+const fromOf = ({ name, phone = '' }: Pick<Sender, 'name' | 'phone'>) => `${name} ${phone}`
 
 export type Desk = ReturnType<typeof openDesk>
 /** The messages of one screen. */
@@ -21,6 +24,7 @@ export const openDesk = (screens: readonly { id: string, extra: number }[], say:
   let open: readonly Message[] = []
   let timer: NodeJS.Timeout | undefined
 
+  const tell = () => { for (const listener of listeners) listener() }
   const become = (next: readonly Message[]) => {
     const now = Date.now()
     open = withoutOld(next, now)
@@ -28,7 +32,7 @@ export const openDesk = (screens: readonly { id: string, extra: number }[], say:
     clearTimeout(timer)
     const moment = nextMoment(open, now)
     if (moment !== null) timer = setTimeout(() => become(open), moment - now)
-    for (const listener of listeners) listener()
+    tell()
   }
 
   const load = async (sender: Sender, address: string | null) => {
@@ -60,14 +64,18 @@ export const openDesk = (screens: readonly { id: string, extra: number }[], say:
       const draft = readDraft(input, ids, now)
       const id = randomUUID()
       parts.set(id, { sender, picture: load(sender, draft.picture) })
-      become(add(open, draft, { id, from: sender.name, now, stays: (screen) => stays.get(screen)! }))
+      become(add(open, draft, { id, from: fromOf(sender), now, stays: (screen) => stays.get(screen)! }))
       return id
     },
-    withdraw: (from: string, tag: string) => become(withdraw(open, from, tag)),
+    withdraw: (from: Pick<Sender, 'name' | 'phone'>, tag: string) => become(withdraw(open, fromOf(from), tag)),
+    /** For when what someone may do has changed. */
+    tell,
     find: (id: string) => open.find((one) => one.id === id) ?? null,
     picture: async (id: string) => parts.get(id)?.picture ?? null,
     seen,
-    of: (screen: string) => {
+    /** `mayNow` is asked every time, because the owner can change it while a page is open. */
+    of: (screen: string, mayNow: () => readonly string[] = () => MAIL) => {
+      const may = (what: string) => mayNow().includes(what)
       const isHere = (id: string) => open.some((one) => one.id === id && one.screens.includes(screen))
       return {
         /** Calls the listener now and when something may have changed. Returns a function that ends it. */
@@ -77,10 +85,10 @@ export const openDesk = (screens: readonly { id: string, extra: number }[], say:
           return () => { listeners.delete(listener) }
         },
         covering: () => covering(open, screen, Date.now()),
-        lines: () => linesOf(open, screen, Date.now()),
-        seen: (id: string) => { if (isHere(id)) seen(id, null) },
+        lines: () => (may('read') ? linesOf(open, screen, Date.now()) : []),
+        seen: (id: string) => { if (may('seen') && isHere(id)) seen(id, null) },
         /** Covers this screen with it again. */
-        open: (id: string) => { if (isHere(id)) become(cover(open, id, screen, Date.now() + stays.get(screen)!)) },
+        open: (id: string) => { if (may('read') && isHere(id)) become(cover(open, id, screen, Date.now() + stays.get(screen)!)) },
       }
     },
   }

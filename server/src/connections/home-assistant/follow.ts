@@ -130,15 +130,18 @@ export const followHome = (access: Access, first: readonly string[], show: (data
     }
   }
 
+  /** The old answer is followed until there is a new one, so that a home that refuses never leaves a page without news. */
   const followCalendar = async (connection: Connection, signal: AbortSignal, id: string) => {
+    let stopBefore: Stop = async () => {}
     while (!signal.aborted) {
       const start = new Date(new Date().setHours(0, 0, 0, 0))
       const stop = await keepAsking(`events of ${id}`, signal, () => connection.subscribeMessage<unknown>(
         (message) => learn({ events: readPart(data.events, id, Object(message).events, readEvent) }),
         { type: 'calendar/event/subscribe', entity_id: id, start: start.toISOString(), end: new Date(+start + DAYS * DAY).toISOString() },
       ))
+      if (!signal.aborted) await stopBefore().catch(() => {})
+      stopBefore = stop
       await wait(HOUR, null, { signal }).catch(() => {})
-      if (!signal.aborted) await stop().catch(() => {})
     }
   }
 

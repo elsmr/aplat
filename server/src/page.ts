@@ -14,6 +14,8 @@ import type { Act } from './touch.ts'
 
 const TOO_LONG = 30_000
 const STEADY = 60_000
+/** For the things of a page to arrive and be drawn. */
+const MOST_FOR_DRAWING = 1000
 const KEYS = { left: 'Left', right: 'Right', green: 'Escape' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
@@ -22,10 +24,18 @@ const LIKE_A_FINGER = `
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
   0`
 
+/** What a page gets from us. */
+type Gets = { home: Home, mail: Mail }
 type Press = { kind: 'press', which: Button['which'] }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
+
+/** Ends when what the page has now is also in its pictures, with the right letters. */
+const drawn = async (page: WebContents) => {
+  await runIn(page, '(async () => { const next = () => new Promise(requestAnimationFrame); await next(); await document.fonts.ready; await next(); await next() })()')
+  await page.capturePage()
+}
 
 /** 1, 2, 4 and so on, at most 60 seconds. */
 const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
@@ -65,8 +75,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `homeOf` is asked at every start what the page gets, and only with a home it gets the messages. */
-export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, homeOf: () => Promise<Home | null>, mail?: Mail) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. */
+export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -80,7 +90,15 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
   let openSince = 0
   let leftAt = 0
   let timer: NodeJS.Timeout | undefined
+  let isHeld = isAgain
+  let heldFor: NodeJS.Timeout | undefined
 
+  const letGo = () => {
+    clearTimeout(heldFor)
+    if (!isHeld || isClosed) return
+    isHeld = false
+    if (isWhole) show(picture)
+  }
   const lost = (why: string) => {
     if (state === 'waiting') return
     clearTimeout(timer)
@@ -97,12 +115,13 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
   const load = async () => {
     window?.destroy()
     await sealed
-    const home = await homeOf()
+    const gets = await getsOf()
     if (isClosed) return
-    window = openWindow(partition, panel, dashboard !== null, home ? PRELOAD : undefined)
+    if (!gets) isHeld = false
+    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined)
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
-    if (home) offer(home, window.webContents)
+    if (gets) offer(gets, window.webContents)
     state = 'loading'
     timer = setTimeout(() => lost('The page takes too long'), TOO_LONG)
     window.loadURL(url).catch(() => {})
@@ -124,7 +143,7 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
       if (area.width <= 0 || area.height <= 0) return
       isWhole = true
       picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
-      show(picture)
+      if (!isHeld) show(picture)
     })
     page.on('dom-ready', () => {
       page.insertCSS(NO_SELECTING).catch(() => {})
@@ -135,6 +154,8 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
         openSince = performance.now()
         say('Page is open')
       }
+      clearTimeout(heldFor)
+      if (isHeld) heldFor = setTimeout(letGo, MOST_FOR_DRAWING)
       drawAgain()
     })
     // Between two pages there is nothing worth showing, and maybe the next one never comes.
@@ -165,10 +186,11 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
     isClosed = true
     state = 'waiting'
     clearTimeout(timer)
+    clearTimeout(heldFor)
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = (home: Home, page: WebContents) => {
+  const offer = ({ home, mail }: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -183,19 +205,28 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
     page.ipc.on('home:listen', ({ senderFrame }) => {
       if (!isOurs(senderFrame)) return
       stop()
-      stop = visit.listen((view) => tell('home', view))
+      stop = visit.listen((view) => {
+        tell('home', view)
+        if (isHeld) drawn(page).then(letGo, () => {})
+      })
     })
     page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : refused))
     page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value) : { problem: refused }))
     page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id) : { problem: refused }))
     let stopMail = () => {}
     page.ipc.on('messages:listen', ({ senderFrame }) => {
-      if (!mail || !isOurs(senderFrame)) return
+      if (!isOurs(senderFrame)) return
       stopMail()
-      stopMail = mail.listen(() => tell('messages', mail.lines()))
+      let last = ''
+      stopMail = mail.listen(() => {
+        const lines = mail.lines()
+        if (JSON.stringify(lines) === last) return
+        last = JSON.stringify(lines)
+        tell('messages', lines)
+      })
     })
-    page.ipc.on('messages:seen', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail?.seen(id) })
-    page.ipc.on('messages:open', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail?.open(id) })
+    page.ipc.on('messages:seen', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail.seen(id) })
+    page.ipc.on('messages:open', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail.open(id) })
     page.on('destroyed', () => { stop(); stopMail() })
   }
 

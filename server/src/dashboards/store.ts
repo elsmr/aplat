@@ -12,7 +12,7 @@ export const TYPES: Readonly<Record<string, string>> = {
 }
 /** Nothing that the owner has set for their own work may stop a save or ask a question. */
 const OWN_WAY = Object.entries({
-  'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
+  'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.excludesFile': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
 }).flatMap(([name, value]) => ['-c', `${name}=${value}`])
 
 export type Version = { version: string, at: string, text: string }

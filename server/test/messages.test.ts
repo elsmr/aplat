@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
@@ -109,7 +110,7 @@ test('the desk tells the sender once, and refuses the eleventh', async () => {
   const desk = openDesk([{ id: 'hall', extra: 0 }, { id: 'kitchen', extra: 0 }], (text) => said.push(text))
   const sender: Sender = { name: 'app', picture: async () => ({ type: 'image/svg+xml', bytes: Buffer.from('<svg>') }), seen: async ({ title }, button) => { seen.push([title, button]) } }
   let heard = 0
-  const [hall, kitchen] = ['hall', 'kitchen'].map(desk.of)
+  const [hall, kitchen] = ['hall', 'kitchen'].map((id) => desk.of(id))
   hall.listen(() => { heard++ })
   const id = desk.send(sender, { title: 'Door', level: 'now', picture: 'x', screens: ['hall'] })
   assert.deepEqual([hall.covering()?.id, kitchen.covering(), heard], [id, null, 2])
@@ -140,6 +141,32 @@ test('screens and pages hear by themselves that the minute is over', (t) => {
   assert.equal(desk.of('small').covering(), null)
   t.mock.timers.tick(24 * 3_600_000)
   assert.deepEqual(heard.at(-1), [undefined, 0])
+})
+
+test('a page gets and closes only what it may, also when that changes', () => {
+  const desk = openDesk([{ id: 'hall', extra: 0 }], () => {})
+  let may: readonly string[] = []
+  const mail = desk.of('hall', () => may)
+  const heard: number[] = []
+  mail.listen(() => heard.push(mail.lines().length))
+  const id = desk.send({ name: 'app', picture: async () => { throw new Error('none') }, seen: async () => {} }, { title: 'Code of the safe' })
+  mail.seen(id)
+  mail.open(id)
+  assert.deepEqual([heard, desk.of('hall').covering()], [[0, 0], null])
+  may = ['read']
+  desk.tell()
+  mail.seen(id)
+  assert.deepEqual([heard.at(-1), desk.find(id)?.id], [1, id])
+  mail.open(id)
+  assert.equal(desk.of('hall').covering()?.id, id)
+  may = ['read', 'seen']
+  mail.seen(id)
+  assert.equal(desk.find(id), null)
+})
+
+test('the page of a message needs nothing from a dashboard', () => {
+  assert.doesNotMatch(readFileSync(new URL('../src/messages/cover.ts', import.meta.url), 'utf8'), /dashboards/)
+  assert.match(coverPage(send([], 'id', {})[0], 2), /@font-face/)
 })
 
 test('an app gives an address for its picture and hears what was seen', async (t) => {
@@ -217,6 +244,53 @@ test('Home Assistant sees a phone for each screen, also after a restart or when 
   assert.ok(!said.join().match(new RegExp([TOKEN, ...hooks, ...home.phones.keys()].join('|'))), 'the log has no secrets')
 })
 
+test('a phone has its own tags, and no field that an automation leaves out or fills too far stops a message', async (t) => {
+  const home = await pretendHome()
+  const desk = openDesk(SCREENS.map((id) => ({ id, extra: 0 })), () => {})
+  const said: string[] = []
+  const post: Post = {
+    screens: SCREENS.map((id) => ({ id, name: id })), kept: null, keep: async () => {},
+    send: (input, sender) => { desk.send({ name: 'house', ...sender }, input) }, withdraw: (tag, phone) => desk.withdraw({ name: 'house', phone }, tag),
+  }
+  const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, (text) => said.push(text), post)
+  t.after(() => { close(); return home.stop() })
+  const titles = () => SCREENS.map((screen) => desk.of(screen).covering()?.title)
+  const door = (title: string, more = {}) => ({ title, message: 'x', data: { level: 'now', tag: 'door', ...more } })
+  await until(() => home.phones.size === 3 && ['screen-kitchen', 'screen-hall'].every((phone) => home.notify(phone, { message: 'clear_notification', data: { tag: 'none' } })))
+  home.notify('screen-kitchen', door('Door'))
+  home.notify('screen-hall', door('Door'))
+  await until(() => titles()[1])
+  assert.deepEqual(titles(), ['Door', 'Door'])
+  home.notify('screen-kitchen', { message: 'clear_notification', data: { tag: 'door' } })
+  await until(() => !titles()[0])
+  assert.deepEqual(titles(), [undefined, 'Door'])
+  const long = 'x'.repeat(2000)
+  for (const [push, title] of [
+    [door('D'.repeat(101)), 'D'.repeat(100)], [{ ...door('Text'), message: long }, 'Text'], [door('Empty', { tag: '', camera: '', at: '', actions: '' }), 'Empty'],
+    [door('Spaces', { tag: ' ', camera: ' ', actions: [{ action: ' ', title: ' ' }] }), 'Spaces'], [door('Long', { tag: long, camera: long, actions: [{ action: long, title: long }] }), 'Long'], [door('', { tag: null }), 'x'], [{ ...door(' '), message: '' }, 'Home Assistant'],
+  ] as const) {
+    home.notify('screen-hall', push)
+    await until(() => titles()[1] === title, 1000)
+  }
+  assert.deepEqual(said.filter((text) => text.includes('refused')), [])
+})
+
+test('a sign-in that ends after its connection was closed keeps nothing', async (t) => {
+  const home = await pretendHome()
+  t.after(home.stop)
+  const real = fetch
+  t.mock.method(globalThis, 'fetch', async (...ask: Parameters<typeof fetch>) => { await wait(200); return real(...ask) })
+  const kept: unknown[] = []
+  const post: Post = { screens: [], kept: null, keep: async (value) => { kept.push(value) }, send: () => {}, withdraw: () => {} }
+  const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, () => {}, post)
+  await until(() => home.sockets() === 1)
+  await wait(50)
+  close()
+  await until(() => home.phones.size === 1)
+  await wait(100)
+  assert.deepEqual(kept, [])
+})
+
 test('the settings say who may send messages', () => {
   const read = (messages: unknown, screens: object[] = []) => readSettings(JSON.stringify({ port: 1, screens, messages })).messages
   const key = 'ab'.repeat(32)
@@ -225,5 +299,7 @@ test('the settings say who may send messages', () => {
   assert.throws(() => read({ apps: { cam: { key: 'x' } } }), /openssl/)
   assert.throws(() => read({ apps: { cam: { key, answer: 'ftp://x' } } }), /"answer"/)
   assert.throws(() => read({ from: 'house' }), /"from"/)
+  assert.deepEqual([...readSettings(JSON.stringify({ port: 1, screens: [], messages: { dashboards: { home: ['read'] } } })).mail], [['home', ['read']]])
+  for (const dashboards of [{ Home: ['read'] }, { home: 'read' }, { home: ['send'] }]) assert.throws(() => read({ dashboards }), /"dashboards" of "messages"/)
   assert.throws(() => read({ apps: { cam: { key } } }, [{ id: 'a', name: 'a', key, url: 'http://127.0.0.1/' }]), /same key/)
 })

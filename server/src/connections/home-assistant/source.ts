@@ -30,7 +30,10 @@ export const homeAssistant: Source<null> = {
   },
   open: (_, secret, wanted, news, say, post) => {
     const access = accessOf(secret)
-    const { connection, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && takeMessages(access, post, say))
+    let isClosed = false
+    /** A sign-in can still be under way after `close`. What it gives then is of a connection that is gone. */
+    const keep = async (value: unknown) => { if (!isClosed) await post?.keep(value) }
+    const { connection, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && takeMessages(access, { ...post, keep }, say))
     return {
       act: async (id, action, value) => {
         const order = orderFor(id, action, value)
@@ -43,7 +46,10 @@ export const homeAssistant: Source<null> = {
         }
       },
       want,
-      close,
+      close: () => {
+        isClosed = true
+        close()
+      },
     }
   },
 }

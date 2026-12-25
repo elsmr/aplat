@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { mkdtemp, writeFile } from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
-import { setTimeout as wait } from 'node:timers/promises'
+import { setImmediate as moment, setTimeout as wait } from 'node:timers/promises'
 import { readEntities, readEvent } from '../src/connections/home-assistant/data.ts'
 import type { HomeData } from '../src/connections/home-assistant/data.ts'
 import { followHome } from '../src/connections/home-assistant/follow.ts'
@@ -70,6 +71,35 @@ test('follows a home, only what was asked for, through a restart', { timeout: 30
   assert.ok(!said.join().includes(TOKEN))
   assert.ok(![...first.heard, ...second.heard].some(({ type }) => type === 'call_service'))
   t.after(() => second.stop())
+})
+
+test('a calendar is followed until the next question about it has worked', async (t) => {
+  const home = await pretendHome()
+  let data!: HomeData
+  const said: string[] = []
+  const soon = async (isTrue: () => unknown) => {
+    const end = performance.now() + 3000
+    while (!isTrue()) {
+      assert.ok(performance.now() < end, `waited too long for ${isTrue}`)
+      await moment()
+    }
+    for (let i = 0; i < 100; i++) await moment()
+  }
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  syncBuiltinESMExports()
+  t.after(() => { t.mock.timers.reset(); syncBuiltinESMExports(); return home.stop() })
+  const title = () => data?.events['calendar.family']?.list[0].title
+  const { close } = followHome({ url: home.url, token: TOKEN }, ['calendar.family'], (now) => { data = now }, (text) => said.push(text))
+  t.after(close)
+  await soon(() => title() === 'Dinner')
+  home.broken.add('calendar/event/subscribe')
+  t.mock.timers.tick(3_600_000)
+  await soon(() => said.some((text) => text.includes('events of calendar.family')))
+  home.push('calendar/event/subscribe', { events: [{ summary: 'Lunch' }] })
+  await soon(() => title() === 'Lunch')
+  home.broken.clear()
+  t.mock.timers.tick(10_000)
+  await soon(() => title() === 'Dinner' && home.heard.some(({ type }) => type === 'unsubscribe_events'))
 })
 
 test('data that makes no sense never stops the server', { timeout: 40_000 }, async () => {

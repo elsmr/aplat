@@ -93,8 +93,7 @@ const canvasOf = async (window: BrowserWindow) => {
 const isSame = async (window: BrowserWindow, page: WebContents) => (await canvasOf(window)).equals(await truth(page))
 
 /** Connects like a real screen that is always done at once. Resolves with the kinds of the messages that came back before `after` ms or the end. */
-const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
-  const kinds: number[] = []
+const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = []) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
   let session = 0
   const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`, options)
   const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN, session }); socket.terminate() }
@@ -115,7 +114,7 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0) => 
 
 type Command = (path: string, body?: object, headers?: object) => Promise<{ code: number, body: any }>
 
-const dashboards = async (command: Command, pageOf: (id: string) => WebContents, file: string) => {
+const dashboards = async (command: Command, pageOf: (id: string) => WebContents, file: string, mac: string) => {
   const content = (name: string) => ({
     'dashboard.json': JSON.stringify({ name, needs: { light: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } }),
     'index.html': `<link rel="stylesheet" href="look.css"><body><script src="page.js"></script>`,
@@ -146,6 +145,9 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   const listed = (await command('dashboards')).body.map(({ id, needs }: { id: string, needs: { name: string, problem: string | null }[] }) => [id, needs.map(({ problem }) => problem)])
   assert.deepEqual(listed, [['one', [null, 'Not connected to a thing.']], ['two', Array(2).fill('Not connected to a thing.')]])
   console.log('ok: a dashboard sees only what the owner connected, by its own names')
+
+  assert.equal(await inPage('right', `fetch('/api/setup', { headers: { id: '${mac}' } }).then(({ status }) => status)`), 404)
+  console.log('ok: a dashboard does not get the key of a screen')
 
   let heard = 0
   const elsewhere = createListener((socket) => { heard++; socket.on('error', () => {}).destroy() }).listen(0)
@@ -208,11 +210,37 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   console.log('ok: another name changes only the name, and without a dashboard the url is back')
 }
 
+/** A page that is white until its things are there. */
+const FLASHING = `<body style="background:#fff"><script>home.listen(() => { document.body.style.background = '#000' })</script>`
+
+const saves = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
+  const save = async (version: string | null, files: object) => (await command('dashboards/still', { version, files })).body.version
+  const first = await save(null, { 'dashboard.json': '{ "name": "Still" }', 'index.html': FLASHING })
+  await command('screens/right', { dashboard: 'still' })
+  await until('the page is there', () => pageOf('right')?.getURL().includes('still'))
+  await wait(1500)
+  const kinds: number[] = []
+  const screen = knock('right', key, {}, 9000, 0, kinds)
+  await wait(3000)
+  const count = kinds.length
+  assert.ok(count > 2)
+  const before = pageOf('right')
+  const second = await save(first, { 'extra.txt': 'x' })
+  await until('the page is loaded again', () => pageOf('right') && pageOf('right') !== before)
+  await wait(2500)
+  assert.deepEqual(kinds.slice(count), [], 'a save that changes nothing on the page changes nothing on the screen')
+  const start = performance.now()
+  await save(second, { 'index.html': '<body style="background:#fff">' })
+  await until('a page that never asks for its things is shown too', () => kinds.length > count, 2500)
+  const took = Math.round(performance.now() - start)
+  await screen
+  console.log(`ok: a save changes only what is different on the screen, also without things, after ${took} ms`)
+}
+
 type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
 
-const messages = async (home: Awaited<ReturnType<typeof pretendHome>>, key: string, slowKey: string, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
-  const page = pageOf('pretend')
-  const inPage = (code: string) => page.mainFrame.executeJavaScript(code)
+const messages = async (command: Command, home: Awaited<ReturnType<typeof pretendHome>>, key: string, slowKey: string, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
+  const inPage = (code: string) => pageOf('pretend').mainFrame.executeJavaScript(code)
   const touch = async (touches: Touch[]) => assert.equal((await fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify(touches) })).status, 200)
   const finger = (x: number, y: number) => [{ id: 0, x, y, size: 20 }]
   const press = (x: number, y: number) => touch([{ fingers: finger(x, y), ms: 0 }, { fingers: [], ms: 40 }])
@@ -220,8 +248,34 @@ const messages = async (home: Awaited<ReturnType<typeof pretendHome>>, key: stri
     const answer = await fetch(`http://127.0.0.1:${PORT}/api/messages`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${key}`, ...headers } })
     return { code: answer.status, body: await answer.json() as { id?: string, problem?: string } }
   }
+  const LISTENS = `mail = []; home.messages.listen((all) => mail.push(all))`
+  const { body: { id: secret } } = await send({ title: 'Code of the safe', screens: ['pretend'] })
+  const isRefused = async () => {
+    await inPage(`home.messages.seen('${secret}'); home.messages.open('${secret}')`)
+    await wait(200)
+    assert.deepEqual(await inPage('mail'), [[]])
+  }
+  await inPage(`${LISTENS}; 0`)
+  await isRefused()
+  await command('dashboards/mail', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Mail', messages: ['read', 'seen'] }),
+    'index.html': `<body style="background:#fff;margin:0;touch-action:none"><h1>Mail</h1><script>started = performance.timeOrigin; felt = []; ${LISTENS}; for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, () => felt.push(type))</script>`,
+  } })
+  await command('screens/pretend', { dashboard: 'mail' })
+  await until('the dashboard for messages is there', () => pageOf('pretend')?.getURL().includes('mail'))
+  await isRefused()
+  await command('dashboards/mail/messages', { can: ['read'] })
+  await until('the page may read them, without loading again', () => inPage(`mail.at(-1)[0]?.title === 'Code of the safe'`))
+  await inPage(`home.messages.seen('${secret}')`)
+  await wait(200)
+  assert.equal(await inPage('mail.at(-1).length'), 1)
+  await command('dashboards/mail/messages', { can: ['read', 'seen'] })
+  await inPage(`home.messages.seen('${secret}')`)
+  await until('the page may close them', () => inPage('mail.at(-1).length === 0'))
+  console.log('ok: a page gets the messages of its screen only when it asks for them and the owner agrees')
+
+  const page = pageOf('pretend')
   const isPage = () => isSame(window, page)
-  await inPage(`started = performance.timeOrigin; felt = []; mail = []; home.messages.listen((all) => mail.push(all)); for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, () => felt.push(type)); 0`)
   await until('the ink is the page before a message', isPage)
   await touch([{ fingers: finger(300, 200), ms: 0 }])
   await until('the finger is down', () => inPage('felt.length === 1'))
@@ -276,6 +330,8 @@ const messages = async (home: Awaited<ReturnType<typeof pretendHome>>, key: stri
   await send({ title: 'Dry again', tag: 'leak', screens: ['shadow'] })
   await until('the page is what counts again', async () => (await fetched()).status === 503)
   console.log('ok: another app sends one too, a page shows, opens and closes them, and a screen that fetches gets them')
+  await command('screens/pretend', { dashboard: null })
+  await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
 }
 
 /** A second server, that starts with nothing at all. */
@@ -384,7 +440,7 @@ const run = async () => {
     const answer = await fetch(`http://127.0.0.1:${PORT}/api/${path}`, { headers, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
     return { code: answer.status, body: answer.headers.get('content-type') === 'application/json' ? await answer.json() : null }
   }
-  await dashboards(command, pageOf, file)
+  await dashboards(command, pageOf, file, small.mac)
 
   /** `executeJavaScript` of the whole page waits until everything has loaded. */
   const inPage = (code: string) => pageOf('pretend').mainFrame.executeJavaScript(code)
@@ -438,7 +494,7 @@ const run = async () => {
   })()`), ['Soup', 1, 'This page does not have this picture.', ...Array(3).fill('This page may not do that.')])
   console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
 
-  await messages(home, APP, slow.key.toString('hex'), pageOf, window)
+  await messages(command, home, APP, slow.key.toString('hex'), pageOf, window)
 
   for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
     let worst = 0
@@ -590,6 +646,8 @@ const run = async () => {
   const [before90, after90] = [upright.toBitmap(), turned.toBitmap()]
   for (let y = 0; y < 800; y++) for (let x = 0; x < 480; x++) assert.equal(after90[(x * 800 + 799 - y) * 4], before90[(y * 480 + x) * 4])
   console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
+
+  await saves(command, pageOf, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()

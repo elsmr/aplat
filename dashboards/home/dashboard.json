@@ -1,5 +1,6 @@
 {
   "name": "Home",
+  "messages": ["read", "seen"],
   "needs": {
     "kitchen.ceiling": { "kind": "light", "can": ["dim"], "optional": true },
     "kitchen.counter": { "kind": "light", "can": ["dim"], "optional": true },

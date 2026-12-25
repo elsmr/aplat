@@ -39,7 +39,7 @@ For the models `trmnl` and `kindle-paperwhite-3`, a screen can also have:
 | `turn` | `90`, `180` or `270` turns the picture clockwise, for a screen that hangs upright or upside down. The page gets the turned size |
 | `mac` | the address of a TRMNL device, like `94:A9:90:00:00:01`. The device gets its key by itself |
 
-- **TRMNL**: enter `http://<this computer>:4180` as the server when you connect the device to Wi-Fi. The log tells you its `mac`. The device gets the key until it has used it. To set it up again, restart the server first.
+- **TRMNL**: enter `http://<this computer>:4180` as the server when you connect the device to Wi-Fi. The log tells you its `mac`. It gets the key until a device has used it, also after a restart: the server remembers that in `screens.json.used-keys`. To set it up again on purpose, for example after a reset of the device, give its screen a new `key` in the settings and restart the server.
 - **Anything that shows an address**: open `http://<this computer>:4180/screens/<id>/picture.png?key=<key>`. A browser gets a new picture by itself.
 
 While the page loads there is no picture, only the answer 503. The key of such a screen travels over your network unencrypted, so it opens nothing but this picture.
@@ -63,6 +63,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The buttons arrive as ArrowLeft, ArrowRight and Escape.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
+- After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 
 ## Dashboards
@@ -81,6 +82,8 @@ You choose which of the `things` below it gets for that, with the commands under
 
 It never gets more than it asks for, than you give it here, or than the thing has in `can`. So a dashboard that later asks for more has to wait for you. A need with `"optional": true` is no problem while it is not connected. What else is not connected is in the log and in the list of dashboards, and the page does not see it. `"home"` of a screen is only for a `url`.
 
+The messages of its screen are a right too. A dashboard asks for them with `"messages": ["read", "seen"]` next to its `needs`: to read and open them, and to close them. What you allow is in `messages`, see there.
+
 Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
 
 These commands work only on the computer that runs the server. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
@@ -89,7 +92,7 @@ These commands work only on the computer that runs the server. They answer with 
 |---|---|
 | `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus` |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `needs` with the `problem` of each, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
@@ -132,6 +135,7 @@ These commands do the same without a restart, under the same rules as those for 
 | `POST /api/things/<name>` | chooses: `{ "from": "house", "id": "light.example_counter", "can": ["dim"] }`. With only `can` it changes the one that is there |
 | `DELETE /api/things/<name>` | removes it, also from the dashboards. Answers with those in `usedBy` |
 | `POST /api/dashboards/<id>/needs` | connects: `{ "lamp": { "thing": "kitchen.counter", "can": ["dim"] }, "sky": null }`. `null` lets go, what you leave out stays |
+| `POST /api/dashboards/<id>/messages` | what it may do with the messages of its screen: `{ "can": ["read", "seen"] }`, at most what it asks for. `[]` takes it away |
 
 - `state` is `works`, `away`, `starting`, or `unused` while no thing is chosen from it: then nothing is followed.
 - In `GET /api/dashboards`, `suggestion` of a need is the one thing of the same kind with the same words in its name, or `null`. Nothing is connected until you do it.
@@ -164,13 +168,16 @@ Home Assistant and other apps can send a message to all screens or to some. You 
 ```json
 "messages": {
   "from": ["house"],
-  "apps": { "camera": { "key": "<make one with: openssl rand -hex 32>", "answer": "http://192.168.0.5:8080/seen" } }
+  "apps": { "camera": { "key": "<make one with: openssl rand -hex 32>", "answer": "http://192.168.0.5:8080/seen" } },
+  "dashboards": { "home": ["read", "seen"] }
 }
 ```
 
+`dashboards` says which of them may `read` the messages of their screen, and close them (`seen`). They only get what they also ask for. A message that covers the screen needs none of this.
+
 - With `level` `now` it covers the whole screen, with its picture. After 60 seconds it becomes a line, like every message with `later`. On a screen that fetches it stays until the next picture has it.
 - The page below stays open and hears nothing. A message closes with one of its buttons, with Seen or the cross, or with the green button, and then it is gone on all screens.
-- A newer message with the same `tag` from the same sender takes its place. One that is older than 60 seconds when it arrives covers nothing. After a day it is gone, and all are gone after a restart of the server.
+- A newer message with the same `tag` from the same sender takes its place. In Home Assistant each phone has its own tags. One that is older than 60 seconds when it arrives covers nothing. After a day it is gone, and all are gone after a restart of the server.
 - Each sender can send at most 10 in a minute, and at most 20 are open.
 
 **From Home Assistant**: name its connection in `from`. The server then signs in to it as a phone for each screen, and one for all. That makes a device in Home Assistant for each. The ids that it gets are secrets, in a file like `screens.json.house.messages`. An automation sends to `notify.mobile_app_kitchen_screen` or `notify.mobile_app_all_screens`:
@@ -184,7 +191,7 @@ Home Assistant and other apps can send a message to all screens or to some. You 
     data: { level: now, tag: door, camera: camera.door, actions: [{ action: SEEN, title: Seen }] }
 ```
 
-What someone pressed comes back as the event `mobile_app_notification_action` with `action` and `tag`, as from a phone. Without a button of yours, `action` is `SEEN`. The message `clear_notification` with a `tag` removes one. While the server is away, Home Assistant does not keep messages for it.
+What someone pressed comes back as the event `mobile_app_notification_action` with `action` and `tag`, as from a phone. Without a button of yours, `action` is `SEEN`. The message `clear_notification` with a `tag` removes one that was sent to the same phone. While the server is away, Home Assistant does not keep messages for it.
 
 **From another app**: `POST http://<this computer>:4180/api/messages` with the header `Authorization: Bearer <key>` and
 
@@ -195,7 +202,7 @@ What someone pressed comes back as the event `mobile_app_notification_action` wi
 
 Only `title` has to be there. The server loads the picture itself, at most 5 MB. It answers with the `id`, or with `{ "problem": "..." }`. When someone closes the message, it posts `{ id, tag, title, button }` to the `answer` in your settings, with `button` null for only seen. The key travels over your network unencrypted.
 
-A page with a home shows the lines itself:
+A dashboard that may read them shows the lines itself:
 
 ```js
 const stop = home.messages.listen((messages) => draw(messages)) // [{ id, title, text, at, hasMore }], the newest first
@@ -203,7 +210,7 @@ home.messages.seen(id)
 home.messages.open(id) // shows it over the whole screen, with the picture and buttons when `hasMore`
 ```
 
-A page never gets the buttons or the address of the picture: only a finger on our own page can press them. Show `title` and `text` as text, never as HTML.
+Without the right to `read`, and on a page at a `url`, the list is empty and `open` does nothing. Without `seen`, `seen` does nothing. A page never gets the buttons or the address of the picture: only a finger on our own page can press them. Show `title` and `text` as text, never as HTML.
 
 ## Test
 

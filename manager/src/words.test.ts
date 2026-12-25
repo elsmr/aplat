@@ -5,7 +5,7 @@ import type { Connection, Dashboard, Need, Offer, Screen, Thing } from './words.
 
 const need = (more: Partial<Need>): Need => ({ name: 'desk.lamp', kind: 'light', can: [], optional: false, thing: null, problem: null, suggestion: null, ...more })
 const screen = (more: Partial<Screen>): Screen => ({ id: 'hall', name: 'Hall', model: 'reterminal-e1003', dashboard: 'clock', isOnline: true, lastSeen: '2026-12-24T10:00:00Z', lastStatus: null, volts: null, ...more })
-const clock: Dashboard = { id: 'clock', name: 'Clock', version: null, needs: [], problem: null }
+const clock: Dashboard = { id: 'clock', name: 'Clock', version: null, needs: [], messages: { can: [], problem: null }, problem: null }
 const lamp: Dashboard = { ...clock, id: 'lamp', name: 'Lamp', needs: [need({ problem: 'Not connected to a thing.' }), need({ name: 'spare', optional: true })] }
 const broken: Dashboard = { ...clock, id: 'broken', problem: 'No index.html.' }
 const all = [clock, lamp, broken]
@@ -52,6 +52,11 @@ test('a connection has the name of its source, or its own', () => {
   const sources = [{ kind: 'home-assistant', label: 'Home Assistant', fields: [] }, { kind: 'open-meteo', label: 'Open-Meteo', fields: [] }]
   const title = (name: string, kind: string) => titleOf({ name, kind } as Connection, sources)
   assert.deepEqual([title('home-assistant', 'home-assistant'), title('open-meteo-2', 'open-meteo'), title('house', 'home-assistant'), title('x', 'gone')], ['Home Assistant', 'Open-Meteo 2', 'House', 'X'])
+})
+
+test('messages that a dashboard may not have yet count as something that waits', () => {
+  const waits = { can: ['read'], problem: 'Waits for you to allow: read.' }
+  assert.deepEqual([{ ...clock, messages: waits }, { ...lamp, messages: waits }, clock].map((one) => statusOf(one)?.label), ['1 waits for you', '2 wait for you', undefined])
 })
 
 test('removing says what stops working', () => {

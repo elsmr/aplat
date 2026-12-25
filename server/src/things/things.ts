@@ -22,7 +22,9 @@ const SETTLING = 3000
 /** For signing in and one answer, with a person who waits for it. */
 const MOST_FOR_TRYING = 15_000
 
-type Waiting = Pick<Wish, 'action' | 'value'> & { end: PromiseWithResolvers<void> }
+/** What a page wants. It can wait for a while, so `mayStill` is asked again when it is its turn. */
+type Wanted = Pick<Wish, 'action' | 'value' | 'canSkip'> & { mayStill?: () => boolean }
+type Waiting = Pick<Wanted, 'action' | 'value' | 'mayStill'> & { end: PromiseWithResolvers<void> }
 
 const inTime = async <T>(work: Promise<T>, most = MOST_FOR_CHANGE): Promise<T> => {
   const stop = new AbortController()
@@ -32,31 +34,31 @@ const inTime = async <T>(work: Promise<T>, most = MOST_FOR_CHANGE): Promise<T> =
 }
 
 /** Carries out wishes for one thing one by one. One that can be skipped takes the place of the same one before it, and both end together. */
-export const oneByOne = (carryOut: (action: string, value: Wish['value']) => Promise<void>, pause = BETWEEN_CHANGES, most = MOST_FOR_CHANGE) => {
+export const oneByOne = (carryOut: (action: string, value: Wish['value'], mayStill?: () => boolean) => Promise<void>, pause = BETWEEN_CHANGES, most = MOST_FOR_CHANGE) => {
   let waiting: readonly Waiting[] = []
   let isBusy = false
 
   const run = async () => {
     isBusy = true
     while (waiting.length) {
-      const [{ action, value, end }, ...rest] = waiting
+      const [{ action, value, mayStill, end }, ...rest] = waiting
       waiting = rest
       const rested = wait(pause)
-      await inTime(carryOut(action, value), most).then(end.resolve, end.reject)
+      await inTime(carryOut(action, value, mayStill), most).then(end.resolve, end.reject)
       await rested
     }
     isBusy = false
   }
 
-  return ({ action, value, canSkip }: Pick<Wish, 'action' | 'value' | 'canSkip'>): Promise<void> => {
+  return ({ action, value, canSkip, mayStill }: Wanted): Promise<void> => {
     const last = waiting.at(-1)
     if (canSkip && last?.action === action) {
-      waiting = [...waiting.slice(0, -1), { ...last, value }]
+      waiting = [...waiting.slice(0, -1), { ...last, value, mayStill }]
       return last.end.promise
     }
     if (waiting.length >= MOST_WAITING) return Promise.reject(new Error('Too much at once.'))
     const end = Promise.withResolvers<void>()
-    waiting = [...waiting, { action, value, end }]
+    waiting = [...waiting, { action, value, mayStill, end }]
     if (!isBusy) run()
     return end.promise
   }
@@ -190,11 +192,9 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   const tellListening = (isListening: boolean) => opened.forEach(({ connection }) => connection?.listening?.(isListening))
 
   const queues = new Map<string, ReturnType<typeof oneByOne>>()
-  /** A wish can wait for a while, so what the owner allows is looked at again when it is its turn. */
   const queueOf = (from: string, id: string) => {
-    const known = queues.get(`${from} ${id}`) ?? oneByOne(async (action, value) => {
-      const mayStill = [...current.allowed.values()].some((one) => one.from === from && one.id === id && one.can.includes(action))
-      if (!current.mayChange || !mayStill) throw new Error('This may not be changed any more.')
+    const known = queues.get(`${from} ${id}`) ?? oneByOne(async (action, value, mayStill) => {
+      if (!mayStill?.()) throw new Error('This may not be changed any more.')
       await connectionOf(id, from).act(id, action, value)
     })
     queues.set(`${from} ${id}`, known)
@@ -262,7 +262,11 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
         const wish = wishFor(allowedNow(), name, action, value)
         if (!current.mayChange) return 'Changing things is switched off in the settings.'
         connectionOf(name, wish.from)
-        await queueOf(wish.from, wish.id)(wish)
+        const mayStill = () => {
+          const { from, id, can } = allowedNow().get(name as string) ?? {}
+          return current.mayChange && from === wish.from && id === wish.id && !!can?.includes(wish.action)
+        }
+        await queueOf(wish.from, wish.id)({ ...wish, mayStill })
         return null
       } catch (error) {
         return reasonOf(error)

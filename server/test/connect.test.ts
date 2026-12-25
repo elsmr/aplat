@@ -139,6 +139,25 @@ test('things are chosen from what is offered, connected to a dashboard, and leav
   assert.ok(!heard.join().includes(TOKEN))
 })
 
+test('a dashboard gets the messages that it asks for only when the owner agrees, and what it asks for later waits', async () => {
+  const { call, saved } = start({ messages: { from: ['house'] } })
+  const save = async (version: string | null, messages?: string[]) => (await call('POST', 'dashboards/clock', { version, files: { 'index.html': 'x', 'dashboard.json': JSON.stringify({ name: 'Clock', messages }) } })).body.version
+  const messages = async () => (await call('GET', 'dashboards')).body[0].messages
+  const allow = (can: unknown) => call('POST', 'dashboards/clock/messages', { can })
+  const first = await save(null)
+  assert.deepEqual(await messages(), { can: [], problem: null })
+  assert.match((await allow(['read'])).body.problem, /only asks for: nothing/)
+  const second = await save(first, ['read'])
+  assert.deepEqual(await messages(), { can: ['read'], problem: 'Waits for you to allow: read.' })
+  for (const wrong of ['read', ['read', 'seen'], undefined]) assert.match((await allow(wrong)).body.problem, /only asks for: read/)
+  assert.deepEqual((await allow(['read'])).body, { can: ['read'], problem: null })
+  assert.deepEqual(saved().messages, { from: ['house'], dashboards: { clock: ['read'] } })
+  await save(second, ['read', 'seen'])
+  assert.deepEqual(await messages(), { can: ['read', 'seen'], problem: 'Waits for you to allow: seen.' })
+  await allow([])
+  assert.equal((await messages()).problem, 'Waits for you to allow: read, seen.')
+})
+
 test('commands at once all count, and a slow connection does not hold up the others', async (t) => {
   const [mute, house] = await Promise.all([pretendHome(0, { isMute: true }), pretendHome()])
   t.after(() => Promise.all([mute.stop(), house.stop()]))

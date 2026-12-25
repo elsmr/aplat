@@ -105,6 +105,19 @@ test('a wish that waits is refused when the owner allows it no more', async () =
   assert.deepEqual(done, [true])
 })
 
+test('a wish that waits is refused when its page may not do it any more, and one of another page is not', async () => {
+  const done: unknown[] = []
+  const connections = new Map([['a', { source: answering(async (_id, _action, value) => { done.push(value) }), settings: null, access: null }]])
+  const having = (name: string) => readAllowed({ [name]: { from: 'a', id: 'lamp', can: ['switch'] } }, connections)
+  const things = openThings({ connections, mayChange: true, allowed: having('lamp') }, () => {})
+  let mine = having('mine')
+  const [page, other] = [things.only(() => mine), things.only(() => having('other'))]
+  const wishes = [page.act('mine', 'switch', true), page.act('mine', 'switch', true), other.act('other', 'switch', false)]
+  mine = new Map()
+  assert.deepEqual(await Promise.all(wishes), [null, 'This may not be changed any more.', null])
+  assert.deepEqual(done, [true, false])
+})
+
 test('a file with a secret that is broken is not shown', async () => {
   const said: string[] = []
   const connections = new Map([['a', { source: answering(async () => {}), settings: null, access: import.meta.filename }]])

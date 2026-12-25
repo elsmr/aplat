@@ -35,6 +35,8 @@ export const replace = async (file: string, text: string, mode?: number) => {
 
 /** What a connection that sends messages has to remember. Secret. */
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
+/** Which keys devices have used, not the keys themselves. */
+export const usedFileOf = (file: string) => `${file}.used-keys`
 
 export const parse = (body: string): Record<string, unknown> => {
   try {
@@ -123,9 +125,9 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
 
   const changeOwned = (change: Parameters<typeof changeHome>[1], changed?: string) => inTurn(async () => {
     const text = changeHome(await readFile(file, 'utf8'), change)
-    const { things, rights } = read(text)
+    const { things, rights, mail } = read(text)
     await replace(file, text)
-    own({ things, rights }, changed)
+    own({ things, rights, mail }, changed)
   })
 
   const usersOf = (names: readonly string[]) =>
@@ -237,17 +239,29 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     return needsOf(id, needs)
   }
 
+  const messagesOf = (id: string, can: readonly string[]) => {
+    const waiting = can.filter((what) => !owned().mail.get(id)?.includes(what))
+    return { can, problem: waiting.length ? `Waits for you to allow: ${waiting.join(', ')}.` : null }
+  }
+  const allowMessages = async (id: string, { can }: Record<string, unknown>) => {
+    const { messages: asked } = await store.read(id)
+    need(Array.isArray(can) && can.every((what) => asked.includes(what)), `Give in "can" a list. "${id}" only asks for: ${asked.join(', ') || 'nothing'}.`)
+    await changeOwned(({ messages }) => ({ messages: { ...messages, dashboards: { ...messages.dashboards, [id]: can } } }))
+    return messagesOf(id, asked)
+  }
+
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], problem }))
+    ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
-    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/things)?)?$/) ?? []
+    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens/id') return change(id, parse(body))
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))
+    if (route === 'POST dashboards/id/messages') return allowMessages(id, parse(body))
     if (route === 'GET connections') return connections()
     if (route === 'POST connections/id') return saveConnection(id, parse(body))
     if (route === 'DELETE connections/id') return removeConnection(id)

@@ -13,17 +13,20 @@ const ALL = { id: 'all-screens', name: 'All screens', screens: undefined }
 type Hooks = Readonly<Record<string, string>>
 type Target = { id: string, name: string, screens: readonly string[] | undefined }
 
-/** What an automation wrote. A strange level or button must not stop the doorbell. */
+const cut = (value: unknown, most: number) => String(value ?? '').trim().slice(0, most)
+const tagOf = (data: unknown) => cut(Object(data).tag, 100)
+
+/** What an automation wrote. A strange or empty field must not stop the doorbell. */
 const readPush = (push: unknown, screens: Target['screens']) => {
-  const { title, message, data } = Object(push)
-  const { level, tag, at, camera, actions } = Object(data)
-  const text = String(message ?? '')
-  const isShort = !title && text.length <= 100
+  const { title: given, message, data } = Object(push)
+  const { level, at, camera, actions } = Object(data)
+  const [title, text] = [cut(given, 100), cut(message, 500)]
+  const isShort = !title && text.length > 0 && text.length <= 100
   return {
-    title: title ? String(title) : isShort ? text : 'Home Assistant', text: isShort ? '' : text, level: level === 'now' ? 'now' : 'later',
-    picture: camera == null ? undefined : String(camera), at: Number.isNaN(Date.parse(at)) ? undefined : String(at), tag: tag == null ? undefined : String(tag), screens,
-    buttons: (Array.isArray(actions) ? actions : []).filter((one) => Object(one).action && Object(one).title).slice(0, 2)
-      .map(({ action, title }) => ({ id: String(action), title: String(title).slice(0, 30) })),
+    title: title || (isShort ? text : 'Home Assistant'), text: isShort ? '' : text, level: level === 'now' ? 'now' : 'later',
+    picture: cut(camera, 1000) || undefined, at: Number.isNaN(Date.parse(at)) ? undefined : String(at), tag: tagOf(data) || undefined, screens,
+    buttons: (Array.isArray(actions) ? actions : []).map((one) => ({ id: cut(Object(one).action, 100), title: cut(Object(one).title, 30) }))
+      .filter(({ id, title }) => id && title).slice(0, 2),
   }
 }
 
@@ -67,6 +70,7 @@ export const takeMessages = ({ url, token }: Access, post: Post, say: (text: str
   }
 
   const senderFor = ({ id }: Target): Omit<Sender, 'name'> => ({
+    phone: id,
     picture: async (camera) => {
       if (!/^camera\.[a-z0-9_]+$/.test(camera)) throw new Error('"camera" must be a camera of Home Assistant, like camera.door.')
       const answer = await load(`/api/camera_proxy/${camera}`)
@@ -81,7 +85,7 @@ export const takeMessages = ({ url, token }: Access, post: Post, say: (text: str
   const hear = (target: Target) => (push: unknown) => {
     const { message, data } = Object(push)
     try {
-      if (message === 'clear_notification') post.withdraw(String(Object(data).tag))
+      if (message === 'clear_notification') post.withdraw(tagOf(data), target.id)
       else post.send(readPush(push, target.screens), senderFor(target))
     } catch (error) {
       say(`A message was refused. ${reasonOf(error)}`)
