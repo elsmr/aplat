@@ -5,6 +5,8 @@ import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './data
 import type { HomeData } from './data.ts'
 
 type Stop = () => Promise<void>
+/** Asks until it works, for as long as a connection lives. */
+export type KeepAsking = (what: string, ask: () => Promise<Stop>) => void
 export type Access = { url: string, token: string }
 
 /** A problem with it never shows what is in it. */
@@ -90,9 +92,9 @@ export const connectTo = async ({ url, token }: Access) => {
 /**
  * Follows the entities in `wanted`, and only those: nothing else ever leaves Home Assistant.
  * The library can connect again by itself, but then some subscriptions stay away without a word. So every
- * connection here is a new one that asks for everything again.
+ * connection here is a new one that asks for everything again. `greet` gets every one of them, also when nothing is wanted.
  */
-export const followHome = (access: Access, first: readonly string[], show: (data: HomeData) => void, say: (text: string) => void) => {
+export const followHome = (access: Access, first: readonly string[], show: (data: HomeData) => void, say: (text: string) => void, greet?: (connection: Connection, keepAsking: KeepAsking) => void) => {
   let wanted = first
   let data = nothingKnown
   /** Follows what is wanted now in the connection that is open. A new connection does that by itself. */
@@ -167,6 +169,11 @@ export const followHome = (access: Access, first: readonly string[], show: (data
     const follow = async (before: Promise<Stop>) => {
       const stopBefore = await before
       const ids = wanted
+      // Home Assistant would send everything for an empty list.
+      if (!ids.length) {
+        learn({ isAway: false, at: new Date() })
+        return async () => {}
+      }
       const stop = await inTime(followEntities(connection, ids, fail))
       stopBefore().catch(() => {})
       for (const id of ids.filter((one) => !withLists.has(one))) {
@@ -176,6 +183,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       }
       return stop
     }
+    greet?.(connection, (what, ask) => { keepAsking(what, signal, ask) })
     let following = follow(Promise.resolve(async () => {}))
     followAgain = () => {
       following = follow(following)
@@ -214,7 +222,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       await wait(pauseAfter(failures, 60), null, { signal: closing.signal }).catch(() => {})
     }
   }
-  if (wanted.length) run()
+  if (wanted.length || greet) run()
 
   return {
     connection: () => current,

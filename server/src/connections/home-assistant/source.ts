@@ -1,6 +1,7 @@
 import type { Source } from '../../things/kinds.ts'
 import type { Entity } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
+import { takeMessages } from './messages.ts'
 import { isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
 
 export const homeAssistant: Source<null> = {
@@ -27,8 +28,9 @@ export const homeAssistant: Source<null> = {
       connection.close()
     }
   },
-  open: (_, secret, wanted, news, say) => {
-    const { connection, want, close } = followHome(accessOf(secret), wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say)
+  open: (_, secret, wanted, news, say, post) => {
+    const access = accessOf(secret)
+    const { connection, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && takeMessages(access, post, say))
     return {
       act: async (id, action, value) => {
         const order = orderFor(id, action, value)

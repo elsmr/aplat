@@ -24,7 +24,9 @@ export type Screen = {
 export type Rights = ReadonlyMap<string, ReadonlyMap<string, Right>>
 /** What the owner connected, chose and allowed. */
 export type Owned = { things: ThingsSettings, rights: Rights }
-export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null } & Owned
+/** Who may send messages: these connections, and other apps, each with a key. `answer` is the address that hears what was seen. */
+export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
+export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders } & Owned
 
 export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo]
 const PRETEND = 'pretend'
@@ -112,6 +114,19 @@ const readRights = (dashboards: unknown, allowed: Allowed): Rights => new Map(Ob
   }))]
 }))
 
+const readMessages = (messages: unknown): Senders => {
+  const { from = [], apps = {} } = Object(messages)
+  need(Array.isArray(from) && from.every((name) => typeof name === 'string'), '"from" of "messages" must be a list of names of "connections".')
+  const known = Object.entries(Object(apps)).map(([name, app]) => {
+    const { key, answer = null } = Object(app)
+    need(/^[a-z0-9-]{1,32}$/.test(name), `The app "${name}" in "messages" may only have small letters, digits and dashes in its name.`)
+    need(typeof key === 'string' && /^[0-9a-f]{64}$/i.test(key), `The app "${name}" in "messages" needs a "key" of 64 hex digits. Make one with: openssl rand -hex 32`)
+    need(answer === null || isWebPage(answer), `"answer" of the app "${name}" in "messages" must start with http:// or https://.`)
+    return { name, key: Buffer.from(key, 'hex'), answer }
+  })
+  return { from, apps: known }
+}
+
 /** Reads the text of screens.json, with the files that it names in `folder`. Errors say what to change and never show a key. */
 export const readSettings = (text: string, folder = '.'): Settings => {
   const { port, screens, ...more } = parse(text)
@@ -121,11 +136,14 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   need(new Set(list.map(({ id }: Screen) => id)).size === list.length, 'Two screens have the same id.')
   need(new Set(list.map(({ key }: Screen) => key.toString('hex'))).size === list.length, 'Two screens have the same key.')
   const macs = list.flatMap(({ mac }: Screen) => mac ?? [])
+  const messages = readMessages(more.messages)
+  const keys = [...list, ...messages.apps].map(({ key }: { key: Buffer }) => key.toString('hex'))
+  need(new Set(keys).size === keys.length, 'An app in "messages" has the same key as another app or a screen.')
   need(new Set(macs).size === macs.length, 'Two screens have the same "mac".')
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, screens: list, pretend, things, rights: readRights(more.dashboards, things.allowed) }
+  return { port, screens: list, pretend, messages, things, rights: readRights(more.dashboards, things.allowed) }
 }
 
 const textOf = (settings: object) => `${JSON.stringify(settings, null, 2)}\n`

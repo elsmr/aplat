@@ -10,17 +10,23 @@ import type { WebSocket } from 'ws'
 import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
-import { TYPES, openStore } from './dashboards/store.ts'
-import { openManager } from './manager.ts'
+import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
+import { keptFileOf, openManager, parse, replace } from './manager.ts'
+import { NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
+import { TooMany, openDesk } from './messages/desk.ts'
+import type { Mail } from './messages/desk.ts'
+import type { Message } from './messages/messages.ts'
+import { webSender } from './messages/web.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
-import { openPictures } from './screens/picture.ts'
+import { holds, openPictures } from './screens/picture.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
 import { connect } from './things/allowed.ts'
-import { openThings } from './things/things.ts'
-import { HOLD, follow, hold, letGo, noHand, readTouches } from './touch.ts'
+import type { Post } from './things/kinds.ts'
+import { openThings, secretIn } from './things/things.ts'
+import { HOLD, cut, follow, hold, letGo, noHand, readTouches } from './touch.ts'
 import type { Finger } from './touch.ts'
 import { watch } from './watch.ts'
 
@@ -33,6 +39,9 @@ const QUIET = 2000
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
 const MOST_FOR_STRIP = 5000
+const MOST_FOR_MESSAGE = 10_000
+/** Where the page of a message is. No dashboard can have this name. */
+const COVER = 'cover.message'
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
@@ -68,14 +77,22 @@ const readManager = async (address: string) => {
   return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
 }
 
-type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void) => ReturnType<typeof openPage>
+type Page = ReturnType<typeof openPage>
+type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void) => Page
+type OpenCover = (screen: Screen, message: string, show: (picture: Picture) => void, say: (text: string) => void) => Page
+type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
-/** One screen: its page, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open) => {
+/** One screen: its page, a message that covers it, and the connection when there is one. */
+const openScreen = (first: Screen, open: Open, mail: Mail, openCover: OpenCover) => {
   let screen = first
   const say = (text: string) => log(screen.id, text)
+  /** What the screen has to show: `below`, the newest of the page, or that of the cover. */
   let picture: Picture | null = null
+  let below: Picture | null = null
+  let cover: Cover | null = null
+  /** Takes over when it has something to show. */
+  let coming: Cover | null = null
   let ink = newInk(screen.panel)
   let session = 0
   let socket: WebSocket | null = null
@@ -115,7 +132,11 @@ const openScreen = (first: Screen, open: Open) => {
     say('The screen does not say that it is done')
     socket?.terminate()
   }
-  const openIt = () => open(screen, (newest) => { picture = newest; update() }, say)
+  const show = (newest: Picture) => { picture = newest; update() }
+  const openIt = () => open(screen, (newest) => {
+    below = newest
+    if (!cover) show(newest)
+  }, say)
   let page = openIt()
   const reload = () => {
     page.close()
@@ -127,9 +148,33 @@ const openScreen = (first: Screen, open: Open) => {
     if (hand.is === 'pending') held = setTimeout(() => move(hold(hand)), hand.since + HOLD - performance.now())
     for (const act of next.acts) {
       if (act.kind === 'ended') say(`Touch: ${act.became}. At most ${act.most} at once, largest ${act.largest}, ${act.ms} ms`)
-      else page.act(act)
+      else top().act(act)
     }
   }
+  const top = () => cover?.page ?? page
+  /** The page below stays open and hears nothing. */
+  const take = (next: Cover | null) => {
+    move(cut(hand, performance.now()))
+    cover?.page.close()
+    cover = next
+    if (!next) show(below ?? blank(screen.panel))
+  }
+  const coverWith = (message: Message | null) => {
+    if ((coming ?? cover)?.message === message?.id) return
+    coming?.page.close()
+    coming = null
+    if (!message) return cover && take(null)
+    if (cover?.message === message.id) return
+    const next: Cover = { message: message.id, page: openCover(screen, message.id, (newest) => {
+      if (coming === next && !newest.equals(blank(screen.panel))) {
+        coming = null
+        take(next)
+      }
+      if (cover === next) show(newest)
+    }, (text) => say(`Message: ${text}`)) }
+    coming = next
+  }
+  mail.listen(() => coverWith(mail.covering()))
   const touch = (fingers: readonly Finger[]) => move(follow(hand, fingers, performance.now()))
 
   const ask = (from: WebSocket, strip: Area) => new Promise<ReadBack | null>((resolve) => {
@@ -187,16 +232,17 @@ const openScreen = (first: Screen, open: Open) => {
     touch,
     /** What the page looks like when it is asked, not when it last told us. */
     now: async () => {
-      const image = await page.contents()?.capturePage()
+      const image = await top().contents()?.capturePage()
       if (!image) throw new Error('The page is not open.')
       const { width, height } = screen.panel
       return pasteColours(screen.panel, blank(screen.panel), { x: 0, y: 0, width, height }, image.toBitmap())
     },
     /** Null while there is no page, or while it is still loading. What hangs for ever does not count for ever. */
     capture: async () => {
-      const contents = page.contents()
-      if (!contents || (page.isFresh() && contents.isLoading())) return null
-      return { colours: (await contents.capturePage()).toBitmap(), isFresh: page.isFresh() }
+      const { contents: contentsOf, isFresh } = top()
+      const contents = contentsOf()
+      if (coming || !contents || (isFresh() && contents.isLoading())) return null
+      return { colours: (await contents.capturePage()).toBitmap(), isFresh: isFresh() }
     },
     /** Goes on from the last picture when the screen was only gone for a while. */
     connect: (newest: WebSocket, nonce: Buffer, hello: Hello) => {
@@ -232,7 +278,8 @@ const openScreen = (first: Screen, open: Open) => {
       }
       if (said.kind === 'touch') touch(said.fingers)
       if (said.kind === 'read') answer(said)
-      if (said.kind === 'button') page.act({ kind: 'press', which: said.which })
+      if (said.kind === 'button' && !cover) page.act({ kind: 'press', which: said.which })
+      if (said.kind === 'button' && cover && said.which === 'green') mail.seen(cover.message)
       if (said.kind === 'status') {
         const { kind, ...status } = said
         lastStatus = status
@@ -275,10 +322,29 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, screens, pretend, things, rights }: Settings, file: string) => {
+export const serve = async ({ port, screens, pretend, messages, things, rights }: Settings, file: string) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights }
-  const home = openThings(things, log)
+  const everyScreen = pretend ? [...screens, pretend] : screens
+  const desk = openDesk(everyScreen.map(({ id, panel, every }) => ({ id, extra: panel.listens === 'always' ? 0 : every * 60_000 })), (text) => log('messages', text))
+  const senders = messages.apps.map(({ name, key, answer }) => ({ key, sender: webSender(name, answer) }))
+  for (const name of messages.from) if (!things.connections.has(name)) log('messages', `There is no connection "${name}".`)
+  const keepInTurn = oneAtATime()
+  const keptOf = (name: string) => {
+    try {
+      return secretIn(keptFileOf(file, name))
+    } catch {
+      return null
+    }
+  }
+  const postFor = (name: string): Post | undefined => (!messages.from.includes(name) ? undefined : {
+    screens: everyScreen.map(({ id, name }) => ({ id, name })),
+    kept: keptOf(name),
+    keep: (value) => keepInTurn(() => replace(keptFileOf(file, name), JSON.stringify(value), 0o600)),
+    send: (input, sender) => { desk.send({ name, ...sender }, input) },
+    withdraw: (tag) => desk.withdraw(name, tag),
+  })
+  const home = openThings(things, log, postFor)
   const store = openStore(resolve(dirname(file), 'dashboards'))
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
@@ -293,9 +359,12 @@ export const serve = async ({ port, screens, pretend, things, rights }: Settings
       say((error as Error).message)
       return home.only(() => new Map())
     }
-  })
-  const real = screens.map((screen) => openScreen(screen, open))
-  const pretended = pretend && openScreen(pretend, open)
+  }, desk.of(screen.id))
+  const openCover: OpenCover = ({ id, panel }, message, show, say) =>
+    openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
+  const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), openCover)
+  const real = screens.map(start)
+  const pretended = pretend && start(pretend)
   const all = pretended ? [...real, pretended] : real
   const live = real.filter(({ panel }) => panel.listens === 'always')
   const pictures = openPictures(real.filter((screen) => !live.includes(screen)), log)
@@ -311,6 +380,38 @@ export const serve = async ({ port, screens, pretend, things, rights }: Settings
       home.become(next.things, changed)
     },
   })
+  /** From any app on the network that has a key. */
+  const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
+    const problem = (code: number, text: string) => ({ code, body: { problem: text } })
+    const key = request.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
+    const known = senders.find((one) => holds(one.key, key))
+    if (!known) return problem(401, 'This needs the key of an app, as "Authorization: Bearer <key>".')
+    if (request.method !== 'POST') return problem(405, 'Send a message with POST.')
+    if (!(Number(request.headers['content-length']) <= MOST_FOR_MESSAGE)) return problem(413, `A message has at most ${MOST_FOR_MESSAGE} bytes.`)
+    const body = await text(request)
+    try {
+      return { code: 200, body: { id: desk.send(known.sender, parse(body)) } }
+    } catch (error) {
+      return problem(error instanceof TooMany ? 429 : 400, (error as Error).message)
+    }
+  }
+  /** The page of a message, its picture, and what someone pressed on it. */
+  const answerCover = async (request: IncomingMessage) => {
+    const { pathname, searchParams } = new URL(request.url!, 'http://localhost')
+    const [, id = '', what = ''] = pathname.match(/^\/([0-9a-f-]{36})(?:\/(picture|seen))?$/) ?? []
+    const message = desk.find(id)
+    const route = `${request.method} ${what}`
+    if (!message) return null
+    if (route === 'GET ') return { code: 200, type: 'text/html; charset=utf-8', body: coverPage(message, Number(searchParams.get('shades'))) }
+    if (route === 'POST seen') {
+      const pressed = new URLSearchParams(await text(request)).get('button')
+      desk.seen(id, message.buttons[Number(pressed ?? NaN)]?.id ?? null)
+      return { code: 204, type: 'text/plain', body: '' }
+    }
+    if (route !== 'GET picture') return null
+    const { type, bytes } = await desk.picture(id) ?? { type: TYPES['.svg'], bytes: NO_PICTURE }
+    return { code: 200, type, body: bytes }
+  }
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {
@@ -330,6 +431,14 @@ export const serve = async ({ port, screens, pretend, things, rights }: Settings
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
         const found = isRefused ? null : await store.file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
+      }
+      if (isLocal(request, port, [hostOf(COVER)])) {
+        const { code, type, body } = (isFromOtherPage ? null : await answerCover(request)) ?? { code: 404, type: 'text/plain', body: 'Not here' }
+        return answer(code, type, body, { 'content-security-policy': POLICY, 'x-content-type-options': 'nosniff' })
+      }
+      if (request.url === '/api/messages' && !isFromOtherPage) {
+        const { code, body } = await receive(request)
+        return answer(code, 'application/json', JSON.stringify(body))
       }
       if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
       if (request.url?.startsWith('/api/')) {

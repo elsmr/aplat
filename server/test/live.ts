@@ -208,6 +208,76 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   console.log('ok: another name changes only the name, and without a dashboard the url is back')
 }
 
+type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
+
+const messages = async (home: Awaited<ReturnType<typeof pretendHome>>, key: string, slowKey: string, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
+  const page = pageOf('pretend')
+  const inPage = (code: string) => page.mainFrame.executeJavaScript(code)
+  const touch = async (touches: Touch[]) => assert.equal((await fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify(touches) })).status, 200)
+  const finger = (x: number, y: number) => [{ id: 0, x, y, size: 20 }]
+  const press = (x: number, y: number) => touch([{ fingers: finger(x, y), ms: 0 }, { fingers: [], ms: 40 }])
+  const send = async (body: object, headers = {}) => {
+    const answer = await fetch(`http://127.0.0.1:${PORT}/api/messages`, { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${key}`, ...headers } })
+    return { code: answer.status, body: await answer.json() as { id?: string, problem?: string } }
+  }
+  const isPage = () => isSame(window, page)
+  await inPage(`started = performance.timeOrigin; felt = []; mail = []; home.messages.listen((all) => mail.push(all)); for (const type of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(type, () => felt.push(type)); 0`)
+  await until('the ink is the page before a message', isPage)
+  await touch([{ fingers: finger(300, 200), ms: 0 }])
+  await until('the finger is down', () => inPage('felt.length === 1'))
+  await until('the phones are there', () => ['all-screens', 'screen-pretend'].every((phone) => home.notify(phone, { message: 'clear_notification', data: { tag: 'door' } })))
+
+  const drawn = async (id: string) => Buffer.from(await (await fetch(`http://127.0.0.1:${PORT}/screens/${id}/page.png`)).arrayBuffer())
+  const [before, hall] = [await drawn('pretend'), await drawn('touched')]
+  const start = performance.now()
+  home.notify('screen-pretend', { title: 'Someone is at the door', message: 'Front door', data: { level: 'now', tag: 'door', camera: 'camera.door', actions: [{ action: 'SEEN', title: 'Seen' }] } })
+  await until('the message is there', async () => !(await drawn('pretend')).equals(before), 1000)
+  const took = Math.round(performance.now() - start)
+  await until('it is on the ink, which itself takes up to 840 ms', async () => !await isPage(), 2000)
+  await wait(700)
+  await touch([{ fingers: [], ms: 0 }])
+  await wait(600)
+  assert.ok(!await isPage(), 'letting go does not close it')
+  assert.deepEqual(await inPage('felt'), ['pointerdown', 'pointerup'])
+  await press(1560, 1220)
+  await until('the page is back', isPage, 2000)
+  await wait(100)
+  assert.deepEqual(home.events, [{ from: 'screen-pretend', type: 'fire_event', data: { event_type: 'mobile_app_notification_action', event_data: { action: 'SEEN', tag: 'door' } } }])
+  assert.deepEqual(await inPage('[felt.length, started === performance.timeOrigin, mail.at(-1)]'), [2, true, []])
+  assert.equal(pageOf('pretend'), page)
+  console.log(`ok: a message from Home Assistant covers the page after ${took} ms, a tap closes it, and the page below never knew`)
+
+  await send({ title: 'Water in the kitchen', level: 'now', screens: ['pretend', 'touched'] })
+  await until('both screens show it', async () => !await isPage() && !(await drawn('touched')).equals(hall))
+  await wait(700)
+  await press(300, 950)
+  await until('seen on one is seen on all', async () => await isPage() && (await drawn('touched')).equals(hall))
+
+  assert.deepEqual((await Promise.all([send({ title: 'x' }, { authorization: 'Bearer x' }), send({}), send({ title: 'x', text: 'x'.repeat(10_000) }), send({ title: 'x' }, { origin: 'http://elsewhere' }).catch(() => null)])).map((one) => one?.code), [401, 400, 413, undefined])
+  const { code, body: { id } } = await send({ title: 'Washing is done', text: '<b>Really</b>', screens: ['pretend'], buttons: [{ id: 'again', title: 'Again' }] })
+  assert.equal(code, 200)
+  await until('the page has the message', () => inPage(`mail.at(-1).length === 1`))
+  assert.deepEqual(await inPage('(({ id, title, text, hasMore }) => ({ id, title, text, hasMore }))(mail.at(-1)[0])'), { id, title: 'Washing is done', text: '<b>Really</b>', hasMore: true })
+  assert.ok(await isPage(), 'it covers nothing')
+  await inPage('home.messages.open(mail.at(-1)[0].id)')
+  await until('the page opened it', async () => !await isPage())
+  assert.deepEqual(await inPage('mail.at(-1)'), [])
+  window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+  await until('the button closes it', isPage)
+  await send({ title: 'Bins', screens: ['pretend'] })
+  await until('the bins are there', () => inPage('mail.at(-1).length === 1'))
+  await inPage('home.messages.seen(mail.at(-1)[0].id)')
+  await until('the bins are gone', () => inPage('mail.at(-1).length === 0'))
+  assert.deepEqual(await inPage('felt.length'), 2)
+
+  const fetched = () => fetch(`http://127.0.0.1:${PORT}/screens/shadow/picture.png?key=${slowKey}`)
+  await send({ title: 'Water in the kitchen', level: 'now', tag: 'leak', screens: ['shadow'] })
+  await until('the message is in the next picture, while its page still loads', async () => (await fetched()).status === 200)
+  await send({ title: 'Dry again', tag: 'leak', screens: ['shadow'] })
+  await until('the page is what counts again', async () => (await fetched()).status === 503)
+  console.log('ok: another app sends one too, a page shows, opens and closes them, and a screen that fetches gets them')
+}
+
 /** A second server, that starts with nothing at all. */
 const fromNothing = async (port: number) => {
   const home = await pretendHome()
@@ -268,6 +338,8 @@ const fromNothing = async (port: number) => {
   console.log(`ok: from no connections to a page that dims a lamp without a restart, in ${took} ms`)
 }
 
+const APP = randomBytes(32).toString('hex')
+
 const run = async () => {
   await new Promise<void>((resolve) => { pages.listen(PAGES, resolve) })
   const url = (path: string) => `http://127.0.0.1:${PAGES}/${path}`
@@ -291,7 +363,7 @@ const run = async () => {
   const file = `${folder}/screens.json`
   writeFileSync(file, JSON.stringify({
     port: PORT, screens: [touched, down, escape, away, small, slow, left, right].map((one) => ({ ...one, key: one.key.toString('hex') })),
-    pretend: { url: url('storm'), home: true }, connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
+    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
   }))
   const started = performance.now()
   const { screens, seen } = await serve(readSettings(readFileSync(file, 'utf8')), file)
@@ -330,8 +402,10 @@ const run = async () => {
   const [sent, chip] = [await pictureOf('pretend', 'sent'), await pictureOf('pretend', 'chip')]
   assert.ok(sent.bits!.equals(await canvasOf(window)) && chip.bits!.equals(sent.bits!))
   assert.equal(chip.different, '0')
-  await window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('#memory').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
+  const turnOver = () => window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('#memory').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
+  await turnOver()
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')
+  await turnOver()
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
   await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
   assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
@@ -363,6 +437,8 @@ const run = async () => {
     return [title, image.naturalWidth, ...failed]
   })()`), ['Soup', 1, 'This page does not have this picture.', ...Array(3).fill('This page may not do that.')])
   console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
+
+  await messages(home, APP, slow.key.toString('hex'), pageOf, window)
 
   for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
     let worst = 0

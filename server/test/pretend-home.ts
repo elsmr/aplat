@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { json } from 'node:stream/consumers'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 
 export const TOKEN = 'made-up-token'
+/** One black dot. */
+export const PHOTO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==', 'base64')
+const CHANNEL = 'mobile_app/push_notification_channel'
 type Message = { id: number, type: string, entity_ids?: string[], entity_id?: string, forecast_type?: string, access_token?: string } & Record<string, unknown>
 type State = { s: string, a: Record<string, unknown> }
 
@@ -24,8 +30,27 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   const mood = { isMute: options.isMute ?? false }
   const heard: Message[] = []
   const follows = new Map<WebSocket, Message[]>()
-  const server = new WebSocketServer({ port })
-  await new Promise((resolve) => { server.once('listening', resolve) })
+  /** The phones that signed in, by their secret id, and what they said. */
+  const phones = new Map<string, Record<string, unknown>>()
+  const events: unknown[] = []
+  const web = createServer(async (request, response) => {
+    const answer = (code: number, body: object | Buffer = {}) => response.writeHead(code, { 'content-type': Buffer.isBuffer(body) ? 'image/png' : 'application/json' }).end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
+    const said = request.method === 'POST' ? Object(await json(request)) : null
+    const hook = request.url!.match(/^\/api\/webhook\/(.+)$/)?.[1]
+    if (hook) {
+      if (phones.has(hook)) events.push({ from: phones.get(hook)!.device_id, ...said })
+      return answer(200)
+    }
+    if (request.headers.authorization !== `Bearer ${TOKEN}`) return answer(401)
+    if (request.url === '/api/camera_proxy/camera.door') return answer(200, PHOTO)
+    if (request.url !== '/api/mobile_app/registrations') return answer(404)
+    const id = randomUUID()
+    for (const [old, phone] of phones) if (phone.device_id === said.device_id) phones.delete(old)
+    phones.set(id, said)
+    answer(201, { webhook_id: id })
+  })
+  const server = new WebSocketServer({ server: web })
+  await new Promise<void>((resolve) => { web.listen(port, resolve) })
   const send = (socket: WebSocket, message: object) => socket.send(JSON.stringify(message))
   const event = (socket: WebSocket, id: number, content: unknown) => send(socket, { id, type: 'event', event: content })
 
@@ -56,6 +81,11 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       if (message.type === 'ping') return send(socket, { id: message.id, type: 'pong' })
       if (message.type === 'unsubscribe_events') follows.set(socket, follows.get(socket)!.filter(({ id }) => id !== message.subscription))
       const isKnown = message.type in results || message.type in first || ['unsubscribe_events', 'call_service'].includes(message.type)
+      if (message.type === CHANNEL) {
+        const isPhone = phones.has(String(message.webhook_id)) && !broken.has(CHANNEL)
+        if (isPhone) follows.get(socket)!.push(message)
+        return send(socket, { id: message.id, type: 'result', success: isPhone, ...(isPhone ? { result: null } : { error: { code: 'not_found', message: 'Webhook ID not found' } }) })
+      }
       if (broken.has(message.type) || !isKnown) return send(socket, { id: message.id, type: 'result', success: false, error: { code: 'not_found', message: 'not ready' } })
       send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.() ?? null })
       if (!(message.type in first)) return
@@ -67,6 +97,14 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
 
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    phones,
+    events,
+    /** Sends to a phone like an automation does. False when it does not listen. */
+    notify: (device: string, content: object) => {
+      const all = [...follows].flatMap(([socket, messages]) => messages.filter(({ type, webhook_id: hook }) => type === CHANNEL && phones.get(String(hook))?.device_id === device).map(({ id }) => ({ socket, id })))
+      for (const { socket, id } of all) event(socket, id, content)
+      return all.length > 0
+    },
     port: (server.address() as AddressInfo).port,
     heard,
     strange,
@@ -85,7 +123,9 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
     },
     stop: () => new Promise<void>((resolve) => {
       for (const socket of server.clients) socket.terminate()
-      server.close(() => resolve())
+      server.close()
+      web.close(() => resolve())
+      web.closeAllConnections()
     }),
   }
 }

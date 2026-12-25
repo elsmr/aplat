@@ -20,6 +20,8 @@ const PALM = 4
 const PALM_SIZE = 70
 /** Fingers that land this soon after a gesture or a drag still belong to it. */
 const QUIET = 150
+/** Before that, a finger was on its way to what was there before. The screen needs most of this time to change. */
+const COVERED = 500
 
 export type Finger = { id: number, x: number, y: number, size: number }
 export type Edge = 'left' | 'right' | 'top' | 'bottom'
@@ -202,6 +204,10 @@ export const hold = (hand: Hand): Next => {
 /** The hand is gone without a word, and nothing on the page may be clicked by that. */
 export const letGo = (hand: Hand, at: number): Next =>
   (hand.is === 'up' ? { hand, acts: [] } : { hand: noHand(hand.panel), acts: [...stop(hand), ended(hand, 'connection lost', at)] })
+
+/** Another page takes the place of this one. Fingers that are on the screen do nothing on either, and new ones only after `COVERED`. */
+export const cut = (hand: Hand, at: number): Next =>
+  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : { hand: { ...hand, is: 'over', became: 'cut off by another page', isTold: false }, acts: stop(hand) })
 
 /** Reads a list like [{"fingers": [{"id": 0, "x": 10, "y": 20, "size": 20}], "ms": 0}]. `ms` is the pause before each one. */
 export const readTouches = ({ width, height }: Size, json: string): { fingers: Finger[], ms: number }[] => {

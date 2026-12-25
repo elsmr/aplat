@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import { MOST_FOR_PICTURE } from '../../things/kinds.ts'
+import { bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Kind, Source, Thing } from '../../things/kinds.ts'
 import { itemsOf, mealsOf, recipeOf, rowsOf } from './translate.ts'
 import type { Row } from './translate.ts'
@@ -46,17 +46,6 @@ const budget = (most: number) => {
 const REASONS: ReadonlyMap<number, string> = new Map([
   [401, 'Norish does not accept the key.'], [404, 'Norish does not have this any more.'], [429, 'Norish wants fewer requests.'],
 ])
-
-const bytesOf = async ({ body }: Response) => {
-  const parts: Uint8Array[] = []
-  let size = 0
-  for await (const part of body ?? []) {
-    size += part.length
-    if (size > MOST_FOR_PICTURE) throw new Error('Norish sent too much.')
-    parts.push(part)
-  }
-  return Buffer.concat(parts)
-}
 
 /** A day here, like 2026-12-25. */
 const dayAfter = (days: number) => {
@@ -107,7 +96,7 @@ export const norish: Source<null> = {
         await answer.body?.cancel()
         throw new Error(REASONS.get(answer.status) ?? `Norish answered ${answer.status}.`, { cause: { seconds: Number(answer.headers.get('retry-after')) } })
       }
-      return { type: (answer.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), bytes: await bytesOf(answer) }
+      return { type: typeOf(answer), bytes: await bytesOf(answer) }
     }
     const api = async (path: string, how: Request): Promise<unknown> => {
       const { bytes } = await load(`/api/v1${path}`, how)

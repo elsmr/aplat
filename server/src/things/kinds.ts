@@ -97,6 +97,36 @@ export const rightsOf = (kind: Kind): readonly string[] => [...Object.keys(ACTIO
 /** What Chromium can show. Never an SVG, that can do more than show a picture. */
 export const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
 export const MOST_FOR_PICTURE = 5_000_000
+export const typeOf = ({ headers }: Response) => (headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+/** Stops as soon as it is more than a picture can be. */
+export const bytesOf = async ({ body }: Response) => {
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of body ?? []) {
+    size += part.length
+    if (size > MOST_FOR_PICTURE) throw new Error('This is too much to load.')
+    parts.push(part)
+  }
+  return Buffer.concat(parts)
+}
+
+export type Picture = { type: string, bytes: Buffer }
+/** What only the sender of a message knows how to do. `button` is null when it was only seen. */
+export type Sender = {
+  name: string
+  picture: (address: string) => Promise<Picture>
+  seen: (message: { id: string, title: string, tag: string | null }, button: string | null) => Promise<void>
+}
+/** What a connection gets that may send messages to screens. `src/messages/messages.ts` has what is in one. */
+export type Post = {
+  screens: readonly { id: string, name: string }[]
+  /** What it remembered with `keep`, also after a restart. Both treat it as a secret. */
+  kept: unknown
+  keep: (value: unknown) => Promise<void>
+  /** Fails with the reason when the message is refused. */
+  send: (input: unknown, sender: Omit<Sender, 'name'>) => void
+  withdraw: (tag: string) => void
+}
 
 /** Always everything that is wanted, never a part. `at` is the last moment at which this was right, null before the first time. */
 export type News = { isAway: boolean, at: Date | null, things: Readonly<Record<string, Thing>> }
@@ -107,7 +137,7 @@ export type Connection = {
   /** For what is too much to follow, like one recipe. */
   ask?: (id: string, question: string, value: unknown) => Promise<unknown>
   /** A picture that a thing or an answer named in a field `picture`. */
-  picture?: (id: string) => Promise<{ type: string, bytes: Buffer }>
+  picture?: (id: string) => Promise<Picture>
   /** Whether any page listens, at first none. A source that is asked again and again can be asked less while nobody does. */
   listening?: (isListening: boolean) => void
   /** Follows these from now on, at least one, without a gap for what it follows already. A source without this is opened again. */
@@ -131,6 +161,6 @@ export type Source<Settings = any> = {
   kindOf: (id: string) => Kind | null
   /** What there is to choose from, before anything is chosen. */
   list: (settings: Settings, secret: unknown) => Promise<{ id: string, kind: Kind, label: string }[]>
-  /** `secret` is what is in the file that the settings name in "access", or null. Errors never show it. */
-  open: (settings: Settings, secret: unknown, wanted: readonly string[], news: (news: News) => void, say: (text: string) => void) => Connection
+  /** `secret` is what is in the file that the settings name in "access", or null. Errors never show it. `post` is there when the owner lets this source send messages. */
+  open: (settings: Settings, secret: unknown, wanted: readonly string[], news: (news: News) => void, say: (text: string) => void, post?: Post) => Connection
 }

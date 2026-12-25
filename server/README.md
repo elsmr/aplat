@@ -19,6 +19,7 @@ pnpm start
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
+| `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 
 To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer.
 
@@ -155,6 +156,54 @@ img.src = await home.picture('dinners', recipe.picture)
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 
 `ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
+
+## Messages
+
+Home Assistant and other apps can send a message to all screens or to some. You say which:
+
+```json
+"messages": {
+  "from": ["house"],
+  "apps": { "camera": { "key": "<make one with: openssl rand -hex 32>", "answer": "http://192.168.0.5:8080/seen" } }
+}
+```
+
+- With `level` `now` it covers the whole screen, with its picture. After 60 seconds it becomes a line, like every message with `later`. On a screen that fetches it stays until the next picture has it.
+- The page below stays open and hears nothing. A message closes with one of its buttons, with Seen or the cross, or with the green button, and then it is gone on all screens.
+- A newer message with the same `tag` from the same sender takes its place. One that is older than 60 seconds when it arrives covers nothing. After a day it is gone, and all are gone after a restart of the server.
+- Each sender can send at most 10 in a minute, and at most 20 are open.
+
+**From Home Assistant**: name its connection in `from`. The server then signs in to it as a phone for each screen, and one for all. That makes a device in Home Assistant for each. The ids that it gets are secrets, in a file like `screens.json.house.messages`. An automation sends to `notify.mobile_app_kitchen_screen` or `notify.mobile_app_all_screens`:
+
+```yaml
+- action: notify.mobile_app_all_screens
+  continue_on_error: true
+  data:
+    title: Someone is at the door
+    message: Front door
+    data: { level: now, tag: door, camera: camera.door, actions: [{ action: SEEN, title: Seen }] }
+```
+
+What someone pressed comes back as the event `mobile_app_notification_action` with `action` and `tag`, as from a phone. Without a button of yours, `action` is `SEEN`. The message `clear_notification` with a `tag` removes one. While the server is away, Home Assistant does not keep messages for it.
+
+**From another app**: `POST http://<this computer>:4180/api/messages` with the header `Authorization: Bearer <key>` and
+
+```json
+{ "title": "Washing is done", "text": "", "level": "later", "tag": "washing", "screens": ["kitchen"], "at": "2026-12-25T18:00:00Z",
+  "picture": "http://192.168.0.5/photo.jpg", "buttons": [{ "id": "again", "title": "Remind me" }] }
+```
+
+Only `title` has to be there. The server loads the picture itself, at most 5 MB. It answers with the `id`, or with `{ "problem": "..." }`. When someone closes the message, it posts `{ id, tag, title, button }` to the `answer` in your settings, with `button` null for only seen. The key travels over your network unencrypted.
+
+A page with a home shows the lines itself:
+
+```js
+const stop = home.messages.listen((messages) => draw(messages)) // [{ id, title, text, at, hasMore }], the newest first
+home.messages.seen(id)
+home.messages.open(id) // shows it over the whole screen, with the picture and buttons when `hasMore`
+```
+
+A page never gets the buttons or the address of the picture: only a finger on our own page can press them. Show `title` and `text` as text, never as HTML.
 
 ## Test
 

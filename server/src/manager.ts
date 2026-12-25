@@ -26,14 +26,17 @@ type Parts = {
 }
 
 /** Whoever reads the file sees the old text or the new one, never a part. A new file needs a `mode`. */
-const replace = async (file: string, text: string, mode?: number) => {
+export const replace = async (file: string, text: string, mode?: number) => {
   const real = await realpath(file).catch(() => file)
   await rm(`${real}.new`, { force: true })
   await writeFile(`${real}.new`, text, { mode: mode ?? (await stat(real)).mode, flush: true })
   await rename(`${real}.new`, real)
 }
 
-const parse = (body: string): Record<string, unknown> => {
+/** What a connection that sends messages has to remember. Secret. */
+export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
+
+export const parse = (body: string): Record<string, unknown> => {
   try {
     return Object(JSON.parse(body))
   } catch {
@@ -171,7 +174,7 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
   const removeConnection = (name: string) => connectionsInTurn(async () => {
     const { usedBy, things: gone } = connection(name)
     await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
-    await rm(secretFileOf(name), { force: true })
+    await Promise.all([secretFileOf(name), keptFileOf(file, name)].map((one) => rm(one, { force: true })))
     return { things: gone, usedBy }
   })
 

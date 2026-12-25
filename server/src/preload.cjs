@@ -5,18 +5,28 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 const MOST_IN_A_SECOND = 200
-const listeners = new Set()
-let view = null
-let isAsked = false
 let second = { start: 0, count: 0 }
 
-/** Later and each on its own, so that one that fails does not stop the others. */
-const tell = (listener) => queueMicrotask(() => { if (listeners.has(listener)) listener.fn(view) })
-
-ipcRenderer.on('home', (_, newest) => {
-  view = newest
-  listeners.forEach(tell)
-})
+/** Gives a `listen` for what the server sends under this name. */
+const follow = (what) => {
+  const listeners = new Set()
+  let view = null
+  let isAsked = false
+  /** Later and each on its own, so that one that fails does not stop the others. */
+  const tell = (listener) => queueMicrotask(() => { if (listeners.has(listener)) listener.fn(view) })
+  ipcRenderer.on(what, (_, newest) => {
+    view = newest
+    listeners.forEach(tell)
+  })
+  return (fn) => {
+    const listener = { fn }
+    listeners.add(listener)
+    if (view) tell(listener)
+    if (!isAsked) ipcRenderer.send(`${what}:listen`)
+    isAsked = true
+    return () => { listeners.delete(listener) }
+  }
+}
 
 const isTooMuch = () => {
   const now = performance.now()
@@ -41,14 +51,7 @@ const answerOf = ({ answer, problem }) => {
 contextBridge.exposeInMainWorld('home', {
   version: 1,
   /** Calls `fn` with everything now, and again at every change. Returns a function that ends it. */
-  listen: (fn) => {
-    const listener = { fn }
-    listeners.add(listener)
-    if (view) tell(listener)
-    if (!isAsked) ipcRenderer.send('home:listen')
-    isAsked = true
-    return () => { listeners.delete(listener) }
-  },
+  listen: follow('home'),
   /** For example act('kitchen.counter', 'dim', 40). Ends when it is done, fails with the reason when that is not allowed or not possible. */
   act: async (name, what, value) => {
     const copy = small(value)
@@ -66,5 +69,19 @@ contextBridge.exposeInMainWorld('home', {
   picture: async (name, id) => {
     check(isShort(name) && isShort(id, 300))
     return answerOf(await ipcRenderer.invoke('home:picture', name, id))
+  },
+  messages: {
+    /** Calls `fn` with the messages for this screen, the newest first, and again at every change: { id, title, text, at, hasMore }. */
+    listen: follow('messages'),
+    /** Closes it on all screens. */
+    seen: (id) => {
+      check(isShort(id))
+      ipcRenderer.send('messages:seen', id)
+    },
+    /** Shows it over the whole screen, with its picture and buttons. */
+    open: (id) => {
+      check(isShort(id))
+      ipcRenderer.send('messages:open', id)
+    },
   },
 })

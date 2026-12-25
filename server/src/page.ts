@@ -3,6 +3,8 @@ import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
+import type { Mail } from './messages/desk.ts'
+import type { Line } from './messages/messages.ts'
 import type { Size } from './panels/panel.ts'
 import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
@@ -27,6 +29,9 @@ const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScr
 
 /** 1, 2, 4 and so on, at most 60 seconds. */
 const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
+
+// Every open page listens until the app stops, and a message is a page too.
+app.setMaxListeners(0)
 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 
@@ -60,8 +65,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `homeOf` is asked at every start what the page gets. */
-export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, homeOf: () => Promise<Home | null>) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `homeOf` is asked at every start what the page gets, and only with a home it gets the messages. */
+export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, homeOf: () => Promise<Home | null>, mail?: Mail) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -171,19 +176,27 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
         return false // A frame that just died throws at every question.
       }
     }
-    const tell = (view: View) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('home', view) }
+    const tell = (what: 'home' | 'messages', news: View | Line[]) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
     const refused = 'This page may not do that.'
     const visit = home.visit()
     let stop = () => {}
     page.ipc.on('home:listen', ({ senderFrame }) => {
       if (!isOurs(senderFrame)) return
       stop()
-      stop = visit.listen(tell)
+      stop = visit.listen((view) => tell('home', view))
     })
     page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : refused))
     page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value) : { problem: refused }))
     page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id) : { problem: refused }))
-    page.on('destroyed', () => stop())
+    let stopMail = () => {}
+    page.ipc.on('messages:listen', ({ senderFrame }) => {
+      if (!mail || !isOurs(senderFrame)) return
+      stopMail()
+      stopMail = mail.listen(() => tell('messages', mail.lines()))
+    })
+    page.ipc.on('messages:seen', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail?.seen(id) })
+    page.ipc.on('messages:open', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail?.open(id) })
+    page.on('destroyed', () => { stop(); stopMail() })
   }
 
   refuseEverything(own)

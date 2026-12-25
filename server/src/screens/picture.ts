@@ -43,7 +43,7 @@ export const inShades = ({ width, height, shades }: Pick<Panel, 'width' | 'heigh
   return { size, bits, pixels }
 }
 
-const holds = (key: Buffer, said: unknown) =>
+export const holds = (key: Buffer, said: unknown) =>
   typeof said === 'string' && /^[0-9a-f]{64}$/i.test(said) && timingSafeEqual(Buffer.from(said, 'hex'), key)
 
 /** What a device writes about itself, safe to show: without keys, on one line each. */
