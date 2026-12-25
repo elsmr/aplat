@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { panels } from '../src/panels/panel.ts'
-import { readSettings } from '../src/settings.ts'
+import { changeScreen, readSettings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
 const good = { id: 'kitchen', name: 'Kitchen', key, url: 'http://127.0.0.1/' }
@@ -10,7 +10,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), home: false, panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, home: false, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 }, kitchen: { kind: 'norish', access: 'norish.json' } }
@@ -40,6 +40,22 @@ test('a screen that fetches a picture says how often, how it hangs and which dev
   assert.throws(() => readSettings(text([{ ...small, mac: '94:a9:90:00:00:01' }, other])), /same "mac"/)
   assert.throws(() => readSettings(text([good, { ...good, id: 'hall' }])), /same key/)
   for (const one of Object.values(panels)) assert.ok(one.width % 8 === 0 && (one.listens === 'always' || one.height % 8 === 0))
+})
+
+test('a screen shows a dashboard or a url, and only what was asked is changed in the file', () => {
+  const connections = { house: { kind: 'home-assistant', access: 'home.json' } }
+  const things = { counter: { from: 'house', id: 'light.a' } }
+  const before = text([good, { ...good, id: 'hall', key: 'cd'.repeat(32), url: undefined, dashboard: 'clock' }], { connections, things, dashboards: { clock: { lamp: { thing: 'counter', can: ['dim'] } } }, pretend: 'https://example.org/', mine: 1 })
+  assert.deepEqual([...readSettings(before).rights], [['clock', new Map([['lamp', { thing: 'counter', can: ['dim'] }]])]])
+  assert.deepEqual(readSettings(before).screens.map(({ dashboard, url }) => [dashboard, url]), [[null, good.url], ['clock', null]])
+  const after = changeScreen(changeScreen(before, 'kitchen', { dashboard: 'clock', name: 'Cook' }), 'pretend', { dashboard: 'clock' })
+  const { screens, ...more } = JSON.parse(before)
+  assert.deepEqual(JSON.parse(after), { ...more, pretend: { url: 'https://example.org/', dashboard: 'clock' }, screens: [{ ...good, name: 'Cook', dashboard: 'clock' }, screens[1]] })
+  assert.deepEqual(JSON.parse(changeScreen(after, 'kitchen', { dashboard: null })).screens[0], { ...good, name: 'Cook' })
+  assert.throws(() => readSettings(changeScreen(before, 'hall', { dashboard: null })), /Give screen "hall" a "dashboard" or a "url"/)
+  assert.throws(() => changeScreen(before, 'nobody', { name: 'x' }), /no screen "nobody"/)
+  for (const wrong of [{ '../x': {} }, { clock: { lamp: { thing: 'other' } } }, { clock: { lamp: 'counter' } }, { clock: { lamp: { thing: 'counter', can: 'dim' } } }]) assert.throws(() => readSettings(text([], { connections, things, dashboards: wrong })), /dashboard/)
+  for (const dashboard of ['../x', 'Clock', '', 'xn--a', null]) assert.throws(() => readSettings(text([{ ...good, dashboard }])), /name of a folder/)
 })
 
 test('mistakes are explained without showing the key', () => {

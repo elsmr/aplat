@@ -57,6 +57,9 @@ export type Kind = keyof Fields
 type Common = { label: string | null, isThere: boolean, oldSince: string | null }
 export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 
+/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. */
+export type Need = { kind: Kind, can: readonly string[], optional: boolean }
+
 export type Value = boolean | number | { item: string, done: boolean }
 type Action = {
   /** The value for the source, or null when it makes no sense. */
@@ -87,6 +90,9 @@ export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Action>>>> =
 export const QUESTIONS: Readonly<Partial<Record<Kind, Readonly<Record<string, (value: unknown) => string | null>>>>> = {
   meals: { recipe: (value) => (isId(value) ? value : null) },
 }
+
+/** Every word that can be in "can" for a kind. */
+export const rightsOf = (kind: Kind): readonly string[] => [...Object.keys(ACTIONS[kind]), ...Object.keys(QUESTIONS[kind] ?? {})]
 
 /** What Chromium can show. Never an SVG, that can do more than show a picture. */
 export const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']

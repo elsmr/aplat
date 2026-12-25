@@ -1,5 +1,5 @@
-import { ACTIONS, QUESTIONS } from './kinds.ts'
-import type { Kind, News, Source, Value } from './kinds.ts'
+import { ACTIONS, QUESTIONS, rightsOf } from './kinds.ts'
+import type { Kind, Need, News, Source, Value } from './kinds.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: a source often cannot limit what we may do. */
 export type Allowed = ReadonlyMap<string, { from: string, id: string, kind: Kind, can: readonly string[] }>
@@ -20,10 +20,35 @@ export const readAllowed = (json: unknown, connections: ReadonlyMap<string, { so
     need(typeof id === 'string' && id, `"${name}" needs the "id" of one thing in "${from}".`)
     const kind = source.kindOf(id)
     if (!kind) throw new Error(`"${name}" is not allowed: a page can never have "${id}" from ${source.kind}.`)
-    const possible = [...Object.keys(ACTIONS[kind]), ...Object.keys(QUESTIONS[kind] ?? {})]
+    const possible = rightsOf(kind)
     need(Array.isArray(can) && can.every((what) => possible.includes(what)), `"${name}" can only have in "can": ${possible.join(', ') || 'nothing'}.`)
     return [name, { from, id, kind, can: [...can] }] as const
   }))
+}
+
+/** What the owner chose for one need of a dashboard: the thing, and what the dashboard may do with it. */
+export type Right = { thing: string, can: readonly string[] }
+
+/**
+ * What a dashboard gets for its needs, by its own names. It never gets more than it asks for, than the owner gave it, or than the thing allows.
+ * So a dashboard that starts to ask for more has to wait for the owner.
+ */
+export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyMap<string, Right>, allowed: Allowed) => {
+  const all = Object.entries(needs).map(([name, { kind, can, optional }]) => {
+    const right = rights.get(name)
+    const thing = allowed.get(right?.thing ?? '')
+    const [forbidden, waiting] = [thing, right].map((one) => can.filter((what) => !one?.can.includes(what)))
+    const problem = !thing ? (optional ? null : 'Not connected to a thing.')
+      : thing.kind !== kind ? `Connected to a ${thing.kind}, but this must be a ${kind}.`
+      : forbidden.length ? `The thing does not allow: ${forbidden.join(', ')}.`
+      : waiting.length ? `Waits for you to allow: ${waiting.join(', ')}.` : null
+    const given = can.filter((what) => thing?.can.includes(what) && right?.can.includes(what))
+    return { name, kind, can, optional, thing: right?.thing ?? null, problem, given: thing?.kind === kind ? { ...thing, can: given } : null }
+  })
+  return {
+    allowed: new Map(all.flatMap(({ name, given }) => (given ? [[name, given] as const] : []))) as Allowed,
+    needs: all.map(({ given, ...need }) => need),
+  }
 }
 
 /** The earliest moment, or null when there is none. */

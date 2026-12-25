@@ -83,20 +83,17 @@ const answered = async <T>(work: () => Promise<T>): Promise<Answer<T>> => {
 }
 
 export type Things = ReturnType<typeof openThings>
+export type Home = Pick<Things, 'visit' | 'act'>
 
 /** All things for all pages: what they may see, and what they may change. */
 export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, say: (who: string, text: string) => void) => {
-  const listeners = new Set<(view: View) => void>()
+  const listeners = new Set<() => void>()
   let news: ReadonlyMap<string, News> = new Map()
-  let view = viewOf(allowed, news, mayChange)
   let soon: NodeJS.Timeout | undefined
 
   const tell = () => {
     soon = undefined
-    const next = viewOf(allowed, news, mayChange)
-    if (JSON.stringify(next) === JSON.stringify(view)) return
-    view = next
-    for (const listener of listeners) listener(view)
+    for (const listener of listeners) listener()
   }
 
   const open = (name: string, { source, settings, access }: Configured): Connection | null => {
@@ -123,8 +120,8 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
   }
   const tellListening = (isListening: boolean) => opened.forEach((connection) => connection?.listening?.(isListening))
 
-  return {
-    now: () => view,
+  const pagesWith = (allowed: Allowed) => ({
+    now: () => viewOf(allowed, news, mayChange),
     /** For one page. It can load only the pictures that something it got has named. */
     visit: () => {
       const named = new Set<string>()
@@ -135,13 +132,18 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
       return {
         /** Calls the listener now and at every change. Returns a function that ends it. */
         listen: (listener: (view: View) => void) => {
-          const hear = (newest: View) => {
+          let last = ''
+          const hear = () => {
+            const newest = viewOf(allowed, news, mayChange)
+            const text = JSON.stringify(newest)
+            if (text === last) return
+            last = text
             for (const [name, thing] of Object.entries(newest.things)) remember(name, thing)
             listener(newest)
           }
           listeners.add(hear)
           if (listeners.size === 1) tellListening(true)
-          hear(view)
+          hear()
           return () => { if (listeners.delete(hear) && !listeners.size) tellListening(false) }
         },
         ask: (name: unknown, question: unknown, value: unknown) => answered(async () => {
@@ -183,5 +185,6 @@ export const openThings = ({ connections, allowed, mayChange }: ThingsSettings, 
         return reasonOf(error)
       }
     },
-  }
+  })
+  return { ...pagesWith(allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith }
 }

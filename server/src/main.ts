@@ -39,7 +39,7 @@ process.on('uncaughtException', (error) => {
 
 try {
   const settings = load()
-  app.whenReady().then(() => serve(settings)).catch(fail)
+  app.whenReady().then(() => serve(settings, file)).catch(fail)
 } catch (error) {
   fail(error as Error)
 }

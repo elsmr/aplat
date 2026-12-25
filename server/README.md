@@ -15,11 +15,12 @@ pnpm start
 | Setting | What it is |
 |---|---|
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
-| `screens` | one entry per screen: `id`, `name`, `key` and `url` of its page. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
+| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard` or `url` for what it shows. With both it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
+| `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 
-Restart the server after a change. `pnpm start <file>` reads the settings from another file.
+Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 
 ## Without a device
 
@@ -61,6 +62,37 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 
+## Dashboards
+
+A dashboard is a folder in `dashboards/`, next to the settings. The server makes that folder and keeps it in git: every save is a commit. A dashboard has an `index.html`, any other files, and a `dashboard.json` with its name and what it needs, in its own words:
+
+```json
+{ "name": "Kitchen", "needs": { "lamp": { "kind": "light", "can": ["dim"] } } }
+```
+
+You choose in the settings which of the `things` below it gets for that. After a change here, restart the server:
+
+```json
+"dashboards": { "kitchen": { "lamp": { "thing": "kitchen.counter", "can": ["dim"] } } }
+```
+
+It never gets more than it asks for, than you give it here, or than the thing has in `can`. So a dashboard that later asks for more has to wait for you. A need with `"optional": true` is no problem while it is not connected. What else is not connected is in the log and in the list of dashboards, and the page does not see it. `"home"` of a screen is only for a `url`.
+
+Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
+
+These commands work only on the computer that runs the server. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
+
+| Command | What it does |
+|---|---|
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus` |
+| `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `needs` with the `problem` of each, and `problem` when it cannot be shown |
+| `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
+| `GET /api/dashboards/<id>/versions` | all versions, the newest first |
+| `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
+
+What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
+
 ## Things
 
 Pages can show and change things from one or more connections. They only know the short names in `things`:
@@ -84,7 +116,7 @@ Pages can show and change things from one or more connections. They only know th
 - **`open-meteo`**: weather without a key, for the place that you give. Its only `id` is `weather`.
 - **`norish`**: put `{ "url": "https://norish.example.com", "key": "..." }` in a file outside git and name it in `access`. Make the key in Norish, in the account settings under API keys. The `id`s are `groceries` and `meals`, the planned meals of today and the six days after it. Groceries are at most 15 seconds old while a page listens, meals 5 minutes.
 
-Add `"home": true` to each screen whose page may use the things. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
+Add `"home": true` to each screen whose `url` may use the things. A dashboard gets what you connect to it, see above. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 
 Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, lists and meals, and change only lights and lists. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scenes, scripts, cameras and people cannot be in the list, and a garage door is never shown.
 
