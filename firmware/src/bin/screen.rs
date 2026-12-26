@@ -8,7 +8,7 @@ use core::{
 };
 
 use e1003::{
-    board::{Board, COMMAND_CLOCK, Controls, Result, bus, still_alive},
+    board::{Board, COMMAND_CLOCK, Controls, Result, Thermometer, bus, still_alive},
     charger::{self, Meter},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Frames, Lost, Session},
@@ -69,6 +69,7 @@ const COPY_WITHIN: Duration = Duration::from_secs(2);
 /// Between looks at the charger. What it says counts when it says it twice.
 const POWER_PAUSE: Duration = Duration::from_secs(3);
 const BATTERY_EVERY: Duration = Duration::from_secs(60);
+const TEMPERATURE_EVERY: Duration = Duration::from_secs(60);
 
 /// Moving ink takes so much current that the voltage of the battery drops.
 static IS_CHANGING: AtomicBool = AtomicBool::new(true);
@@ -84,6 +85,8 @@ enum News {
     Touched,
     Connected,
     Lost(Trouble),
+    /// Of the room in °C, missing if it cannot be measured.
+    Temperature(Option<f32>),
 }
 
 #[esp_hal::main]
@@ -132,6 +135,7 @@ async fn main(spawner: Spawner) -> ! {
         touch,
     } = controls;
     spawner.spawn(watch_buttons([left, right, green], timers.wdt).expect("started once"));
+    spawner.spawn(watch_temperature(radio.thermometer).expect("started once"));
     if let Some(touch) = touch {
         spawner.spawn(watch_touch(touch).expect("started once"));
     }
@@ -253,6 +257,7 @@ async fn try_to_show(
             }
             Either3::First(_) => Timer::at(look).await,
             Either3::Second(News::Touched) => page.wake()?,
+            Either3::Second(News::Temperature(celsius)) => page.set_temperature(celsius),
             Either3::Second(News::Connected) => trouble = None,
             Either3::Second(News::Lost(now)) => {
                 if trouble.is_none() {
@@ -342,6 +347,16 @@ async fn watch_buttons(mut buttons: [Input<'static>; 3], mut watchdog: Wdt<TIMG0
         were_down = array::from_fn(|which| {
             are_down[which] && (were_down[which] || report(ToServer::Button(which as u8)))
         });
+    }
+}
+
+#[embassy_executor::task]
+async fn watch_temperature(thermometer: Thermometer) {
+    loop {
+        Timer::after(TEMPERATURE_EVERY).await;
+        thermometer.ask();
+        Timer::after_millis(Thermometer::TAKES_MS.into()).await;
+        NEWS.send(News::Temperature(thermometer.answer())).await;
     }
 }
 
