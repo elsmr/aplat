@@ -1,0 +1,57 @@
+# Pages for e-ink
+
+Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/blocks.js` the blocks: read the comment of each block you use. `kit/examples/` has eight whole pages.
+**(not tried)**: reckoned, or from others. Nobody has looked at it on the device yet.
+
+## First
+
+1. **One thing leads**, large enough to see from the door. Two or three things follow. The rest does not go on the page.
+2. **At most one black area**: what leads, or what needs someone now. Buttons do not count.
+3. **Never scroll.** What does not fit is left out, and the page says how much: "3 more". `list`, `timeline` and `days` do this.
+4. A page stands on any screen. Set the layout for `[data-shape=wide]`, `low` (7.5 inch) and `tall`, and look at all three.
+
+## Text
+
+| Read from | Smallest text | In the kit |
+|---|---|---|
+| Arm's length, 0.5 m | 4 mm, never less | `small` |
+| Standing before it, 0.65 m | 5.5 mm | normal text |
+| 1 m | 8.4 mm | `:root { --metres: 1 }`, all sizes follow |
+| 2 m | 13.4 mm, better 17 | `h1` with `--metres: 1`, or `number` |
+
+- This is the size of the font. It comes from 16 to 21 arc minutes for a capital **(not tried)**.
+- Sizes only in `em` or `calc(5 * var(--mm))`. Never in pixels: they are 0.11 mm on one screen and 0.2 on another.
+- Weight 500 for text, 650 for what matters. Thin letters break up in black and white. About 28 letters fit on a line of a 6 inch screen, 55 on 7.5 inch.
+
+## Black, white and grey
+
+- Text is black on white, or white on black. **Never grey text**: with two shades everything lighter than the middle disappears. Quiet text is smaller, not lighter.
+- Grey is only for photos, and only where `screen.shades` is 16. `picture` makes a photo of dots on the others, so give it the photo as it is.
+- No shadows, see-through colours, gradients or blur. Lines of `var(--line)`; a thinner one can vanish.
+- Two series in one chart differ in form, not in shade: a full shape, a line, open bars.
+- How dark a photo of dots looks on the panel is a guess (`GAMMA` in `picture.js`) **(not tried)**.
+
+## Change
+
+- The panel shows about three changes a second, and each leaves a trace. A page that changes once a minute is lively enough.
+- **No motion**: no transitions, spinners, seconds or moving text. Something new is there at once.
+- Keep things in their place: rows of the same height, digits of the same width. Then little changes and little is redrawn.
+- **Where `screen.isLive` is false, the screen fetches a picture every 15 minutes or so.** No clock there and no "in 12 minutes": say the day, and "leave at 08:10".
+- Ask as seldom as the data changes: doors 30 to 60 seconds, a calendar 300, prices and weather 1800.
+
+## Touch
+
+- Use `button`, or `does` in a `list`. They draw nothing, or only text, where `screen.touch` is false. The page must make sense without them.
+- At least 12 mm high for a row and 14 for a button, 3 mm between buttons, 20 for what is pressed with wet hands. The kit does the first two.
+- A pressed button turns black at once and stays so until it is done. The word says what happens: "Play", not "OK". No swiping as the only way.
+
+## Little space
+
+In this order: leave out the second line, then the least important block, then show fewer rows. **Never make the text smaller.** On a `tall` screen a table becomes a list.
+
+## True
+
+- Every block gets `from`, the answer it is made of. Then it says "from 10:40" when that is old, and why when there is none. A wrong time is worse than none.
+- Check `answer?.` before you use it, and what stands there when a list is empty: "Nothing planned", not a blank.
+- `sample.json` has true-looking answers, with long names, and `at`, the moment they belong to.
+- Look at the pictures before you say that it is done. What do I see first? What would nobody miss?

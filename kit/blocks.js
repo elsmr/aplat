@@ -1,0 +1,132 @@
+/**
+ * The blocks for e-ink pages. Each is a function that gives `html`, so blocks go into each other and into your own.
+ *
+ * Every block takes `from`: the answer its data came from, or a list of them, as `page` gives them to `draw`. While there is
+ * none the block keeps its place empty, a broken one says why, and an old one says since when. So write `plan.answer?.map(...)`
+ * and leave the rest to the block.
+ */
+import { busy, clockOf, dayOf, html, icon, momentOf, screen } from './page.js'
+
+export { call, clockOf, dateOf, dayOf, html, icon, momentOf, page, plural, screen } from './page.js'
+export { strengthOf } from './picture.js'
+
+const lost = ({ problem, source }) => html`<p class="lost" data-source="${source}">${icon('circle-alert')}<span>${problem}</span></p>`
+const old = ({ age, source }) => html`<p class="old" data-source="${source}">${icon('history')}<span>${age}</span></p>`
+/** `draw` runs only when all answers are there. */
+const block = (kind, from, draw) => {
+  const all = [from].flat().filter(Boolean)
+  const missing = all.filter(({ answer }) => answer === null)
+  return html`<div class="${kind}">${missing.length ? missing.filter(({ problem }) => problem).slice(0, 1).map(lost) : [draw(), all.filter(({ age }) => age).map(old)]}</div>`
+}
+
+const WIDTHS = { ':': 0.3, '.': 0.3, ',': 0.3, ' ': 0.25, '-': 0.45, '°': 0.42, W: 0.95, M: 0.85, i: 0.28, r: 0.4, t: 0.38 }
+/**
+ * One number or time that leads the page, or one of two or three next to each other.
+ * `{ value, unit, before, after, isGiant, from }`: `value` is short text or a number, `unit` stands small behind it, `before` and `after` are lines around it.
+ * Without a value it draws a dash. `isGiant` makes it as large as its place in the grid, for a clock that is read from across the room.
+ */
+export const number = ({ value, unit, before, after, isGiant, from }) => block(`number ${isGiant ? 'giant' : ''}`, from, () => {
+  if (value == null) return html`${before && html`<p>${before}</p>`}<div class="value">–</div>${after && html`<p>${after}</p>`}`
+  const ems = [...String(value)].reduce((sum, one) => sum + (WIDTHS[one] ?? 0.62), 0)
+  return html`${before && html`<p>${before}</p>`}<div class="value"><strong style="--ems:${ems.toFixed(2)}">${value}${unit && html`<small>${unit}</small>`}</strong></div>${after && html`<p>${after}</p>`}`
+})
+
+const tick = (isDone) => html`<i class="tick">${isDone && icon('check')}</i>`
+/**
+ * Things below each other. Shows as many as fit, and how many more there are.
+ * `items`: `{ text, about, end, sign, isDone, does, value }`. `about` is a second line, `end` stands at the right, `sign` is an icon.
+ * With `isDone` true or false each has a box to tick. `does` makes the row a button, only where one can touch.
+ * `empty` is what it says when there are none. `isCounted` when the page itself says how many there are, then the list does not.
+ */
+export const list = ({ items = [], empty = 'Nothing', isCounted, from }) => block('list', from, () => (items.length
+  ? html`<ul data-fit="${isCounted && 'counted'}">${items.map(({ text, about, end, sign, isDone, does, value }) => {
+    const inside = html`${isDone !== undefined && tick(isDone)}${sign && icon(sign)}<span class="${isDone && 'done'}">${text}${about && html`<small>${about}</small>`}</span>${end && html`<b>${end}</b>`}`
+    return does && screen.touch ? html`<li><button class="row" ${pressing(does, value)} aria-pressed="${isDone === true}">${inside}</button></li>` : html`<li class="row">${inside}</li>`
+  })}</ul>` : html`<p>${empty}</p>`))
+
+/**
+ * What happens when, the first on top. Shows as many as fit.
+ * `items`: `{ at, text, about }`, with `at` a moment, or text like `All day`. What is before `now` gets a full dot.
+ */
+export const timeline = ({ items = [], now, empty = 'Nothing planned', from }) => block('timeline', from, () => (items.length
+  ? html`<ol data-fit>${items.map(({ at, text, about }) => {
+    const moment = momentOf(at)
+    const isTime = !Number.isNaN(moment.getTime())
+    return html`<li class="${isTime && now && moment <= now && 'past'}"><time>${isTime ? clockOf(moment) : at}</time><i></i><span>${text}${about && html`<small>${about}</small>`}</span></li>`
+  })}</ol>` : html`<p>${empty}</p>`))
+
+/** In millimetres: what a word needs, and what goes to names and edges. */
+const DAY = 23
+const AROUND = 34
+const FEWEST = 5
+/**
+ * The days next to each other with a row for each person or thing. Where fewer than five days fit it puts the days below each other. Needs the whole width.
+ * `rows`: `{ name, items: [{ day: '2026-12-26', text, about }] }`. `first` is the first day, `most` how many at most.
+ */
+export const days = ({ rows = [], first, now = first, most = 7, from }) => block('days', from, () => {
+  const count = Math.min(most, Math.floor((screen.across - AROUND) / DAY))
+  const isTable = count >= Math.min(most, FEWEST)
+  const all = Array.from({ length: isTable ? count : most }, (_, later) => dayOf(first, later))
+  const name = (day) => momentOf(day).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })
+  const today = (day) => day === dayOf(now) && 'today'
+  const on = ({ items }, day) => items.filter((one) => one.day === day)
+  if (isTable) {
+    return html`<div class="table" style="--days:${count};--rows:${rows.length}"><span></span>${all.map((day) => html`<b class="day ${today(day)}">${name(day)}</b>`)}
+      ${rows.map((row, i) => html`<b>${row.name}</b>${all.map((day) => html`<ul class="${today(day)} ${i === rows.length - 1 && 'last'}" data-fit>${on(row, day).map(({ text, about }) => html`<li>${text}${about && html`<small>${about}</small>`}</li>`)}</ul>`)}`)}</div>`
+  }
+  return html`<ol data-fit>${all.map((day) => {
+    const what = rows.flatMap((row) => on(row, day).map(({ text, about }) => html`<b>${row.name}</b> ${text}${about && ` ${about}`}`))
+    return html`<li><b class="day ${today(day)}">${name(day)}</b><div>${what.length ? what.map((one) => html`<p>${one}</p>`) : 'Nothing'}</div></li>`
+  })}</ol>`
+})
+
+const HOUR = 3_600_000
+/** Two points further apart than this have a hole between them. */
+const HOLE = 1.5 * HOUR
+/**
+ * What happened over some hours, and what comes.
+ * `start` and `end` are the moments at the edges, `now` gets a line. `area` is one full black shape and `line` a line over it: `{ name, points: [{ at, value }] }`, on the same scale.
+ * `bars` have a scale of their own, for something else that is still to come: `{ name, items: [{ at, value, isOn }] }`, one for each hour, black when `isOn`.
+ */
+export const chart = ({ start, end, now, area, line, bars, from }) => block('chart', from, () => {
+  const [first, last] = [momentOf(start).getTime(), momentOf(end).getTime()]
+  const x = (at) => ((momentOf(at).getTime() - first) / (last - first) * 1000)
+  const known = (points = []) => points.map(({ at, value }) => ({ at: momentOf(at).getTime(), value: Number(value ?? NaN) })).filter(({ at, value }) => Number.isFinite(value) && at >= first && at <= last)
+  const runs = (points) => points.reduce((made, one) => (made.length && one.at - made.at(-1).at(-1).at <= HOLE ? [...made.slice(0, -1), [...made.at(-1), one]] : [...made, [one]]), [])
+  const [shape, stroke] = [known(area?.points), known(line?.points)]
+  const most = Math.max(...[...shape, ...stroke].map(({ value }) => value), 0) || 1
+  const y = (value) => 400 - Math.max(0, value) / most * 390
+  const path = (points) => points.map(({ at, value }, i) => `${i ? 'L' : 'M'}${x(at).toFixed(1)} ${y(value).toFixed(1)}`).join('')
+  const dearest = Math.max(...(bars?.items ?? []).map(({ value }) => value), 0) || 1
+  const hours = Array.from({ length: Math.round((last - first) / HOUR) + 1 }, (_, i) => new Date(first + i * HOUR)).filter((at) => at.getHours() % 6 === 0)
+  const isEmpty = !shape.length && !stroke.length && !bars?.items.length
+  return html`<p class="keys">${area && html`<span><i class="area"></i>${area.name}</span>`}${line && html`<span><i class="line"></i>${line.name}</span>`}${bars && html`<span><i class="bar"></i>${bars.name}</span>`}</p>
+    <div class="plot">${isEmpty && html`<p>Nothing measured yet</p>`}<svg viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+      ${bars?.items.map(({ at, value, isOn }) => { const tall = Math.max(8, Math.max(0, value) / dearest * 300); return html`<rect class="${isOn ? 'on' : ''}" x="${(x(at) + 3).toFixed(1)}" y="${(400 - tall).toFixed(1)}" width="${(HOUR / (last - first) * 1000 - 6).toFixed(1)}" height="${tall.toFixed(1)}"/>` })}
+      ${runs(shape).map((run) => html`<path class="area" d="${path(run)}L${x(run.at(-1).at).toFixed(1)} 400L${x(run[0].at).toFixed(1)} 400Z"/>`)}
+      ${runs(stroke).map((run) => html`<path class="line" d="${path(run)}"/>`)}
+    </svg>${now && !isEmpty && html`<i class="now" style="left:${(x(now) / 10).toFixed(2)}%"></i>`}</div>
+    <p class="hours">${hours.map((at) => html`<span style="left:${(x(at) / 10).toFixed(2)}%">${at.getHours()}</span>`)}</p>`
+})
+
+/**
+ * A photo or drawing that fills its place, made ready for the ink. `src` is a file of the page or a `data:` address from an answer, null while there is none.
+ * `alt` says what is on it, and stands there when it does not load.
+ */
+export const picture = ({ src, alt = 'No picture', from }) => block('picture', from, () => html`<figure class="${!src && 'gone'}" data-alt="${alt}">${src && html`<canvas data-picture="${src}" role="img" aria-label="${alt}"></canvas>`}</figure>`)
+
+const pressing = (does, value) => html`data-does="${does}" ${value !== undefined && html`data-value="${value}"`} aria-busy="${busy.includes(`${does} ${value ?? ''}`)}"`
+/**
+ * Something to touch. Draws nothing on a screen without touch, so the page has to make sense without it.
+ * `does` is a name in `does` of `page`, `value` goes along as text. `isMain` is black, `isOn` is for one that stays on.
+ */
+export const button = ({ text, sign, does, value, isMain, isOn }) => screen.touch && html`<button class="${isMain && 'main'}" ${pressing(does, value)} ${isOn !== undefined && html`aria-pressed="${isOn}"`}>${sign && icon(sign)}${text}</button>`
+
+/**
+ * What needs someone, in the one black area of the page. `isQuiet` is for a remark: one line without the black.
+ * `{ title, text, sign, button, isQuiet, from }`. Without a `title` it draws nothing, so nothing is said when nothing is wrong.
+ */
+export const notice = ({ title, text, sign, button: touch, isQuiet, from }) => {
+  const isLost = [from].flat().some((one) => one?.answer === null)
+  return (title || isLost) && block(`notice ${isQuiet || isLost ? 'quiet' : 'black'}`, from, () => html`${sign && icon(sign)}<div><strong>${title}</strong>${text && html`<p>${text}</p>`}</div>${touch}`)
+}
