@@ -49,10 +49,15 @@ export const pretendNorish = async () => {
     const answer = ((): [number, unknown] => {
       if (request.headers['x-api-key'] !== KEY) return [401, { message: 'Missing or invalid API credentials' }]
       if (mood.status) return [mood.status, {}]
+      if (path === '/groceries' && request.method === 'POST') {
+        data.groceries = [...data.groceries, grocery(4, JSON.parse(Buffer.concat(chunks).toString()).name)]
+        return [200, data.groceries.slice(-1)]
+      }
       if (path === '/groceries') return [200, data.groceries]
       if (path === '/stores') return [200, data.stores]
       if (path.startsWith('/planned-recipes?')) return [200, data.planned]
       if (path === `/recipes/${uuid(50)}`) return [200, data.recipe]
+      if (path === '/recipes/search') return [200, { recipes: [data.recipe], total: 1 }]
       const [, id, what] = /^\/groceries\/([^/]+)\/(done|undone)$/.exec(path) ?? []
       if (!id || request.method !== 'PATCH') return [404, { message: 'Not found' }]
       mood.before()

@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import { bytesOf, typeOf } from '../../things/kinds.ts'
+import { PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Kind, Source, Thing } from '../../things/kinds.ts'
+import { OFFERS } from './actions.ts'
 import { itemsOf, mealsOf, recipeOf, rowsOf } from './translate.ts'
 import type { Row } from './translate.ts'
 
@@ -53,7 +54,7 @@ const dayAfter = (days: number) => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toLocaleDateString('sv')
 }
 
-type Request = { spend: () => void, signal: AbortSignal, change?: object }
+type Request = { spend: () => void, signal: AbortSignal, change?: object, method?: 'PATCH' | 'POST' }
 type Part = { thing: Thing, at: Date, isOld: boolean }
 
 /** Groceries and planned meals, through the documented API of Norish. */
@@ -64,6 +65,7 @@ export const norish: Source<null> = {
     { name: 'url', label: 'Address', help: 'What you open in the browser for Norish, like https://norish.example.com.', type: 'address', isSecret: false },
     { name: 'key', label: 'API key', help: 'Make one in Norish, in the account settings under API keys.', type: 'text', isSecret: true },
   ],
+  offers: OFFERS,
   read: ({ access }) => {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the address and key of Norish.')
     return null
@@ -86,10 +88,10 @@ export const norish: Source<null> = {
     const request = (spend: () => void, change?: object): Request => ({ spend, change, signal: AbortSignal.any([closing.signal, AbortSignal.timeout(MOST_FOR_ANSWER)]) })
 
     /** Follows no redirect, because the key would go along. */
-    const load = async (path: string, { spend, signal, change }: Request) => {
+    const load = async (path: string, { spend, signal, change, method = 'PATCH' }: Request) => {
       spend()
       const answer = await fetch(base + path, {
-        method: change ? 'PATCH' : 'GET', body: change && JSON.stringify(change), redirect: 'manual', signal,
+        method: change ? method : 'GET', body: change && JSON.stringify(change), redirect: 'manual', signal,
         headers: { 'x-api-key': key, ...(change && { 'content-type': 'application/json' }) },
       }).catch(() => { throw new Error(signal.aborted ? 'Norish does not answer.' : 'There is no connection to Norish.') })
       if (!answer.ok) {
@@ -183,7 +185,36 @@ export const norish: Source<null> = {
       tell()
     }
 
+    const ask = (path: string, body?: object) => api(path, { ...request(forPages, body), method: 'POST' })
+    const answers: Readonly<Record<string, (input: Row) => Promise<unknown>>> = {
+      get_planned_recipes: ({ from = dayAfter(0), to }) => {
+        const end = to ?? new Date(Date.parse(`${from}T00:00:00Z`) + (DAYS - 1) * 24 * HOUR || 0).toISOString().slice(0, 10)
+        return ask(`/planned-recipes?${new URLSearchParams({ start: String(from), end: String(end), include: 'notes' })}`)
+      },
+      get_recipe: ({ id }) => ask(`/recipes/${encodeURIComponent(String(id))}`),
+      search_recipes: ({ search, limit, tags }) => ask('/recipes/search', { search, limit, tags }),
+      list_groceries: () => ask('/groceries'),
+      list_stores: () => ask('/stores'),
+      get_picture: async ({ path }) => {
+        if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('"path" must be a recipeImage or image of Norish.')
+        const { type, bytes } = await load(path, request(forPages))
+        if (!PICTURES.includes(type)) throw new Error('This is not a picture that a page can show.')
+        return `data:${type};base64,${bytes.toString('base64')}`
+      },
+      set_grocery_done: async ({ id, done }) => {
+        if (typeof id !== 'string' || typeof done !== 'boolean') throw new Error('Give the "id" of a grocery, and "done" as true or false.')
+        await readGroceries(request(forPages))
+        await tick(id, done)
+        return null
+      },
+      add_grocery: ({ name, amount = null, unit = null }) => {
+        if (typeof name !== 'string' || !name.trim()) throw new Error('Give the "name" of what to add.')
+        return ask('/groceries', { name, amount, unit })
+      },
+    }
+
     return {
+      offer: { actions: async () => OFFERS, call: (action, input) => answers[action](Object(input)) },
       act: async (id, action, value) => {
         if (id !== 'groceries' || action !== 'tick') throw new Error(`Norish cannot do "${action}" with this.`)
         const { item, done } = Object(value)

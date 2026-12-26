@@ -1,4 +1,5 @@
 import type { Source } from '../../things/kinds.ts'
+import { OFFERS, openOffer } from './actions.ts'
 import type { Entity } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
 import { takeMessages } from './messages.ts'
@@ -11,6 +12,7 @@ export const homeAssistant: Source<null> = {
     { name: 'url', label: 'Address', help: 'What you open in the browser for Home Assistant, like http://homeassistant.local:8123.', type: 'address', isSecret: false },
     { name: 'token', label: 'Token', help: 'Make one in Home Assistant: your profile, Security, Long-lived access tokens.', type: 'text', isSecret: true },
   ],
+  offers: OFFERS,
   read: ({ access }) => {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the address and token of Home Assistant.')
     return null
@@ -33,7 +35,7 @@ export const homeAssistant: Source<null> = {
     let isClosed = false
     /** A sign-in can still be under way after `close`. What it gives then is of a connection that is gone. */
     const keep = async (value: unknown) => { if (!isClosed) await post?.keep(value) }
-    const { connection, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && takeMessages(access, { ...post, keep }, say))
+    const { connection, reach, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && takeMessages(access, { ...post, keep }, say))
     return {
       act: async (id, action, value) => {
         const order = orderFor(id, action, value)
@@ -46,6 +48,7 @@ export const homeAssistant: Source<null> = {
         }
       },
       want,
+      offer: openOffer(reach),
       close: () => {
         isClosed = true
         close()

@@ -1,5 +1,6 @@
 /** Prints what is in a home, so that someone can choose what goes on a page. Only looks, changes nothing. */
 import { readFileSync } from 'node:fs'
+import type { Connection } from 'home-assistant-js-websocket'
 import { accessOf, connectTo, explain } from './follow.ts'
 import type { Access } from './follow.ts'
 
@@ -13,23 +14,27 @@ type Entry = { entity_id: string, area_id: string | null, device_id: string | nu
 
 const kindOf = (id: string) => id.split('.')[0]
 
+/** Where every thing is, by the id of the entity. An area that it has itself goes before that of its device. */
+export const placesIn = async (connection: Connection) => {
+  const ask = <T>(type: string) => connection.sendMessagePromise<T>({ type })
+  const [areas, devices, entries] = await Promise.all([
+    ask<{ area_id: string, name: string }[]>('config/area_registry/list'),
+    ask<{ id: string, area_id: string | null }[]>('config/device_registry/list'),
+    ask<Entry[]>('config/entity_registry/list'),
+  ])
+  const areaNames = new Map(areas.map(({ area_id, name }) => [area_id, name]))
+  const areaOfDevice = new Map(devices.map(({ id, area_id }) => [id, area_id]))
+  return new Map(entries.map(({ entity_id, area_id, device_id, hidden_by }) =>
+    [entity_id, { area: areaNames.get(area_id ?? areaOfDevice.get(device_id ?? '') ?? '') ?? '', isHidden: Boolean(hidden_by) }]))
+}
+
 const listHome = async (access: Access): Promise<Thing[]> => {
   const connection = await connectTo(access)
-  const ask = <T>(type: string) => connection.sendMessagePromise<T>({ type })
   try {
-    const [states, areas, devices, entries] = await Promise.all([
-      ask<State[]>('get_states').then((all) => all.filter(({ entity_id }) => KINDS.includes(kindOf(entity_id)))),
-      ask<{ area_id: string, name: string }[]>('config/area_registry/list'),
-      ask<{ id: string, area_id: string | null }[]>('config/device_registry/list'),
-      ask<Entry[]>('config/entity_registry/list'),
-    ])
-    const areaNames = new Map(areas.map(({ area_id, name }) => [area_id, name]))
-    const areaOfDevice = new Map(devices.map(({ id, area_id }) => [id, area_id]))
-    const entryOf = new Map(entries.map((entry) => [entry.entity_id, entry]))
-    return states.map(({ entity_id: id, attributes: { friendly_name, device_class } }) => {
-      const entry = entryOf.get(id)
-      const area = entry?.area_id ?? areaOfDevice.get(entry?.device_id ?? '') ?? ''
-      return { id, name: friendly_name ?? '', area: areaNames.get(area) ?? '', notes: [device_class ?? '', entry?.hidden_by ? 'hidden' : ''].filter(Boolean) }
+    const [states, places] = await Promise.all([connection.sendMessagePromise<State[]>({ type: 'get_states' }), placesIn(connection)])
+    return states.filter(({ entity_id }) => KINDS.includes(kindOf(entity_id))).map(({ entity_id: id, attributes: { friendly_name, device_class } }) => {
+      const { area = '', isHidden = false } = places.get(id) ?? {}
+      return { id, name: friendly_name ?? '', area, notes: [device_class ?? '', isHidden ? 'hidden' : ''].filter(Boolean) }
     })
   } finally {
     connection.close()

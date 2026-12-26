@@ -1,6 +1,7 @@
 import type { Event } from '../../things/kinds.ts'
 
-export type Entity = { state: string, attributes: Readonly<Record<string, unknown>> }
+/** `changed` is when it got this state, in seconds since 1970. */
+export type Entity = { state: string, attributes: Readonly<Record<string, unknown>>, changed?: number }
 type Forecast = Readonly<Record<string, unknown>>
 /** A list that arrives as a whole. `isOld` when nothing says any more that it is still right; `at` is when it was. */
 export type Part<T> = { list: readonly T[], at: Date, isOld: boolean }
@@ -29,10 +30,12 @@ const objectsIn = (value: unknown = {}): [string, Record<string, unknown>][] => 
 
 const change = (entity: Entity, more: Record<string, unknown>, less: Record<string, unknown>): Entity => {
   const [added, removed] = [more.a ?? {}, less.a ?? []]
+  const changed = typeof more.lc === 'number' ? more.lc : entity.changed
   if (!isObject(added) || !Array.isArray(removed)) throw new Error('strange data')
   return {
     state: typeof more.s === 'string' ? more.s : entity.state,
     attributes: Object.fromEntries(Object.entries({ ...entity.attributes, ...added }).filter(([name]) => !removed.includes(name))),
+    ...(changed !== undefined && { changed }),
   }
 }
 

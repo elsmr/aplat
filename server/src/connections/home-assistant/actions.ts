@@ -1,0 +1,173 @@
+import type { Connection } from 'home-assistant-js-websocket'
+import type { Action, Offer } from '../../things/kinds.ts'
+import { readEntities } from './data.ts'
+import type { HomeData } from './data.ts'
+import { reasonOf } from './follow.ts'
+import { placesIn } from './list.ts'
+
+type Entities = HomeData['entities']
+/** `response` is there when it answers. It is not `optional` for a service that only answers and changes nothing. */
+type Services = Readonly<Record<string, Readonly<Record<string, { response?: { optional?: boolean } }>>>>
+type Json = Readonly<Record<string, any>>
+
+const HOUR = 3_600_000
+/** Whoever has one of these can look at the camera or picture without the token. */
+const SECRET = ['access_token', 'entity_picture', 'entity_picture_local']
+
+const IDS = { type: 'array', items: { type: 'string' }, description: 'Ids of entities, like ["light.counter"].' }
+const MOMENT = { type: 'string', description: 'A day or moment, like 2026-12-26 or 2026-12-26T18:00:00Z.' }
+const SERVICE = {
+  type: 'object',
+  properties: {
+    domain: { type: 'string', description: 'Like "light".' },
+    service: { type: 'string', description: 'Like "turn_on".' },
+    target: { type: 'object', description: 'What it is for, like { "entity_id": "light.counter" } or { "area_id": "kitchen" }.' },
+    data: { type: 'object', description: 'More for the service, like { "brightness_pct": 40 }.' },
+  },
+  required: ['domain', 'service'],
+}
+const CALL = 'Lets Home Assistant do something, like switch a light.'
+const ASK = 'Asks a service that only answers and changes nothing. weather.get_forecasts gives forecasts, todo.get_items what is on a list.'
+
+export const OFFERS: readonly Action[] = [
+  {
+    name: 'states', changes: false, input: { type: 'object', properties: { ids: IDS, area: { type: 'string', description: 'The name of an area.' }, kind: { type: 'string', description: 'The start of the ids, like "light" or "sensor".' } } },
+    what: 'What everything in the home is now: [{ entity_id, state, attributes, last_changed, area }]. Choose by ids, area or kind. Who follows it hears a change at once.',
+  },
+  { name: 'call_service', changes: true, input: SERVICE, what: CALL },
+  { name: 'ask_service', changes: false, input: SERVICE, what: ASK },
+  {
+    name: 'calendar', changes: false, input: { type: 'object', properties: { ids: IDS, start: MOMENT, end: MOMENT } },
+    what: 'What is in calendars: { "<entity_id>": [{ summary, start, end, description, location }] }. Without ids all calendars, without start and end today and the 6 days after it. A whole day has dates without a time.',
+  },
+  {
+    name: 'history', changes: false, input: { type: 'object', properties: { ids: IDS, start: MOMENT, end: MOMENT }, required: ['ids'] },
+    what: 'What something was before: { "<entity_id>": [{ state, last_changed }] }. Without start the last 24 hours.',
+  },
+]
+
+const idsIn = (input: Json): string[] | null => {
+  const ids = [input.ids ?? []].flat()
+  if (!ids.every((id) => typeof id === 'string')) throw new Error('"ids" must be a list of ids, like ["light.counter"].')
+  return ids.length ? ids : null
+}
+/** A day without a time starts here, not in Greenwich. */
+const momentOf = (value: unknown, usual: Date) => {
+  if (value === undefined || value === null) return usual.toISOString()
+  const moment = new Date(/^\d{4}-\d\d-\d\d$/.test(String(value)) ? `${value}T00:00:00` : String(value))
+  if (Number.isNaN(moment.getTime())) throw new Error(`"${value}" is not a day or a moment.`)
+  return moment.toISOString()
+}
+const today = (days = 0) => {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
+}
+const dateOf = (seconds: unknown) => (typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : null)
+
+const namesOf = (services: Services, isWanted: (one: Services[string][string]) => boolean) => Object.entries(services).flatMap(([domain, all]) => {
+  const names = Object.entries(all).filter(([, one]) => isWanted(one)).map(([name]) => name)
+  return names.length ? [`${domain} (${names.join(', ')})`] : []
+}).join(', ')
+const onlyAnswers = ({ response }: Services[string][string]) => response?.optional === false
+
+/** What pages can ask and do in Home Assistant, over the connection that `reach` gives. */
+export const openOffer = (reach: () => Promise<Connection>): Offer => {
+  const listeners = new Set<() => void>()
+  const tell = () => { for (const listener of listeners) listener() }
+  /** Everything in the home, followed from the first time that someone wants it until this connection ends. */
+  let home: { of: Connection, all: Promise<() => { entities: Entities, areas: Awaited<ReturnType<typeof placesIn>> }> } | null = null
+
+  const followAll = async (connection: Connection) => {
+    const areas = await placesIn(connection)
+    let entities: Entities = {}
+    await new Promise<void>((resolve, reject) => {
+      connection.subscribeMessage<unknown>((message) => {
+        try {
+          entities = readEntities(entities, message)
+          resolve()
+          tell()
+        } catch (error) {
+          reject(error)
+          connection.close()
+        }
+      }, { type: 'subscribe_entities' }).catch(reject)
+    })
+    connection.addEventListener('disconnected', tell)
+    return () => ({ entities, areas })
+  }
+  const homeNow = async () => {
+    const connection = await reach()
+    if (home?.of !== connection) home = { of: connection, all: followAll(connection) }
+    const { all } = home
+    try {
+      return (await all)()
+    } catch (error) {
+      if (home?.all === all) home = null
+      throw error
+    }
+  }
+
+  const send = async <T>(message: { type: string } & Json) => {
+    const connection = await reach()
+    return connection.sendMessagePromise<T>(message).catch((error) => { throw new Error(`Home Assistant did not do it: ${reasonOf(error)}`) })
+  }
+  /** The list is long, so what we know is good enough until something is not in it. */
+  let services: Services = {}
+  const readServices = async () => { services = await send<Services>({ type: 'get_services' }); return services }
+  const serve = async ({ domain, service, target, data }: Json, mustOnlyAnswer: boolean) => {
+    const known = services[domain]?.[service] ?? (await readServices())[domain]?.[service]
+    if (!known) throw new Error(`Home Assistant has no service "${domain}.${service}".`)
+    if (mustOnlyAnswer && !onlyAnswers(known)) throw new Error(`"${domain}.${service}" may change something. Use call_service.`)
+    const { response } = await send<Json>({
+      type: 'call_service', domain, service, ...(target && { target }), ...(data && { service_data: data }), ...(known.response && { return_response: true }),
+    })
+    return response ?? null
+  }
+
+  const answers: Readonly<Record<string, (input: Json) => Promise<unknown>>> = {
+    states: async (input) => {
+      const ids = idsIn(input)
+      const area = input.area === undefined ? null : String(input.area).toLowerCase()
+      const { entities, areas } = await homeNow()
+      return Object.entries(entities)
+        .map(([entity_id, { state, attributes, changed }]) => ({
+          entity_id, state, attributes: Object.fromEntries(Object.entries(attributes).filter(([name]) => !SECRET.includes(name))), last_changed: dateOf(changed), area: areas.get(entity_id)?.area || null,
+        }))
+        .filter((one) => (!ids || ids.includes(one.entity_id)) && (area === null || one.area?.toLowerCase() === area) && (input.kind === undefined || one.entity_id.startsWith(`${input.kind}.`)))
+    },
+    call_service: (input) => serve(input, false),
+    ask_service: (input) => serve(input, true),
+    calendar: async (input) => {
+      const ids = idsIn(input) ?? Object.keys((await homeNow()).entities).filter((id) => id.startsWith('calendar.'))
+      if (!ids.length) return {}
+      const answer = await serve({
+        domain: 'calendar', service: 'get_events', target: { entity_id: ids },
+        data: { start_date_time: momentOf(input.start, today()), end_date_time: momentOf(input.end, today(7)) },
+      }, true)
+      return Object.fromEntries(Object.entries(Object(answer)).map(([id, one]) => [id, Object(one).events ?? []]))
+    },
+    history: async (input) => {
+      const ids = idsIn(input)
+      if (!ids) throw new Error('Say in "ids" what the history is of.')
+      const answer = await send<Readonly<Record<string, readonly Json[]>>>({
+        type: 'history/history_during_period', entity_ids: ids, minimal_response: true, no_attributes: true,
+        start_time: momentOf(input.start, new Date(Date.now() - 24 * HOUR)), end_time: momentOf(input.end, new Date()),
+      })
+      return Object.fromEntries(Object.entries(answer).map(([id, all]) => [id, all.map(({ s, lc, lu }) => ({ state: s, last_changed: dateOf(lc ?? lu) }))]))
+    },
+  }
+
+  return {
+    actions: async () => {
+      const all = await readServices()
+      const lists: Readonly<Record<string, string>> = { call_service: namesOf(all, (one) => !onlyAnswers(one)), ask_service: namesOf(all, onlyAnswers) }
+      return OFFERS.map((one) => (lists[one.name] ? { ...one, what: `${one.what} This home has: ${lists[one.name]}.` } : one))
+    },
+    call: (action, input) => answers[action](Object(input)),
+    watch: (action, changed) => {
+      if (action !== 'states') return null
+      listeners.add(changed)
+      return () => { listeners.delete(changed) }
+    },
+  }
+}

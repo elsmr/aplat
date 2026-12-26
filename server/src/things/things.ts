@@ -7,7 +7,8 @@ import type { Connection, News, Post, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }
-export type ThingsSettings = { connections: ReadonlyMap<string, Configured>, allowed: Allowed, mayChange: boolean }
+/** `isLocked` when the owner wrote that nothing may change. Without a word, `mayChange` is false and only counts for things. */
+export type ThingsSettings = { connections: ReadonlyMap<string, Configured>, allowed: Allowed, mayChange: boolean, isLocked?: boolean }
 
 /** At most 5 changes a second for each thing. */
 const BETWEEN_CHANGES = 200
@@ -178,6 +179,9 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     const state = connection && !wanted.length ? 'unused' : connection && !latest ? 'starting' : !latest || latest.isAway ? 'away' : 'works'
     return { state, awaySince: state === 'away' ? latest?.at ?? null : null, problem: state === 'away' ? said : null }
   }
+  /** The connections that have actions. */
+  const offers = () => [...current.connections].filter(([, { source }]) => source.offers).map(([name, one]) =>
+    ({ name, ...one, offer: opened.get(name)?.connection?.offer ?? null, problem: opened.get(name)?.connection ? null : opened.get(name)?.said ?? null }))
   /** What there is to choose from in one connection. */
   const offer = async (name: string) => {
     const { source, settings, access } = current.connections.get(name)!
@@ -273,5 +277,5 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       }
     },
   })
-  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer }
+  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer, offers }
 }

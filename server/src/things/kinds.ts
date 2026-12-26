@@ -63,7 +63,7 @@ export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 export type Need = { kind: Kind, can: readonly string[], optional: boolean }
 
 export type Value = boolean | number | { item: string, done: boolean }
-type Action = {
+type Change = {
   /** The value for the source, or null when it makes no sense. */
   read: (value: unknown) => Value | null
   /** Only the newest value counts, so older ones that still wait can be left out. */
@@ -72,7 +72,7 @@ type Action = {
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 100
 
 /** Everything a page can ever change. */
-export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Action>>>> = {
+export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Change>>>> = {
   light: {
     switch: { read: (value) => (typeof value === 'boolean' ? value : null), canSkip: false },
     dim: { read: (value) => (typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : null), canSkip: true },
@@ -133,6 +133,19 @@ export type Post = {
   withdraw: (tag: string, phone?: string) => void
 }
 
+/** Something an app can do or answer. `input` is a JSON Schema. */
+export type Action = { name: string, what: string, input: object, changes: boolean }
+/** Whether an action only looks can depend on what it gets. Many apps do not tell, then it is unknown. */
+export type Effect = 'looks' | 'changes' | 'unknown'
+export type KnownAction = Action & { effect?: (input: unknown) => Effect }
+
+/** The actions of one connection. Errors are for people, and never have a key in them. */
+export type Offer = {
+  actions: () => Promise<readonly KnownAction[]>
+  call: (action: string, input: unknown) => Promise<unknown>
+  /** Only for an answer that is at hand, so that asking again costs nothing. Calls `changed` when it may be another one. Returns a function that ends it. */
+  watch?: (action: string, changed: () => void) => (() => void) | null
+}
 /** Always everything that is wanted, never a part. `at` is the last moment at which this was right, null before the first time. */
 export type News = { isAway: boolean, at: Date | null, things: Readonly<Record<string, Thing>> }
 
@@ -147,11 +160,13 @@ export type Connection = {
   listening?: (isListening: boolean) => void
   /** Follows these from now on, at least one, without a gap for what it follows already. A source without this is opened again. */
   want?: (wanted: readonly string[]) => void
+  /** What it can do and answer by itself, besides its things. */
+  offer?: Offer
   close: () => void
 }
 
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. */
-export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean }
+export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }
 
 export type Source<Settings = any> = {
   /** Its name in the settings. */
@@ -160,6 +175,8 @@ export type Source<Settings = any> = {
   label: string
   /** When one of them is secret, all of them are in the file that the settings name in "access". */
   fields: readonly Field[]
+  /** The actions that are known before it is connected. Only there when its connections have an offer. */
+  offers?: readonly Action[]
   /** Checks what is in the settings. Errors say what to correct. */
   read: (settings: Record<string, unknown>) => Settings
   /** What an id is, or null when a page can never have it. */
