@@ -372,7 +372,6 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   const actions = openActions({
     connected: () => withIds(home.offers()).map(({ id, title, offer, problem }) => ({ id, name: title, offer, problem })),
     others: () => catalog.map(({ id, name, connect }) => ({ id, name, actions: SOURCES.find(({ kind }) => kind === connect)?.offers ?? [] })),
-    mayChange: () => !owned.things.isLocked,
   })
   const store = openStore(resolve(dirname(file), 'dashboards'))
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))

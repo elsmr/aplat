@@ -34,7 +34,7 @@ const start = (settings = {}) => {
   const heard: string[] = []
   let owned: Owned = readSettings(readFileSync(file, 'utf8'), folder)
   const home = openThings(owned.things, (...text) => heard.push(text.join(' ')))
-  const actions = openActions({ connected: () => withIds(home.offers()).map((one) => ({ ...one, name: one.title })), mayChange: () => !owned.things.isLocked })
+  const actions = openActions({ connected: () => withIds(home.offers()).map((one) => ({ ...one, name: one.title })) })
   const manage = openManager({
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
     connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed),

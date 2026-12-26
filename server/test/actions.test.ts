@@ -24,7 +24,7 @@ const until = async (isTrue: () => unknown, most = 8000) => {
   }
 }
 const door = (url: string, key = MCP_KEY, send = USUAL_SEND) => doorOf({ url, key, send })
-const only = (id: string, offer: Offer | null, more = {}) => openActions({ connected: () => [{ id, name: id, offer, problem: null }], ...more })
+const only = (id: string, offer: Offer | null) => openActions({ connected: () => [{ id, name: id, offer, problem: null }] })
 const washing = async (t: TestContext, ...how: Parameters<typeof pretendMcp>) => {
   const server = await pretendMcp(...how)
   t.after(server.stop)
@@ -109,7 +109,7 @@ test('many at once wait for each other, and pretending hears changes too', async
   assert.deepEqual([heard, watching.size], [[1, 2], 0])
 })
 
-test('what changes something is not followed, only pretended when asked so, and refused when the owner says so', async (t) => {
+test('what changes something is not followed, and only pretended when asked so', async (t) => {
   const { server, actions } = await washing(t)
   const heard: News[] = []
   t.after(actions.follow('washing', 'start_washing', {}, {}, (news) => heard.push(news)))
@@ -119,9 +119,6 @@ test('what changes something is not followed, only pretended when asked so, and 
   assert.equal(await actions.call('washing', 'get_note', {}, { pretend: true }), null)
   assert.deepEqual([server.machine.starts, server.machine.note], [0, null])
   assert.equal(await actions.call('washing', 'get_note', {}), 'a note')
-  const locked = only('washing', openMcp(door(server.url)), { mayChange: () => false })
-  await assert.rejects(locked.call('washing', 'start_washing', {}), /switched off in the settings/)
-  assert.deepEqual([await locked.call('washing', 'get_washing', {}), server.machine.starts], [{ left: 40 }, 0])
 })
 
 test('a page uses only what it lists, and gets examples while the app is not there', async (t) => {
