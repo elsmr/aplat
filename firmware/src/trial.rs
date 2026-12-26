@@ -34,7 +34,7 @@ impl Trial {
     }
 
     /// Makes the bootloader keep this version. If that fails, the device still goes back.
-    pub fn pass(mut self, flash: FLASH<'_>) -> Result<(), Error> {
+    pub fn pass(&mut self, flash: FLASH<'_>) -> Result<(), Error> {
         with_updater(flash, |updater| {
             updater.set_current_ota_state(OtaImageState::Valid)
         })?;

@@ -5,7 +5,7 @@ use core::{
 };
 
 use edge_ws::{FrameHeader, FrameType};
-use embassy_futures::select::{Either3, Either5, select, select3, select5};
+use embassy_futures::select::{Either4, Either5, select, select4, select5};
 use embassy_net::{
     Stack,
     dns::DnsQueryType,
@@ -33,10 +33,10 @@ use protocol::{
 
 use crate::{
     page::{Frame, Order, Ticket},
+    update::{self, Updates},
     wifi,
 };
 
-const FIRMWARE: &str = env!("CARGO_PKG_VERSION");
 const ANSWER_WITHIN: Duration = Duration::from_secs(8);
 /// The server pings after 15 seconds of silence.
 const LONGEST_SILENCE: Duration = Duration::from_secs(45);
@@ -49,6 +49,10 @@ const MOVE_PAUSE: Duration = Duration::from_micros(16_700);
 /// Short enough to know what to tell after 15 seconds.
 const JOIN_WITHIN: Duration = Duration::from_secs(12);
 const STATUS_EVERY: Duration = Duration::from_secs(60);
+/// A new version stays when one connection lasts this long.
+const PROVED_AFTER: Duration = Duration::from_secs(60);
+/// For the last message before a restart.
+const GOODBYE: Duration = Duration::from_secs(1);
 const LONGEST_CONTROL: usize = 125;
 const REQUEST: [&str; 3] = [
     "GET /screen HTTP/1.1\r\nHost: ",
@@ -139,6 +143,8 @@ pub enum Lost {
     Unanswered,
     Closed,
     Invalid(Invalid),
+    /// A new version is there, which starts after a restart.
+    Replaced,
 }
 
 impl Lost {
@@ -181,6 +187,7 @@ pub struct Session<'a> {
     pub events: &'a Events,
     pub fingers: &'a Fingers,
     pub copied: &'a Copied,
+    pub updates: &'a RefCell<Updates>,
 }
 
 impl Session<'_> {
@@ -224,6 +231,7 @@ impl Session<'_> {
             .unwrap_or(Err(Lost::Silent))?;
         self.events.clear();
         self.fingers.clear();
+        self.updates.borrow_mut().stop();
         welcomed().await;
         info!("connected");
 
@@ -233,12 +241,25 @@ impl Session<'_> {
             events,
             fingers,
             copied,
+            updates,
             ..
         } = self;
-        let (Either3::First(end) | Either3::Second(end) | Either3::Third(end)) = select3(
-            receive(&mut reader, message, frames, connection),
-            send(&mut writer, events, fingers, copied, &pong, connection),
+        let (Either4::First(end)
+        | Either4::Second(end)
+        | Either4::Third(end)
+        | Either4::Fourth(end)) = select4(
+            receive(&mut reader, message, frames, events, updates, connection),
+            send(
+                &mut writer,
+                events,
+                fingers,
+                copied,
+                updates,
+                &pong,
+                connection,
+            ),
             watch(&heard),
+            prove(updates, events),
         )
         .await;
         end
@@ -282,7 +303,7 @@ impl Session<'_> {
         let hello = ToServer::Hello {
             session: *self.session,
             id,
-            firmware: FIRMWARE,
+            firmware: update::VERSION,
             nonce: screen,
             proof: key.screen_proof(&server, &screen),
         };
@@ -340,7 +361,20 @@ impl Reader<'_> {
         Err(Lost::NoServer)
     }
 
+    /// Skips what a newer server says that this version does not know.
     async fn next<'b>(&mut self, buffer: &'b mut [u8]) -> Result<FromServer<'b>, Lost> {
+        let size = loop {
+            let size = self.next_message(buffer).await?;
+            match FromServer::parse(&buffer[..size]) {
+                Err(Invalid::Unknown(kind)) => info!("skipped a message of kind {kind}"),
+                _ => break size,
+            }
+        };
+        Ok(FromServer::parse(&buffer[..size])?)
+    }
+
+    /// Returns its size.
+    async fn next_message(&mut self, buffer: &mut [u8]) -> Result<usize, Lost> {
         let header = loop {
             let header = FrameHeader::recv(&mut *self)
                 .await
@@ -369,7 +403,7 @@ impl Reader<'_> {
             .recv_payload(&mut *self, buffer)
             .await
             .map_err(|_| Lost::Closed)?;
-        Ok(FromServer::parse(message)?)
+        Ok(message.len())
     }
 }
 
@@ -377,30 +411,54 @@ async fn receive(
     reader: &mut Reader<'_>,
     buffer: &mut [u8],
     frames: &mut Frames,
+    events: &Events,
+    updates: &RefCell<Updates>,
     connection: u32,
 ) -> Result<Infallible, Lost> {
     loop {
-        let message = reader.next(buffer).await?;
-        let mut frame = frames.send().await;
-        let (order, area, number) = match message {
-            FromServer::Area(picture) => {
-                picture.unpack(&mut frame.bits)?;
-                let order = if picture.waits {
-                    Order::Wait
-                } else {
-                    Order::Change
-                };
-                (order, picture.area, picture.number)
+        let answer = match reader.next(buffer).await? {
+            FromServer::Offer(sealed) => Some(updates.borrow_mut().offer(sealed)),
+            FromServer::Part { at, data } => updates.borrow_mut().take(at, data),
+            message => {
+                pass_on(message, frames, connection).await?;
+                None
             }
-            FromServer::Show { number, area, look } => (Order::Show(look), area, number),
-            FromServer::ReadBack(area) => (Order::ReadBack, area, 0),
-            _ => return Err(Invalid::Message.into()),
         };
-        frame.order = order;
-        frame.area = area;
-        frame.ticket = Ticket { connection, number };
-        frame.send_done();
+        let Some(answer) = answer else { continue };
+        events.send(Event::Input(answer)).await;
+        if updates.borrow().is_ready() {
+            Timer::after(GOODBYE).await;
+            return Err(Lost::Replaced);
+        }
     }
+}
+
+/// Gives an order to the display once there is room for it.
+async fn pass_on(
+    message: FromServer<'_>,
+    frames: &mut Frames,
+    connection: u32,
+) -> Result<(), Lost> {
+    let mut frame = frames.send().await;
+    let (order, area, number) = match message {
+        FromServer::Area(picture) => {
+            picture.unpack(&mut frame.bits)?;
+            let order = if picture.waits {
+                Order::Wait
+            } else {
+                Order::Change
+            };
+            (order, picture.area, picture.number)
+        }
+        FromServer::Show { number, area, look } => (Order::Show(look), area, number),
+        FromServer::ReadBack(area) => (Order::ReadBack, area, 0),
+        _ => return Err(Invalid::Message.into()),
+    };
+    frame.order = order;
+    frame.area = area;
+    frame.ticket = Ticket { connection, number };
+    frame.send_done();
+    Ok(())
 }
 
 async fn send(
@@ -408,6 +466,7 @@ async fn send(
     events: &Events,
     fingers: &Fingers,
     copied: &Copied,
+    updates: &RefCell<Updates>,
     pong: &Signal<NoopRawMutex, Bytes>,
     connection: u32,
 ) -> Result<Infallible, Lost> {
@@ -439,6 +498,7 @@ async fn send(
             }
             Either5::Third(Event::Input(message)) => send_message(writer, message).await?,
             Either5::Third(Event::Done(ticket)) if ticket.connection == connection => {
+                updates.borrow_mut().has_drawn();
                 let number = ticket.number;
                 send_message(writer, ToServer::Done { number }).await?
             }
@@ -466,6 +526,16 @@ async fn watch(heard: &Cell<Instant>) -> Result<Infallible, Lost> {
     Err(Lost::Silent)
 }
 
+async fn prove(updates: &RefCell<Updates>, events: &Events) -> Result<Infallible, Lost> {
+    loop {
+        Timer::after(PROVED_AFTER).await;
+        let passed = updates.borrow_mut().pass();
+        if let Some(passed) = passed {
+            events.send(Event::Input(passed)).await;
+        }
+    }
+}
+
 fn state() -> ToServer<'static> {
     let heap = esp_alloc::HEAP.stats();
     let state = ToServer::Status {
@@ -480,11 +550,7 @@ fn state() -> ToServer<'static> {
 
 async fn send_message(writer: &mut TcpWriter<'_>, message: ToServer<'_>) -> Result<(), Lost> {
     let bytes = message.to_bytes().ok_or(Invalid::Message)?;
-    let frame_type = match message {
-        ToServer::Battery(_) => FrameType::Pong,
-        _ => FrameType::Binary(false),
-    };
-    send_frame(writer, frame_type, &bytes).await
+    send_frame(writer, FrameType::Binary(false), &bytes).await
 }
 
 async fn send_frame(
