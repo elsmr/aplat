@@ -22,6 +22,19 @@ Band 15 has 112, 26 and 47 scans, the same as measured on the device at the 22 C
 
 Bands 16 to 21 have shorter DU, down to 11 pushes, because warm ink moves faster. Band 15 is 21 to 24 C, 16 starts at 24, 17 at 27, 18 at 30, 19 at 33, 20 at 38 and 21 at 43 (table in memory at `0x34710`).
 
+### Following the temperature
+
+The live page has its own two tables, plain and refresh, for the temperature of the room (`firmware/src/panel.rs`). The number of pushes is that of DU in the chip's flash:
+
+| From °C | 0 | 3 | 6 | 9 | 12 | 15 | 18 | 21 | 24 | 27 | 30 | 33 | 38 | 43 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Pushes | 72 | 64 | 56 | 49 | 42 | 36 | 30 | 24 | 21 | 18 | 16 | 14 | 12 | 11 |
+
+- An engine is told how many scans it makes: the pushes and two of rest. Only telling the chip another temperature would cut its longer table for a cold room short. So the chip hears the temperature once, before the cleaning at the start.
+- The pushes change only while no engine runs, and only half a degree outside their band.
+- A pixel that turns black in one band and white in another gets a few pushes more one way. The chip's own tables have the same.
+- The sensor is an SHT40 in the case. How much warmer it is than the glass is not measured yet.
+
 ## Why our video ghosts
 
 1. **Unfinished pixels.** The video stops after 5 to 14 of 24 pushes. The chip then records the pixel as done. If the pixel does not change in the next frame, it gets no push and stays grey.
@@ -87,7 +100,7 @@ Each one is compared with everything approved so far (`firmware/src/bin/compare.
 | Our waveform on all 16 engines | kept: a full-contrast wipe of 800x480 in 16-pixel strips at 50 strips per second; 16 engines with 26 scans each cannot start more |
 | Two-stage cleaning, the long pulse as a shimmer in 8 scattered groups | dropped: annoying, and the trace is no better |
 | Shorter steps, 4 pushes instead of 6 | kept: better video, 16.3 instead of 12.8 fps, and dragging feels at least as good |
-| Following the temperature | to do |
+| Following the temperature | built, not yet tried on the device, see below |
 
 ### How fast the ink responds (judged by eye)
 

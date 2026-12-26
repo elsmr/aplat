@@ -1,6 +1,7 @@
 use embassy_time::{Duration, Instant};
 use esp_hal::time::Rate;
-use it8951::{Area, Engine, Scans, refresh};
+use it8951::{Area, Engine, Pushes, Scans, plain, refresh};
+use log::info;
 use protocol::{Look, MAX_BITS, Notice};
 
 use crate::{
@@ -11,10 +12,8 @@ use crate::{
 };
 
 const ENGINES: usize = Engine::COUNT as usize;
-/// 24 pushes and two scans of rest, like the chip's own fast mode.
-const FULL: Scans = Scans::new(26).unwrap();
-/// Nearly the time an engine needs for that.
-const FULL_TIME: Duration = Duration::from_millis(305);
+const PLAIN: Table = Table::Own(0);
+const REFRESH: Table = Table::Own(1);
 const LOOK_AGAIN: Duration = Duration::from_millis(2);
 /// Much longer than an engine needs; then the device restarts, to take the voltage off the panel.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -93,6 +92,9 @@ pub struct Page {
     display: Display,
     changes: [Option<Change>; ENGINES],
     table: Table,
+    pushes: Pushes,
+    /// Those for the temperature now, which take over when nothing changes.
+    wanted: Pushes,
     has_voltage: bool,
     last_change: Instant,
     has_picture: bool,
@@ -102,13 +104,18 @@ pub struct Page {
 impl Page {
     /// Returns a white page.
     pub fn start(board: Board) -> Result<Self> {
-        let mut display = Display::start(board)?;
-        store_tables(&mut display, Table::Stock)?;
+        let celsius = board.celsius;
+        let pushes = PANEL.pushes(celsius, None);
+        info!("{celsius:?} C: {pushes:?}");
+        let mut display = Display::start_at(board, PANEL.told(celsius))?;
+        store_tables(&mut display, pushes, PLAIN)?;
         display.screen.use_one_bit_images(true)?;
         let mut page = Self {
             display,
             changes: [None; ENGINES],
-            table: Table::Stock,
+            table: PLAIN,
+            pushes,
+            wanted: pushes,
             has_voltage: true,
             last_change: Instant::now(),
             has_picture: false,
@@ -142,7 +149,7 @@ impl Page {
             .changes
             .iter()
             .flatten()
-            .map(|change| change.since + FULL_TIME)
+            .map(|change| change.since + time(self.pushes))
             .min();
         next_free
             .map(|free| free.max(Instant::now() + LOOK_AGAIN))
@@ -171,7 +178,17 @@ impl Page {
         }
         self.has_voltage = true;
         self.display.screen.hold_panel_power(true)?;
-        store_tables(&mut self.display, self.table)
+        store_tables(&mut self.display, self.pushes, self.table)
+    }
+
+    /// Adapts how often pixels are pushed, as soon as nothing changes.
+    ///
+    /// * `celsius` - nothing if it cannot be measured
+    pub fn set_temperature(&mut self, celsius: Option<f32>) {
+        self.wanted = PANEL.pushes(celsius, Some(self.wanted));
+        if self.wanted != self.pushes {
+            info!("{celsius:?} C: {:?}", self.wanted);
+        }
     }
 
     /// Takes an order, which `advance` then carries out; `has_room` has to be true for its area.
@@ -183,11 +200,9 @@ impl Page {
             self.load(Layer::Picture, area, words)?;
         }
         let (table, next): (_, &[Layer]) = match frame.order {
-            Order::Change | Order::Show(Look::Plain) => (Table::Stock, &[Layer::Picture]),
-            Order::Show(Look::Refresh) => (Table::Own, &[Layer::Picture]),
-            Order::Show(Look::Flash) => {
-                (Table::Stock, &[Layer::Black, Layer::White, Layer::Picture])
-            }
+            Order::Change | Order::Show(Look::Plain) => (PLAIN, &[Layer::Picture]),
+            Order::Show(Look::Refresh) => (REFRESH, &[Layer::Picture]),
+            Order::Show(Look::Flash) => (PLAIN, &[Layer::Black, Layer::White, Layer::Picture]),
             Order::Wait | Order::ReadBack => (self.table, &[]),
         };
         self.has_picture |= !next.is_empty();
@@ -206,7 +221,7 @@ impl Page {
         }
         self.notice = notice;
         let Some(notice) = notice else {
-            return self.add(area, None, Table::Stock, &[Layer::Picture]);
+            return self.add(area, None, PLAIN, &[Layer::Picture]);
         };
         let mut room = [0; notice::MAX_PART];
         notice::parts(notice).try_for_each(|picture| {
@@ -214,7 +229,7 @@ impl Page {
             let words = mirrored_bits(bits, picture.area.width);
             self.load(Layer::Notice, picture.area, words)
         })?;
-        self.add(area, None, Table::Stock, &[Layer::Notice])
+        self.add(area, None, PLAIN, &[Layer::Notice])
     }
 
     /// Lets every engine that is ready go on.
@@ -255,7 +270,7 @@ impl Page {
                 engine,
                 address(&self.display, layer),
                 mirrored(change.area),
-                FULL,
+                scans(self.pushes),
             )?;
             self.last_change = Instant::now();
             *slot = Some(Change {
@@ -263,6 +278,12 @@ impl Page {
                 since: self.last_change,
                 ..change
             });
+        }
+        if self.pushes != self.wanted && !self.is_changing() {
+            self.pushes = self.wanted;
+            if self.has_voltage {
+                store_tables(&mut self.display, self.pushes, self.table)?;
+            }
         }
         if self.has_voltage && !self.is_changing() && self.last_change.elapsed() >= REST_AFTER {
             self.display.screen.hold_panel_power(false)?;
@@ -341,15 +362,28 @@ fn load_clock(width: u16, is_changing: bool) -> Rate {
     fastest.min(Rate::from_khz(u32::from(width) * 312))
 }
 
-/// Stores the waveform for a refresh again, because the chip may drop it with the voltage.
+/// Stores our waveforms, also after a rest, because the chip may drop them with the voltage.
 ///
 /// * `table` - to follow from now on
-fn store_tables(display: &mut Display, table: Table) -> Result<()> {
-    assert!(
-        display.use_table(refresh(PANEL.pushes(None, None)))?,
-        "the chip lost the waveform"
-    );
+fn store_tables(display: &mut Display, pushes: Pushes, table: Table) -> Result<()> {
+    let scans = usize::from(length(pushes));
+    let is_stored = display.store(PLAIN, scans, plain(pushes))?
+        && display.store(REFRESH, scans, refresh(pushes))?;
+    assert!(is_stored, "the chip lost the waveform");
     display.follow(table)
+}
+
+fn length(pushes: Pushes) -> u16 {
+    u16::from(pushes.full) + PANEL.rest
+}
+
+fn scans(pushes: Pushes) -> Scans {
+    Scans::new(length(pushes)).expect("fewer than 256 pushes")
+}
+
+/// Returns nearly the time an engine needs.
+fn time(pushes: Pushes) -> Duration {
+    Duration::from_micros(u64::from(length(pushes)) * u64::from(PANEL.scan_us))
 }
 
 fn address(display: &Display, layer: Layer) -> u32 {

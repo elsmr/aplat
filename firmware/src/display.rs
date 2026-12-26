@@ -20,8 +20,13 @@ pub const WHOLE: Area = Area {
 pub(crate) const LAYER_BYTES: u32 = 256;
 
 /// The chip's own tables end before this.
-const OWN_TABLE_OFFSET: u32 = 0x1_0000;
+const OWN_TABLES_OFFSET: u32 = 0x1_0000;
+/// Room for 128 scans.
+const OWN_TABLE_BYTES: u32 = 0x2000;
 const TABLE_SCANS: usize = 48;
+const SCAN_WORDS: usize = 32;
+/// As many as the chip sends in one go.
+const SCANS_PER_READ: usize = 16;
 const PRIMER: Area = Area {
     x: 0,
     y: 0,
@@ -34,8 +39,8 @@ const PRIMER: Area = Area {
 pub(crate) enum Table {
     /// The chip's own fast black and white.
     Stock,
-    /// What `use_table` stored last.
-    Own,
+    /// One of ours, counted from 0.
+    Own(u32),
 }
 
 /// Screen with its origin at the top left, showing only black and white.
@@ -47,12 +52,19 @@ pub struct Display {
 }
 
 impl Display {
-    /// Returns a white display that is ready to animate.
+    /// Returns a white display that is ready to animate, as in a room of 22 °C.
+    ///
+    /// A program that says how many scans it wants would cut the longer table for a cold room short.
     pub fn start(board: Board) -> Result<Self> {
+        Self::start_at(board, PANEL.told(None))
+    }
+
+    /// * `celsius` - decides which of its own tables the chip takes
+    pub(crate) fn start_at(board: Board, celsius: u16) -> Result<Self> {
         let (mut screen, power) = board.power_on()?;
         let buffer = screen.device_info()?.image_buffer;
         let stock_table = screen.table_address()?;
-        screen.set_temperature(PANEL.told(None))?;
+        screen.set_temperature(celsius)?;
         let mut display = Self {
             screen,
             buffer,
@@ -156,15 +168,35 @@ impl Display {
     /// Returns whether the chip stored the table.
     pub fn use_table(&mut self, rule: impl Fn(Gray, Gray, usize) -> Push + Copy) -> Result<bool> {
         self.settle()?;
-        let own = self.address(Table::Own);
-        self.screen.write_memory(own, table(TABLE_SCANS, rule))?;
-        let mut stored = [0; TABLE_SCANS * 32];
-        self.screen.read_memory(own, &mut stored)?;
-        let is_stored = table(TABLE_SCANS, rule).eq(stored);
+        let own = Table::Own(0);
+        let is_stored = self.store(own, TABLE_SCANS, rule)?;
         if is_stored {
-            self.follow(Table::Own)?;
+            self.follow(own)?;
         }
         Ok(is_stored)
+    }
+
+    /// Writes a table that no engine follows now.
+    ///
+    /// Returns whether the chip has it.
+    pub(crate) fn store(
+        &mut self,
+        own: Table,
+        scans: usize,
+        rule: impl Fn(Gray, Gray, usize) -> Push + Copy,
+    ) -> Result<bool> {
+        let address = self.address(own);
+        self.screen.write_memory(address, table(scans, rule))?;
+        let mut words = table(scans, rule);
+        (0..scans)
+            .step_by(SCANS_PER_READ)
+            .try_fold(true, |is_stored, from| {
+                let mut stored = [0; SCANS_PER_READ * SCAN_WORDS];
+                let stored = &mut stored[..SCANS_PER_READ.min(scans - from) * SCAN_WORDS];
+                let address = address + (from * SCAN_WORDS * 2) as u32;
+                self.screen.read_memory(address, stored)?;
+                Ok(stored.iter().all(|&word| words.next() == Some(word)) && is_stored)
+            })
     }
 
     /// Goes back to the chip's own table.
@@ -181,7 +213,7 @@ impl Display {
     const fn address(&self, table: Table) -> u32 {
         match table {
             Table::Stock => self.stock_table,
-            Table::Own => self.stock_table + OWN_TABLE_OFFSET,
+            Table::Own(number) => self.stock_table + OWN_TABLES_OFFSET + number * OWN_TABLE_BYTES,
         }
     }
 

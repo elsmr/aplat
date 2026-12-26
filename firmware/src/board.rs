@@ -31,6 +31,9 @@ pub const READ_CLOCK: Rate = Rate::from_mhz(4);
 const LOG_BAUD: u32 = 460_800;
 /// Longer than the screen may take to answer and than any single update.
 const PATIENCE: Duration = Duration::from_secs(5);
+const THERMOMETER: u8 = 0x44;
+/// With the highest precision.
+const MEASURE: u8 = 0xFD;
 /// A crash after this long is not part of a series.
 const CALM_S: u32 = 600;
 const FIRST_PAUSE_S: u32 = 4;
@@ -38,7 +41,7 @@ const LONGEST_PAUSE_S: u32 = 3600;
 
 type Link = SpiLink<Spi<'static, Blocking>, Output<'static>, Input<'static>, Recorder>;
 pub type Screen = Controller<Link>;
-/// Has the touch controller and the charger on it.
+/// Has the touch controller, the charger and the thermometer on it.
 pub type Bus = RefCell<I2c<'static, Blocking>>;
 pub type Error = it8951::Error;
 pub type Result<T> = core::result::Result<T, Error>;
@@ -46,6 +49,8 @@ pub type Result<T> = core::result::Result<T, Error>;
 pub struct Board {
     link: Link,
     power: Power,
+    /// Temperature at the start in °C, missing if the thermometer did not answer.
+    pub celsius: Option<f32>,
 }
 
 /// What a person can press or touch.
@@ -65,7 +70,15 @@ pub struct Radio {
     pub flash: FLASH<'static>,
     /// Missing if the chip was never calibrated.
     pub meter: Option<Meter>,
+    pub thermometer: Thermometer,
 }
+
+/// The SHT40 in the case, so it can be warmer than the glass.
+///
+/// It is at the place where the example of Seeed for this device reads it:
+/// <https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D/blob/8c8cd7ed3df6bc451c52f62aae5ced0b46cdf4a8/examples/base/SHT4x_Sensor/SHT4x_Sensor.ino>.
+/// How to talk to it: <https://sensirion.com/resource/datasheet/sht4x>, chapter 4.
+pub struct Thermometer(&'static Bus);
 
 /// Switches the display off when dropped.
 pub struct Power {
@@ -102,6 +115,7 @@ impl Board {
         static BUS: StaticCell<Bus> = StaticCell::new();
         let i2c = bus(peripherals.I2C0, peripherals.GPIO19, peripherals.GPIO20);
         let i2c = &*BUS.init(RefCell::new(i2c));
+        let thermometer = Thermometer(i2c);
         let controls = Controls {
             left: Input::new(peripherals.GPIO5, input),
             right: Input::new(peripherals.GPIO4, input),
@@ -127,6 +141,7 @@ impl Board {
                 reset: output(peripherals.GPIO12, Level::High),
                 _sd_card_cs: output(peripherals.GPIO14, Level::High),
             },
+            celsius: thermometer.measure(),
         };
         let radio = Radio {
             wifi: peripherals.WIFI,
@@ -141,6 +156,7 @@ impl Board {
             )
             .inspect_err(|error| log::error!("no battery meter: {error:?}"))
             .ok(),
+            thermometer,
         };
         (board, controls, radio)
     }
@@ -151,6 +167,43 @@ impl Board {
         Controller::start(self.link).map(|screen| (screen, self.power))
     }
 }
+
+impl Thermometer {
+    pub const TAKES_MS: u32 = 10;
+
+    /// Starts a measurement. If that fails, there is no answer either.
+    pub fn ask(&self) {
+        let _ = self.0.borrow_mut().write(THERMOMETER, &[MEASURE]);
+    }
+
+    /// Returns °C, once and `TAKES_MS` after it was asked, or nothing if the thermometer fails.
+    pub fn answer(&self) -> Option<f32> {
+        let mut answer = [0; 3];
+        self.0.borrow_mut().read(THERMOMETER, &mut answer).ok()?;
+        let [high, low, check] = answer;
+        (checksum([high, low]) == check)
+            .then(|| f32::from(u16::from_be_bytes([high, low])) * 175.0 / 65535.0 - 45.0)
+    }
+
+    fn measure(&self) -> Option<f32> {
+        self.ask();
+        Delay::new().delay_millis(Self::TAKES_MS);
+        self.answer()
+    }
+}
+
+const fn checksum([high, low]: [u8; 2]) -> u8 {
+    let mut rest = u16::from_be_bytes([high ^ 0xFF, low]);
+    let mut bit = 0;
+    while bit < u16::BITS {
+        rest = rest << 1 ^ if rest >> 15 == 1 { 0x3100 } else { 0 };
+        bit += 1;
+    }
+    (rest >> 8) as u8
+}
+
+/// The example in the datasheet of the SHT40.
+const _: () = assert!(checksum([0xBE, 0xEF]) == 0x92);
 
 /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
 pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
