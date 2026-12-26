@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { createHash, generateKeyPairSync, randomBytes, verify } from 'node:crypto'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { test } from 'node:test'
+import { seal } from '../../firmware/sign.ts'
+import { openStore } from '../src/dashboards/store.ts'
+import { openManager } from '../src/manager.ts'
+import type { FromScreen, Verdict } from '../src/protocol.ts'
+import { openUpdates, readRelease } from '../src/update.ts'
+
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const body = randomBytes(9000)
+const image = Buffer.concat([body, createHash('sha256').update(body).digest()])
+const NEW = 'abc1234 2026-12-26 12:00'
+const file = seal(image, 2000, NEW, privateKey)
+const wants = (at: number): FromScreen => ({ kind: 'wants', at })
+const says = (verdict: Verdict): FromScreen => ({ kind: 'update', verdict })
+
+const start = (speaks = 4, firmware = 'old') => {
+  const log: string[] = []
+  const updates = openUpdates((text) => log.push(text))
+  updates.connect({ speaks, firmware })
+  return { log, updates, stepOf: () => updates.state().update?.step }
+}
+
+test('what is signed is the image, its size, its time and its version', () => {
+  const { version, sealed, image: found } = readRelease(file)
+  assert.deepEqual([version, found, sealed.readUInt32LE(64), sealed.readUInt32LE(68)], [NEW, image, image.length, 2000])
+  assert.ok(verify(null, Buffer.concat([Buffer.from('reterminal-e1003'), sealed.subarray(64)]), publicKey, sealed.subarray(0, 64)))
+})
+
+test('a file that is not whole is not offered', () => {
+  const changed = Buffer.from(file)
+  changed[500] ^= 1
+  for (const broken of [Buffer.alloc(0), file.subarray(0, 136), file.subarray(0, -1), Buffer.concat([file, Buffer.alloc(4)]), changed]) assert.throws(() => readRelease(broken), /not whole/)
+})
+
+test('a screen gets the parts that it asks for, and it is done when the new version says so', () => {
+  const { updates, stepOf } = start()
+  assert.deepEqual(updates.start(readRelease(file)), Buffer.concat([Buffer.of(13), file.subarray(0, 136)]))
+  const parts = [0, 4096, 8192].map((at) => {
+    const part = updates.hear(wants(at))!
+    assert.deepEqual([part[0], part.readUInt32LE(1)], [14, at])
+    return part.subarray(5)
+  })
+  assert.deepEqual([Buffer.concat(parts), parts.map(({ length }) => length)], [image, [4096, 4096, image.length - 8192]])
+  assert.deepEqual(updates.state(), { firmware: 'old', update: { version: NEW, step: 'sending', percent: 90, problem: null } })
+  assert.equal(updates.hear(wants(image.length)), null)
+  assert.equal(stepOf(), 'starting')
+  updates.disconnect()
+  updates.connect({ speaks: 4, firmware: NEW })
+  assert.equal(stepOf(), 'trial')
+  updates.disconnect()
+  updates.connect({ speaks: 4, firmware: NEW })
+  assert.equal(updates.hear(says('passed')), null)
+  assert.deepEqual(updates.state(), { firmware: NEW, update: { version: NEW, step: 'done', percent: 100, problem: null } })
+})
+
+test('a new version that does not prove itself is told, with what runs now', () => {
+  for (const isSeen of [true, false]) {
+    const { updates } = start()
+    updates.start(readRelease(file))
+    updates.hear(wants(image.length))
+    if (isSeen) updates.connect({ speaks: 4, firmware: NEW })
+    updates.disconnect()
+    updates.connect({ speaks: 4, firmware: 'old' })
+    const { update } = updates.state()
+    assert.equal(update?.step, 'failed')
+    assert.match(update.problem!, /went back to old/)
+  }
+})
+
+test('a cut connection or a refusal ends it, and it can be started again', () => {
+  const { updates, stepOf } = start()
+  updates.start(readRelease(file))
+  updates.hear(wants(4096))
+  assert.throws(() => updates.start(readRelease(file)), /still under way/)
+  updates.disconnect()
+  assert.match(updates.state().update!.problem!, /connection was lost/)
+  assert.throws(() => updates.start(readRelease(file)), /away/)
+  updates.connect({ speaks: 4, firmware: 'old' })
+  assert.equal(updates.hear(wants(8192)), null, 'nothing goes on by itself')
+  assert.equal(stepOf(), 'failed')
+  for (const verdict of ['on trial', 'wrong signature', 'wrong size', 'not newer', 'cannot go back', 'damaged', 'not written'] as const) {
+    updates.start(readRelease(file))
+    assert.equal(stepOf(), 'sending')
+    updates.hear(says(verdict))
+    assert.ok(updates.state().update?.step === 'failed' && updates.state().update?.problem)
+  }
+})
+
+test('a screen that closes the connection at a new message never gets one', () => {
+  const { updates } = start(3, '0.1.0')
+  assert.throws(() => updates.start(readRelease(file)), /by cable once/)
+  for (const said of [wants(0), says('passed')]) assert.equal(updates.hear(said), null)
+  assert.deepEqual(updates.state(), { firmware: '0.1.0', update: null })
+})
+
+test('one command starts it for one screen, with the file next to the settings', async () => {
+  const folder = mkdtempSync(`${tmpdir()}/update-`)
+  const offered: string[] = []
+  const screenOf = (id: string) => ({ id, state: () => ({ id }), update: ({ version }: { version: string }) => { offered.push(`${id} ${version}`) } })
+  const parts = { file: `${folder}/screens.json`, store: openStore(`${folder}/dashboards`), screens: ['hall', 'kitchen'].map(screenOf) }
+  const manage = openManager(parts as unknown as Parameters<typeof openManager>[0])
+  const command = async (id: string) => {
+    const { code, body } = await manage('POST', `/api/screens/${id}/update`, '')
+    return [code, (body as { problem?: string }).problem]
+  }
+  assert.deepEqual(await command('hall'), [400, 'There is no new version. Make one first, see docs/08.'])
+  writeFileSync(`${folder}/screens.json.firmware`, file)
+  assert.deepEqual([await command('nobody'), await command('hall')], [[400, 'There is no screen "nobody".'], [200, undefined]])
+  assert.deepEqual(offered, [`hall ${NEW}`])
+})

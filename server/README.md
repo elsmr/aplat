@@ -91,14 +91,30 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
+| `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
 
 What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
+
+## New versions of a screen
+
+Screens get their firmware over Wi-Fi, one at a time and only when you say so. The server offers the file `screens.json.firmware` next to the settings; `../docs/08-safe-updates.md` says how to make it. The screen checks who signed it, and goes back to the old version by itself when the new one does not work.
+
+`update` of a screen is `null` until you start one, then:
+
+| Field | What it is |
+|---|---|
+| `version` | the new one: commit and when it was built. A `+` after the commit means with changes that were not committed |
+| `step` | `sending`, `starting`, `trial` (it runs, but has to prove itself for a minute), `done` or `failed` |
+| `percent` | how much of it the screen has |
+| `problem` | why it failed. The old version then still runs, or runs again |
+
+A screen that was installed before this existed needs the cable once. It goes on working until then.
 
 ## Things
 

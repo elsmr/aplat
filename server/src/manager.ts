@@ -12,12 +12,13 @@ import { rightsOf } from './things/kinds.ts'
 import type { Field, Need } from './things/kinds.ts'
 import { secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
+import { readRelease } from './update.ts'
 
 type Parts = {
   /** The settings, which also hold the keys. */
   file: string
   store: Store
-  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload'>[]
+  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
   owned: () => Owned
@@ -37,6 +38,8 @@ export const replace = async (file: string, text: string, mode?: number) => {
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
 /** Which keys devices have used, not the keys themselves. */
 export const usedFileOf = (file: string) => `${file}.used-keys`
+/** The newest firmware that the owner signed. `firmware/run` puts it there. */
+const releaseFileOf = (file: string) => `${file}.firmware`
 
 export const parse = (body: string): Record<string, unknown> => {
   try {
@@ -115,6 +118,15 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     screen.become(next)
     return screen.state()
   })
+
+  /** Only one screen, and only when someone asks for it. */
+  const startUpdate = async (id: string) => {
+    const screen = screens.find((one) => one.id === id)
+    if (!screen) throw new Error(`There is no screen "${id}".`)
+    const release = await readFile(releaseFileOf(file)).catch(() => { throw new Error('There is no new version. Make one first, see docs/08.') })
+    screen.update(readRelease(release))
+    return screen.state()
+  }
 
   /** Loads a dashboard again where it is shown, when there is something new. */
   const saved = async (id: string, base: unknown, saving: Promise<string>) => {
@@ -254,10 +266,11 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
-    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things)?)?$/) ?? []
+    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens/id') return change(id, parse(body))
+    if (route === 'POST screens/id/update') return startUpdate(id)
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))
