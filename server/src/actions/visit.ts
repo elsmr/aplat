@@ -19,11 +19,11 @@ export const readSamples = (text: string): Samples => {
   throw new Error('sample.json must be a list like { "norish": { "list_groceries": [] } }.')
 }
 
-/** The example that fits: "request /api/memories" is for an input with "/api/memories" in it, "request" for all others. Undefined when there is none. */
+/** The example that fits: "request /api/memories" is for an input with "/api/memories" in it, "request" for all others. Of more that fit the longest. Undefined when there is none. */
 export const sampleFor = (samples: Samples, connection: string, action: string, input: unknown): unknown => {
   const all = Object.hasOwn(samples, connection) ? Object(samples[connection]) : {}
   const text = JSON.stringify(input) ?? ''
-  const special = Object.keys(all).find((key) => key.startsWith(`${action} `) && text.includes(key.slice(action.length + 1)))
+  const [special] = Object.keys(all).filter((key) => key.startsWith(`${action} `) && text.includes(key.slice(action.length + 1))).toSorted((a, b) => b.length - a.length)
   return special ? all[special] : Object.hasOwn(all, action) ? all[action] : undefined
 }
 

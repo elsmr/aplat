@@ -5,7 +5,7 @@
   "main": "src/main.ts",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-force-exit 'test/*.test.ts' && electron test/live.ts && electron test/mcp-live.ts",
+    "test": "node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.js' '../kit/test/*.test.js' && electron test/live.ts && electron test/mcp-live.ts",
     "look": "node test/look.ts",
     "home": "node src/connections/home-assistant/list.ts"
   },

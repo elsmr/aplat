@@ -179,6 +179,7 @@ test('an app that is connected later takes the place of the examples', async (t)
 
 test('an example can be for one input', () => {
   const samples = readSamples('{ "at": "x", "immich": { "request /api/memories": [1], "request": "rest" } }')
+  assert.equal(sampleFor({ ha: { 'states a': 1, 'states abc': 2 } }, 'ha', 'states', { ids: ['abc'] }), 2)
   assert.deepEqual([sampleFor(samples, 'immich', 'request', { path: '/api/memories' }), sampleFor(samples, 'immich', 'request', { path: '/x' }), sampleFor(samples, 'immich', 'other', {}), sampleFor(samples, 'constructor', 'name', {})], [[1], 'rest', undefined, undefined])
   for (const wrong of ['', '[]', 'null', '{']) assert.throws(() => readSamples(wrong), /sample.json must be/)
 })
