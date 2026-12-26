@@ -1,39 +1,84 @@
-# Going back to the old version by itself
+# New versions over Wi-Fi, and going back by itself
 
-The flash has two places for the firmware, `ota_0` and `ota_1` (`firmware/partitions.csv`). The bootloader that espflash installs never goes back when a new version is bad. `firmware/bootloader.bin` does. Tried in an emulator only, **not on the device**, and the emulator cannot show the watchdog. Receiving an update over Wi-Fi does not exist yet.
+A screen gets a new version from the server, when a person starts it. If the new version does not work, the old one comes back without a cable. Tried in an emulator and with pretend screens, **not on the device**. The emulator has no Wi-Fi and cannot show the watchdog.
+
+The flash has two places for the firmware, `ota_0` and `ota_1` (`firmware/partitions.csv`): one runs, the other is free. The bootloader that espflash installs never goes back when a new version is bad. `firmware/bootloader.bin` does.
 
 ## How it works
 
-1. A new version is written to the place that is not in use and marked as new.
-2. The bootloader starts it once.
-3. The version passes when it has reached the server and both know the key (`firmware/src/trial.rs`). Then the bootloader keeps it.
-4. Any restart before that brings the old version back: a crash, a power cut, or the reset when a program opens the USB port. A watchdog restarts the device after 5 minutes without passing.
+1. `./run` builds the firmware and signs it with the key of the owner (`firmware/sign.ts`). The file goes next to the settings of the server.
+2. A person starts it for one screen. The server offers it: signature, size, time and hash.
+3. The screen checks that (`firmware/src/update.rs`), then asks for the firmware, 4 KB at a time. In between it goes on with its page and touches.
+4. It writes each part to the free place, reads all of it back and compares the hash.
+5. Only then it tells the bootloader, in one write, to start the new version once. It restarts.
+6. The new version passes when it has drawn something and one connection to the server has lasted a minute. Then the bootloader keeps it.
+7. Any restart before that brings the old version back: a crash, a power cut, or the reset when a program opens the USB port. A watchdog restarts the device after 5 minutes without passing (`firmware/src/trial.rs`).
 
-- A server that is off for those 5 minutes also brings the old version back.
-- A version that breaks after it has passed stays.
-- Installing by cable is not a trial: that version starts without having to pass.
-- The firmware also runs with the bootloader of today. Then nothing is ever on trial.
+## What can go wrong
 
-`bootloader.bin` comes from Espressif's Arduino release 4.0.0 (`esp32s3-libs`, ESP-IDF 6.1.1), made into a file with esptool. espflash sets the size of our flash in it.
+| What | What happens |
+|---|---|
+| Wrong signature, for another kind of screen, too big, or not built later than the version that runs | Refused before anything is written |
+| The connection or the power goes while it receives | The old version goes on or starts again. The part that came is not used. Start it again |
+| It arrives damaged, or the flash is worn | The hash is wrong, so the bootloader never hears of it |
+| The power goes while it tells the bootloader | Either the old version starts, or the new one on trial. The entry of the old version is not touched |
+| The new version crashes, hangs, draws nothing or does not reach the server | The old version is back after the restart, at most 5 minutes later |
+| The server or the page is away during the trial | A good version goes back too. Start it again |
+| Another version is offered during a trial | Refused, because the old version is still needed |
+| The bootloader is one that cannot go back | Refused before anything is written |
+| The server is newer than the screen | It works. The server takes version 3 of the protocol and all later ones, and never sends version 3 something new |
+| The screen is newer than the server | From version 4 on that works. A server from before version 4 refuses it: the page stays, with the sign for no server, until the newer server is back. **So the server goes first** |
+| The key of the owner is lost | Screens go on, but need the cable once for a version with a new `owner.pub` |
 
-## First installation
+What still needs the cable:
 
-Needs a yes from the owner. In bash, in `firmware/`, with the screen on USB and no other program on its port:
+- A version that works for a minute, passes, and then breaks for good. So give a new version to one screen first and look at it for a while.
+- A server that no longer takes the version of the protocol that a screen speaks (`OLDEST` in `server/src/protocol.ts`). Update all screens before raising it.
+
+The bootloader, the partition table and the settings are never changed over Wi-Fi. Whoever has the key of the owner and gets into the server can install anything.
+
+## The key
+
+It is in `~/.config/aplat/firmware.pem`, only on this Mac and only for you to read. Its public half is `firmware/owner.pub`, which is built into the firmware. **Keep a copy**, for example in your password manager. `node sign.ts new-key` in `firmware/` made both, and never writes over a key.
+
+## Giving a screen a new version
+
+In bash, in `firmware/`. `SETTINGS` is the file that the server reads, `hall` the id of the screen:
 
 ```sh
-. ~/export-esp.sh
+SETTINGS=../server/screens.json
+SIGN=$SETTINGS.firmware ./run screen
+curl -X POST http://127.0.0.1:4180/api/screens/hall/update
+curl -s http://127.0.0.1:4180/api/screens    # again and again: "firmware" and "update"
+```
+
+`update` goes from `sending` with a `percent` to `starting`, `trial` and after a minute `done`. With `failed` it has a `problem`. An older commit counts as new when you build it again, so this is also how to go back on purpose.
+
+## Installing by cable
+
+Needs a yes from the owner. A screen needs this once before it can get versions over Wi-Fi, after the server is new. In bash, in `firmware/`, with the screen on USB and no other program on its port:
+
+```sh
 export PORT=$(ls /dev/cu.wchusbserial* | head -1)
-B=~/Backups/reterminal-e1003/before-rollback.bin
-espflash read-flash --chip esp32s3 --port $PORT --baud 115200 --block-size 1024 --max-in-flight 1 --non-interactive 0x0 0x10000 $B
-chmod 600 $B; stat -f %z $B    # 65536; it holds the Wi-Fi password
 BOOTLOADER=bootloader.bin ./run screen
 ```
 
-This replaces the bootloader, the partition table (the same as now) and the firmware, and clears the choice of version. The settings stay. It worked if the page comes back and the log that `run` names has `len:0xf34`, the first part of the new bootloader (the one of today has `len:0x13b0`).
+This writes the bootloader, the partition table and the firmware, and clears the choice of version. The settings stay. It worked if the page comes back and the log that `run` names has `len:0xf34`, the first part of this bootloader (the one of espflash has `len:0x13b0`). The version starts without a trial.
 
-From then on always use `BOOTLOADER=bootloader.bin`. Without it, `run` puts the bootloader of today back.
+Always use `BOOTLOADER=bootloader.bin`. Without it, `run` puts the bootloader of espflash back, and then the screen refuses new versions.
 
-## Back to today
+For the first time on another screen, first save the start of its flash:
+
+```sh
+. ~/export-esp.sh
+B=~/Backups/<its name>/before-rollback.bin
+espflash read-flash --chip esp32s3 --port $PORT --baud 115200 --block-size 1024 --max-in-flight 1 --non-interactive 0x0 0x10000 $B
+chmod 600 $B; stat -f %z $B    # 65536; it holds the Wi-Fi password
+```
+
+The one of our first screen is `~/Backups/reterminal-e1003/before-rollback.bin`, from before 25 Dec 2026. Do not write over it.
+
+## Back to the bootloader of espflash
 
 ```sh
 espflash erase-parts --chip esp32s3 --port $PORT --non-interactive --partition-table partitions.csv otadata
@@ -42,67 +87,59 @@ espflash erase-parts --chip esp32s3 --port $PORT --non-interactive --partition-t
 
 This also works when the screen does not start at all, because the chip itself takes programs over USB. If the settings are damaged: `espflash write-bin --chip esp32s3 --port $PORT --non-interactive 0x0 $B`, then the two commands above.
 
+`bootloader.bin` comes from Espressif's Arduino release 4.0.0 (`esp32s3-libs`, ESP-IDF 6.1.1), made into a file with esptool. espflash sets the size of our flash in it.
+
 ## Trying it
 
-The program `trial` uses the same code as `screen` to pass. As a new version it crashes (`p`), hangs (`h`) or passes (any other letter). In bash, in `firmware/`:
+The program `trial` takes and passes versions with the same code as `screen`, without Wi-Fi or display. On trial it does what `APLAT_PLAN` said when it was built: `crash`, `pass`, or else hang. Otherwise it takes the signed file in the partition `test`.
+
+### In the emulator
+
+Espressif's own QEMU, from https://github.com/espressif/qemu/releases; the one from Homebrew does not know this chip. It takes at most 16 MB of flash. Stop it with Ctrl-A, then X. In bash, in `firmware/`:
 
 ```sh
 . ~/export-esp.sh
 cargo build --release --features screen --bin trial
-elf=target/xtensa-esp32s3-none-elf/release/trial
-save=(espflash save-image --chip esp32s3 --flash-size 32mb)
-"${save[@]}" $elf target/trial.bin
-ones() { head -c $1 /dev/zero | LC_ALL=C tr '\0' '\377'; }
-entry() { printf "$1\0\0\0"; ones 20; printf "$2\0\0\0$3"; ones 4064; }
-{ entry '\1' '\2' '\232\230\103\107'; entry '\2' '\0' '\164\067\366\125'; } >target/new.bin
-```
-
-### In the emulator
-
-Espressif's own QEMU, from https://github.com/espressif/qemu/releases; the one from Homebrew does not know this chip. It takes at most 16 MB of flash. Stop it with Ctrl-A, then X.
-
-Its ESP32-S3 has watchdogs that never restart the chip (`hw/xtensa/esp32s3.c` does not connect them), so for `h` do it by hand: Ctrl-A, then C, then `system_reset`.
-
-```sh
-letter=p
-"${save[@]}" --merge --skip-padding --bootloader bootloader.bin --partition-table partitions.csv $elf target/old.bin
-ones $((16 << 20)) >target/flash.bin
+espflash save-image --chip esp32s3 --flash-size 32mb --merge --skip-padding --bootloader bootloader.bin \
+  --partition-table partitions.csv target/xtensa-esp32s3-none-elf/release/trial target/old.bin
+APLAT_PLAN=crash SIGN=target/new.signed ./run trial
+head -c $((16 << 20)) /dev/zero | LC_ALL=C tr '\0' '\377' >target/flash.bin
 put() { dd of=target/flash.bin bs=4096 seek=$(($1 / 4096)) conv=notrunc 2>/dev/null; }
 put 0 <target/old.bin
-put 0xd000 <target/new.bin
-put 0x410000 <target/trial.bin
-printf $letter | put 0x810000
+put 0x810000 <target/new.signed
 qemu-system-xtensa -nographic -machine esp32s3 -m 8M -drive file=target/flash.bin,if=mtd,format=raw
+xxd -s 0xd018 -l 1 target/flash.bin; xxd -s 0xe018 -l 1 target/flash.bin    # 02 passed, 04 went back
 ```
 
-| New version | What happened on 25 Dec 2026 |
+Its ESP32-S3 has watchdogs that never restart the chip (`hw/xtensa/esp32s3.c` does not connect them), so to end a hang do it by hand: Ctrl-A, then C, then `system_reset`.
+
+What happened on 26 Dec 2026:
+
+| New version | Result |
 |---|---|
-| crashes | `RTC_SW_SYS_RST`, the old version starts, the new one is marked 4 (went back) |
-| hangs | after `system_reset` by hand the old version starts, the new one is marked 4. **The watchdog itself was not seen to restart anything** |
-| passes | marked 2 (passed), starts again after a restart |
+| crashes | The old version starts again, the new one is marked 4. The same from `ota_0` and from `ota_1` |
+| passes | Marked 2. It can then take the next version itself |
+| hangs | After `system_reset` by hand the old version is back. **The watchdog itself was not seen to restart anything** |
+| forged, built earlier, larger than 4 MB, one bit changed on the way, or with the bootloader of espflash | Refused with the right reason, the choice of the bootloader is unchanged |
+| power cut (emulator killed) at 20 moments while it starts and receives, and at 20 from the write for the bootloader up to a second later | The old version starts, or the new one on trial, and a second try works |
+
+Reading and checking need at most 12 KB of the 64 KB stack.
 
 ### On the device
 
-After the first installation. `screen` stays in `ota_0`, the partitions `ota_1` and `test` are overwritten:
+The old page stays on the glass while `trial` runs, because that does not touch the display.
 
-```sh
-letter=p
-write=(espflash write-bin --chip esp32s3 --port $PORT --non-interactive)
-printf $letter$letter$letter$letter >target/plan.bin
-"${write[@]}" --after no-reset 0x810000 target/plan.bin
-"${write[@]}" --after no-reset 0x410000 target/trial.bin
-"${write[@]}" 0xd000 target/new.bin
-```
+First the server, then the screen: start the server of this version and see that the page still comes with the old firmware. `curl -s http://127.0.0.1:4180/api/screens` then has `"firmware":"0.1.0"`, and starting an update answers that it needs the cable once.
 
-Wait a minute, or 6 minutes for `h`. For `p` and `h` the page comes back. Then try the real program as the new version, with `"${save[@]}" --partition-table partitions.csv target/xtensa-esp32s3-none-elf/release/screen target/trial.bin` and the last two commands again. Read how it ended, which restarts the device:
+| | Do | See |
+|---|---|---|
+| 1 | Install by cable, see above | The page is back. `firmware` is the commit and the time |
+| 2 | `SIGN=$SETTINGS.firmware ./run screen`, then start the update as above. Change something on the page meanwhile, with a finger | The page goes on, maybe with short stops. `percent` rises; how fast is not measured. Then the screen flashes, the page is back, `trial`, and after a minute `done` with the new `firmware` |
+| 3 | `APLAT_PLAN=crash SIGN=$SETTINGS.firmware ./run trial`, start it | At `starting` the page stops. Within a minute it is back, with `failed` and "went back to" |
+| 4 | `SIGN=$SETTINGS.firmware ./run trial`, start it. This one hangs | Nothing for 5 minutes, then as in 3. **This is the proof of the watchdog.** If it does not come back within 7 minutes, take the power away for a moment: then the old version starts |
+| 5 | Sign `screen` again, start it, and stop the server at about half | The page stays. After starting the server again `firmware` is still the one of step 2 and `update` is `null`. A second try works |
+| 6 | Sign `screen` again, start it, and take the power away during `trial` | The version from before is back, `failed` |
 
-```sh
-espflash read-flash --chip esp32s3 --port $PORT --non-interactive 0xd000 0x2000 target/end.bin
-xxd -s 0x1018 -l 1 target/end.bin    # 02 passed, 04 went back
-```
+Do step 4 before trusting any of this. At the end sign `screen` once more, so that no `trial` lies next to the settings.
 
-At the end `BOOTLOADER=bootloader.bin ./run screen` puts everything in order.
-
-**Do `h` before trusting any of this**: only the device can show that the watchdog restarts it. In the emulator its registers are right: on, restart the system, 6 x 4,000,000,000 ticks of 80 MHz = 300 s, and off after passing.
-
-The emulator also proves nothing about this bootloader on the real board, Wi-Fi and display next to the write that marks a version as passed, or a power cut during that write.
+What only the device can show: the watchdog, writing to the flash next to Wi-Fi and the display, and how long the page stops for each part. The emulator restarts and writes much like it, but it has no Wi-Fi, no panel and no real power cut.
