@@ -3,12 +3,15 @@ use esp_hal::{
     delay::Delay,
     gpio::{Input, InputConfig, Level, Output, OutputConfig, OutputPin},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::Peripherals,
+    peripherals::{CPU_CTRL, FLASH, GPIO19, GPIO20, I2C0, Peripherals, RTC_TIMER, TIMG0, WIFI},
+    ram,
+    rtc_cntl::{Rtc, RwdtStage, RwdtStageAction, reset_reason},
     spi::{
         Mode,
         master::{Config as SpiConfig, Spi},
     },
-    time::Rate,
+    system::{Cpu, software_reset},
+    time::{Duration, Rate},
     uart::{Config as UartConfig, UartTx},
 };
 use it8951::{Controller, SpiLink};
@@ -17,7 +20,19 @@ use static_cell::StaticCell;
 
 use crate::{touch::Touch, trace::Recorder};
 
+/// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
+pub const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
+/// Fast enough for commands and slow enough to read the answers.
+pub const COMMAND_CLOCK: Rate = Rate::from_mhz(10);
+/// Slow enough for long answers.
+pub const READ_CLOCK: Rate = Rate::from_mhz(4);
 const LOG_BAUD: u32 = 460_800;
+/// Longer than the screen may take to answer and than any single update.
+const PATIENCE: Duration = Duration::from_secs(5);
+/// A crash after this long is not part of a series.
+const CALM_S: u32 = 600;
+const FIRST_PAUSE_S: u32 = 4;
+const LONGEST_PAUSE_S: u32 = 3600;
 
 type Link = SpiLink<Spi<'static, Blocking>, Output<'static>, Input<'static>, Recorder>;
 pub type Screen = Controller<Link>;
@@ -33,8 +48,17 @@ pub struct Board {
 pub struct Controls {
     pub left: Input<'static>,
     pub right: Input<'static>,
+    pub green: Input<'static>,
     /// Missing if the touch controller did not answer.
     pub touch: Option<Touch>,
+}
+
+/// What only a program with Wi-Fi uses.
+pub struct Radio {
+    pub wifi: WIFI<'static>,
+    pub timers: TIMG0<'static>,
+    pub second_core: CPU_CTRL<'static>,
+    pub flash: FLASH<'static>,
 }
 
 /// Switches the display off when dropped.
@@ -53,23 +77,27 @@ impl Board {
 
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn with_controls(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls) {
+        let (board, controls, _) = Self::with_radio(peripherals, spi_clock);
+        (board, controls)
+    }
+
+    /// Waits first if the program keeps crashing, because every start wears the panel.
+    ///
+    /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
+    pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
         start_log(peripherals.UART0, peripherals.GPIO43);
+        pause_between_crashes();
         let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
             .expect("SPI clock out of range")
             .with_sck(peripherals.GPIO7)
             .with_miso(peripherals.GPIO8)
             .with_mosi(peripherals.GPIO9);
         let input = InputConfig::default();
-        let i2c = I2c::new(
-            peripherals.I2C0,
-            I2cConfig::default().with_frequency(Rate::from_khz(400)),
-        )
-        .expect("I2C clock out of range")
-        .with_sda(peripherals.GPIO19)
-        .with_scl(peripherals.GPIO20);
+        let i2c = bus(peripherals.I2C0, peripherals.GPIO19, peripherals.GPIO20);
         let controls = Controls {
             left: Input::new(peripherals.GPIO5, input),
             right: Input::new(peripherals.GPIO4, input),
+            green: Input::new(peripherals.GPIO3, input),
             touch: Touch::start(
                 i2c,
                 output(peripherals.GPIO48, Level::Low),
@@ -92,7 +120,13 @@ impl Board {
                 _sd_card_cs: output(peripherals.GPIO14, Level::High),
             },
         };
-        (board, controls)
+        let radio = Radio {
+            wifi: peripherals.WIFI,
+            timers: peripherals.TIMG0,
+            second_core: peripherals.CPU_CTRL,
+            flash: peripherals.FLASH,
+        };
+        (board, controls, radio)
     }
 
     /// Returns the screen, which works for as long as the power handle is kept.
@@ -111,6 +145,27 @@ pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
         .expect("SPI clock out of range");
 }
 
+/// Runs the clock at another speed for a transfer, then back at the speed for commands.
+pub fn at_clock(
+    screen: &mut Screen,
+    clock: Rate,
+    transfer: impl FnOnce(&mut Screen) -> Result<()>,
+) -> Result<()> {
+    set_spi_clock(screen, clock);
+    let result = transfer(screen);
+    set_spi_clock(screen, COMMAND_CLOCK);
+    result
+}
+
+/// Returns the bus of the touch controller and the charger.
+pub fn bus<'a>(i2c: I2C0<'a>, sda: GPIO19<'a>, scl: GPIO20<'a>) -> I2c<'a, Blocking> {
+    let config = I2cConfig::default().with_frequency(Rate::from_khz(400));
+    I2c::new(i2c, config)
+        .expect("I2C clock out of range")
+        .with_sda(sda)
+        .with_scl(scl)
+}
+
 fn spi_config(clock: Rate) -> SpiConfig {
     SpiConfig::default()
         .with_frequency(clock)
@@ -121,6 +176,7 @@ impl Power {
     fn cycle(&mut self) {
         let delay = Delay::new();
         delay.delay_millis(100);
+        start_watchdog();
         self.panel.set_high();
         self.controller.set_high();
         delay.delay_millis(50);
@@ -136,14 +192,78 @@ impl Drop for Power {
         self.reset.set_low();
         self.panel.set_low();
         self.controller.set_low();
+        rtc().rwdt.disable();
     }
+}
+
+/// Tells the watchdog that the program makes progress.
+///
+/// The device restarts if this does not happen for 5 seconds while the panel has power. Commands
+/// to the screen count as progress, except for reading its registers.
+pub fn still_alive() {
+    rtc().rwdt.feed();
+}
+
+fn start_watchdog() {
+    let mut watchdog = rtc().rwdt;
+    watchdog.set_timeout(RwdtStage::Stage0, PATIENCE);
+    watchdog.enable();
+    watchdog.set_stage_action(RwdtStage::Stage0, RwdtStageAction::ResetCore);
+    watchdog.feed();
+}
+
+fn rtc() -> Rtc<'static> {
+    Rtc::new(unsafe { RTC_TIMER::steal() })
+}
+
+fn pause_between_crashes() {
+    /// When the panel last got power, in seconds, and the pause before that.
+    #[ram(unstable(rtc_fast, persistent))]
+    static mut LAST_START: [u32; 2] = [0; 2];
+
+    let last_start = &raw mut LAST_START;
+    let now = rtc().time_since_power_up().as_secs() as u32;
+    let [started, last_pause] = unsafe { last_start.read() };
+    let is_restart = started > 0;
+    let pause = if is_restart && now.saturating_sub(started) <= CALM_S {
+        last_pause
+            .saturating_mul(2)
+            .clamp(FIRST_PAUSE_S, LONGEST_PAUSE_S)
+    } else {
+        0
+    };
+    unsafe { last_start.write([(now + pause).max(1), pause]) };
+    if is_restart {
+        log::warn!(
+            "restarted by {:?}, waiting {pause} s",
+            reset_reason(Cpu::ProCpu)
+        );
+    }
+    Delay::new().delay_millis(pause * 1000);
+}
+
+/// Takes the voltage off the panel; the panic handler calls this before it writes its message.
+#[unsafe(no_mangle)]
+extern "Rust" fn custom_pre_backtrace() {
+    let peripherals = unsafe { Peripherals::steal() };
+    output(peripherals.GPIO12, Level::Low);
+    output(peripherals.GPIO11, Level::Low);
+    output(peripherals.GPIO21, Level::Low);
+    start_watchdog();
+}
+
+/// The panic handler calls this after its message.
+#[unsafe(no_mangle)]
+extern "Rust" fn custom_halt() -> ! {
+    software_reset()
 }
 
 fn output(pin: impl OutputPin + 'static, level: Level) -> Output<'static> {
     Output::new(pin, level, OutputConfig::default())
 }
 
-fn start_log(
+/// Writes the log to the USB port.
+pub fn start_log(
     uart: esp_hal::peripherals::UART0<'static>,
     tx: esp_hal::peripherals::GPIO43<'static>,
 ) {

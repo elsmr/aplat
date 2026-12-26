@@ -14,6 +14,10 @@ pub const WHOLE: Area = Area {
     height: HEIGHT,
 };
 
+/// Pictures of one bit per pixel lie side by side in the rows of the chip's memory, this many bytes
+/// apart: room for a row, and a multiple of 4 like the addresses of the chip's own firmware.
+pub(crate) const LAYER_BYTES: u32 = 256;
+
 const ROOM_CELSIUS: u16 = 22;
 /// The chip's own tables end before this.
 const OWN_TABLE_OFFSET: u32 = 0x1_0000;
@@ -24,6 +28,15 @@ const PRIMER: Area = Area {
     width: 32,
     height: 32,
 };
+
+/// Waveform that the engines follow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Table {
+    /// The chip's own fast black and white.
+    Stock,
+    /// What `use_table` stored last.
+    Own,
+}
 
 /// Screen with its origin at the top left, showing only black and white.
 pub struct Display {
@@ -143,13 +156,13 @@ impl Display {
     /// Returns whether the chip stored the table.
     pub fn use_table(&mut self, rule: impl Fn(Gray, Gray, usize) -> Push + Copy) -> Result<bool> {
         self.settle()?;
-        let own = self.stock_table + OWN_TABLE_OFFSET;
+        let own = self.address(Table::Own);
         self.screen.write_memory(own, table(TABLE_SCANS, rule))?;
         let mut stored = [0; TABLE_SCANS * 32];
         self.screen.read_memory(own, &mut stored)?;
         let is_stored = table(TABLE_SCANS, rule).eq(stored);
         if is_stored {
-            self.screen.follow_table(own)?;
+            self.follow(Table::Own)?;
         }
         Ok(is_stored)
     }
@@ -157,7 +170,19 @@ impl Display {
     /// Goes back to the chip's own table.
     pub fn use_stock_table(&mut self) -> Result<()> {
         self.settle()?;
-        self.screen.follow_table(self.stock_table)
+        self.follow(Table::Stock)
+    }
+
+    /// Changes the waveform; all engines have to be idle.
+    pub(crate) fn follow(&mut self, table: Table) -> Result<()> {
+        self.screen.follow_table(self.address(table))
+    }
+
+    const fn address(&self, table: Table) -> u32 {
+        match table {
+            Table::Stock => self.stock_table,
+            Table::Own => self.stock_table + OWN_TABLE_OFFSET,
+        }
     }
 
     /// Waits until nothing on the screen changes any more.
@@ -187,13 +212,11 @@ impl Video<'_> {
     ///
     /// * `frame` - rows of eight pixels per byte, the left one in the high bit, 1 for white
     pub fn load(&mut self, frame: &[u8]) -> Result<()> {
-        let words = frame
-            .chunks_exact(usize::from(self.area.width) / 8)
-            .flat_map(|row| row.rchunks_exact(2))
-            .map(|pair| u16::from_be_bytes([pair[1], pair[0]]));
         let buffer = self.back_buffer();
         self.display.screen.load_into(buffer)?;
-        self.display.screen.load_bits(self.area, words)
+        self.display
+            .screen
+            .load_bits(self.area, mirrored_bits(frame, self.area.width))
     }
 
     /// Waits until the previous frame is done, then starts drawing the one last loaded.
@@ -215,8 +238,16 @@ impl Video<'_> {
     }
 
     fn back_buffer(&self) -> u32 {
-        self.display.buffer + (1 + self.back) * u32::from(WIDTH / 8)
+        self.display.buffer + (1 + self.back) * LAYER_BYTES
     }
+}
+
+/// Returns whether an engine can show the area where it is.
+///
+/// Of images of one bit per pixel the engines start at a multiple of 32 pixels in the direction of
+/// the panel. They round any other start down, which shifts the area to the left on the page.
+pub const fn is_aligned(area: Area) -> bool {
+    (WIDTH - area.x - area.width).is_multiple_of(32)
 }
 
 /// The panel is mounted so that its columns run from right to left.
@@ -225,4 +256,14 @@ pub(crate) fn mirrored(area: Area) -> Area {
         x: WIDTH - area.x - area.width,
         ..area
     }
+}
+
+/// * `rows` - eight pixels per byte, the left one in the high bit
+/// * `width` - of a row, a multiple of 16
+///
+/// Returns the words that `load_bits` takes for the mirrored area.
+pub(crate) fn mirrored_bits(rows: &[u8], width: u16) -> impl Iterator<Item = u16> {
+    rows.chunks_exact(usize::from(width) / 8)
+        .flat_map(|row| row.rchunks_exact(2))
+        .map(|pair| u16::from_be_bytes([pair[1], pair[0]]))
 }

@@ -1,0 +1,14 @@
+[package]
+name = "protocol"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+heapless = "0.9.4"
+hmac = "0.13.0"
+it8951 = { path = "../it8951" }
+lz4_flex = { version = "0.14.2", default-features = false, features = ["safe-decode"] }
+sha2 = { version = "0.11.3", default-features = false }
+
+[dev-dependencies]
+lz4_flex = { version = "0.14.2", default-features = false, features = ["safe-decode", "safe-encode", "alloc"] }

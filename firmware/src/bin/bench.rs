@@ -2,13 +2,12 @@
 #![no_main]
 
 use e1003::{
-    board::{Board, Controls, Result},
+    board::{Board, Controls, Result, still_alive},
     canvas::Canvas,
     digits::Digits,
     display::Display,
     frames::Frames,
     stepped::{Plan, QUICK_STEP, SteppedVideo},
-    touch::Finger,
     trace,
 };
 use esp_backtrace as _;
@@ -151,7 +150,7 @@ fn pressed(controls: &Controls) -> Option<Turn> {
 /// Waits, or returns the button that ended the wait.
 fn wait(controls: &Controls, microseconds: u32) -> Option<Turn> {
     let from = trace::now_us();
-    core::iter::from_fn(|| (trace::now_us().wrapping_sub(from) < microseconds).then_some(()))
+    core::iter::from_fn(|| (trace::now_us().wrapping_sub(from) < microseconds).then(still_alive))
         .find_map(|()| pressed(controls))
 }
 
@@ -253,8 +252,8 @@ const fn area(x: u16, y: u16, width: u16, height: u16) -> Area {
 
 impl Panel {
     /// * `finger` - position on the display
-    fn touched(self, finger: Finger) -> Self {
-        let Finger::At(x, y) = finger else {
+    fn touched(self, finger: Option<(u16, u16)>) -> Self {
+        let Some((x, y)) = finger else {
             return Self { held: None, ..self };
         };
         let (x, y) = (x.saturating_sub(DESK.x), y.saturating_sub(DESK.y));
@@ -363,6 +362,7 @@ fn operate(
     let (mut drawing_us, mut steps) = (0, 0_u32);
     let from = trace::now_us();
     let turn = loop {
+        still_alive();
         let elapsed = trace::now_us().wrapping_sub(from);
         if let Some(turn) = pressed(controls) {
             break Some(turn);
@@ -374,7 +374,7 @@ fn operate(
             true => u32::from(Progress::<6>::PUSHES_PER_STEP) * SCAN_US - HEAD_START_US,
             false => 0,
         };
-        let pretended = Finger::At(DESK.x + TRACK.x + (elapsed / 6000) as u16, DESK.y + 100);
+        let pretended = Some((DESK.x + TRACK.x + (elapsed / 6000) as u16, DESK.y + 100));
         let touched = match is_tour {
             true => panel.touched(pretended),
             false => listen(controls, panel, window_us),
@@ -411,7 +411,8 @@ fn listen(controls: &mut Controls, panel: Panel, microseconds: u32) -> Panel {
         let finger = controls
             .touch
             .as_mut()
-            .and_then(|touch| touch.poll().ok().flatten());
+            .and_then(|touch| touch.poll().ok().flatten())
+            .map(|hand| hand.contacts().next().map(|contact| (contact.x, contact.y)));
         panel = finger.map_or(panel, |finger| panel.touched(finger));
         if trace::now_us().wrapping_sub(from) >= microseconds {
             return panel;

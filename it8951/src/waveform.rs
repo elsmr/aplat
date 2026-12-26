@@ -35,6 +35,26 @@ pub fn table(
     })
 }
 
+const FULL: usize = 24;
+const AWAY: usize = 8;
+
+/// Waveform rule for black and white that also moves pixels that stay the same, against traces.
+///
+/// Those go a third of the way to the other color and back.
+pub fn refresh(old: Gray, new: Gray, scan: usize) -> Push {
+    let (there, back) = match new {
+        Gray::BLACK => (Push::Black, Push::White),
+        Gray::WHITE => (Push::White, Push::Black),
+        _ => return Push::Nothing,
+    };
+    match old {
+        Gray::BLACK | Gray::WHITE if old != new && scan < FULL => there,
+        _ if old == new && scan < AWAY => back,
+        _ if old == new && scan < 2 * AWAY => there,
+        _ => Push::Nothing,
+    }
+}
+
 impl<L: Link> Controller<L> {
     /// Returns where the table is that the engines follow.
     pub fn table_address(&mut self) -> Result<u32, L::Error> {
@@ -72,5 +92,23 @@ mod tests {
         assert_eq!((first_scan[0], first_scan[63]), (0x02, 0x40));
         assert!(first_scan[1..63].iter().all(|&byte| byte == 0));
         assert!(words[24 * 32..].iter().all(|&word| word == 0));
+    }
+
+    #[test]
+    fn refreshing_is_balanced() {
+        let net = |old, new| -> i32 {
+            (0..26)
+                .map(|scan| match refresh(old, new, scan) {
+                    Push::White => 1,
+                    Push::Black => -1,
+                    Push::Nothing => 0,
+                })
+                .sum()
+        };
+        assert_eq!(net(Gray::WHITE, Gray::WHITE), 0);
+        assert_eq!(net(Gray::BLACK, Gray::BLACK), 0);
+        assert_eq!(net(Gray::BLACK, Gray::WHITE), 24);
+        assert_eq!(net(Gray::WHITE, Gray::BLACK), -24);
+        assert_eq!(refresh(Gray::WHITE, Gray::WHITE, 15), Push::White);
     }
 }

@@ -1,0 +1,327 @@
+#![no_std]
+#![no_main]
+
+use core::array;
+
+use e1003::{
+    board::{Board, COMMAND_CLOCK, Controls, Result, bus, still_alive},
+    charger,
+    page::{Frame, Order, Page},
+    session::{Buffers, Copied, Event, Events, Fingers, Frames, Session},
+    touch::Touch,
+    trial::Trial,
+    wifi,
+};
+use embassy_executor::Spawner;
+use embassy_futures::select::{Either3, select, select_array, select3};
+use embassy_sync::{
+    blocking_mutex::raw::CriticalSectionRawMutex,
+    channel,
+    zerocopy_channel::{Channel, Receiver},
+};
+use embassy_time::{Duration, Instant, Timer, with_timeout};
+use esp_backtrace as _;
+use esp_hal::{
+    Config,
+    clock::CpuClock,
+    flash::Flash,
+    gpio::Input,
+    peripherals::{FLASH, TIMG0},
+    system::Stack,
+    timer::timg::{MwdtStage, TimerGroup, Wdt},
+};
+use esp_rtos::embassy::Executor;
+use it8951::Area;
+use log::{info, warn};
+use protocol::{Hand, MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after};
+use static_cell::{ConstStaticCell, StaticCell};
+
+esp_bootloader_esp_idf::esp_app_desc!();
+
+const SETTINGS_OFFSET: u32 = 0x9000;
+/// Next to the memory that the bootloader leaves behind.
+const HEAP_BYTES: usize = 36 * 1024;
+const DISPLAY_STACK_BYTES: usize = 12 * 1024;
+/// How often to tell the watchdogs that all is well while nothing happens.
+const SIGN_OF_LIFE: Duration = Duration::from_secs(3);
+/// One per engine and one that waits.
+const MOST_AREAS: usize = 17;
+/// The touch controller has its report ready up to 10 ms after its signal.
+const TOUCH_TRIES: usize = 10;
+const TOUCH_TRY_AGAIN: Duration = Duration::from_millis(1);
+/// While something touches the screen, the controller reports every 7 to 10 ms.
+const LONGEST_TOUCH_SILENCE: Duration = Duration::from_millis(300);
+/// Between looks at a finger or button that is down, if there is no signal.
+const TOUCH_PAUSE: Duration = Duration::from_micros(16_700);
+/// Then the device restarts, because the network part hangs.
+const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30);
+
+/// Longer than the network needs for a few hundred bytes.
+const COPY_WITHIN: Duration = Duration::from_secs(2);
+
+static EVENTS: Events = Events::new();
+static FINGERS: Fingers = Fingers::new();
+static COPIED: Copied = Copied::new();
+static NEWS: channel::Channel<CriticalSectionRawMutex, News, 4> = channel::Channel::new();
+
+/// What the display has to know apart from pictures.
+#[derive(Clone, Copy)]
+enum News {
+    /// Something may change soon.
+    Touched,
+    Connected,
+    Lost(Trouble),
+}
+
+#[esp_hal::main]
+async fn main(spawner: Spawner) -> ! {
+    let mut peripherals = esp_hal::init(Config::default().with_cpu_clock(CpuClock::max()));
+    let trial = Trial::start(peripherals.FLASH.reborrow());
+    let settings = Settings::parse(read_settings(peripherals.FLASH.reborrow()));
+    let charger = settings
+        .is_ok_and(|settings| !settings.has_battery)
+        .then(|| {
+            charger::run_without_battery(bus(
+                peripherals.I2C0.reborrow(),
+                peripherals.GPIO19.reborrow(),
+                peripherals.GPIO20.reborrow(),
+            ))
+        });
+    let (board, controls, radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
+    info!("BOOT screen");
+    match charger {
+        None => {}
+        Some(Ok(state)) if state.is_right() => info!("charger off, 1000 mA from USB: {state:02x?}"),
+        Some(other) => warn!("charger not set: {other:02x?}"),
+    }
+    esp_alloc::heap_allocator!(
+        #[esp_hal::ram(reclaimed)]
+        size: esp_bootloader_esp_idf::RECLAIMED_MEMORY_SIZE
+    );
+    esp_alloc::heap_allocator!(size: HEAP_BYTES);
+    let timers = TimerGroup::new(radio.timers);
+    esp_rtos::start(timers.timer0);
+
+    static FRAME: ConstStaticCell<[Frame; 1]> = ConstStaticCell::new([Frame::EMPTY]);
+    static FRAMES: StaticCell<Channel<'static, CriticalSectionRawMutex, Frame>> = StaticCell::new();
+    static STACK: StaticCell<Stack<DISPLAY_STACK_BYTES>> = StaticCell::new();
+    static EXECUTOR: StaticCell<Executor> = StaticCell::new();
+    let (frames, to_show) = FRAMES.init(Channel::new(FRAME.take())).split();
+    esp_rtos::start_second_core(radio.second_core, STACK.init(Stack::new()), move || {
+        EXECUTOR
+            .init(Executor::new())
+            .run(|spawner| spawner.spawn(show_frames(board, to_show).expect("started once")))
+    });
+    let Controls {
+        left,
+        right,
+        green,
+        touch,
+    } = controls;
+    spawner.spawn(watch_buttons([left, right, green], timers.wdt).expect("started once"));
+    if let Some(touch) = touch {
+        spawner.spawn(watch_touch(touch).expect("started once"));
+    }
+
+    match settings {
+        Ok(settings) => {
+            let stack = wifi::join(spawner, radio.wifi, &settings);
+            stay_connected(stack, &settings, frames, trial, radio.flash).await
+        }
+        Err(name) => {
+            warn!("setting {name} is missing or wrong");
+            NEWS.send(News::Lost(Trouble::NoSettings)).await;
+            forget_events().await
+        }
+    }
+}
+
+fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
+    static STORED: StaticCell<[[u8; 4]; MAX_SETTINGS / 4]> = StaticCell::new();
+    let mut words = [u32::MAX; MAX_SETTINGS / 4];
+    Flash::new(flash, Default::default())
+        .expect("no flash")
+        .read(SETTINGS_OFFSET, &mut words)
+        .expect("flash not readable");
+    STORED.init(words.map(u32::to_le_bytes)).as_flattened()
+}
+
+async fn stay_connected(
+    stack: embassy_net::Stack<'static>,
+    settings: &Settings<'_>,
+    mut frames: Frames,
+    mut trial: Option<Trial>,
+    mut flash: FLASH<'static>,
+) -> ! {
+    static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
+    let buffers = BUFFERS.take();
+    let (mut failures, mut session) = (0, 0);
+    for connection in 0.. {
+        let lost = Session {
+            connection,
+            session: &mut session,
+            stack,
+            settings,
+            frames: &mut frames,
+            events: &EVENTS,
+            fingers: &FINGERS,
+            copied: &COPIED,
+        }
+        .run(buffers, async || {
+            failures = 0;
+            if let Some(trial) = trial.take() {
+                let passed = trial.pass(flash.reborrow());
+                info!("new version passed: {passed:?}");
+            }
+            NEWS.send(News::Connected).await;
+        })
+        .await;
+        warn!("no connection: {lost:?}");
+        NEWS.send(News::Lost(lost.trouble())).await;
+        let pause = Timer::after_secs(pause_after(failures));
+        select(pause, forget_events()).await;
+        failures += 1;
+    }
+    unreachable!()
+}
+
+/// Nobody has to know what happens while there is no connection.
+async fn forget_events() -> ! {
+    loop {
+        EVENTS.receive().await;
+    }
+}
+
+/// Runs on the second core, so that waiting for the display does not hold up the radio.
+#[embassy_executor::task]
+async fn show_frames(board: Board, frames: Receiver<'static, CriticalSectionRawMutex, Frame>) {
+    if let Err(failure) = try_to_show(board, frames).await {
+        panic!("display failed: {failure:?}");
+    }
+}
+
+async fn try_to_show(
+    board: Board,
+    mut frames: Receiver<'static, CriticalSectionRawMutex, Frame>,
+) -> Result<()> {
+    let mut page = Page::start(board)?;
+    let mut trouble = Some(match NEWS.try_receive() {
+        Ok(News::Lost(trouble)) => trouble,
+        _ => Trouble::NoServer,
+    });
+    let mut since = Instant::now();
+    loop {
+        still_alive();
+        for ticket in page.advance()?.into_iter().flatten() {
+            EVENTS.send(Event::Done(ticket)).await;
+        }
+        let seconds = since.elapsed().as_secs();
+        page.tell(notice(trouble, seconds, page.has_picture(), page.notice()))?;
+        let alive = Instant::now() + SIGN_OF_LIFE;
+        let look = page.next_look().map_or(alive, |look| look.min(alive));
+        match select3(frames.receive(), NEWS.receive(), Timer::at(look)).await {
+            Either3::First(frame) if page.has_room(frame.area) => {
+                match frame.order {
+                    Order::ReadBack => copy(&mut page, &frame).await?,
+                    _ => page.take(&frame)?,
+                }
+                frame.receive_done();
+            }
+            Either3::First(_) => Timer::at(look).await,
+            Either3::Second(News::Touched) => page.wake()?,
+            Either3::Second(News::Connected) => trouble = None,
+            Either3::Second(News::Lost(now)) => {
+                if trouble.is_none() {
+                    since = Instant::now();
+                }
+                trouble = Some(now);
+            }
+            Either3::Third(()) => {}
+        }
+    }
+}
+
+/// Reads an area from the display chip and passes it on row by row, to need no memory for it.
+async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
+    let Frame { area, ticket, .. } = *frame;
+    COPIED.clear();
+    let event = Event::Read {
+        connection: ticket.connection,
+        area,
+    };
+    EVENTS.send(event).await;
+    for y in area.y..area.y + area.height {
+        still_alive();
+        let row = Area {
+            y,
+            height: 1,
+            ..area
+        };
+        let (bytes, count) = page.read_back(row)?;
+        let written = COPIED.write_all(&bytes[..count]);
+        if with_timeout(COPY_WITHIN, written).await.is_err() {
+            return Ok(());
+        }
+    }
+    Ok(())
+}
+
+#[embassy_executor::task]
+async fn watch_touch(mut touch: Touch) {
+    let (mut count, mut reported) = (0, Instant::now());
+    loop {
+        let quiet = if count == 0 {
+            SIGN_OF_LIFE
+        } else {
+            TOUCH_PAUSE
+        };
+        select(touch.wait(), Timer::after(quiet)).await;
+        if let Some(hand) = next_report(&mut touch).await {
+            if hand.count() > count {
+                NEWS.try_send(News::Touched).unwrap_or(());
+            }
+            (count, reported) = (hand.count(), Instant::now());
+            FINGERS.push(hand);
+        } else if count > 0 && reported.elapsed() >= LONGEST_TOUCH_SILENCE {
+            warn!("touch: no report, so {count} fingers count as lifted");
+            count = 0;
+            FINGERS.push(Hand::NONE);
+        }
+    }
+}
+
+async fn next_report(touch: &mut Touch) -> Option<Hand> {
+    for _ in 0..TOUCH_TRIES {
+        if let Ok(Some(hand)) = touch.poll() {
+            return Some(hand);
+        }
+        Timer::after(TOUCH_TRY_AGAIN).await;
+    }
+    None
+}
+
+/// * `buttons` - from left to right, low while pressed
+#[embassy_executor::task]
+async fn watch_buttons(mut buttons: [Input<'static>; 3], mut watchdog: Wdt<TIMG0<'static>>) {
+    watchdog.set_timeout(MwdtStage::Stage0, PATIENCE);
+    watchdog.enable();
+    let (mut are_down, mut were_down) = ([false; 3], [false; 3]);
+    loop {
+        if are_down.contains(&true) {
+            Timer::after(TOUCH_PAUSE).await;
+        } else {
+            let pressed = select_array(buttons.each_mut().map(|button| button.wait_for_low()));
+            select(pressed, Timer::after(SIGN_OF_LIFE)).await;
+        }
+        watchdog.feed();
+        are_down = buttons.each_ref().map(|button| button.is_low());
+        were_down = array::from_fn(|which| {
+            are_down[which] && (were_down[which] || report(ToServer::Button(which as u8)))
+        });
+    }
+}
+
+/// Returns whether there was room for the message, next to the areas that may still get done.
+fn report(message: ToServer<'static>) -> bool {
+    EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Input(message)).is_ok()
+}

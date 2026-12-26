@@ -15,7 +15,7 @@ Local paths are under `.scratch/research/src/hw/`. Nothing here was tested on a 
 ## 1. IT8951 variant and wiring
 - Part: U23 `IT8951E/DX`, LQFP-128 (SCH p7). /DX = D version with 32 Mbit (4 MB) SDRAM; only the "-64" parts have 8 MB (ITE p27 Table 5-14, p57 ordering).
 - 4 MB holds one full 8bpp frame: 1872 x 1404 = 2,628,288 B, leaving 4,194,304 - 2,628,288 = 1,566,016 B. So no second full 8bpp frame (inferred; the firmware's own memory use is unknown).
-- Power: GPIO21 enables a 1.8 V buck (ETA3410), and that rail enables the IT8951 3.3 V load switch U20. GPIO11 switches VSYS to the EPD PMIC through U22 (SCH p4).
+- Power: GPIO21 enables a 1.8 V buck (ETA3410), and that rail enables the IT8951 3.3 V load switch U20. GPIO11 switches VSYS to the EPD PMIC through U22 (SCH p4). Both enables have a 100k pull-down (R40 on GPIO21, R44 on GPIO11), so both supplies are off while the ESP32 is in reset.
 
 | Interface | State on E1003 | Evidence |
 |---|---|---|
@@ -88,6 +88,7 @@ Local paths are under `.scratch/research/src/hw/`. Nothing here was tested on a 
 - Direct drive needs 16 data + XCL, XLE, XSTL, CKV, SPV = 21 signals, plus PMIC control. It would also mean isolating the IT8951 outputs, which share the same nets. Not practical on this PCB.
 - The ESP32-S3 can do it on other boards. epdiy v7 uses the S3 LCD peripheral with a 16-bit bus (`epdiy/src/board/epd_board_v7.c`, `epdiy/src/output_lcd/lcd_driver.c`). epdiy has no ED103TC2 entry; the nearest is ED103MC2, same resolution, at 11 MHz (`epdiy/src/displays.c:85`). FastEPD does define ED103TC2 (`FastEPD/src/FastEPD.inl:1871`).
 - epdiy scan rate at 11 MHz: 234 clocks per line / 11 MHz = 21.3 us, x 1404 = 29.9 ms, so at most 33 scans/s before blanking. 60 scans/s needs at least 234 x 1404 x 60 = 19.7 MHz plus blanking. A scan is one waveform step, not one finished image.
+- Without a battery: put the line `battery=none` in the settings of the screen. The firmware then turns the charger off at every start, because it would start and stop charging all the time, and lets the device take 1000 mA from USB, so the supply has to deliver that. The charger keeps this until it loses its power, so to put a battery back: remove the line and write the settings, **unplug USB**, put the battery in, plug USB in. Otherwise the battery never charges.
 
 ## 5. Flash, back up, recover
 - USB-C goes only to a CH340K UART bridge on GPIO43/44, with DTR/RTS auto-reset (SCH p5). macOS needs the WCH driver; the port is `/dev/cu.wchusbserial*`. The power switch must be ON and the device awake: https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/

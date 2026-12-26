@@ -2,9 +2,21 @@
 
 pub mod board;
 pub mod canvas;
+#[cfg(feature = "screen")]
+pub mod charger;
 pub mod digits;
 pub mod display;
 pub mod frames;
+#[cfg(feature = "screen")]
+pub mod notice;
+#[cfg(feature = "screen")]
+pub mod page;
+#[cfg(feature = "screen")]
+pub mod session;
 pub mod stepped;
 pub mod touch;
 pub mod trace;
+#[cfg(feature = "screen")]
+pub mod trial;
+#[cfg(feature = "screen")]
+pub mod wifi;

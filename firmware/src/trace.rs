@@ -5,7 +5,10 @@ use esp_hal::time::Instant;
 use it8951::{Command, Observer};
 use log::info;
 
-const CAPACITY: usize = 2048;
+use crate::board::still_alive;
+
+/// The radio needs the memory more.
+const CAPACITY: usize = if cfg!(feature = "screen") { 1 } else { 2048 };
 const WORTH_NOTING_US: u32 = 100;
 
 #[derive(Clone, Copy)]
@@ -33,6 +36,9 @@ impl Observer for Recorder {
     }
 
     fn sent(&self, command: Command) {
+        if command != Command::ReadRegister {
+            still_alive();
+        }
         if !matches!(command, Command::ReadRegister | Command::WriteRegister) {
             record(Event::Sent(command));
         }

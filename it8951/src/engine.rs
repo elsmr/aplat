@@ -20,10 +20,18 @@ impl Engine {
     pub const COUNT: u16 = 16;
     pub const FIRST: Self = Self(0);
 
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..Self::COUNT).map(Self)
+    }
+
+    /// * `busy` - one bit per engine, set while it runs
+    pub const fn is_free(self, busy: u16) -> bool {
+        busy >> self.0 & 1 == 0
+    }
+
     /// * `busy` - one bit per engine, set while it runs
     pub fn first_free(busy: u16) -> Option<Self> {
-        let index = busy.trailing_ones() as u16;
-        (index < Self::COUNT).then_some(Self(index))
+        Self::all().find(|engine| engine.is_free(busy))
     }
 }
 
@@ -55,7 +63,8 @@ impl<L: Link> Controller<L> {
 
     /// Starts an update without the chip's firmware, in the mode it used last.
     ///
-    /// The panel power has to be on.
+    /// The panel power has to be on. The size register takes `|`, because LLVM 23 for Xtensa gives
+    /// up on `+` with 0x1000.
     ///
     /// * `buffer` - address of the image to show
     /// * `area` - must not touch an area that is still being updated
@@ -73,7 +82,7 @@ impl<L: Link> Controller<L> {
             height,
         } = area;
         [
-            (SIZE + 4 * engine, [width, height]),
+            (SIZE | 4 * engine, [width, height]),
             (POSITION + 4 * engine, [x, y]),
             (BUFFER + 4 * engine, [buffer as u16, (buffer >> 16) as u16]),
             (SCANS + 4 * engine, [(scans - 1) << 8, 0]),

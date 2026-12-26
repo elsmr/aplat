@@ -1,16 +1,12 @@
 use core::marker::PhantomData;
 
-use esp_hal::time::Rate;
 use it8951::{Area, Cell, Engine, Gray, Levels, Progress, Scans};
 
 use crate::{
-    board::{Result, set_spi_clock},
+    board::{PIXEL_CLOCK, Result, at_clock},
     display::{Display, WIDTH, mirrored},
 };
 
-/// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
-const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
-const COMMAND_CLOCK: Rate = Rate::from_mhz(10);
 const BAND_ROWS: usize = 8;
 const MAX_BANDS: usize = 64;
 const PIXELS_PER_CELL: usize = 8;
@@ -237,10 +233,9 @@ fn send<C: Cell>(
             .iter()
             .flat_map(move |&cell| words(C::from(cell)))
     });
-    set_spi_clock(&mut display.screen, PIXEL_CLOCK);
-    let sent = display.screen.load(part, words);
-    set_spi_clock(&mut display.screen, COMMAND_CLOCK);
-    sent
+    at_clock(&mut display.screen, PIXEL_CLOCK, |screen| {
+        screen.load(part, words)
+    })
 }
 
 /// * `pixels` - from right to left, as the panel is mounted
