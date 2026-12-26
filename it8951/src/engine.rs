@@ -1,4 +1,4 @@
-use crate::{Area, Controller, Link, Register};
+use crate::{Area, Controller, Gray, Link, Register};
 
 const SIZE: u16 = 0x1000;
 const POSITION: u16 = 0x1040;
@@ -9,8 +9,7 @@ const START: u16 = 0x1134;
 const SELECTED: u16 = 0x1270;
 const DEPTH: u16 = 0x113A;
 const ONE_BIT: u16 = 1 << 2;
-const BIT_COLORS: u16 = 0x1250;
-const BLACK_FOR_0_WHITE_FOR_1: u16 = 0x00FF;
+const BIT_LEVELS: u16 = 0x1250;
 
 /// One of the chip's 16 units that each move the ink of one area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,8 +56,14 @@ impl<L: Link> Controller<L> {
         } else {
             depth & !ONE_BIT
         };
-        self.set_registers(Register(BIT_COLORS), &[BLACK_FOR_0_WHITE_FOR_1])?;
+        self.set_bit_levels([Gray::BLACK, Gray::WHITE])?;
         self.set_registers(Register(DEPTH), &[depth])
+    }
+
+    /// Chooses the levels that the bits 0 and 1 stand for.
+    pub fn set_bit_levels(&mut self, levels: [Gray; 2]) -> Result<(), L::Error> {
+        let bytes = levels.map(|Gray(level)| level << 4 | level);
+        self.set_registers(Register(BIT_LEVELS), &[u16::from_be_bytes(bytes)])
     }
 
     /// Starts an update without the chip's firmware, in the mode it used last.

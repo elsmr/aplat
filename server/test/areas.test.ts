@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import * as areas from '../src/areas.ts'
-import { MOST, clean, countDifferent, finish, isStill, overlap, plan, resume } from '../src/areas.ts'
+import { MOST, clean, countDifferent, deepClean, finish, isDeepCleanDue, isStill, overlap, plan, resume } from '../src/areas.ts'
 import type { Area, Ink, Picture, Sending, Showing } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import type { Panel } from '../src/panels/panel.ts'
@@ -251,4 +251,34 @@ test('what changed without a refresh gets one later, once', () => {
   const after = finishAll(cleaning.ink)
   assert.equal(countDifferent(after.standing, page), 0)
   assert.deepEqual(clean(after).send, [])
+})
+
+test('a deep clean flashes the page as it is, and only when nothing moves', () => {
+  const page = fill(blank(), { x: 304, y: 160, width: 64, height: 32 })
+  const { ink } = plan(inkOf(blank()), page)
+  assert.deepEqual(deepClean(ink).send, [])
+  assert.deepEqual(deepClean(newInk()).send, [])
+  const flash = deepClean(finishAll(ink))
+  assert.deepEqual(flash.send, [{ kind: 'show', number: 2, look: 'flash', x: 0, y: 0, width: WIDTH, height: HEIGHT }])
+  assert.deepEqual(deepClean(flash.ink).send, [])
+  const after = finishAll(flash.ink)
+  assert.ok(isStill(after) && after.standing.equals(page))
+  assert.deepEqual([clean(after).send, plan(after, page).send], [[], []])
+  assert.deepEqual(plan(resume(flash.ink), page).send.filter((one) => one.kind === 'show' && one.look === 'flash'), [])
+})
+
+test('half a page can be flashed, to compare', () => {
+  const [show] = deepClean(inkOf(blank()), 0.5).send
+  assert.deepEqual(place(show), { x: 0, y: 0, width: 944, height: HEIGHT })
+  assert.equal((WIDTH - show.width) % PANEL.columns.step, 0)
+})
+
+test('a deep clean is due once a night, when nobody touched the screen for a while', () => {
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute)
+  const nights = [1, 2, 3].flatMap((day) => Array.from({ length: 24 * 60 }, (_, minute) => at(day, 0, minute)))
+  const touched = at(2, 2, 55)
+  const flashes = nights.reduce<readonly Date[]>((done, now) => (isDeepCleanDue(now, done.at(-1) ?? null, now < touched ? null : touched) ? [...done, now] : done), [])
+  assert.deepEqual(flashes, [at(1, 3), at(2, 3, 5), at(3, 3)])
+  assert.equal(isDeepCleanDue(at(1, 3), at(1, 0, 30), null), false)
+  assert.equal(isDeepCleanDue(at(1, 5), null, null), false)
 })

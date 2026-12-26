@@ -5,6 +5,7 @@ use it8951::{Area, Cell, Engine, Gray, Levels, Progress, Scans};
 use crate::{
     board::{PIXEL_CLOCK, Result, at_clock},
     display::{Display, WIDTH, mirrored},
+    panel::PANEL,
 };
 
 const BAND_ROWS: usize = 8;
@@ -12,10 +13,11 @@ const MAX_BANDS: usize = 64;
 const PIXELS_PER_CELL: usize = 8;
 const REST: u16 = 1;
 /// Shortest step; leaves the voltage on the pixels until the next one starts.
-pub const HASTY_STEP: Scans = Scans::new(Progress::<4>::PUSHES_PER_STEP).unwrap();
-pub const QUICK_STEP: Scans = Scans::new(Progress::<6>::PUSHES_PER_STEP).unwrap();
-pub const RESTING_STEP: Scans = Scans::new(Progress::<4>::PUSHES_PER_STEP + REST).unwrap();
-const CLEANING: Scans = Scans::new(Progress::<4>::PUSHES_TO_CLEAN + REST).unwrap();
+pub const HASTY_STEP: Scans = Scans::new(Progress::<4>::pushes_per_step(PANEL.steps)).unwrap();
+pub const QUICK_STEP: Scans = Scans::new(Progress::<6>::pushes_per_step(PANEL.steps)).unwrap();
+pub const RESTING_STEP: Scans =
+    Scans::new(Progress::<4>::pushes_per_step(PANEL.steps) + REST).unwrap();
+const CLEANING: Scans = Scans::new(PANEL.steps.scans_to_clean() + REST).unwrap();
 
 /// Columns that changed in a band of rows.
 #[derive(Clone, Copy)]

@@ -17,6 +17,8 @@ import type { ThingsSettings } from './things/things.ts'
 /** Shows its dashboard, or the page at `url` when that is null. `home` is only about that page. */
 export type Screen = {
   id: string, name: string, key: Buffer, dashboard: string | null, url: string | null, home: boolean, model: string
+  /** Only for live screens: may the whole page flash once a night, against traces? */
+  deepClean: boolean
   /** As the page sees it: turned like the screen. */
   panel: Panel
   /** Only for screens that fetch a picture: every so many minutes, turned clockwise, and the address of a TRMNL device. */
@@ -69,12 +71,13 @@ const readFetching = (who: string, panel: Panel, { every, turn, mac }: Record<st
   }
 }
 
-const readPage = (who: string, { dashboard, url, home = false, model = USUAL, ...more }: Record<string, unknown>) => {
+const readPage = (who: string, { dashboard, url, home = false, deepClean = true, model = USUAL, ...more }: Record<string, unknown>) => {
   need(dashboard !== undefined || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
   need(dashboard === undefined || isDashboard(dashboard), `"dashboard" of ${who} must be the name of a folder with a dashboard, in small letters, digits and dashes.`)
   need(url === undefined || isWebPage(url), `"url" of ${who} must start with http:// or https://.`)
   need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
-  return { dashboard: (dashboard ?? null) as string | null, url: (url ?? null) as string | null, home: home as boolean, model: model as string, ...readFetching(who, panelOf(model), more) }
+  need(typeof deepClean === 'boolean', `"deepClean" of ${who} must be true or false.`)
+  return { dashboard: (dashboard ?? null) as string | null, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, ...readFetching(who, panelOf(model), more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {

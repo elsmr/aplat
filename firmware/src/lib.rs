@@ -10,6 +10,7 @@ pub mod frames;
 pub mod notice;
 #[cfg(feature = "screen")]
 pub mod page;
+pub mod panel;
 #[cfg(feature = "screen")]
 pub mod session;
 pub mod stepped;

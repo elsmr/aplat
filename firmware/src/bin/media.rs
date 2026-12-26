@@ -5,6 +5,7 @@ use e1003::{
     board::{Board, Result, still_alive},
     digits::Digits,
     display::Display,
+    panel::PANEL,
     stepped::{HASTY_STEP, RESTING_STEP, SteppedVideo},
     trace,
 };
@@ -61,7 +62,7 @@ fn show(mut display: Display) -> Result<()> {
         .try_for_each(|(scans, number)| {
             display.clear()?;
             show_number(&mut display, LABEL, number)?;
-            if !display.use_table(step)? {
+            if !display.use_table(step(PANEL.steps))? {
                 info!("RESULT the chip did not store the table");
                 return Ok(());
             }

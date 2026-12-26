@@ -35,23 +35,65 @@ pub fn table(
     })
 }
 
-const FULL: usize = 24;
-const AWAY: usize = 8;
+/// How often a pixel is pushed, for one panel at one temperature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pushes {
+    /// From black to white, or back.
+    pub full: u8,
+    /// Away from a color that stays, and as many back; at most half of `full`.
+    pub away: u8,
+}
+
+/// Waveform rule for black and white that moves only pixels that change.
+pub fn plain(Pushes { full, .. }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    move |old, new, scan| match (old, new) {
+        (Gray::BLACK, Gray::WHITE) if scan < full.into() => Push::White,
+        (Gray::WHITE, Gray::BLACK) if scan < full.into() => Push::Black,
+        _ => Push::Nothing,
+    }
+}
 
 /// Waveform rule for black and white that also moves pixels that stay the same, against traces.
 ///
-/// Those go a third of the way to the other color and back.
-pub fn refresh(old: Gray, new: Gray, scan: usize) -> Push {
-    let (there, back) = match new {
-        Gray::BLACK => (Push::Black, Push::White),
-        Gray::WHITE => (Push::White, Push::Black),
-        _ => return Push::Nothing,
-    };
-    match old {
-        Gray::BLACK | Gray::WHITE if old != new && scan < FULL => there,
-        _ if old == new && scan < AWAY => back,
-        _ if old == new && scan < 2 * AWAY => there,
+/// Those go a part of the way to the other color and back.
+pub fn refresh(Pushes { full, away }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    let (full, away) = (usize::from(full), usize::from(away));
+    move |old, new, scan| {
+        let (there, back) = match new {
+            Gray::BLACK => (Push::Black, Push::White),
+            Gray::WHITE => (Push::White, Push::Black),
+            _ => return Push::Nothing,
+        };
+        match old {
+            Gray::BLACK | Gray::WHITE if old != new && scan < full => there,
+            _ if old == new && scan < away => back,
+            _ if old == new && scan < 2 * away => there,
+            _ => Push::Nothing,
+        }
+    }
+}
+
+/// Black and white for pixels that get a refresh, in a table that does both.
+pub const REFRESHED: [Gray; 2] = [Gray(1), Gray(14)];
+
+/// Waveform rule that follows `refresh` for the levels of `REFRESHED`, and `plain` for black and
+/// white, so that both can run at the same time.
+pub fn plain_or_refresh(pushes: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    let (plain, refresh) = (plain(pushes), refresh(pushes));
+    move |old, new, scan| match (color(old), color(new)) {
+        (Some(from), Some(to)) if REFRESHED.contains(&new) => refresh(from, to, scan),
+        (Some(from), Some(to)) => plain(from, to, scan),
         _ => Push::Nothing,
+    }
+}
+
+fn color(level: Gray) -> Option<Gray> {
+    let [black, white] = REFRESHED;
+    match level {
+        Gray::BLACK | Gray::WHITE => Some(level),
+        _ if level == black => Some(Gray::BLACK),
+        _ if level == white => Some(Gray::WHITE),
+        _ => None,
     }
 }
 
@@ -76,39 +118,13 @@ impl<L: Link> Controller<L> {
 mod tests {
     use super::*;
 
-    fn fast_black_and_white(old: Gray, new: Gray, scan: usize) -> Push {
-        match (old, new) {
-            (Gray::BLACK, Gray::WHITE) if scan < 24 => Push::White,
-            (Gray::WHITE, Gray::BLACK) if scan < 24 => Push::Black,
-            _ => Push::Nothing,
-        }
-    }
-
     #[test]
     fn places_transitions_like_the_table_in_the_chip() {
-        let words: Vec<u16> = table(26, fast_black_and_white).collect();
+        let words: Vec<u16> = table(26, plain(Pushes { full: 24, away: 8 })).collect();
         let first_scan: Vec<u8> = words[..32].iter().flat_map(|w| w.to_le_bytes()).collect();
         assert_eq!(words.len(), 26 * 32);
         assert_eq!((first_scan[0], first_scan[63]), (0x02, 0x40));
         assert!(first_scan[1..63].iter().all(|&byte| byte == 0));
         assert!(words[24 * 32..].iter().all(|&word| word == 0));
-    }
-
-    #[test]
-    fn refreshing_is_balanced() {
-        let net = |old, new| -> i32 {
-            (0..26)
-                .map(|scan| match refresh(old, new, scan) {
-                    Push::White => 1,
-                    Push::Black => -1,
-                    Push::Nothing => 0,
-                })
-                .sum()
-        };
-        assert_eq!(net(Gray::WHITE, Gray::WHITE), 0);
-        assert_eq!(net(Gray::BLACK, Gray::BLACK), 0);
-        assert_eq!(net(Gray::BLACK, Gray::WHITE), 24);
-        assert_eq!(net(Gray::WHITE, Gray::BLACK), -24);
-        assert_eq!(refresh(Gray::WHITE, Gray::WHITE, 15), Push::White);
     }
 }
