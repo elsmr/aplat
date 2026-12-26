@@ -478,6 +478,9 @@ const run = async () => {
   const [sent, chip] = [await pictureOf('pretend', 'sent'), await pictureOf('pretend', 'chip')]
   assert.ok(sent.bits!.equals(await canvasOf(window)) && chip.bits!.equals(sent.bits!))
   assert.equal(chip.different, '0')
+  assert.equal((await fetch(`http://127.0.0.1:${PORT}/screens/pretend/flash`, { method: 'POST' })).status, 200)
+  assert.equal((await pictureOf('pretend', 'chip')).different, '0')
+  assert.ok(await isSame(window, pageOf('pretend')))
   const turnOver = () => window.webContents.executeJavaScript(`(() => { const ink = document.querySelector('#memory').getContext('2d'); ink.globalCompositeOperation = 'difference'; ink.fillStyle = '#fff'; ink.fillRect(1000, 1300, 3, 5); ink.globalCompositeOperation = 'source-over' })()`)
   await turnOver()
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')

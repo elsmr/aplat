@@ -16,6 +16,7 @@ pnpm start
 |---|---|
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
 | `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard` or `url` for what it shows. With both it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
+| `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
@@ -55,6 +56,8 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 | http://127.0.0.1:4180/screens/kitchen/chip.png | read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs from `sent.png`. The screen gets nothing new while this runs |
 
 `POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"fingers": [{"id": 0, "x": 300, "y": 200, "size": 20}], "ms": 0}, {"fingers": [], "ms": 50}]`: all fingers that are on the screen at that moment, and in `ms` the pause before it. `pnpm look kitchen 5` taps through the prototype for five minutes and compares the three pictures after each rest.
+
+`POST /screens/kitchen/flash` cleans the whole page now, like at night. With the text `left` only the left half, to see whether it makes a difference.
 
 ## Pages
 

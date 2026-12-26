@@ -7,7 +7,7 @@ import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
-import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
+import { blank, clean, countDifferent, deepClean, finish, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
@@ -40,6 +40,7 @@ const QUIET = 2000
 /** A screen that is never done would stay behind for ever. After a new connection it gets what is missing. */
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
+const MINUTE = 60_000
 const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
 /** Where the page of a message is. No dashboard can have this name. */
@@ -106,6 +107,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let overdue: NodeJS.Timeout | undefined
   let isLooking = false
   let lastSeen: Date | null = null
+  let lastTouched: Date | null = null
+  let lastFlash: Date | null = null
   let lastStatus: Status | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
 
@@ -124,9 +127,18 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   const send = (next: ReturnType<typeof plan>) => {
     if (!socket) return
     ink = next.ink
+    if (next.send.some((one) => one.kind === 'show' && one.look === 'flash')) lastFlash = new Date()
     for (const one of next.send) socket.send(one.kind === 'area' ? areaMessage(one) : showMessage(one))
     if (ink.underWay.length) overdue ??= setTimeout(giveUp, MOST_FOR_DONE)
   }
+  /** Returns whether the screen could do it now. */
+  const flash = (share?: number) => {
+    const next = deepClean(ink, share)
+    if (!socket || isLooking || hand.is !== 'up' || !next.send.length) return false
+    send(next)
+    return true
+  }
+  if (first.deepClean) setInterval(() => { if (isDeepCleanDue(new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
   const stopWaiting = () => {
     clearTimeout(overdue)
     overdue = undefined
@@ -232,6 +244,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     /** For the manager, so without the key. */
     state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...battery.state() }),
     sent: () => ink.standing,
+    flash,
     look,
     touch,
     /** What the page looks like when it is asked, not when it last told us. */
@@ -274,6 +287,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     hear: (from: WebSocket, said: Said) => {
       if (from !== socket) return
       lastSeen = new Date()
+      if (said.kind === 'touch' || said.kind === 'button') lastTouched = lastSeen
       if (said.kind === 'done') {
         ink = finish(ink, said.number)
         stopWaiting()
@@ -474,6 +488,10 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       if (screen && route === 'GET chip.png') {
         const { chip, different } = await screen.look()
         return answer(200, 'image/png', png(screen.panel, chip), { 'x-different-pixels': different })
+      }
+      if (screen && route === 'POST flash') {
+        const isDone = screen.flash((await text(request)) === 'left' ? 0.5 : 1)
+        return answer(isDone ? 200 : 503, 'text/plain', isDone ? 'Done\n' : 'The screen is away or busy. Try again in a moment.\n')
       }
       if (screen && route === 'POST touch') {
         for (const { ms, fingers } of readTouches(screen.panel, await text(request))) {

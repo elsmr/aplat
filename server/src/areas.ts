@@ -6,6 +6,9 @@ export const MOST = 8
 const MOST_BYTES = 32768
 /** Two areas become one when that costs at most this many extra pixels. */
 const EXTRA = 16384
+/** Hours in which nobody minds a flash. */
+const NIGHT = { from: 3, to: 5 }
+const UNTOUCHED = 10 * 60_000
 
 export type Area = { x: number, y: number, width: number, height: number }
 /** One bit per pixel, 8 in a byte, the left one in the high bit, 1 is white. */
@@ -240,6 +243,21 @@ export const clean = (ink: Ink): Plan => {
   const send = dirty.map((box, i): Showing => ({ ...toArea(ink.panel)(box), kind: 'show', number: numberAfter(ink.next, i), look: 'refresh' }))
   return { send, ink: { ...ink, underWay: send, next: numberAfter(ink.next, send.length), traces: fill(ink.panel, ink.traces, dirty, 0) } }
 }
+
+/** The strongest cleaning there is: the page goes to black, to white and back, all of it or a `share` from the left. */
+export const deepClean = (ink: Ink, share = 1): Plan => {
+  if (!isStill(ink)) return { ink, send: [] }
+  const page = pageOf(ink.panel)
+  const part = { ...page, right: Math.ceil(page.right * share) }
+  const show: Showing = { ...toArea(ink.panel)(part), kind: 'show', number: ink.next, look: 'flash' }
+  return { send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1), traces: fill(ink.panel, ink.traces, [part], 0) } }
+}
+
+/** Once a day, at night, when nobody touched the screen for a while. One that `flashed` today, for any reason, is clean. */
+export const isDeepCleanDue = (now: Date, flashed: Date | null, touched: Date | null) =>
+  now.getHours() >= NIGHT.from && now.getHours() < NIGHT.to
+  && flashed?.toDateString() !== now.toDateString()
+  && !(touched && now.getTime() - touched.getTime() < UNTOUCHED)
 
 /**
  * What to send now so that the ink becomes `page`, and the ink after that.
