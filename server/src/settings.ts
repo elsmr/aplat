@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
+import { api, mcp } from './connections/app/source.ts'
 import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
@@ -30,6 +31,8 @@ export type Senders = { from: readonly string[], apps: readonly { name: string, 
 export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders } & Owned
 
 export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo]
+/** Any app at an address. They have actions, but no things. */
+export const APPS: readonly Source[] = [mcp, api]
 const PRETEND = 'pretend'
 const USUAL = 'reterminal-e1003'
 
@@ -84,8 +87,8 @@ const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: numb
 
 const readConnection = (name: string, settings: Record<string, unknown>, folder: string) => {
   need(/^[a-z0-9-]{1,32}$/.test(name), `The connection "${name}" may only have small letters, digits and dashes in its name.`)
-  const source = SOURCES.find(({ kind }) => kind === settings.kind)
-  if (!source) throw new Error(`The connection "${name}" needs a "kind": ${SOURCES.map(({ kind }) => kind).join(' or ')}.`)
+  const source = [...SOURCES, ...APPS].find(({ kind }) => kind === settings.kind)
+  if (!source) throw new Error(`The connection "${name}" needs a "kind": ${[...SOURCES, ...APPS].map(({ kind }) => kind).join(' or ')}.`)
   try {
     return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? resolve(folder, settings.access) : null }
   } catch (error) {
@@ -93,10 +96,11 @@ const readConnection = (name: string, settings: Record<string, unknown>, folder:
   }
 }
 
-const readThings = ({ connections = {}, things = {}, mayChange = false }: Record<string, unknown>, folder: string): ThingsSettings => {
+const readThings = ({ connections = {}, things = {}, mayChange: written }: Record<string, unknown>, folder: string): ThingsSettings => {
+  const mayChange = written ?? false
   need(typeof mayChange === 'boolean', '"mayChange" must be true or false.')
   const known = new Map(Object.entries(Object(connections)).map(([name, one]) => [name, readConnection(name, Object(one), folder)]))
-  return { connections: known, allowed: readAllowed(things, known), mayChange: mayChange as boolean }
+  return { connections: known, allowed: readAllowed(things, known), mayChange: mayChange as boolean, isLocked: written === false }
 }
 
 /** The pretend screen is only the url of its page, or { "dashboard": "clock", "model": "trmnl" }, or { "url": "...", "home": true }. */

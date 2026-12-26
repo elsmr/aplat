@@ -1,0 +1,37 @@
+import { readFileSync } from 'node:fs'
+import type { Source } from '../things/kinds.ts'
+
+/** An app that we know how to connect. `address` has "{address}" where the owner has a server at home, else it is always the same. */
+export type App = {
+  id: string, name: string, what: string, isPopular: boolean
+  /** The `kind` of the connection. With "sign-in" it cannot be connected yet. */
+  connect: 'home-assistant' | 'norish' | 'mcp' | 'api' | 'sign-in'
+  address: string
+  /** `send` says how the app wants it. Null when it needs none. */
+  key: { label: string, help: string, send?: string } | null
+  /** A path that only answers well with the right key. */
+  check?: string
+  docs: string
+  /** How sure we are, and why. */
+  sure: 'high' | 'medium' | 'low', why: string
+}
+
+export const catalog: readonly App[] = JSON.parse(readFileSync(new URL('../../catalog.json', import.meta.url), 'utf8'))
+
+export const appWith = (id: unknown) => catalog.find((one) => one.id === id)
+
+/** The apps with all words of the search in them, popular ones first. */
+export const search = (text: string) => {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean)
+  return catalog.filter(({ id, name, what }) => words.every((word) => `${id} ${name} ${what}`.toLowerCase().includes(word)))
+    .toSorted((a, b) => Number(b.isPopular) - Number(a.isPopular) || a.name.localeCompare(b.name))
+}
+
+type Named = { name: string, source: Pick<Source, 'kind'>, settings: unknown }
+const appOf = ({ source, settings }: Named) => appWith(Object(settings).app) ?? catalog.find(({ connect }) => connect === source.kind && !['mcp', 'api'].includes(connect))
+/** Gives each connection the id that dashboards use: that of its app for the first of an app, else its own name. */
+export const withIds = <T extends Named>(all: readonly T[]) => all.map((one, i) => {
+  const app = appOf(one)
+  const isFirst = app && !all.slice(0, i).some((other) => appOf(other)?.id === app.id)
+  return { ...one, id: isFirst ? app.id : one.name, title: (isFirst ? app.name : Object(one.settings).label) || one.name }
+})

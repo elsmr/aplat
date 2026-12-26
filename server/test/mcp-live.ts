@@ -10,6 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { app, nativeImage } from 'electron'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
+import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 
 const GOOD = '<body style="margin:0;background:#fff;font:600 200px system-ui"><p style="margin:40px">12:30</p>'
 const BAD = `<body style="margin:0;background:#fff;font:600 100px system-ui">
@@ -64,6 +65,30 @@ const run = async () => {
   await write('stuck', '<body><script>for (;;);</script>')
   assert.match((await use('look', { dashboard: 'stuck' })).text, /did not open/)
   console.log('ok: what is wrong with a page is said in words')
+
+  const machine = await pretendMcp()
+  assert.match((await use('connections')).text, /"id":"ha".*"isConnected":false/)
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/connections`, { method: 'POST', body: JSON.stringify({ address: machine.url, key: MCP_KEY }) })).status, 200)
+  const { id } = JSON.parse((await use('connections')).text.split('\n')[0])
+  assert.match((await use('try_action', { connection: id, action: 'get_washing' })).text, /"left":40/)
+  assert.match((await use('try_action', { connection: id, action: 'start_washing' })).text, /only pretended/)
+  await use('write_dashboard', { dashboard: 'washing', files: {
+    'dashboard.json': JSON.stringify({ name: 'Washing', uses: { [id]: ['get_washing', 'start_washing', 'fail'] } }),
+    'sample.json': JSON.stringify({ [id]: { get_washing: { left: 0 } } }),
+    'index.html': `<!doctype html><body style="margin:0;font:600 100px system-ui"><script>
+      aplat.follow('${id}', 'get_washing', {}, ({ answer }) => { document.body.innerHTML = answer.left ? '<div style="height:100vh;background:#000">' : 'done' })
+      aplat.follow('${id}', 'fail', {}, () => {})
+      aplat.follow('${id}', 'leak', {}, () => {})
+      aplat.call('${id}', 'start_washing', {})
+    </script>`,
+  } })
+  const isBlack = ({ picture }: { picture?: string }) => nativeImage.createFromBuffer(Buffer.from(picture!, 'base64')).toBitmap()[0] === 0
+  const washing = await use('look', { dashboard: 'washing' })
+  assert.ok(isBlack(washing) && washing.text.includes('No water') && washing.text.includes('may not use "leak"') && washing.text.includes('no example answer for "fail"'), washing.text)
+  assert.ok(!isBlack(await use('look', { dashboard: 'washing', answers: { [id]: { get_washing: { left: 0 } } } })))
+  assert.equal(machine.machine.starts, 0)
+  await machine.stop()
+  console.log('ok: a look has real answers or those that the agent gives, and changes nothing')
 
   await use('show', { dashboard: 'good', screen: 'hall' })
   await isShown('12:30')

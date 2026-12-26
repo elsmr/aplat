@@ -100,6 +100,9 @@ export const followHome = (access: Access, first: readonly string[], show: (data
   /** Follows what is wanted now in the connection that is open. A new connection does that by itself. */
   let followAgain = () => {}
   let current: Connection | null = null
+  let isRunning = false
+  /** For who waits until there is a connection. */
+  let arriving = Promise.withResolvers<Connection>()
   const closing = new AbortController()
   const learn = (news: Partial<HomeData>) => {
     data = { ...data, ...news }
@@ -207,14 +210,18 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       const start = performance.now()
       try {
         current = await connectTo(access)
+        arriving.resolve(current)
         await live(current, AbortSignal.any([stop.signal, closing.signal]))
       } catch (error) {
         stop.abort()
         current?.close()
+        if (current) arriving = Promise.withResolvers<Connection>()
         current = null
         if (closing.signal.aborted) return
         if (error === ERR_INVALID_AUTH) {
           say('Home Assistant refuses the token')
+          arriving.promise.catch(() => {})
+          arriving.reject(new Error('Home Assistant refuses the token.'))
           return show({ ...data, isAway: true })
         }
         if (performance.now() - start > 60 * SECOND) failures = 0
@@ -225,10 +232,20 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       await wait(pauseAfter(failures, 60), null, { signal: closing.signal }).catch(() => {})
     }
   }
-  if (wanted.length || greet) run()
+  const start = () => {
+    if (isRunning) return
+    isRunning = true
+    run()
+  }
+  if (wanted.length || greet) start()
 
   return {
     connection: () => current,
+    /** The connection, also when nothing was followed until now. Fails when it does not come. */
+    reach: () => {
+      start()
+      return inTime(arriving.promise).catch((error) => { throw new Error(reasonOf(error) === 'no answer' ? 'Home Assistant is away.' : reasonOf(error)) })
+    },
     want: (next: readonly string[]) => {
       wanted = next
       followAgain()

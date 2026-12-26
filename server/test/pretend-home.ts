@@ -54,7 +54,14 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   const send = (socket: WebSocket, message: object) => socket.send(JSON.stringify(message))
   const event = (socket: WebSocket, id: number, content: unknown) => send(socket, { id, type: 'event', event: content })
 
-  const results: Record<string, () => unknown> = {
+  const holidays = [{ start: '2026-12-26', end: '2026-12-27', summary: 'Holiday' }]
+  const results: Record<string, (message: Message) => unknown> = {
+    get_services: () => ({
+      light: { turn_on: { name: 'Turn on' }, turn_off: {} },
+      calendar: { get_events: { response: { optional: false } } },
+    }),
+    'history/history_during_period': ({ entity_ids }) => Object.fromEntries(entity_ids!.map((id) => [id, [{ s: 'off', lu: 1782000000 }, { s: 'on', lc: 1782000060, lu: 1782000061 }]])),
+    call_service: ({ service, target, return_response: wants }) => ({ context: {}, ...(wants && service === 'get_events' && { response: Object.fromEntries((target as { entity_id: string[] }).entity_id.map((id) => [id, { events: holidays }])) }) }),
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
     'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen' }],
     'config/device_registry/list': () => [{ id: 'd1', area_id: 'kitchen' }],
@@ -65,7 +72,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
     ],
   }
   const first: Record<string, (message: Message) => object> = {
-    subscribe_entities: ({ entity_ids }) => ({ a: Object.fromEntries(Object.entries(states).filter(([id]) => entity_ids!.includes(id))) }),
+    subscribe_entities: ({ entity_ids }) => ({ a: Object.fromEntries(Object.entries(states).filter(([id]) => entity_ids?.includes(id) ?? true).map(([id, one]) => [id, { ...one, lc: 1782000000.5 }])) }),
     'weather/subscribe_forecast': ({ forecast_type }) => ({ type: forecast_type, forecast: [{ datetime: '2026-12-25T00:00:00+00:00', condition: 'snowy', temperature: forecast_type === 'daily' ? 1 : 2 }] }),
     'calendar/event/subscribe': () => ({ events: [{ summary: 'Dinner', start: '2026-12-25T18:00:00+01:00', end: '2026-12-25T20:00:00+01:00', location: 'Home', description: 'secret' }] }),
   }
@@ -87,7 +94,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
         return send(socket, { id: message.id, type: 'result', success: isPhone, ...(isPhone ? { result: null } : { error: { code: 'not_found', message: 'Webhook ID not found' } }) })
       }
       if (broken.has(message.type) || !isKnown) return send(socket, { id: message.id, type: 'result', success: false, error: { code: 'not_found', message: 'not ready' } })
-      send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.() ?? null })
+      send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.(message) ?? null })
       if (!(message.type in first)) return
       follows.get(socket)!.push(message)
       event(socket, message.id, strange.has(message.type) ? strange.get(message.type) : first[message.type](message))
@@ -118,7 +125,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
     set: (id: string, state: string, attributes: Record<string, unknown> = {}) => {
       states[id] = { s: state, a: { ...states[id]?.a, ...attributes } }
       for (const [socket, messages] of follows) for (const { id: number, type, entity_ids } of messages) {
-        if (type === 'subscribe_entities' && entity_ids!.includes(id)) event(socket, number, { c: { [id]: { '+': { s: state, a: attributes } } } })
+        if (type === 'subscribe_entities' && (entity_ids?.includes(id) ?? true)) event(socket, number, { c: { [id]: { '+': { s: state, a: attributes } } } })
       }
     },
     stop: () => new Promise<void>((resolve) => {

@@ -1,12 +1,14 @@
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
+import { openVisit } from './actions/visit.ts'
+import type { Grant } from './actions/visit.ts'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
 import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
-import type { Size } from './panels/panel.ts'
+import type { Panel, Size } from './panels/panel.ts'
 import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
 import type { View } from './things/allowed.ts'
@@ -25,8 +27,8 @@ const LIKE_A_FINGER = `
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
   0`
 
-/** What a page gets from us. */
-type Gets = { home: Home, mail: Mail, battery: Meter }
+/** What a page gets from us. `aplat` is only for dashboards. */
+export type Gets = { home: Home, mail: Mail, battery: Meter, aplat: Grant | null }
 type Press = { kind: 'press', which: Button['which'] }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
@@ -46,13 +48,16 @@ app.setMaxListeners(0)
 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 
-const openWindow = (partition: string, { width, height }: Size, isSealed: boolean, preload?: string) => {
+/** What a page knows of its screen from the start. */
+const factsOf = (name: string, { width, height, dpi, shades, touch }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none' }))}`
+
+const openWindow = (partition: string, { width, height }: Size, isSealed: boolean, preload?: string, facts: readonly string[] = []) => {
   const window = new BrowserWindow({
     show: false, frame: false, width, height, enableLargerThanScreen: true, backgroundColor: '#fff',
     webPreferences: {
       offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false, partition, preload,
       sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true, spellcheck: false,
-      additionalArguments: isSealed ? ['--blink-settings=dnsPrefetchingEnabled=false'] : [],
+      additionalArguments: [...(isSealed ? ['--blink-settings=dnsPrefetchingEnabled=false'] : []), ...facts],
     },
   })
   if (isSealed) window.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
@@ -77,7 +82,7 @@ const refuseEverything = (own: Session) => {
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
 /** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. */
-export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
+export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -93,6 +98,7 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
   let timer: NodeJS.Timeout | undefined
   let isHeld = isAgain
   let heldFor: NodeJS.Timeout | undefined
+  let isWaiting = () => false
 
   const letGo = () => {
     clearTimeout(heldFor)
@@ -119,7 +125,7 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
     const gets = await getsOf()
     if (isClosed) return
     if (!gets) isHeld = false
-    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined)
+    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined, gets?.aplat ? [factsOf(name, panel)] : [])
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
     if (gets) offer(gets, window.webContents)
@@ -194,7 +200,7 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = ({ home, mail, battery }: Gets, page: WebContents) => {
+  const offer = ({ home, mail, battery, aplat }: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -237,7 +243,18 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
       stopBattery()
       stopBattery = battery.listen((newest) => tell('battery', newest))
     })
-    page.on('destroyed', () => { stop(); stopMail(); stopBattery() })
+    const apps = aplat && openVisit(aplat, (number, told) => {
+      if (told.problem) hear(told.problem)
+      if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('aplat', number, told)
+      if (isHeld && apps?.isWhole()) drawn(page).then(letGo, () => {})
+    })
+    isWaiting = () => apps?.isWhole() === false
+    page.ipc.on('aplat:start', ({ senderFrame }) => { if (isOurs(senderFrame)) apps?.close() })
+    page.ipc.on('aplat:follow', ({ senderFrame }, number, connection, action, input, every) => { if (isOurs(senderFrame)) apps?.follow(number, connection, action, input, every) })
+    page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
+    page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
+      ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
+    page.on('destroyed', () => { stop(); stopMail(); stopBattery(); apps?.close() })
   }
 
   refuseEverything(own)
@@ -260,6 +277,8 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
 
   return {
     contents,
+    /** For the first answers of apps. */
+    isWaiting: () => isWaiting(),
     /** It may still miss pictures or things. */
     isFresh: () => performance.now() - leftAt < TOO_LONG,
     close: () => {

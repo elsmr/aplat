@@ -13,7 +13,7 @@ Is what you need not connected? Make the page all the same, with examples in `sa
 ## Files
 - `index.html`, with its own css, js, pictures and fonts next to it. It cannot load anything from the internet. The font `system-ui` is there.
 - `dashboard.json`: `{ "name": "Dinner in time", "about": "One sentence.", "uses": { "norish": ["get_planned_recipes"] } }`. The page can use only the connections and actions in `uses`.
-- `sample.json`: `{ "norish": { "get_planned_recipes": {...} } }`, an example answer for each action that reads. The page gets it while the connection is not there. Give it the exact form of a real answer.
+- `sample.json`: `{ "norish": { "get_planned_recipes": {...} } }`, an example answer for each action that reads. The page gets it while the connection is not there. Give it the exact form of a real answer. A name like `"request /v1/forecast"` is the answer for an input with that text in it.
 
 ## In the page
 ```js

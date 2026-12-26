@@ -12,7 +12,7 @@ export type Samples = Readonly<Record<string, unknown>>
 /** With `answers` the page gets those, and nothing is asked. */
 export type Look = (dashboard: string, panel: Panel, answers: Samples | null) => Promise<{ picture: Buffer, problems: readonly string[] }>
 export type Found = { missing: string[], small: { text: string, size: number }[], cut: { text: string }[], scrolls: string[], tooWide: number, tooHigh: number }
-type Page = { contents: () => WebContents | null, close: () => void }
+type Page = { contents: () => WebContents | null, isWaiting: () => boolean, close: () => void }
 type Open = (dashboard: string, panel: Panel, answers: Samples | null, changed: () => void, hear: (error: string) => void) => Page
 
 /** Letters of this size have capitals of 2.9 mm, the least for someone who stands at the screen. */
@@ -45,7 +45,7 @@ export const openLook = (open: Open): Look => {
     const page = open(dashboard, panel, answers, () => { last = performance.now() }, (error) => { if (errors.size < MOST_ERRORS) errors.add(error) })
     try {
       const end = performance.now() + MOST_FOR_CALM
-      const isCalm = () => last > 0 && performance.now() - last > CALM && page.contents()?.isLoading() === false
+      const isCalm = () => last > 0 && performance.now() - last > CALM && page.contents()?.isLoading() === false && !page.isWaiting()
       while (!isCalm() && performance.now() < end) await wait(50)
       const isRestless = !isCalm()
       const contents = page.contents()

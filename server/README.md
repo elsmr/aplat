@@ -93,7 +93,7 @@ These commands work only on the computer that runs the server. They answer with 
 |---|---|
 | `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `shown`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `shown`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
@@ -138,7 +138,7 @@ These commands do the same without a restart, under the same rules as those for 
 
 | Command | What it does |
 |---|---|
-| `GET /api/connections` | `connections`: `name`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number` or `address`), `isSecret` |
+| `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number` or `address`), `isSecret` |
 | `POST /api/connections/<name>` | adds: `{ "kind": "home-assistant", "fields": { "url": "...", "token": "..." } }`. Without `kind` it changes the one that is there, and what you leave out or empty stays. Another address needs the secret again. It is tried first, for up to 30 seconds, and only saved when it works |
 | `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something |
 | `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`) and `names`, the short names that it has already |
@@ -155,7 +155,7 @@ These commands do the same without a restart, under the same rules as those for 
 
 Add `"home": true` to each screen whose `url` may use the things. A dashboard gets what you connect to it, see above. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 
-Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, scenes, lists and meals, and change only lights and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. Nothing at all changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, scenes, lists and meals, and change only lights and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. No thing changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people cannot be in the list, and a garage door is never shown.
 
 In the page:
 
@@ -172,6 +172,51 @@ img.src = await home.picture('dinners', recipe.picture)
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 
 `ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
+
+## Apps
+
+Besides things, a dashboard can use the **actions** of apps: any MCP server, any HTTP API, Home Assistant and Norish. It says which ones in `dashboard.json`, by the id of the app, and can use nothing else:
+
+```json
+{ "name": "Dinner in time", "about": "Says when to start cooking.", "uses": { "norish": ["get_planned_recipes"], "ha": ["states", "call_service"] } }
+```
+
+There is nothing more to allow: what an app may do is what the key allows that you gave. Only `"mayChange": false`, written in the settings, stops every change. When you leave it out, it stops only `things`.
+
+In the page:
+
+```js
+aplat.screen // { name, width, height, dpi, shades, touch }
+const stop = aplat.follow('norish', 'get_planned_recipes', { from: '2026-12-26' }, ({ answer, problem, at, isSample }) => draw(answer), { every: 300 })
+await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', target: { entity_id: 'light.example' } })
+```
+
+- `follow` calls at once, and again when the answer or the problem is another one. It asks at least every `every` seconds: 300 when you leave it out, never less than 5. All pages share one answer. With a `problem`, `answer` is the last right one, from the moment `at`. After a `call` that may change something, everything from that app is asked again. An action that changes something cannot be followed.
+- `call` ends when it is done, and fails with the reason in words. Those of one action are done one by one.
+- `sample.json` next to `dashboard.json` has example answers: `{ "at": "2026-12-26T09:00:00Z", "norish": { "get_planned_recipes": [] } }`. A page gets them, with `isSample`, while the app is not connected. A key like `"request /api/memories"` is for an input with `/api/memories` in it.
+- A picture in an answer is text for the `src` of an `img`. A key never reaches a page, also not when the app repeats it.
+
+| App | Its actions |
+|---|---|
+| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `history` |
+| `norish` | `get_planned_recipes`, `get_recipe`, `search_recipes`, `list_groceries`, `list_stores`, `get_picture`, `set_grocery_done`, `add_grocery` |
+| an MCP server | its tools. One that does not say that it only looks counts as one that may change something |
+| an API | `request` with `method`, `path`, `query` and `body`. Only `GET` changes nothing. `path` cannot leave the address that you gave |
+
+Connect them with these commands, under the same rules as those for dashboards:
+
+| Command | What it does |
+|---|---|
+| `GET /api/catalog?search=tasks` | the apps that we know, popular ones first: `id`, `name`, `what`, `connect`, `address`, `key` with where to make it, `docs`, how `sure` we are and `why`, and `connection`, its name when it is connected |
+| `POST /api/connections` | connects an app of the catalog: `{ "app": "immich", "address": "http://192.168.0.5:2283", "key": "..." }`. Again for another key or address. Any other app: `{ "address": "...", "key": "..." }`, then the server finds out if it is an MCP server or an API. `send` says how an app wants its key when that is not `Authorization: Bearer {key}`, like `X-Api-Key: {key}` or `?appid={key}`. It is tried first, and only saved when it works |
+| `GET /api/actions` | all apps with `id`, `name`, `isConnected`, `actions` (`name`, `what`, `input` as JSON Schema, `changes`) and `problem` |
+| `DELETE /api/connections/<name>` | disconnects it and deletes its key |
+
+The address of an app is kept as secret as its key, because some addresses have a key in them.
+
+**Apps that want a sign-in** (OAuth) cannot be connected yet. That needs: finding out where to sign in from the answer 401 of the app, making ourselves known there, a page on this server that the browser comes back to with a code, PKCE, a place for the tokens next to the keys, and a new one each time that one runs out. The browser has to run on the computer of the server, or the server needs an address with https.
+
+`catalog.json` has the catalog. `src/connections/app/` speaks to the apps, `src/actions/` shares the answers.
 
 ## Messages
 
