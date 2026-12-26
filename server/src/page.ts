@@ -9,7 +9,6 @@ import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
-import type { Button } from './protocol.ts'
 import type { Screen } from './settings.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
@@ -19,7 +18,7 @@ const TOO_LONG = 30_000
 const STEADY = 60_000
 /** For the things of a page to arrive and be drawn. */
 const MOST_FOR_DRAWING = 1000
-const KEYS = { left: 'Left', right: 'Right', green: 'Escape' }
+const KEYS = { left: 'Left', right: 'Right' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
 const LIKE_A_FINGER = `
@@ -29,7 +28,7 @@ const LIKE_A_FINGER = `
 
 /** What a page gets from us. `aplat` is only for dashboards. */
 export type Gets = { home: Home, mail: Mail, battery: Meter, aplat: Grant | null }
-type Press = { kind: 'press', which: Button['which'] }
+type Press = { kind: 'press', which: keyof typeof KEYS }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})

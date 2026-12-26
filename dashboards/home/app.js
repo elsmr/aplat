@@ -354,7 +354,7 @@ const openPage = (name) => set({ isQuick: false, stack: [...state.stack, name], 
 const turn = (by) => set({ slide: (state.slide + by + slides().length) % slides().length })
 const back = () => set({ isQuick: false, stack: state.isQuick ? state.stack : state.stack.slice(0, -1) })
 /** The three buttons on top of the device. */
-const press = { left: () => (state.stack.length || state.isQuick ? back() : turn(-1)), right: () => !state.stack.length && !state.isQuick && turn(1), green: () => set({ isQuick: false, stack: [], slide: 0 }) }
+const press = { left: () => (state.stack.length || state.isQuick ? back() : turn(-1)), right: () => !state.stack.length && !state.isQuick && turn(1) }
 
 /** What a sure gesture of two or more fingers does. Every one of them can also be done with a button. */
 const gesture = ({ direction }) => {
@@ -416,7 +416,7 @@ document.addEventListener('click', ({ target }) => {
 document.addEventListener('keydown', ({ key, target }) => {
   const slide = target.closest?.('[data-slide]')?.dataset.slide
   if (slide && ['ArrowUp', 'ArrowDown'].includes(key)) { dimTo(slide, between(0, levelOf(slide) + (key === 'ArrowUp' ? 5 : -5), 100)); screen.querySelector(`[data-slide="${slide}"]`).focus() }
-  press[{ ArrowLeft: 'left', ArrowRight: 'right', Escape: 'green' }[key]]?.()
+  press[{ ArrowLeft: 'left', ArrowRight: 'right' }[key]]?.()
 })
 
 const fetchRecipe = async () => {

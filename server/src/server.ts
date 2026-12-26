@@ -127,6 +127,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let quiet: NodeJS.Timeout | undefined
   let overdue: NodeJS.Timeout | undefined
   let isLooking = false
+  /** Someone asked for it while the screen was busy or away. */
+  let mustFlash = false
   let lastSeen: Date | null = null
   let lastTouched: Date | null = null
   let lastFlash: Date | null = null
@@ -138,6 +140,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     clearTimeout(soon)
     clearTimeout(quiet)
     if (!picture || !socket || (isLooking && !isInTheMiddle(ink))) return
+    if (mustFlash && flash()) return say('Cleaned, as the green button asked')
     send(plan(ink, picture, hand.is === 'dragging'))
     if (isStill(ink)) quiet = setTimeout(tidy, QUIET)
   }
@@ -156,7 +159,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   /** Returns whether the screen could do it now. */
   const flash = (share?: number) => {
     const next = deepClean(ink, share)
-    if (!socket || isLooking || hand.is !== 'up' || !next.send.length) return false
+    if (!socket || isLooking || !next.send.length) return false
+    mustFlash = false
     send(next)
     return true
   }
@@ -327,8 +331,12 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       }
       if (said.kind === 'touch') touch(said.fingers)
       if (said.kind === 'read') answer(said)
-      if (said.kind === 'button' && !cover) page.act({ kind: 'press', which: said.which })
-      if (said.kind === 'button' && cover && said.which === 'green') mail.seen(cover.message)
+      if (said.kind === 'button' && said.which !== 'green' && !cover) page.act({ kind: 'press', which: said.which })
+      if (said.kind === 'button' && said.which === 'green' && cover) mail.seen(cover.message)
+      if (said.kind === 'button' && said.which === 'green' && !cover) {
+        mustFlash = true
+        update()
+      }
       if (said.kind === 'status') {
         const { kind, ...status } = said
         lastStatus = status
