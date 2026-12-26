@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>At my desk</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: calc(7 * var(--mm)) }
+.meet { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.4em } .meet > div:last-child { min-width: 0 } .meet .number strong { font-size: 4.6em } .meet .value { line-height: .85 }
+[data-shape=wide] .pile { font-size: 1.1em } .pile { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(2 * var(--mm)) } .pile h2 { display: flex; justify-content: space-between }
+[data-shape=low] main { gap: calc(3.5 * var(--mm)) calc(7 * var(--mm)) } [data-shape=low] .meet { padding: calc(3 * var(--mm)) calc(6 * var(--mm)) } [data-shape=low] .meet .number strong { font-size: 3.4em } 
+[data-shape=tall] main { grid-template: auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr); gap: calc(3.5 * var(--mm)) } [data-shape=tall] .meet { padding: calc(3.5 * var(--mm)) calc(4 * var(--mm)); gap: .7em } [data-shape=tall] .meet { flex-direction: column; align-items: start; gap: .3em } [data-shape=tall] .meet .number strong { font-size: 2.6em } [data-shape=tall] .meet h1 { font-size: 1.2em; letter-spacing: -.03em } [data-shape=tall] .pile { gap: 0 }
+</style>
+<main></main>
+<script type="module">
+import { clockOf, dateOf, dayOf, html, list, momentOf, number, page, plural, screen } from '/kit/blocks.js'
+
+const MINUTE = 60_000
+/** Further away than this, the time says more than the minutes. */
+const SOON = 90
+const FRIDAY = 5
+
+const weekEnds = (now) => dayOf(now, (FRIDAY - now.getDay() + 7) % 7)
+const nextOf = (events, now) => (events ?? []).filter(({ start, status }) => start.dateTime && status !== 'cancelled' && momentOf(start.dateTime) > now).toSorted((a, b) => momentOf(a.start.dateTime) - momentOf(b.start.dateTime))
+const waited = (since, now) => { const count = Math.round((momentOf(dayOf(now)) - momentOf(dayOf(since))) / (24 * 60 * MINUTE)); return count > 0 ? plural(count, 'day') : 'today' }
+const dueOf = (day, now) => {
+  const [weekday] = dateOf(day).split(' ')
+  return day < dayOf(now) ? 'late' : day === dayOf(now) ? 'today' : screen.shape === 'wide' ? weekday : weekday.slice(0, 3)
+}
+
+const meeting = (calendar, now) => {
+  const [next, after] = nextOf(calendar.answer?.events, now)
+  const minutes = next && Math.ceil((momentOf(next.start.dateTime) - now) / MINUTE)
+  const isSoon = screen.isLive && minutes <= SOON
+  const read = next?.attachments?.[0]?.title
+  return html`<section class="meet black">${number({ from: calendar, value: !next ? 'Free' : isSoon ? minutes : clockOf(next.start.dateTime) })}
+    ${calendar.answer && html`<div><p>${next ? isSoon && 'minutes until' : 'for the rest of the day'}</p>${next && html`<h1>${next.summary}</h1><p>${read ? `Read first: ${read}` : after && `Then ${after.summary} at ${clockOf(after.start.dateTime)}`}</p>`}</div>`}</section>`
+}
+/** Under the title where there is room, else behind it. */
+const second = (text) => ({ [screen.shape === 'wide' ? 'about' : 'end']: text })
+const pile = (title, from, items, empty) => html`<section class="pile"><h2>${title}<span>${from.answer && items.length}</span></h2>${list({ from, items, empty, isCounted: true })}</section>`
+
+page({
+  asks: ({ now }) => ({
+    calendar: ['google-calendar', 'list_events', { startTime: `${dayOf(now)}T00:00:00`, endTime: `${dayOf(now, 1)}T00:00:00`, orderBy: 'startTime' }, 300],
+    reviews: ['github', 'search_pull_requests', { query: 'is:open review-requested:@me', sort: 'created', order: 'asc', perPage: 20 }, 300],
+    promised: ['linear', 'list_issues', { assignee: 'me', state: 'started', limit: 50 }, 300],
+  }),
+  draw: ({ calendar, reviews, promised, now }) => {
+    const due = (promised.answer?.issues ?? []).filter(({ dueDate }) => dueDate && dueDate <= weekEnds(now)).toSorted((a, b) => a.dueDate.localeCompare(b.dueDate))
+    return html`${meeting(calendar, now)}
+      ${pile('Waiting for you', reviews, (reviews.answer?.items ?? []).map(({ title, user, created_at }) => ({ text: title, ...second(screen.shape === 'wide' ? `${user.login}, ${waited(created_at, now)}` : waited(created_at, now)) })), 'No reviews')}
+      ${pile('Promised this week', promised, due.map(({ title, dueDate }) => ({ text: title, ...second(`${screen.shape === 'wide' ? 'Due ' : ''}${dueOf(dueDate, now)}`) })), 'Nothing left')}`
+  },
+})
+</script>
+</html>

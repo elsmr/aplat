@@ -1,0 +1,6 @@
+{
+  "name": "Film night",
+  "about": "What is new of what we follow. One tap starts it on the TV and dims the lights.",
+  "ask": "New episodes of what we follow and how long they are. Tap one to start it on the TV and dim the lights.",
+  "uses": { "skoop": ["list_downloads", "list_library"], "ha": ["call_service"] }
+}

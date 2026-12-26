@@ -1,0 +1,6 @@
+{
+  "name": "Only when it matters",
+  "about": "A quiet clock that says big when something in the house needs you.",
+  "ask": "Be a quiet clock. Only when the washing is done, a door is still open at night or the bins have to go out, say so, big.",
+  "uses": { "ha": ["states", "calendar"] }
+}

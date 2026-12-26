@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Dinner in time</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { gap: calc(4 * var(--mm)) calc(6 * var(--mm)); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 38%) } header, .now { grid-column: 1 / -1 }
+.now { display: flex; align-items: center; gap: 1.2em; padding-block: calc(4 * var(--mm)) } .now time { font-size: 2.3em; font-weight: 650; letter-spacing: -.04em; line-height: 1 } .now div { flex: 1; min-width: 0 } .now h2 { border: 0; padding: 0; font-size: 1.35em; line-height: 1.15 }
+.need { display: flex; flex-direction: column; min-height: 0; gap: calc(2 * var(--mm)) } .need button:not(.row) { align-self: flex-start } [data-shape=wide] .need { margin-top: calc(-2.5 * var(--mm)) }
+header { display: flex; justify-content: space-between; align-items: baseline } [data-shape=low] main { gap: calc(3.5 * var(--mm)) } [data-shape=low] .now { padding: calc(3 * var(--mm)) calc(5 * var(--mm)) } [data-shape=low] .now p { display: none }
+[data-shape=tall] header { display: block } [data-shape=tall] main { gap: calc(4 * var(--mm)) calc(6 * var(--mm)); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: calc(3.5 * var(--mm)) } [data-shape=tall] .now { gap: .7em; padding: calc(3 * var(--mm)) calc(4 * var(--mm)) } [data-shape=tall] .now time { font-size: 1.7em } [data-shape=tall] .now h2 { font-size: 1.1em } [data-shape=tall] .now p { display: none }
+</style>
+<main></main>
+<script type="module">
+import { button, call, clockOf, dayOf, html, list, page, plural, screen, timeline } from '/kit/blocks.js'
+
+const READY = '18:30'
+const MINUTE = 60_000
+/** For a step that does not say how long it takes. */
+const USUAL = 5
+
+/** The step that someone went to by hand. Until then the clock decides. */
+let chosen = null
+/** What is in the house, by name, over what the shopping list says. */
+let have = {}
+/** What went to the shopping list just now. The list itself follows a little later. */
+let asked = []
+
+const same = (a, b) => a.toLowerCase() === b.toLowerCase()
+/** Each step with when it starts, counted back from when dinner is ready. */
+const stepsOf = ({ steps }, now) => {
+  const ready = new Date(`${dayOf(now)}T${READY}`)
+  const all = steps.toSorted((a, b) => a.order - b.order).map(({ step }) => {
+    const [title, ...rest] = step.split(/(?<=\.)\s+/)
+    return { title: title.replace(/\.$/, ''), more: rest.join(' '), minutes: Number(/(\d+) min/.exec(step)?.[1] ?? USUAL) }
+  })
+  return all.map((one, i) => ({ ...one, at: new Date(ready - all.slice(i).reduce((sum, { minutes }) => sum + minutes, 0) * MINUTE) }))
+}
+const needOf = ({ recipeIngredients }, groceries) => recipeIngredients.map(({ ingredientName, amount, unit }) => {
+  const grocery = groceries?.find(({ name }) => same(name, ingredientName))
+  return { name: ingredientName, amount, unit, grocery, isHere: have[ingredientName] ?? grocery?.isDone ?? false }
+})
+/** Not here and not on the list yet. */
+const missing = (need) => need.filter(({ name, isHere, grocery }) => !isHere && !asked.includes(name) && (!grocery || grocery.isDone))
+
+page({
+  asks: ({ plan, now }) => {
+    const dinner = plan.answer?.find(({ slot }) => slot.toLowerCase() === 'dinner')
+    return {
+      plan: ['norish', 'get_planned_recipes', { from: dayOf(now), to: dayOf(now) }, 300],
+      recipe: dinner?.recipeId && ['norish', 'get_recipe', { id: dinner.recipeId }, 3600],
+      groceries: ['norish', 'list_groceries', {}, 30],
+    }
+  },
+  draw: ({ plan, recipe, groceries, now }) => {
+    const dinner = plan.answer?.find(({ slot }) => slot.toLowerCase() === 'dinner')
+    if (plan.answer && !dinner) return html`<section><h1>Nothing planned tonight</h1><p>Plan a dinner in Norish and its steps stand here.</p></section>`
+    const steps = recipe.answer ? stepsOf(recipe.answer, now) : []
+    const current = Math.min(chosen ?? Math.max(0, steps.findLastIndex(({ at }) => at <= now)), steps.length - 1)
+    const step = steps[current]
+    const need = recipe.answer ? needOf(recipe.answer, groceries.answer) : []
+    const buy = missing(need)
+    return html`
+      <header><h1>${dinner?.recipeName ?? 'Dinner'}</h1><p>Ready at ${READY}${dinner?.servings && `, for ${dinner.servings}`}</p></header>
+      ${step && html`<section class="now black"><time>${clockOf(step.at)}</time><div><h2>${step.title}</h2>${step.more && html`<p>${step.more}</p>`}</div>${current < steps.length - 1 && button({ text: 'Next step', does: 'next', value: current + 1 })}</section>`}
+      ${timeline({ from: [plan, recipe], items: [...steps.slice(current + 1).map(({ at, title }) => ({ at, text: title })), { at: `${dayOf(now)}T${READY}`, text: 'On the table' }] })}
+      ${screen.shape !== 'tall' && html`<section class="need">${list({ from: recipe, items: need.toSorted((a, b) => a.isHere - b.isHere).map(({ name, isHere }) => ({ text: name, isDone: isHere, does: 'have', value: name })) })}
+        ${buy.length > 0 && button({ text: `${plural(buy.length, 'thing')} to the list`, sign: 'shopping-basket', does: 'shop' })}</section>`}`
+  },
+  does: {
+    next: (index) => { chosen = Number(index) },
+    have: async (name, { recipe, groceries }) => {
+      const { isHere, grocery } = needOf(recipe.answer, groceries.answer).find((one) => one.name === name)
+      have = { ...have, [name]: !isHere }
+      if (grocery) await call('norish', 'set_grocery_done', { id: grocery.id, done: !isHere })
+    },
+    shop: async (_, { recipe, groceries }) => {
+      for (const { name, amount, unit } of missing(needOf(recipe.answer, groceries.answer))) {
+        await call('norish', 'add_grocery', { name, amount: amount ?? undefined, unit: unit ?? undefined })
+        asked = [...asked, name]
+      }
+    },
+  },
+})
+</script>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Our week",
+  "about": "A row for each of us and one for who cooks, with birthdays on top.",
+  "ask": "Our week with a row for each of us and one for who cooks. Birthdays on top, and leave out what is only for work.",
+  "uses": { "ha": ["calendar"], "norish": ["get_planned_recipes"] }
+}

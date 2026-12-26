@@ -1,0 +1,6 @@
+{
+  "name": "On this day",
+  "about": "One photo of yours from this day in an earlier year, and where it was.",
+  "ask": "One photo of ours from this day in an earlier year, chosen for how well it looks on this screen, with where it was.",
+  "uses": { "immich": ["request"] }
+}
