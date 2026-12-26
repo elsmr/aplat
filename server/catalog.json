@@ -1,0 +1,102 @@
+[
+  {
+    "id": "ha", "name": "Home Assistant", "what": "Lights, heating, sensors, calendars, music and weather at home", "isPopular": true,
+    "connect": "home-assistant", "address": "{address}",
+    "key": { "label": "Token", "help": "In Home Assistant: your profile, Security, Long-lived access tokens. Make it as a user who may only do what your screens may do." },
+    "docs": "https://developers.home-assistant.io/docs/api/websocket", "sure": "high", "why": "Built in, on its documented WebSocket. The new actions are only tried with a pretend home."
+  },
+  {
+    "id": "norish", "name": "Norish", "what": "Recipes, planned dinners and groceries", "isPopular": true,
+    "connect": "norish", "address": "{address}",
+    "key": { "label": "API key", "help": "In Norish: account settings, API keys." },
+    "docs": "https://docs.norish.dev/reference/api/", "sure": "high", "why": "Built in, on its documented API. It has no MCP server of its own. The new actions are only tried with a pretend kitchen."
+  },
+  {
+    "id": "open-meteo", "name": "Open-Meteo", "what": "Weather and forecasts for any place, without an account", "isPopular": true,
+    "connect": "api", "address": "https://api.open-meteo.com", "key": null, "check": "/v1/forecast?latitude=52.5&longitude=13.4&current=temperature_2m",
+    "docs": "https://open-meteo.com/en/docs", "sure": "high", "why": "In its documentation, and this server uses the same address already."
+  },
+  {
+    "id": "todoist", "name": "Todoist", "what": "Tasks and projects", "isPopular": true,
+    "connect": "mcp", "address": "https://ai.todoist.net/mcp",
+    "key": { "label": "API token", "help": "In Todoist: Settings, Integrations, Developer." },
+    "docs": "https://github.com/todoist/todoist-mcp", "sure": "medium", "why": "The address is in its documentation. That it takes a token without signing in is only said by a maker, in issue 492 there."
+  },
+  {
+    "id": "immich", "name": "Immich", "what": "Your photos and memories", "isPopular": true,
+    "connect": "api", "address": "{address}/api",
+    "key": { "label": "API key", "help": "In Immich: Account settings, API keys. It needs the right server.about, and those for what your screens show.", "send": "x-api-key: {key}" }, "check": "/server/about",
+    "docs": "https://api.immich.app/", "sure": "high", "why": "In its documentation."
+  },
+  {
+    "id": "github", "name": "GitHub", "what": "Repositories, issues and pull requests", "isPopular": true,
+    "connect": "mcp", "address": "https://api.githubcopilot.com/mcp/",
+    "key": { "label": "Personal access token", "help": "In GitHub: Settings, Developer settings, Personal access tokens. Give it only what your screens show." },
+    "docs": "https://github.com/github/github-mcp-server", "sure": "high", "why": "The address is in its documentation, and others document it with a token."
+  },
+  {
+    "id": "vikunja", "name": "Vikunja", "what": "Tasks and projects on your own server", "isPopular": false,
+    "connect": "mcp", "address": "{address}/api/v2/mcp",
+    "key": { "label": "Token", "help": "In Vikunja 2.7 or newer: Settings, MCP, Create a token. \"Read only\" is enough to show tasks." },
+    "docs": "https://vikunja.io/help/mcp", "sure": "high", "why": "In its documentation."
+  },
+  {
+    "id": "linear", "name": "Linear", "what": "Issues and projects of your team", "isPopular": false,
+    "connect": "mcp", "address": "https://mcp.linear.app/mcp",
+    "key": { "label": "API key", "help": "In Linear: Settings, API keys. The right \"Read\" is enough to show issues." },
+    "docs": "https://linear.app/docs/mcp", "sure": "high", "why": "In its documentation, also that it takes an API key."
+  },
+  {
+    "id": "n8n", "name": "n8n", "what": "Your workflows, and anything that they can fetch", "isPopular": false,
+    "connect": "mcp", "address": "{address}/mcp-server/http",
+    "key": { "label": "Access token", "help": "In n8n: Instance settings, Instance-level MCP, Connect, API key. Then choose which workflows may be used." },
+    "docs": "https://docs.n8n.io/connect/connect-to-n8n-mcp-server", "sure": "high", "why": "In its documentation."
+  },
+  {
+    "id": "jellyfin", "name": "Jellyfin", "what": "Films, series and music on your own server", "isPopular": true,
+    "connect": "api", "address": "{address}",
+    "key": { "label": "API key", "help": "In Jellyfin: Dashboard, API keys.", "send": "Authorization: MediaBrowser Token=\"{key}\"" }, "check": "/System/Info",
+    "docs": "https://api.jellyfin.org/", "sure": "medium", "why": "The paths are in the description of its API. How it wants the key is only written down by its makers in their pull request 13306."
+  },
+  {
+    "id": "mealie", "name": "Mealie", "what": "Recipes, meal plans and shopping lists", "isPopular": false,
+    "connect": "api", "address": "{address}/api",
+    "key": { "label": "API token", "help": "In Mealie: your profile, API tokens." }, "check": "/households/mealplans",
+    "docs": "https://docs.mealie.io/documentation/getting-started/api-usage/", "sure": "medium", "why": "The token and the path are in its documentation. That it goes along as Bearer we only saw in examples of others."
+  },
+  {
+    "id": "grocy", "name": "Grocy", "what": "What is in the house, chores and shopping", "isPopular": false,
+    "connect": "api", "address": "{address}/api",
+    "key": { "label": "API key", "help": "In Grocy: the menu at the top, Manage API keys.", "send": "GROCY-API-KEY: {key}" }, "check": "/system/info",
+    "docs": "https://github.com/grocy/grocy/blob/master/grocy.openapi.json", "sure": "high", "why": "In the description of its API."
+  },
+  {
+    "id": "paperless", "name": "Paperless-ngx", "what": "Your scanned letters and documents", "isPopular": false,
+    "connect": "api", "address": "{address}/api",
+    "key": { "label": "API token", "help": "In Paperless: My profile, API token.", "send": "Authorization: Token {key}" }, "check": "/documents/?page_size=1",
+    "docs": "https://docs.paperless-ngx.com/api/", "sure": "high", "why": "In its documentation."
+  },
+  {
+    "id": "miniflux", "name": "Miniflux", "what": "News from the feeds that you follow", "isPopular": false,
+    "connect": "api", "address": "{address}/v1",
+    "key": { "label": "API key", "help": "In Miniflux: Settings, API keys.", "send": "X-Auth-Token: {key}" }, "check": "/me",
+    "docs": "https://miniflux.app/docs/api.html", "sure": "high", "why": "In its documentation."
+  },
+  {
+    "id": "grafana", "name": "Grafana", "what": "Measurements and alerts", "isPopular": false,
+    "connect": "api", "address": "{address}/api",
+    "key": { "label": "Service account token", "help": "In Grafana: Administration, Users and access, Service accounts. The role \"Viewer\" is enough to show things." }, "check": "/org",
+    "docs": "https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/", "sure": "high", "why": "In its documentation."
+  },
+  {
+    "id": "skoop", "name": "Skoop", "what": "Films and series to pick and play on the TV", "isPopular": false,
+    "connect": "sign-in", "address": "{address}/mcp", "key": null,
+    "docs": "https://github.com/elsmr/skoop", "sure": "high", "why": "Its README: it is an MCP server that only lets apps in after a sign-in."
+  },
+  {
+    "id": "notion", "name": "Notion", "what": "Pages and databases of your workspace", "isPopular": false,
+    "connect": "mcp", "address": "https://mcp.notion.com/mcp",
+    "key": { "label": "MCP token", "help": "Only with the Business or Enterprise plan. The owner of the workspace makes it in the Developer portal: New MCP token. Other plans need a sign-in, which does not work here yet." },
+    "docs": "https://developers.notion.com/guides/mcp/get-started-with-mcp", "sure": "high", "why": "In its documentation."
+  }
+]

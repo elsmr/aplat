@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFile
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
+import { openActions } from '../src/actions/actions.ts'
+import { withIds } from '../src/actions/catalog.ts'
 import { norish } from '../src/connections/norish/source.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { openStore } from '../src/dashboards/store.ts'
@@ -13,6 +15,7 @@ import { connect } from '../src/things/allowed.ts'
 import type { News } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
+import { MCP_KEY, pretendApi, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish } from './pretend-norish.ts'
 
 const until = async (isTrue: () => unknown, most = 8000) => {
@@ -31,17 +34,18 @@ const start = (settings = {}) => {
   const heard: string[] = []
   let owned: Owned = readSettings(readFileSync(file, 'utf8'), folder)
   const home = openThings(owned.things, (...text) => heard.push(text.join(' ')))
+  const actions = openActions({ connected: () => withIds(home.offers()).map((one) => ({ ...one, name: one.title })), mayChange: () => !owned.things.isLocked })
   const manage = openManager({
-    file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
+    actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
     connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed),
-    own: (next, changed) => { owned = next; home.become(next.things, changed) },
+    own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
   })
   const call = async (method: string, path: string, body?: object) => {
     const answer = await manage(method, `/api/${path}`, body ? JSON.stringify(body) : '')
     heard.push(JSON.stringify(answer))
     return { code: answer.code, body: JSON.parse(JSON.stringify(answer.body)) }
   }
-  return { folder, file, heard, home, call, saved: () => JSON.parse(readFileSync(file, 'utf8')) }
+  return { folder, file, heard, home, actions, call, saved: () => JSON.parse(readFileSync(file, 'utf8')) }
 }
 
 test('a connection is tried, saved with its secret apart, changed and removed', async (t) => {
@@ -73,7 +77,7 @@ test('a connection is tried, saved with its secret apart, changed and removed', 
   assert.deepEqual([readFileSync(file, 'utf8'), readdirSync(folder).toSorted()], [before, ['dashboards', 'screens.json']])
 
   assert.deepEqual((await add({ url: house.url, token: ` ${TOKEN}\n` })).body,
-    { name: 'house', kind: 'home-assistant', state: 'unused', awaySince: null, problem: null, fields: { url: `${house.url}/` }, things: [], usedBy: [] })
+    { name: 'house', id: 'ha', title: 'Home Assistant', kind: 'home-assistant', state: 'unused', awaySince: null, problem: null, fields: { url: `${house.url}/` }, things: [], usedBy: [] })
   const secret = `${folder}/screens.json.house.secret`
   assert.deepEqual([saved(), statSync(secret).mode & 0o777, JSON.parse(readFileSync(secret, 'utf8'))],
     [{ port: 1, screens: [], mine: 'stays', connections: { house: { kind: 'home-assistant', access: 'screens.json.house.secret' } } }, 0o600, { url: house.url, token: TOKEN }])
@@ -200,4 +204,39 @@ test('Home Assistant and Norish follow more without a gap', async (t) => {
     }
     connection.close()
   }
+})
+
+test('an app is connected by its address, and its key and address never come back', async (t) => {
+  const [washing, open, plain, house] = await Promise.all([pretendMcp(), pretendMcp('alone', { needsKey: false }), pretendApi(), pretendHome()])
+  t.after(() => Promise.all([washing.stop(), open.stop(), plain.stop(), house.stop()]))
+  const { folder, heard, actions, call, saved } = start()
+  const add = async (body: object) => call('POST', 'connections', body)
+  for (const [wrong, problem] of [
+    [{ address: washing.origin }, /wants you to sign in/], [{ address: washing.url, key: 'wrong-key' }, /does not accept the key/], [{ address: 'http://127.0.0.1:1' }, /no connection/], [{ address: 'washing.local' }, /must start with http/],
+    [{ address: 'http://me:hidden@127.0.0.1/' }, /without a password/], [{}, /must start with http/], [{ app: 'nope' }, /no app "nope"/], [{ app: 'skoop', address: washing.url }, /wants you to sign in/], [{ app: 'todoist' }, /Give the "key" too/],
+    [{ address: plain.url, key: 'a-key', send: 'nonsense' }, /"send" says/], [{ app: 'immich', address: plain.url, key: 'a-key' }, /answered 404/],
+  ] as const) assert.match((await add(wrong)).body.problem ?? 'none', problem, JSON.stringify(wrong))
+  assert.deepEqual(readdirSync(folder).toSorted(), ['dashboards', 'screens.json'])
+
+  const { body } = await add({ address: washing.origin, key: ` ${MCP_KEY}\n` })
+  assert.deepEqual([body.name, body.id, body.title, body.kind, body.fields], ['washing-machine', 'washing-machine', 'Washing machine', 'mcp', { send: 'Authorization: Bearer {key}' }])
+  assert.deepEqual(saved().connections, { 'washing-machine': { kind: 'mcp', label: 'Washing machine', access: 'screens.json.washing-machine.secret' } })
+  assert.equal(statSync(`${folder}/screens.json.washing-machine.secret`).mode & 0o777, 0o600)
+  assert.equal((await add({ address: `${open.origin}/` })).body.name, 'washing-machine-2')
+  assert.deepEqual((await add({ address: plain.url })).body.kind, 'api')
+  assert.equal((await add({ app: 'ha', address: house.url, key: TOKEN })).body.id, 'ha')
+  assert.deepEqual((await call('GET', 'actions')).body.map(({ id, isConnected, problem }: { id: string, isConnected: boolean, problem: string | null }) => [id, isConnected, problem]),
+    [['washing-machine', true, null], ['washing-machine-2', true, null], ['127-0-0-1', true, null], ['ha', true, null]])
+  assert.deepEqual(await actions.call('washing-machine', 'get_washing', {}), { left: 40 })
+  const [ha] = (await call('GET', 'catalog?search=home+assistant')).body
+  assert.deepEqual([ha.id, ha.connection], ['ha', 'ha'])
+
+  assert.equal((await call('POST', 'connections/washing-machine', { fields: { key: 'wrong-key' } })).code, 400)
+  assert.match((await call('POST', 'connections/washing-machine', { fields: { url: open.url } })).body.problem, /fill this in again: Key/)
+  assert.equal((await call('POST', 'connections/washing-machine', { fields: { key: MCP_KEY } })).body.title, 'Washing machine')
+  await call('DELETE', 'connections/washing-machine')
+  assert.ok(!existsSync(`${folder}/screens.json.washing-machine.secret`))
+  await assert.rejects(actions.call('washing-machine', 'get_washing', {}), /not connected/)
+  const all = heard.join()
+  for (const secret of [MCP_KEY, TOKEN, 'wrong-key', 'hidden', washing.origin, plain.url]) assert.ok(!all.includes(secret), secret)
 })

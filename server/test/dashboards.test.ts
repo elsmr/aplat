@@ -107,9 +107,9 @@ test('nothing outside the folder is read or written, and the repository around i
 
 test('a dashboard says what it needs', () => {
   assert.deepEqual(readDashboard(json({ needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } })),
-    { name: 'Clock', needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
+    { name: 'Clock', about: '', uses: {}, needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
   assert.deepEqual(readDashboard(json({ messages: ['read', 'seen'] })).messages, ['read', 'seen'])
-  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] })]) {
+  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] }), json({ uses: ['ha'] }), json({ uses: { ha: 'states' } }), json({ about: 5 })]) {
     assert.throws(() => readDashboard(wrong), /dashboard.json|need/)
   }
 })

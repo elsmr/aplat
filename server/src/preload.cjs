@@ -1,5 +1,5 @@
 /**
- * The only thing a page gets from us, and only when its screen has "home" in the settings. Electron wants plain CommonJS here.
+ * The only thing a page gets from us: `home` when it may have things, and `aplat` when it is a dashboard. Electron wants plain CommonJS here.
  * A page cannot reach into this file, so it also keeps a page that asks too much away from the server.
  */
 const { contextBridge, ipcRenderer } = require('electron')
@@ -35,9 +35,9 @@ const isTooMuch = () => {
 }
 const isShort = (text, most = 40) => typeof text === 'string' && text.length <= most
 /** A plain copy, or undefined when it is too big. */
-const small = (value) => {
+const small = (value, most = 200) => {
   const text = JSON.stringify(value)
-  return isShort(text, 200) ? JSON.parse(text) : undefined
+  return isShort(text, most) ? JSON.parse(text) : undefined
 }
 const check = (isRight) => {
   if (!isRight) throw new Error('This page may not do that.')
@@ -89,3 +89,35 @@ contextBridge.exposeInMainWorld('home', {
     },
   },
 })
+
+const MOST_FOR_INPUT = 20_000
+const facts = process.argv.find((one) => one.startsWith('--aplat='))
+if (facts) {
+  const hearers = new Map()
+  let count = 0
+  const wished = (connection, action, input) => {
+    const copy = small(input ?? {}, MOST_FOR_INPUT)
+    check(isShort(connection) && isShort(action, 128) && copy !== undefined)
+    return copy
+  }
+  ipcRenderer.send('aplat:start')
+  ipcRenderer.on('aplat', (_, number, told) => { hearers.get(number)?.(told) })
+
+  contextBridge.exposeInMainWorld('aplat', {
+    /** The screen that this page is on: { name, width, height, dpi, shades, touch }. */
+    screen: JSON.parse(decodeURIComponent(facts.slice('--aplat='.length))),
+    /**
+     * Calls `fn` with { answer, problem, at, isSample } now, and again when that is another one. It is asked again at least every `every` seconds, usually 300.
+     * With a problem, `answer` is the last right one, from the moment `at`. Returns a function that ends it.
+     */
+    follow: (connection, action, input, fn, { every } = {}) => {
+      const copy = wished(connection, action, input)
+      const number = ++count
+      hearers.set(number, fn)
+      ipcRenderer.send('aplat:follow', number, connection, action, copy, every)
+      return () => { if (hearers.delete(number)) ipcRenderer.send('aplat:end', number) }
+    },
+    /** Does it once. Gives the answer, or fails with the reason. */
+    call: async (connection, action, input) => answerOf(await ipcRenderer.invoke('aplat:call', connection, action, wished(connection, action, input))),
+  })
+}

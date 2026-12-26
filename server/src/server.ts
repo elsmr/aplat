@@ -7,6 +7,10 @@ import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
+import { openActions } from './actions/actions.ts'
+import { catalog, withIds } from './actions/catalog.ts'
+import { readSamples } from './actions/visit.ts'
+import type { Samples } from './actions/visit.ts'
 import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
@@ -24,6 +28,7 @@ import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { holds, openPictures } from './screens/picture.ts'
+import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
 import { connect } from './things/allowed.ts'
 import type { Post } from './things/kinds.ts'
@@ -359,23 +364,39 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     withdraw: (tag, phone) => desk.withdraw({ name, phone }, tag),
   })
   const home = openThings(things, log, postFor)
+  const actions = openActions({
+    connected: () => withIds(home.offers()).map(({ id, title, offer, problem }) => ({ id, name: title, offer, problem })),
+    others: () => catalog.map(({ id, name, connect }) => ({ id, name, actions: SOURCES.find(({ kind }) => kind === connect)?.offers ?? [] })),
+    mayChange: () => !owned.things.isLocked,
+  })
   const store = openStore(resolve(dirname(file), 'dashboards'))
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
+  /** Without the file there are no examples. One that is wrong must not keep the page away. */
+  const samplesOf = async (dashboard: string, say: (text: string) => void): Promise<Samples> => {
+    try {
+      const file = await store.file(dashboard, 'sample.json')
+      return file ? readSamples(file.bytes.toString()) : {}
+    } catch (error) {
+      say((error as Error).message)
+      return {}
+    }
+  }
   const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
-    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery } : null
+    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, aplat: null } : null
     try {
-      const { needs, messages } = await store.read(screen.dashboard)
+      const { needs, messages, uses } = await store.read(screen.dashboard)
+      const samples = await samplesOf(screen.dashboard, say)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, samples, actions, pretend: false, onlySamples: false } }
     } catch (error) {
       say((error as Error).message)
-      return { home: home.only(() => new Map()), mail: noMail, battery }
+      return { home: home.only(() => new Map()), mail: noMail, battery, aplat: null }
     }
   }, isAgain)
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
@@ -393,10 +414,11 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     return seen ? { ...state(), lastSeen: seen.at, isOnline: Date.now() - seen.at.getTime() < every * 2.5 * 60_000 } : state()
   }
   const manage = openManager({
-    file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, owned: () => owned,
+    file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, actions, owned: () => owned,
     own: (next, changed) => {
       owned = next
       home.become(next.things, changed)
+      actions.refresh()
       desk.tell()
     },
   })

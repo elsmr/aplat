@@ -18,6 +18,7 @@ import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
+import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
 
 const PORT = 4189
@@ -255,6 +256,40 @@ const saves = async (command: Command, pageOf: (id: string) => WebContents, key:
   const took = Math.round(performance.now() - start)
   await screen
   console.log(`ok: a save changes only what is different on the screen, also without things, after ${took} ms`)
+}
+
+const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
+  const washing = await pretendMcp()
+  const inPage = async (code: string) => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
+  await command('dashboards/washing', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
+    'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { list_stores: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
+    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one))</script>`,
+  } })
+  await command('screens/right', { dashboard: 'washing' })
+  await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
+  assert.deepEqual(await inPage('[told[0], aplat.screen]'), [
+    { answer: { left: 1 }, problem: null, at: '2026-12-26T09:00:00Z', isSample: true },
+    { name: 'right', width: WIDTH, height: HEIGHT, dpi: PANEL.dpi, shades: 2, touch: true },
+  ])
+  assert.deepEqual(await inPage('[other[0].isSample, other[0].problem !== null]'), [false, true], 'an app that is connected but away gives no example')
+  const { code, body } = await command('connections', { address: washing.origin, key: MCP_KEY })
+  assert.deepEqual([code, body.id], [200, 'washing-machine'])
+  await until('the app takes the place of the example, without loading again', () => inPage('told.length === 2 && told[1].answer.left === 40 && !told[1].isSample'))
+  assert.deepEqual(await inPage(`aplat.call('washing-machine', 'start_washing', { left: 9 })`), { left: 9 })
+  await until('the page sees what it changed', () => inPage('told.length === 3 && told[2].answer.left === 9'), 3000)
+  assert.equal(washing.machine.starts, 1)
+  const failed = await inPage(`Promise.all([aplat.call('washing-machine', 'leak'), aplat.call('ha', 'states'), aplat.call('washing-machine', 'start_washing', { x: 'x'.repeat(1e6) }), fetch('${washing.url}')].map((one) => one.then(() => 'done', ({ message }) => message)))`)
+  assert.match(failed[0], /may not use "leak"/)
+  assert.match(failed[1], /may not use "states"/)
+  assert.deepEqual(failed.slice(2), ['This page may not do that.', 'Failed to fetch'])
+  assert.deepEqual([washing.calls('leak'), washing.machine.starts], [0, 1])
+  await inPage('end(); location.reload()')
+  await until('it follows again after it loaded itself', () => inPage('told.length === 1 && told[0].answer.left === 9'))
+  assert.equal(await pageOf('touched').mainFrame.executeJavaScript('typeof aplat'), 'undefined')
+  await washing.stop()
+  await until('the page hears that the app is away, and keeps the last answer', () => inPage('told.length === 2 && told[1].problem !== null && told[1].answer.left === 9'))
+  console.log('ok: a page follows and calls the actions of an MCP server that it lists, and nothing else')
 }
 
 type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
@@ -669,6 +704,7 @@ const run = async () => {
 
   await battery(command, pageOf, right.key)
   await saves(command, pageOf, right.key)
+  await apps(command, pageOf)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()

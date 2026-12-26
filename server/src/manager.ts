@@ -1,15 +1,20 @@
 import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
+import type { Actions } from './actions/actions.ts'
+import { appWith, catalog, search, withIds } from './actions/catalog.ts'
+import type { App } from './actions/catalog.ts'
+import { findOut } from './connections/app/find.ts'
+import { doorOf } from './connections/app/web.ts'
 import { readChanges } from './dashboards/dashboard.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
-import { SOURCES, changeHome, changeScreen, isWebPage, readSettings, withoutThings } from './settings.ts'
+import { APPS, SOURCES, changeHome, changeScreen, isWebPage, readSettings, withoutThings } from './settings.ts'
 import type { Owned } from './settings.ts'
 import { suggestionFor } from './things/allowed.ts'
 import type { connect } from './things/allowed.ts'
 import { rightsOf } from './things/kinds.ts'
-import type { Field, Need } from './things/kinds.ts'
+import type { Field, Need, Source } from './things/kinds.ts'
 import { secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
 
@@ -20,6 +25,7 @@ type Parts = {
   screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
+  actions: Pick<Actions, 'list'>
   owned: () => Owned
   /** Uses this from now on. `changed` is the connection that got another secret. */
   own: (next: Owned, changed?: string) => void
@@ -73,6 +79,17 @@ const shownOf = (one: Configured) => {
   return Object.fromEntries(one.source.fields.filter(({ isSecret }) => !isSecret).map(({ name, type }) => [name, (type === 'address' ? withoutPassword(values[name]) : values[name]) ?? null]))
 }
 
+const isAddress = (value: unknown) => isWebPage(value) && withoutPassword(value)!.replace(/\/$/, '') === new URL(value as string).href.replace(/\/$/, '')
+/** Where an app is. For an app at home the owner gives only the start, or all of it. */
+const addressFor = (app: App | null, given: unknown) => {
+  if (app && !app.address.includes('{address}')) return app.address
+  const start = String(given ?? '').trim()
+  need(isAddress(start), '"address" must start with http:// or https://, without a password or anything after a ? or #.')
+  if (!app) return start
+  const end = app.address.replace('{address}', '')
+  return start.replace(/\/+$/, '').endsWith(end) ? start : start.replace(/\/+$/, '') + end
+}
+
 /** What is left empty stays as it was. Not a secret when the address changes: it would go to someone else. */
 const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values => {
   const all = Object(given)
@@ -82,20 +99,20 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
     return { ...field, value: [undefined, null, ''].includes(value) ? old[field.name] : value }
   })
   const isMoved = filled.some(({ name, type, value }) => type === 'address' && old[name] !== undefined && withoutPassword(value) !== withoutPassword(old[name]))
-  const again = filled.filter(({ name, isSecret }) => isSecret && isMoved && !all[name]).map(({ label }) => label)
+  const again = filled.filter(({ name, isSecret }) => isSecret && isMoved && old[name] && !all[name]).map(({ label }) => label)
   need(!again.length, `The address is another one, so fill this in again: ${again.join(', ')}.`)
-  const empty = filled.filter(({ value }) => value === undefined).map(({ label }) => label)
+  const empty = filled.filter(({ value, isOptional }) => value === undefined && !isOptional).map(({ label }) => label)
   need(!empty.length, `Fill this in too: ${empty.join(', ')}.`)
-  for (const { label, type, value } of filled) {
+  for (const { label, type, value } of filled.filter(({ value }) => value !== undefined)) {
     if (type === 'number') need(Number.isFinite(value), `"${label}" must be a number.`)
     else need(typeof value === 'string', `"${label}" must be a text.`)
-    if (type === 'address') need(isWebPage(value) && withoutPassword(value)!.replace(/\/$/, '') === new URL(value).href.replace(/\/$/, ''), `"${label}" must start with http:// or https://, without a password or anything after a ? or #.`)
+    if (type === 'address') need(isAddress(value), `"${label}" must start with http:// or https://, without a password or anything after a ? or #.`)
   }
-  return Object.fromEntries(filled.map(({ name, value }) => [name, value]))
+  return Object.fromEntries(filled.filter(({ value }) => value !== undefined).map(({ name, value }) => [name, value]))
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, owned, own }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -143,11 +160,14 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     return found
   }
 
+  /** All connections, with the id that dashboards use. */
+  const apps = () => withIds([...owned().things.connections].map(([name, one]) => ({ name, ...one })))
   const connection = (name: string) => {
     const known = owned().things.connections.get(name)
     if (!known) throw new Error(`There is no connection "${name}".`)
     const chosen = things().filter(({ from }) => from === name).map((one) => one.name)
-    return { name, kind: known.source.kind, ...home.stateOf(name), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
+    const { id, title } = apps().find((one) => one.name === name)!
+    return { name, id, title, kind: known.source.kind, ...home.stateOf(name), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
   }
   const connections = () => ({
     connections: [...owned().things.connections.keys()].map(connection),
@@ -163,15 +183,44 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     need(!known || kind === undefined, `There already is a connection "${name}".`)
     const source = known?.source ?? SOURCES.find((one) => one.kind === kind)
     if (!source) throw new Error(`"kind" must be one of: ${SOURCES.map((one) => one.kind).join(', ')}.`)
-    const values = fillIn(source.fields, known ? valuesOf(known) : {}, fields)
+    return keep(name, source, fillIn(source.fields, known ? valuesOf(known) : {}, fields))
+  })
+  /** `more` is what the settings say besides the secret. */
+  const keep = async (name: string, source: Source, values: Values, more = {}) => {
     const secret = hasSecret(source.fields) ? values : null
-    const entry = { kind: source.kind, ...(secret ? { access: basename(secretFileOf(name)) } : values) }
-    const change: Parameters<typeof changeHome>[1] = (settings) => ({ connections: { ...settings.connections, [name]: entry } })
+    const entry = { kind: source.kind, ...more, ...(secret ? { access: basename(secretFileOf(name)) } : values) }
+    const change: Parameters<typeof changeHome>[1] = (settings) => ({ connections: { ...settings.connections, [name]: { ...settings.connections[name], ...entry } } })
     await tryOut(read(changeHome(await readFile(file, 'utf8'), change)).things.connections.get(name)!, secret)
     if (secret) await replace(secretFileOf(name), JSON.stringify(secret), 0o600)
     await changeOwned(change, name)
     return connection(name)
+  }
+
+  /** Never the id of an app in the catalog that is not connected: a dashboard would take it for that app. */
+  const freeName = (wish: string, app?: App | null) => {
+    const start = wish.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'app'
+    const taken = [...apps().flatMap(({ id, name }) => [id, name]), ...catalog.map(({ id }) => id).filter((id) => id !== app?.id)]
+    return [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))!
+  }
+  /** Connects an app of the catalog, again when it is connected already, or finds out by itself what is at an address. */
+  const connectApp = ({ app: id, address, key: given = '', send }: Record<string, unknown>) => connectionsInTurn(async () => {
+    const app = id === undefined ? null : appWith(id)
+    if (app === undefined) throw new Error(`The catalog has no app "${id}". Give only its "address".`)
+    const key = typeof given === 'string' ? given.trim() : given
+    need(app?.connect !== 'sign-in', `${app?.name} wants you to sign in, and that does not work here yet.`)
+    need(!app?.key || key, `Give the "key" too. ${app?.key?.help}`)
+    const url = addressFor(app, address)
+    const known = app && apps().find((one) => one.id === app.id)?.name
+    const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
+    if (builtIn) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, {}, Object.fromEntries(builtIn.fields.map(({ name, isSecret }) => [name, isSecret ? key : url]))))
+    const door = doorOf({ url, key, send: app?.key?.send ?? send })
+    const found = app ? { kind: app.connect, url, label: app.name } : await findOut(door)
+    return keep(known ?? freeName(app?.id ?? found.label, app), APPS.find(({ kind }) => kind === found.kind)!, { ...door, url: found.url }, { label: found.label, app: app?.id, docs: app?.docs, check: app?.check })
   })
+  const searched = (text: string) => {
+    const connected = new Map(apps().map(({ id, name }) => [id, name]))
+    return search(text).map(({ check, ...app }) => ({ ...app, connection: connected.get(app.id) ?? null }))
+  }
 
   const removeConnection = (name: string) => connectionsInTurn(async () => {
     const { usedBy, things: gone } = connection(name)
@@ -251,10 +300,11 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
   }
 
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
-    const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things)?)?$/) ?? []
+    const { pathname, searchParams } = new URL(path, 'http://localhost')
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens/id') return change(id, parse(body))
@@ -263,6 +313,9 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))
     if (route === 'POST dashboards/id/messages') return allowMessages(id, parse(body))
     if (route === 'GET connections') return connections()
+    if (route === 'POST connections') return connectApp(parse(body))
+    if (route === 'GET catalog') return searched(searchParams.get('search') ?? '')
+    if (route === 'GET actions') return actions.list()
     if (route === 'POST connections/id') return saveConnection(id, parse(body))
     if (route === 'DELETE connections/id') return removeConnection(id)
     if (route === 'GET connections/id/things') return offered(id)

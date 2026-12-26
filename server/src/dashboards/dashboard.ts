@@ -2,8 +2,8 @@ import { MAIL } from '../messages/messages.ts'
 import { ACTIONS, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'
 
-/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen. */
-export type Dashboard = { name: string, needs: Readonly<Record<string, Need>>, messages: readonly string[] }
+/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses. */
+export type Dashboard = { name: string, about: string, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[] }
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
 
@@ -16,7 +16,7 @@ const isObject = (json: unknown): json is object => typeof json === 'object' && 
 export const isDashboard = (name: unknown): name is string => typeof name === 'string' && /^(?!xn--)[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(name)
 
 export const readDashboard = (text: string): Dashboard => {
-  const { name, needs = {}, messages = [] } = (() => {
+  const { name, about = '', needs = {}, uses = {}, messages = [] } = (() => {
     try {
       return Object(JSON.parse(text))
     } catch {
@@ -24,10 +24,14 @@ export const readDashboard = (text: string): Dashboard => {
     }
   })()
   need(typeof name === 'string' && name && name.length <= 100, 'dashboard.json needs a "name" of at most 100 letters.')
+  need(typeof about === 'string' && about.length <= 300, '"about" in dashboard.json must be a sentence of at most 300 letters.')
+  need(isObject(uses) && Object.values(uses).every((all) => Array.isArray(all) && all.every((one) => typeof one === 'string')), '"uses" in dashboard.json must be a list like { "norish": ["list_groceries"] }.')
   need(isObject(needs), '"needs" in dashboard.json must be a list of names, each with a "kind".')
   need(Array.isArray(messages) && messages.every((what) => MAIL.includes(what)), `"messages" in dashboard.json must be a list with some of: ${MAIL.join(', ')}.`)
   return {
     name,
+    about,
+    uses: uses as Dashboard['uses'],
     messages: [...messages],
     needs: Object.fromEntries(Object.entries(needs).map(([one, wish]) => {
       const { kind, can = [], optional = false } = Object(wish)
