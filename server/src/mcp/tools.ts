@@ -1,13 +1,14 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { names as ICONS } from '../../../kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
+import type { Samples } from '../actions/visit.ts'
 import { readChanges } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
 import { panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import type { FetchingScreen } from '../screens/picture.ts'
 import { smallestText } from './look.ts'
-import type { Look, Samples } from './look.ts'
+import type { Look } from './look.ts'
 import type { Content, Tool } from './mcp.ts'
 
 type Parts = {

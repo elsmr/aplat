@@ -1,6 +1,6 @@
 /**
  * Runs inside the page, so it can use nothing from outside of itself. Finds text that is smaller than `smallest` pixels, text that
- * is cut off, what does not fit, and files that are not there.
+ * is cut off or lies on other text, what does not fit, and files that are not there.
  */
 export const measure = (smallest) => {
   const MOST = 6
@@ -22,6 +22,9 @@ export const measure = (smallest) => {
   }
   const isCutBy = ({ left, top, right, bottom }, box, size) =>
     left < box.left - 2 || right > box.right + 2 || top < box.top - size * 0.3 || bottom > box.bottom + size * 0.3
+  /** Without the empty part above and below the letters. */
+  const lettersIn = ({ left, top, right, bottom, height }) => ({ left: left + 1, top: top + height * 0.22, right: right - 1, bottom: bottom - height * 0.22 })
+  const isOver = (a, b) => a.boxes.some((p) => b.boxes.some((q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom))
   const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
 
   const seen = rootsIn(document.documentElement).flatMap(textsIn).flatMap((node) => {
@@ -36,8 +39,9 @@ export const measure = (smallest) => {
     for (let one = element; one && one !== document.body && one !== document.documentElement; one = parentOf(one)) {
       if (/hidden|clip/.test(getComputedStyle(one).overflow) && !one.ownerSVGElement) clips.push(one.getBoundingClientRect())
     }
-    return [{ text: short(node.data), size: Math.round(size * 10) / 10, isCut: [page, ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))) }]
+    return [{ boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [page, ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))) }]
   })
+  const whole = seen.filter(({ isCut }) => !isCut)
   const { scrollWidth, scrollHeight } = document.scrollingElement ?? document.documentElement
   const scrolls = [...document.querySelectorAll('body *')].filter((element) => {
     const { overflowX, overflowY } = getComputedStyle(element)
@@ -47,8 +51,9 @@ export const measure = (smallest) => {
   const missing = performance.getEntriesByType('resource').filter(({ responseStatus }) => responseStatus >= 400)
   return {
     missing: missing.slice(0, MOST).map(({ name }) => decodeURIComponent(new URL(name).pathname.slice(1))),
-    small: seen.filter(({ size }) => size < smallest).slice(0, MOST),
-    cut: seen.filter(({ isCut }) => isCut).slice(0, MOST),
+    small: seen.filter(({ size }) => size < smallest).slice(0, MOST).map(({ text, size }) => ({ text, size })),
+    cut: seen.filter(({ isCut }) => isCut).slice(0, MOST).map(({ text }) => text),
+    over: whole.flatMap((a, i) => whole.slice(i + 1).filter((b) => isOver(a, b)).map((b) => [a.text, b.text])).slice(0, MOST),
     scrolls: scrolls.slice(0, MOST).map(({ textContent }) => short(textContent)),
     tooWide: Math.max(0, scrollWidth - innerWidth),
     tooHigh: Math.max(0, scrollHeight - innerHeight),

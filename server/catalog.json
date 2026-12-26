@@ -89,6 +89,16 @@
     "docs": "https://grafana.com/docs/grafana/latest/developer-resources/api-reference/http-api/", "sure": "high", "why": "In its documentation."
   },
   {
+    "id": "bvg", "name": "BVG", "what": "Departures of buses and trains in Berlin", "isPopular": false,
+    "connect": "api", "address": "https://v6.bvg.transport.rest", "key": null, "check": "/stops/900012103",
+    "docs": "https://v6.bvg.transport.rest/api.html", "sure": "medium", "why": "Its documentation says that it needs no key. Others run it for BVG, and on the day we tried it, it answered only a part of the time."
+  },
+  {
+    "id": "awattar", "name": "aWATTar", "what": "Prices of electricity for each hour in Germany", "isPopular": false,
+    "connect": "api", "address": "https://api.awattar.de", "key": null, "check": "/v1/marketdata",
+    "docs": "https://www.awattar.de/services/api", "sure": "high", "why": "Asked for real, without a key."
+  },
+  {
     "id": "skoop", "name": "Skoop", "what": "Films and series to pick and play on the TV", "isPopular": false,
     "connect": "sign-in", "address": "{address}/mcp", "key": null,
     "docs": "https://github.com/elsmr/skoop", "sure": "high", "why": "Its README: it is an MCP server that only lets apps in after a sign-in."

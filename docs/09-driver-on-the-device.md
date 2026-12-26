@@ -42,22 +42,22 @@ What it does not show:
 
 ## 2. Plain change and refresh at once
 
-`./run mixed`. **Do this before `screen`, because it decides about the last commit of this branch.** That commit puts both into one waveform table, so that a tap does not wait for a refresh. It rests on a guess: an engine of the display chip reads the levels for black and white (register 0x1250) only when it starts.
+`./run mixed`. **It decides about one commit that is left out until then:** `7ff41a3`, the last one of the branch `hc/driver`. That puts both into one waveform table, so that a tap does not wait for a refresh. It rests on a guess: an engine of the display chip reads the levels for black and white (register 0x1250) only when it starts.
 
 The program starts a refresh, changes the register after 0 to 100 ms, starts a plain change next to it, and reads from the chip what each one drew.
 
 | `RESULT` lines | Meaning |
 |---|---|
-| 0 wrong rows for every time | the guess is right, keep the last commit |
-| wrong rows of the refresh only for 0 to 12 ms | the engine reads it during its first scan. Leave the last commit out |
-| wrong rows of the refresh also for 25 ms | the guess is wrong. Leave the last commit out |
+| 0 wrong rows for every time | the guess is right, take that commit in |
+| wrong rows of the refresh only for 0 to 12 ms | the engine reads it during its first scan. Leave that commit out |
+| wrong rows of the refresh also for 25 ms | the guess is wrong. Leave that commit out |
 | wrong rows of the plain change | the test itself is wrong, see below |
 
-If the plain change is wrong too, the record is not where we think: compare the bytes in the line `record`. They should be 16 pixels `ee`, 16 pixels `11` for the refresh, and `ff` and `00` for the plain change. Then the test says nothing, and the last commit stays out.
+If the plain change is wrong too, the record is not where we think: compare the bytes in the line `record`. They should be 16 pixels `ee`, 16 pixels `11` for the refresh, and `ff` and `00` for the plain change. Then the test says nothing, and that commit stays out.
 
 `engines 0b11` says that both really ran at the same time. With `0b10` the refresh was already done, and that line proves nothing.
 
-To leave the commit out: `git revert <last commit>`, or merge the one before it. Without it a tap waits for a running refresh, at most 0.3 s at 22 °C, as today.
+To take it in: `git merge hc/driver`. Without it a tap waits for a running refresh, at most 0.3 s at 22 °C, as today.
 
 ## 3. Pushes in a cool room: look 1
 
@@ -79,15 +79,13 @@ Both halves show the same three pictures: a chessboard, stripes, then white abov
 2. Use the page for some minutes. It has to look as before: plain changes now follow our own table instead of the chip's, with the same pushes.
 3. `curl -s -o /dev/null -D - http://127.0.0.1:4180/screens/<id>/chip.png` says `x-different-pixels: 0`. This proves the memory of the chip, not the glass.
 4. Leave it alone for a minute, then touch it. The page has to react at once and completely: the tables are written again when the voltage comes back.
-5. With the last commit: change something, wait two seconds until the refresh starts, and tap elsewhere. The tap no longer waits.
+5. Only with the commit of test 2: change something, wait two seconds until the refresh starts, and tap elsewhere. The tap no longer waits.
 6. Compare the temperature of the first line with a thermometer in the room, once after an hour without power and once after a day of use. The difference between the two is how much the device warms its own sensor.
 
 Two things nobody can try here without breaking something on purpose:
 
 - An area with a wrong start gives `refused, because it starts between two multiples of 32` in the log of the screen. It is not drawn. The server gets no answer, says after 15 s that the screen is not done, and connects again.
 - Another band while the page is in use happens only when the temperature really changes. The log then has a line with the new pushes, and the page goes on.
-
-**The page hears the temperature only at the start** until `screen.rs` calls `Page::set_temperature` once a minute with the answer of `Thermometer`.
 
 ## 5. Flash of half a page: look 2
 

@@ -8,12 +8,12 @@ Names of things (`sensor.washing_machine_state`, `calendar.noor`) stand at the t
 |---|---|---|
 | morning | `ha` calendar, states | From the code of worker connect, not tried on a real home |
 | | `open-meteo` request | Asked for real on 26 December 2026, same fields |
-| | `bvg` request `/stops/<id>/departures` | Asked for real at `https://v6.bvg.transport.rest`, same fields. Only Berlin, and not in the catalog |
+| | `bvg` request `/stops/<id>/departures` | Asked for real at `https://v6.bvg.transport.rest`, same fields. Only Berlin |
 | cook | `norish` | From the code of worker connect. That a step names its minutes is a guess, else it counts five |
 | glance | `ha` states, calendar | As above. That a washing machine says `complete` is a **guess**, it differs by brand |
 | week | `ha` calendar, `norish` | As above. Calendars for birthdays and for who cooks are an idea, not something that is there |
 | energy | `ha` history | As above |
-| | `awattar` request `/v1/marketdata` | Asked for real at `https://api.awattar.de`, same fields. Germany and Austria, and not in the catalog |
+| | `awattar` request `/v1/marketdata` | Asked for real at `https://api.awattar.de`, same fields. Germany |
 | film | `skoop` list_downloads, list_library | From its source code. It cannot be connected yet, and a page cannot get its posters: **guess** |
 | | `ha` call_service with `skoop://play/<id>/<episode>` | `remote.turn_on` with an address is in the documentation of Home Assistant, the address in the source of Skoop. Together **never tried** |
 | photo | `immich` request | From its documentation. Not tried |

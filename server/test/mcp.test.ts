@@ -113,7 +113,7 @@ test('looking gives a picture for any size, and says what is missing', async () 
   }
   assert.match((await use('look')).text, /Give "dashboard"/)
   assert.deepEqual(mix({ at: 'now', a: { x: 1, y: 1 } }, { a: { y: 2 }, b: { z: 3 } }), { at: 'now', a: { x: 1, y: 2 }, b: { z: 3 } })
-  assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', 'The page is 9 px higher than the screen, and that part is never seen.'])
+  assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], over: [['a', 'b']], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', '"a" and "b" are on top of each other.', 'The page is 9 px higher than the screen, and that part is never seen.'])
 })
 
 test('what screens show survives a restart, and a change by a person shows at once', async () => {

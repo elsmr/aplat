@@ -11,48 +11,18 @@ import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
 import { TYPES } from '../server/src/dashboards/store.ts'
+import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
+import { measure } from '../server/src/mcp/measure.js'
 import { panels } from '../server/src/panels/panel.ts'
 import type { Panel } from '../server/src/panels/panel.ts'
 import { png } from '../server/src/png.ts'
 import { inShades } from '../server/src/screens/picture.ts'
 
 const KIT = fileURLToPath(new URL('.', import.meta.url))
-/** The smallest text of the rules, a little less for rounding. In millimetres. */
-const SMALLEST = 4
 const options = process.argv.slice(process.argv.findIndex((one) => one.endsWith('draw.ts')) + 1)
 const option = (name: string) => options.find((one) => one.startsWith(`--${name}=`))?.split('=')[1]
 const chosen = options.filter((one) => !one.startsWith('-'))
 const out = resolve(option('out') ?? `${KIT}/pictures`)
-
-/** Runs in the page. Gives a sentence for each thing that is wrong. */
-const look = (smallest: number, dpi: number) => {
-  const short = (text: string) => `"${text.trim().slice(0, 40)}"`
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-  const texts: { text: string, box: DOMRect, parent: HTMLElement }[] = []
-  while (walker.nextNode()) {
-    const parent = walker.currentNode.parentElement!
-    if (!walker.currentNode.textContent?.trim() || parent.closest('script, style')) continue
-    const range = document.createRange()
-    range.selectNodeContents(walker.currentNode)
-    for (const box of range.getClientRects()) texts.push({ text: walker.currentNode.textContent, box, parent })
-  }
-  const small = texts.filter(({ parent }) => parseFloat(getComputedStyle(parent).fontSize) / dpi * 25.4 < smallest).map(({ text }) => `too small: ${short(text)}`)
-  const outside = texts.filter(({ box }) => box.left < 0 || box.top < 0 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1).map(({ text }) => `outside the screen: ${short(text)}`)
-  const cut = texts.filter(({ box, parent }) => {
-    for (let one: HTMLElement | null = parent; one && one !== document.body; one = one.parentElement) {
-      const around = one.getBoundingClientRect()
-      const slack = box.height * 0.2
-      if (getComputedStyle(one).overflow === 'hidden' && (box.bottom > around.bottom + slack || box.right > around.right + 2 || box.top < around.top - slack)) return true
-    }
-    return false
-  }).map(({ text }) => `cut off: ${short(text)}`)
-  const inner = ({ box }: { box: DOMRect }) => ({ left: box.left + 1, right: box.right - 1, top: box.top + box.height * 0.22, bottom: box.bottom - box.height * 0.22 })
-  const over = texts.flatMap((a, i) => texts.slice(i + 1).filter((b) => {
-    const [p, q] = [inner(a), inner(b)]
-    return p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom
-  }).map((b) => `over each other: ${short(a.text)} and ${short(b.text)}`))
-  return [...new Set([...small, ...outside, ...cut, ...over])]
-}
 
 const server = createServer(async ({ url, headers }, response) => {
   const { pathname } = new URL(url!, 'http://kit')
@@ -70,7 +40,7 @@ const draw = async (id: string, name: string, panel: Panel, port: number) => {
   const query = new URLSearchParams({ dpi: String(panel.dpi), shades: String(panel.shades), touch: panel.touch === 'none' ? '0' : '1', state: option('state') ?? '', at: option('at') ?? '' })
   await window.loadURL(`http://127.0.0.1:${port}/${id}/?${query}`)
   await window.webContents.executeJavaScript('new Promise((done) => setTimeout(done, 1500)).then(() => document.fonts.ready).then(() => 0)')
-  const wrong: string[] = await window.webContents.executeJavaScript(`(${look})(${SMALLEST}, ${panel.dpi})`)
+  const wrong = wordsFor(panel, await window.webContents.executeJavaScript(`(${measure})(${smallestText(panel) - 0.5})`))
   await window.webContents.capturePage()
   const image = await window.webContents.capturePage()
   const { size, bits, pixels } = inShades(panel, 0, image.toBitmap())

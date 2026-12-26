@@ -123,7 +123,7 @@ const pressing = (does, value) => html`data-does="${does}" ${value !== undefined
 export const button = ({ text, sign, does, value, isMain, isOn }) => screen.touch && html`<button class="${isMain && 'main'}" ${pressing(does, value)} ${isOn !== undefined && html`aria-pressed="${isOn}"`}>${sign && icon(sign)}${text}</button>`
 
 /**
- * What needs someone, in the one black area of the page. `isQuiet` is for a remark: one line without the black.
+ * What needs someone, in the one black area of the page, so never inside another one. Give it the whole width. `isQuiet` is for a remark: one line without the black.
  * `{ title, text, sign, button, isQuiet, from }`. Without a `title` it draws nothing, so nothing is said when nothing is wrong.
  */
 export const notice = ({ title, text, sign, button: touch, isQuiet, from }) => {

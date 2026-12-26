@@ -100,7 +100,7 @@ Each one is compared with everything approved so far (`firmware/src/bin/compare.
 | Our waveform on all 16 engines | kept: a full-contrast wipe of 800x480 in 16-pixel strips at 50 strips per second; 16 engines with 26 scans each cannot start more |
 | Two-stage cleaning, the long pulse as a shimmer in 8 scattered groups | dropped: annoying, and the trace is no better |
 | Shorter steps, 4 pushes instead of 6 | kept: better video, 16.3 instead of 12.8 fps, and dragging feels at least as good |
-| Following the temperature | built, not yet tried on the device, see below |
+| Following the temperature | built, not yet tried on the device, see above |
 
 ### How fast the ink responds (judged by eye)
 

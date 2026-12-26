@@ -26,7 +26,7 @@ const MOST_FOR_TRYING = 15_000
 type Wanted = Pick<Wish, 'action' | 'value' | 'canSkip'> & { mayStill?: () => boolean }
 type Waiting = Pick<Wanted, 'action' | 'value' | 'mayStill'> & { end: PromiseWithResolvers<void> }
 
-const inTime = async <T>(work: Promise<T>, most = MOST_FOR_CHANGE): Promise<T> => {
+export const inTime = async <T>(work: Promise<T>, most = MOST_FOR_CHANGE): Promise<T> => {
   const stop = new AbortController()
   const tooLate = wait(most, null, { signal: stop.signal }).then(() => { throw new Error('There is no answer.') })
   tooLate.catch(() => {})
@@ -73,7 +73,7 @@ export const secretIn = (file: string): unknown => {
   }
 }
 
-const reasonOf = (error: unknown) => String(Object(error).message ?? error)
+export const reasonOf = (error: unknown) => String(Object(error).message ?? error)
 
 /** Every text in a field `picture`, however deep. */
 const picturesIn = (value: unknown): string[] => (typeof value !== 'object' || value === null ? []

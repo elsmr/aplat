@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as wait } from 'node:timers/promises'
 import { oneAtATime } from '../dashboards/store.ts'
 import type { Action, Effect, KnownAction, Offer } from '../things/kinds.ts'
+import { inTime, reasonOf } from '../things/things.ts'
 
 export type { Action, Offer }
 export type Listed = { id: string, name: string, isConnected: boolean, actions: Action[], problem: string | null }
@@ -51,15 +52,7 @@ const TOGETHER = 200
 /** An app can get other actions while it is connected. */
 const KEEP_ACTIONS = 60 * SECOND
 
-const reasonOf = (error: unknown) => String(Object(error).message ?? error)
 const effectOf = ({ changes, effect }: KnownAction, input: unknown): Effect => effect?.(input) ?? (changes ? 'changes' : 'looks')
-
-const inTime = async <T>(work: Promise<T>, most = MOST_FOR_ANSWER): Promise<T> => {
-  const stop = new AbortController()
-  const tooLate = wait(most, null, { signal: stop.signal }).then(() => { throw new Error('There is no answer.') })
-  tooLate.catch(() => {})
-  return Promise.race([work, tooLate]).finally(() => stop.abort())
-}
 
 /** The same for { a, b } and { b, a }. */
 const textOf = (value: unknown): string => JSON.stringify(value, (_, one) =>
@@ -94,7 +87,7 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
     if (!found.offer) throw new Error(found.problem ?? `"${found.name}" does not work.`)
     return found.offer
   }
-  const actionsOf = (id: string, offer: Offer) => known.get(id, () => inTime(offer.actions())).catch((error) => {
+  const actionsOf = (id: string, offer: Offer) => known.get(id, () => inTime(offer.actions(), MOST_FOR_ANSWER)).catch((error) => {
     known.forget(id)
     throw error
   })
@@ -112,7 +105,7 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
       if (lane.busy < AT_ONCE) lane.busy++
       else await new Promise<void>((resolve) => { lane.queue.push(resolve) })
       try {
-        return await inTime(work())
+        return await inTime(work(), MOST_FOR_ANSWER)
       } finally {
         const next = lane.queue.shift()
         if (next) next()
