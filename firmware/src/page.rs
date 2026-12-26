@@ -1,12 +1,12 @@
 use embassy_time::{Duration, Instant};
 use esp_hal::time::Rate;
 use it8951::{Area, Engine, Pushes, Scans, plain, refresh};
-use log::info;
+use log::{error, info};
 use protocol::{Look, MAX_BITS, Notice};
 
 use crate::{
     board::{Board, COMMAND_CLOCK, PIXEL_CLOCK, READ_CLOCK, Result, at_clock},
-    display::{Display, LAYER_BYTES, Table, WHOLE, WIDTH, mirrored, mirrored_bits},
+    display::{Display, LAYER_BYTES, Table, WHOLE, WIDTH, is_aligned, mirrored, mirrored_bits},
     notice,
     panel::PANEL,
 };
@@ -36,7 +36,7 @@ pub enum Order {
 /// Order from the network for the display.
 pub struct Frame {
     pub order: Order,
-    /// With x and width in multiples of 16, and `is_aligned`.
+    /// With x and width in multiples of 16. `take` refuses one that is not `is_aligned`.
     pub area: Area,
     pub ticket: Ticket,
     /// Rows of eight pixels per byte, the left one in the high bit, 1 for white.
@@ -192,8 +192,14 @@ impl Page {
     }
 
     /// Takes an order, which `advance` then carries out; `has_room` has to be true for its area.
+    ///
+    /// An area that would show up in another place is not done, so the server notices.
     pub fn take(&mut self, frame: &Frame) -> Result<()> {
         let Frame { area, .. } = *frame;
+        if !is_aligned(area) {
+            error!("refused, because it starts between two multiples of 32: {area:?}");
+            return Ok(());
+        }
         if matches!(frame.order, Order::Change | Order::Wait) {
             let bytes = usize::from(area.width / 8) * usize::from(area.height);
             let words = mirrored_bits(&frame.bits[..bytes], area.width);
