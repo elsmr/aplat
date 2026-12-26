@@ -52,6 +52,12 @@ test('touch, button, done and status are read', () => {
   assert.deepEqual(read(Buffer.of(8, 60, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0xc4)), { kind: 'status', uptime: 60, free: 256, lowestFree: 65536, wifi: -60 })
 })
 
+test('the battery is read', () => {
+  assert.deepEqual(read(Buffer.of(12, 3, 172, 15)), { kind: 'battery', power: 'charging', volts: 4.012 })
+  assert.deepEqual(read(Buffer.of(12, 0, 0, 0)), { kind: 'battery', power: 'none', volts: null })
+  for (const broken of [[12], [12, 5, 172, 15], [12, 3, 172], [12, 3, 172, 15, 0]]) assert.equal(read(Buffer.from(broken)), null)
+})
+
 test('a strip is asked for and read back', () => {
   const strip = { x: 16, y: 1280, width: 32, height: 2 }
   assert.deepEqual([...readBackMessage(strip)], [9, 16, 0, 0, 5, 32, 0, 2, 0])

@@ -58,6 +58,18 @@ export const messageOf = ([newest, ...others], now) => (!newest ? null : {
   when: [ageOf(newest.at, now), others.length > 0 && `${others.length} more`].filter(Boolean).join(', '),
 })
 
+const LOW = 20
+const RUNS_ON = { none: 'On USB, no battery', battery: 'On the battery', usb: 'On USB, not charging', charging: 'Charging', full: 'On USB, full' }
+/** What this screen runs on, null while nobody knows. */
+export const batteryOf = (battery) => {
+  const words = RUNS_ON[battery?.power]
+  if (!words) return null
+  const { power, percent } = battery
+  const level = percent === null ? '' : `${percent}%`
+  const sign = power === 'charging' ? 'battery-charging' : power !== 'battery' ? 'plug' : percent < 40 ? 'battery-low' : percent < 75 ? 'battery-medium' : 'battery-full'
+  return { sign, level, words: [words, level].filter(Boolean).join(', '), isLow: power === 'battery' && percent < LOW }
+}
+
 /** What was asked and is not there yet, shown as if it is. A wish is a level for a light, or whether an item is done under "list item". */
 export const withWishes = (things, wishes) => Object.fromEntries(Object.entries(things).map(([name, thing]) => {
   if (thing.kind === 'light' && wishes[name]) return [name, { ...thing, level: wishes[name].value, isOn: wishes[name].value > 0 }]

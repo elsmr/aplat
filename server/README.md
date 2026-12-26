@@ -62,6 +62,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - One finger arrives as a mouse, once it is clear what it does. A quick tap is down and up at once, after 120 ms the page sees it pressed, and after 3 mm it is a drag, which never clicks. Dragging does not scroll.
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The buttons arrive as ArrowLeft, ArrowRight and Escape.
+- A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
@@ -90,7 +91,7 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus` |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |

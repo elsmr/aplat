@@ -1,11 +1,14 @@
 #![no_std]
 #![no_main]
 
-use core::array;
+use core::{
+    array,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use e1003::{
     board::{Board, COMMAND_CLOCK, Controls, Result, bus, still_alive},
-    charger,
+    charger::{self, Meter},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Frames, Session},
     touch::Touch,
@@ -19,7 +22,7 @@ use embassy_sync::{
     channel,
     zerocopy_channel::{Channel, Receiver},
 };
-use embassy_time::{Duration, Instant, Timer, with_timeout};
+use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
 use esp_backtrace as _;
 use esp_hal::{
     Config,
@@ -33,7 +36,9 @@ use esp_hal::{
 use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
-use protocol::{Hand, MAX_SETTINGS, Settings, ToServer, Trouble, notice, pause_after};
+use protocol::{
+    Battery, Hand, MAX_SETTINGS, Power, Settings, ToServer, Trouble, notice, pause_after,
+};
 use static_cell::{ConstStaticCell, StaticCell};
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -59,6 +64,12 @@ const PATIENCE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(30)
 /// Longer than the network needs for a few hundred bytes.
 const COPY_WITHIN: Duration = Duration::from_secs(2);
 
+/// Between looks at the charger. What it says counts when it says it twice.
+const POWER_PAUSE: Duration = Duration::from_secs(3);
+const BATTERY_EVERY: Duration = Duration::from_secs(60);
+
+/// Moving ink takes so much current that the voltage of the battery drops.
+static IS_CHANGING: AtomicBool = AtomicBool::new(true);
 static EVENTS: Events = Events::new();
 static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
@@ -125,6 +136,10 @@ async fn main(spawner: Spawner) -> ! {
 
     match settings {
         Ok(settings) => {
+            let meter = radio.meter.filter(|_| settings.has_battery);
+            if meter.is_some() || !settings.has_battery {
+                spawner.spawn(watch_battery(meter).expect("started once"));
+            }
             let stack = wifi::join(spawner, radio.wifi, &settings);
             stay_connected(stack, &settings, frames, trial, radio.flash).await
         }
@@ -215,6 +230,7 @@ async fn try_to_show(
         for ticket in page.advance()?.into_iter().flatten() {
             EVENTS.send(Event::Done(ticket)).await;
         }
+        IS_CHANGING.store(page.is_changing(), Ordering::Relaxed);
         let seconds = since.elapsed().as_secs();
         page.tell(notice(trouble, seconds, page.has_picture(), page.notice()))?;
         let alive = Instant::now() + SIGN_OF_LIFE;
@@ -318,6 +334,50 @@ async fn watch_buttons(mut buttons: [Input<'static>; 3], mut watchdog: Wdt<TIMG0
         were_down = array::from_fn(|which| {
             are_down[which] && (were_down[which] || report(ToServer::Button(which as u8)))
         });
+    }
+}
+
+/// * `meter` - missing if there is no battery
+#[embassy_executor::task]
+async fn watch_battery(mut meter: Option<Meter>) {
+    let mut looks = Ticker::every(POWER_PAUSE);
+    let (mut seen, mut told, mut millivolts) = (None, None, None);
+    loop {
+        looks.next().await;
+        let registers = meter.as_ref().and_then(|meter| meter.charger().ok());
+        let power = match (&meter, registers) {
+            (None, _) => Some(Power::NoBattery),
+            (_, Some([status, faults])) => Some(Power::of_charger(status, faults)),
+            _ => None,
+        };
+        let is_sure = power == seen;
+        seen = power;
+        let Some(power) = power.filter(|_| is_sure) else {
+            continue;
+        };
+        if told.is_some_and(|(last, at): (Power, Instant)| {
+            last == power && at.elapsed() < BATTERY_EVERY
+        }) {
+            continue;
+        }
+        if !IS_CHANGING.load(Ordering::Relaxed) {
+            let measured = meter.as_mut().and_then(|meter| meter.millivolts().ok());
+            if !IS_CHANGING.load(Ordering::Relaxed) {
+                millivolts = measured.or(millivolts);
+            }
+        }
+        let battery = match (power, millivolts) {
+            (Power::NoBattery, _) => Battery {
+                power,
+                millivolts: 0,
+            },
+            (_, Some(millivolts)) => Battery { power, millivolts },
+            _ => continue,
+        };
+        if report(ToServer::Battery(battery)) {
+            info!("{battery:?}, charger {registers:02x?}");
+            told = Some((power, Instant::now()));
+        }
     }
 }
 

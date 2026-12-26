@@ -2,7 +2,6 @@
 
 pub mod board;
 pub mod canvas;
-#[cfg(feature = "screen")]
 pub mod charger;
 pub mod digits;
 pub mod display;

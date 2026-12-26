@@ -89,6 +89,7 @@ export const home = {
   listen: (fn) => { listeners.add(fn); queueMicrotask(() => fn({ things })); return () => { listeners.delete(fn) } },
   act: async (name, action, value) => { await later(100); actions[action](name, value) },
   ask: async () => { await later(100); return RECIPE },
+  battery: { listen: (fn) => { queueMicrotask(() => fn({ power: 'battery', percent: 80 })) } },
   picture: async () => { throw new Error('There are no pictures here.') },
   ...(new URLSearchParams(location.search).get('demo') === 'message' && { messages: messagesOf([{ id: 'washing', title: 'Washing is done', text: '', at: new Date(Date.now() - HOUR / 2).toISOString(), hasMore: false }]) }),
 }

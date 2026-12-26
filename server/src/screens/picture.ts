@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { text } from 'node:stream/consumers'
+import type { Meter } from '../battery.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 
@@ -20,6 +21,7 @@ export type FetchingScreen = {
   turn: Turn
   /** Of a TRMNL device that may ask for the key. */
   mac: string | null
+  battery: Meter
   /** The page as blue, green, red and alpha. Null while it may still miss something, `isFresh` when it only just opened. */
   capture: () => Promise<{ colours: Buffer, isFresh: boolean } | null>
 }
@@ -59,16 +61,18 @@ const readLog = (body: string) => {
 }
 
 const openPicture = (screen: FetchingScreen) => {
-  const { panel, turn } = screen
-  let seen: Seen | null = null
+  const { panel, turn, battery } = screen
+  let seen: Date | null = null
   let last: { name: string, image: Buffer } | null = null
   return {
     ...screen,
-    seen: () => seen,
+    seen: (): Seen | null => seen && { at: seen, volts: battery.state().volts },
     last: () => last,
     hear: (headers: IncomingHttpHeaders) => {
       const volts = Number(headers['battery-voltage'])
-      seen = { at: new Date(), volts: volts > 0 && volts < 100 ? volts : seen?.volts ?? null }
+      seen = new Date()
+      if (!(volts > 0 && volts < 100)) return
+      battery.hear({ power: headers['battery-charging'] === '1' ? 'charging' : headers['usb-connected'] === 'true' ? 'usb' : 'battery', volts })
     },
     /** Null when there is nothing worth showing yet. */
     draw: async () => {

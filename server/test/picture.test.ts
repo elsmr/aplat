@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import { inflateSync } from 'node:zlib'
+import { openMeter } from '../src/battery.ts'
 import { panels } from '../src/panels/panel.ts'
 import { inShades, openPictures } from '../src/screens/picture.ts'
 import type { FetchingScreen, Turn } from '../src/screens/picture.ts'
@@ -30,7 +31,8 @@ const open = async (t: TestContext, more: Partial<FetchingScreen> = {}, used: Pa
   const said: string[] = []
   const page = { colours: greysOf(800, 480, (x) => (x < 10 ? 0 : 255)), isFresh: true }
   const state: { page: typeof page | null } = { page }
-  const pictures = openPictures([{ id: 'hall', key: Buffer.from(KEY, 'hex'), panel: panels.trmnl, every: 30, turn: 0, mac: MAC, capture: async () => state.page, ...more }], (who, text) => said.push(`${who}: ${text}`), used)
+  const battery = openMeter()
+  const pictures = openPictures([{ id: 'hall', key: Buffer.from(KEY, 'hex'), panel: panels.trmnl, every: 30, turn: 0, mac: MAC, battery, capture: async () => state.page, ...more }], (who, text) => said.push(`${who}: ${text}`), used)
   const server = createServer(async (request, response) => {
     const answer = await pictures.answer(request)
     response.writeHead(answer?.code ?? 404, { 'content-type': answer?.type ?? 'text/plain', ...answer?.more }).end(answer?.body)
@@ -39,11 +41,11 @@ const open = async (t: TestContext, more: Partial<FetchingScreen> = {}, used: Pa
   t.after(() => { server.closeAllConnections(); server.close() })
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   const get = (path: string, headers = {}) => fetch(url + path, { headers })
-  return { said, state, page, pictures, url, get }
+  return { said, state, page, pictures, battery, url, get }
 }
 
 test('a TRMNL device goes from setup to a picture of its size and shades', async (t) => {
-  const { said, state, page, pictures, url, get } = await open(t)
+  const { said, state, page, pictures, battery, url, get } = await open(t)
   const headers = { ID: MAC, 'Content-Type': 'application/json', 'FW-Version': '1.7.8', Model: 'og', Width: '800', Height: '480', RSSI: '-60' }
   assert.equal(pictures.seen('hall'), null)
   const { status, api_key, friendly_id, is_paired } = await (await get('/api/setup', headers)).json()
@@ -77,6 +79,9 @@ test('a TRMNL device goes from setup to a picture of its size and shades', async
   assert.ok(said.includes('hall: The device writes: "WiFi\\nlost ..."'))
   assert.equal(pictures.seen('hall')?.volts, 4.05)
   assert.ok(Date.now() - pictures.seen('hall')!.at.getTime() < 5000)
+  assert.deepEqual(battery.state().battery, { power: 'battery', percent: 90 })
+  await get('/api/display', { ...known, 'Battery-Charging': '1' })
+  assert.equal(battery.state().battery?.power, 'charging')
   assert.ok(!said.join().includes(KEY))
 })
 

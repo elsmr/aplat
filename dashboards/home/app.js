@@ -1,4 +1,4 @@
-import { ageOf, clockOf, dateOf, homeOf, messageOf, stepsOf, withWishes } from './things.js'
+import { ageOf, batteryOf, clockOf, dateOf, homeOf, messageOf, stepsOf, withWishes } from './things.js'
 import { icon as drawIcon } from './icons.js'
 import './cat/cat.js'
 
@@ -18,6 +18,8 @@ let wishes = {}
 let samples = earlier
 /** The messages for this screen, the newest first. */
 let mail = []
+/** What this screen runs on, null while nobody knows. */
+let battery = null
 /** Recipes by id, null while one is on its way. */
 let recipes = {}
 let home = homeOf({}, new Date())
@@ -115,6 +117,12 @@ const dock = () => html`${home.lamps.length > 0 && html`<footer>${moods(!state.i
   <button data-leave="start" aria-pressed="${state.leaving !== null}">${icon('log-out')}Leaving</button></footer>`}
   ${!state.isQuick && slides().length > 1 && html`<div class="dots">${slides().map((name, i) => html`<button data-slide-to="${i}" aria-label="${name}" aria-pressed="${i === state.slide}"><i></i></button>`)}</div>`}`
 
+/** In quick settings in words. */
+const power = (inWords) => {
+  const now = batteryOf(battery)
+  return now && html`<span class="power ${now.isLow && 'low'}">${icon(now.sign, 72)}${inWords ? now.words : now.level}</span>`
+}
+
 /** The one thing that gets the large place on Home. */
 const focus = () => {
   const { when, what, then } = home.focus
@@ -168,7 +176,7 @@ const views = {
     <header><div><p class="time">${clockOf(now)}</p><p>${dateOf(now)}</p></div>
       ${home.outside && html`<div class="outside"><p>${home.outside.sign && icon(home.outside.sign, 132)}${home.outside.degrees !== null && html`<b>${home.outside.degrees}°</b>`}</p><p>${home.outside.outlook}</p>${old(home.outside.oldSince)}</div>`}</header>
     <section class="focus"><p>${when}</p><h1>${what}</h1><p>${aged(then, oldSince)}</p>${actions.length > 0 && html`<div>${actions.map(button)}</div>`}</section>
-    ${line(cat(mood()))}${notes()}` },
+    ${line(cat(mood()))}${notes()}${power()}` },
 
   Apps: () => html`<div class="apps">${apps().map(([name, sign, status, oldSince]) => html`<button data-open="${name}">${icon(sign, 112)}<b>${name}</b><span>${status}</span>${old(oldSince)}</button>`)}</div>`,
 
@@ -228,7 +236,7 @@ const facts = () => {
 const onlyRead = () => {
   const { focus: { when, what, oldSince }, outside } = home
   const [day, ...date] = dateOf(new Date()).split(' ')
-  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}</p></div>
+  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}${power()}</p></div>
     ${outside && html`<div class="weather"><p>${outside.sign && icon(outside.sign)}${outside.degrees !== null && html`<b>${outside.degrees}°</b>`}</p><p>${outside.outlook}</p>${old(outside.oldSince)}</div>`}</header>
     <section><p>${when}</p><h1>${what}</h1>${old(oldSince)}</section>${line(cat(mood()))}
     <ul>${facts().map(([sign, text, since]) => html`<li><b>${sign}</b><span>${text}</span>${old(since)}</li>`)}</ul></div>`
@@ -242,7 +250,7 @@ const reading = (sign, label, text, oldSince) => html`${icon(sign, 64)}<b>${labe
 const quick = () => {
   const rooms = home.rooms.map(({ id, name, lights }) => ({ id, name, levels: lights.filter(({ canChange }) => canChange).map(({ level }) => level) })).filter(({ levels }) => levels.length)
   return html`<section class="quick" role="dialog" aria-label="Quick settings"><ul class="devices">${rooms.slice(0, 3).map(({ id, name, levels }) => html`<li>${lamp(id, name, Math.max(...levels))}</li>`)}</ul>
-  <div class="choices"><button class="plain" data-open="Rooms">${icon('lamp')}All rooms</button><button class="plain" data-quick="close">${icon('check')}Done</button></div>${dock()}</section>`
+  <div class="choices"><button class="plain" data-open="Rooms">${icon('lamp')}All rooms</button><button class="plain" data-quick="close">${icon('check')}Done</button></div>${dock()}${power(true)}</section>`
 }
 
 /** The day so far, as far as the page was open. */
@@ -445,6 +453,10 @@ source?.listen((newest) => {
 })
 source?.messages?.listen((newest) => {
   mail = newest
+  draw()
+})
+source?.battery?.listen((newest) => {
+  battery = newest
   draw()
 })
 draw()

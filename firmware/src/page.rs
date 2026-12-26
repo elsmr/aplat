@@ -148,7 +148,7 @@ impl Page {
             .or(self.has_voltage.then(|| self.last_change + REST_AFTER))
     }
 
-    fn is_changing(&self) -> bool {
+    pub fn is_changing(&self) -> bool {
         self.changes.iter().any(Option::is_some)
     }
 

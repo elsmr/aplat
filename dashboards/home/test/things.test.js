@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MOODS, ageOf, homeOf, messageOf, stepsOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, homeOf, messageOf, stepsOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -68,6 +68,18 @@ test('the newest message is shown, with how many more there are', () => {
 test('a message opens when it has more, or a text that the page does not show', () => {
   const canOpen = (more) => messageOf([{ id: '1', title: 'Door', text: '', at: local('2026-12-24T14:20'), hasMore: false, ...more }], now).canOpen
   assert.deepEqual([canOpen({}), canOpen({ hasMore: true }), canOpen({ text: 'Front door' })], [false, true, true])
+})
+
+test('what the screen runs on, in a sign and in words, and nothing while that is unknown', () => {
+  const said = (power, percent) => { const { sign, level, words, isLow } = batteryOf({ power, percent }); return [sign, level, words, isLow] }
+  assert.deepEqual(said('charging', 15), ['battery-charging', '15%', 'Charging, 15%', false])
+  assert.deepEqual(said('battery', 20), ['battery-low', '20%', 'On the battery, 20%', false])
+  assert.deepEqual(said('battery', 15), ['battery-low', '15%', 'On the battery, 15%', true])
+  assert.deepEqual([40, 75].map((percent) => said('battery', percent)[0]), ['battery-medium', 'battery-full'])
+  assert.deepEqual(said('usb', 60), ['plug', '60%', 'On USB, not charging, 60%', false])
+  assert.deepEqual(said('full', 100), ['plug', '100%', 'On USB, full, 100%', false])
+  assert.deepEqual(said('none', null), ['plug', '', 'On USB, no battery', false])
+  assert.deepEqual([batteryOf(null), batteryOf({ power: 'sun', percent: 5 })], [null, null])
 })
 
 test('a wish is shown as if it is done', () => {

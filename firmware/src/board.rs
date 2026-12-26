@@ -1,3 +1,5 @@
+use core::cell::RefCell;
+
 use esp_hal::{
     Blocking,
     delay::Delay,
@@ -18,7 +20,7 @@ use it8951::{Controller, SpiLink};
 use log::LevelFilter;
 use static_cell::StaticCell;
 
-use crate::{touch::Touch, trace::Recorder};
+use crate::{charger::Meter, touch::Touch, trace::Recorder};
 
 /// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
 pub const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
@@ -36,6 +38,8 @@ const LONGEST_PAUSE_S: u32 = 3600;
 
 type Link = SpiLink<Spi<'static, Blocking>, Output<'static>, Input<'static>, Recorder>;
 pub type Screen = Controller<Link>;
+/// Has the touch controller and the charger on it.
+pub type Bus = RefCell<I2c<'static, Blocking>>;
 pub type Error = it8951::Error;
 pub type Result<T> = core::result::Result<T, Error>;
 
@@ -59,6 +63,8 @@ pub struct Radio {
     pub timers: TIMG0<'static>,
     pub second_core: CPU_CTRL<'static>,
     pub flash: FLASH<'static>,
+    /// Missing if the chip was never calibrated.
+    pub meter: Option<Meter>,
 }
 
 /// Switches the display off when dropped.
@@ -93,7 +99,9 @@ impl Board {
             .with_miso(peripherals.GPIO8)
             .with_mosi(peripherals.GPIO9);
         let input = InputConfig::default();
+        static BUS: StaticCell<Bus> = StaticCell::new();
         let i2c = bus(peripherals.I2C0, peripherals.GPIO19, peripherals.GPIO20);
+        let i2c = &*BUS.init(RefCell::new(i2c));
         let controls = Controls {
             left: Input::new(peripherals.GPIO5, input),
             right: Input::new(peripherals.GPIO4, input),
@@ -125,6 +133,14 @@ impl Board {
             timers: peripherals.TIMG0,
             second_core: peripherals.CPU_CTRL,
             flash: peripherals.FLASH,
+            meter: Meter::new(
+                i2c,
+                peripherals.ADC1,
+                peripherals.GPIO1,
+                output(peripherals.GPIO40, Level::High),
+            )
+            .inspect_err(|error| log::error!("no battery meter: {error:?}"))
+            .ok(),
         };
         (board, controls, radio)
     }

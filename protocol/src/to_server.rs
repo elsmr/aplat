@@ -1,7 +1,7 @@
 use heapless::Vec;
 use it8951::Area;
 
-use crate::{Contact, Hand, Nonce, Proof, VERSION};
+use crate::{Battery, Contact, Hand, Nonce, Proof, VERSION};
 
 /// A hello with two texts of 64 bytes.
 pub const MAX_TO_SERVER: usize = 200;
@@ -33,6 +33,9 @@ pub enum ToServer<'a> {
     },
     /// Part of the memory of the display chip; the pixels follow in the same message.
     Read(Area),
+    /// Goes in a pong, because servers that do not know a message close the connection, and take any
+    /// pong for a sign of life.
+    Battery(Battery),
 }
 
 impl ToServer<'_> {
@@ -86,6 +89,9 @@ impl ToServer<'_> {
                 &area.width.to_le_bytes(),
                 &area.height.to_le_bytes(),
             ]),
+            Self::Battery(Battery { power, millivolts }) => {
+                join(&[&[12, power as u8], &millivolts.to_le_bytes()])
+            }
         }
     }
 }
@@ -102,6 +108,7 @@ fn join(parts: &[&[u8]]) -> Option<Bytes> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Power;
 
     #[test]
     fn hello_starts_with_the_version_and_the_texts() {
@@ -127,6 +134,9 @@ mod tests {
         let bytes = |message: ToServer| message.to_bytes().unwrap().to_vec();
         assert_eq!(bytes(ToServer::Done { number: 0x0102 }), [5, 2, 1, 0, 0]);
         assert_eq!(bytes(ToServer::Button(2)), [7, 2]);
+        let battery = |power, millivolts| bytes(ToServer::Battery(Battery { power, millivolts }));
+        assert_eq!(battery(Power::Charging, 4012), [12, 3, 172, 15]);
+        assert_eq!(battery(Power::NoBattery, 0), [12, 0, 0, 0]);
         assert_eq!(
             bytes(ToServer::Status {
                 uptime_s: 1,

@@ -480,7 +480,11 @@ fn state() -> ToServer<'static> {
 
 async fn send_message(writer: &mut TcpWriter<'_>, message: ToServer<'_>) -> Result<(), Lost> {
     let bytes = message.to_bytes().ok_or(Invalid::Message)?;
-    send_frame(writer, FrameType::Binary(false), &bytes).await
+    let frame_type = match message {
+        ToServer::Battery(_) => FrameType::Pong,
+        _ => FrameType::Binary(false),
+    };
+    send_frame(writer, frame_type, &bytes).await
 }
 
 async fn send_frame(

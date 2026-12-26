@@ -70,6 +70,10 @@ contextBridge.exposeInMainWorld('home', {
     check(isShort(name) && isShort(id, 300))
     return answerOf(await ipcRenderer.invoke('home:picture', name, id))
   },
+  battery: {
+    /** Calls `fn` with what this screen runs on, once that is known, and again at every change: { power, percent }. */
+    listen: follow('battery'),
+  },
   messages: {
     /** Calls `fn` with the messages for this screen, the newest first, and again at every change: { id, title, text, at, hasMore }. */
     listen: follow('messages'),

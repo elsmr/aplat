@@ -1,8 +1,13 @@
 use esp_hal::{
     Blocking,
+    analog::adc::{self, Adc, AdcCalCurve, AdcConfig, AdcPin, Attenuation},
     delay::Delay,
+    gpio::Output,
     i2c::master::{Error, I2c},
+    peripherals::{ADC1, GPIO1},
 };
+
+use crate::board::Bus;
 
 const ADDRESS: u8 = 0x6B;
 const INPUT_LIMIT: u8 = 0x00;
@@ -17,6 +22,7 @@ const LIMIT_BITS: u8 = 0b1_1111;
 const LIMIT_1000_MA: u8 = 9;
 const TRIES: usize = 3;
 const PAUSE_MS: u32 = 50;
+const SAMPLES: u16 = 16;
 
 /// Registers of the SY6974B, as they are after a change.
 #[derive(Clone, Copy, Debug)]
@@ -35,6 +41,48 @@ impl State {
         self.charging & CHARGES == 0
             && self.timers & WATCHDOG == 0
             && self.input_limit & LIMIT_BITS == LIMIT_1000_MA
+    }
+}
+
+/// Tells how the battery does.
+pub struct Meter {
+    bus: &'static Bus,
+    adc: Adc<'static, ADC1<'static>, Blocking>,
+    pin: AdcPin<GPIO1<'static>, ADC1<'static>, AdcCalCurve<ADC1<'static>>>,
+    _switch: Output<'static>,
+}
+
+impl Meter {
+    /// * `pin` - gets half the voltage of the battery
+    /// * `switch` - high, to connect the battery to the pin. It stays on, as in the firmware of
+    ///   Seeed: <https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D/blob/8c8cd7ed3df6bc451c52f62aae5ced0b46cdf4a8/examples/official/SenseCraft_HMI/src/boards/common/battery_gauge.cpp>
+    pub fn new(
+        bus: &'static Bus,
+        adc: ADC1<'static>,
+        pin: GPIO1<'static>,
+        switch: Output<'static>,
+    ) -> Result<Self, adc::Error> {
+        let mut config = AdcConfig::new();
+        let pin = config.enable_pin_with_cal(pin, Attenuation::_11dB)?;
+        Ok(Self {
+            bus,
+            adc: Adc::new(adc, config)?,
+            pin,
+            _switch: switch,
+        })
+    }
+
+    /// Returns the registers with the status and the faults of the charger.
+    pub fn charger(&self) -> Result<[u8; 2], Error> {
+        let mut bus = self.bus.borrow_mut();
+        Ok([read(&mut bus, STATUS)?, read(&mut bus, FAULTS)?])
+    }
+
+    pub fn millivolts(&mut self) -> Result<u16, adc::Error> {
+        let sum = (0..SAMPLES).try_fold(0, |sum, _| {
+            Ok(sum + u32::from(self.adc.read_blocking(&mut self.pin)?))
+        })?;
+        Ok((sum * 2 / u32::from(SAMPLES)) as u16)
     }
 }
 

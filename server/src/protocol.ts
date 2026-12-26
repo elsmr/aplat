@@ -1,6 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import lz4 from 'lz4-napi'
 import type { Area, Sending, Showing } from './areas.ts'
+import { POWERS } from './battery.ts'
+import type { Reading } from './battery.ts'
 import type { Size } from './panels/panel.ts'
 import type { Finger } from './touch.ts'
 
@@ -19,6 +21,7 @@ export type FromScreen =
   | Button
   | ReadBack
   | { kind: 'status', uptime: number, free: number, lowestFree: number, wifi: number }
+  | Reading & { kind: 'battery' }
 
 export const newNonce = () => randomBytes(32)
 
@@ -101,6 +104,12 @@ const readReadBack = (data: Buffer, size: Size): FromScreen | null => {
   return fits && data.length === 9 + width / 8 * height ? { kind: 'read', x, y, width, height, pixels: data.subarray(9) } : null
 }
 
+/** Comes in a pong, because older servers refuse a message that they do not know. */
+const readBattery = (data: Buffer): FromScreen | null => {
+  const power = POWERS[data[1]]
+  return power && data.length === 4 ? { kind: 'battery', power, volts: power === 'none' ? null : data.readUInt16LE(2) / 1000 } : null
+}
+
 /** Null when the message is broken or not part of this version. Until the hello nobody knows the size, so nothing with a place is read. */
 export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromScreen | null => {
   if (data[0] === 2) return readHello(data)
@@ -108,6 +117,7 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
   if (data[0] === 6) return readTouch(data, size)
   if (data[0] === 7 && data.length === 2) return readButton(data)
   if (data[0] === 10) return readReadBack(data, size)
+  if (data[0] === 12) return readBattery(data)
   if (data[0] === 8 && data.length === 14) {
     return { kind: 'status', uptime: data.readUInt32LE(1), free: data.readUInt32LE(5), lowestFree: data.readUInt32LE(9), wifi: data.readInt8(13) }
   }

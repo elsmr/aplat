@@ -93,7 +93,7 @@ const canvasOf = async (window: BrowserWindow) => {
 const isSame = async (window: BrowserWindow, page: WebContents) => (await canvasOf(window)).equals(await truth(page))
 
 /** Connects like a real screen that is always done at once. Resolves with the kinds of the messages that came back before `after` ms or the end. */
-const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = []) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
+const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = [], pongs: readonly number[][] = []) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
   let session = 0
   const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`, options)
   const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN, session }); socket.terminate() }
@@ -101,7 +101,10 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kin
   socket.on('close', end)
   socket.on('message', (data: Buffer) => {
     kinds.push(data[0])
-    if (data[0] === 3) session = data.readUInt32LE(1)
+    if (data[0] === 3) {
+      session = data.readUInt32LE(1)
+      for (const pong of pongs) socket.pong(Buffer.from(pong))
+    }
     if (data[0] === 4 || data[0] === 11) socket.send(Buffer.concat([Buffer.of(5), data.subarray(1, 5)]))
     if (data[0] !== 1) return
     const known = Buffer.alloc(4)
@@ -208,6 +211,23 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   assert.equal((await choose('left', null)).code, 200)
   await until('the url is back', () => pageOf('left')?.getURL() === `http://127.0.0.1:${PAGES}/touched`)
   console.log('ok: another name changes only the name, and without a dashboard the url is back')
+}
+
+const battery = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
+  const stateOf = async () => { const { volts, battery } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'right'); return { volts, battery } }
+  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; home.battery.listen((one) => heard.push(one))</script>' } })
+  await command('screens/right', { dashboard: 'power' })
+  await until('the page is there', () => pageOf('right')?.getURL().includes('power'))
+  const inPage = (code: string) => pageOf('right').mainFrame.executeJavaScript(code)
+  assert.ok((await knock('right', key)).isOpen)
+  assert.deepEqual([await stateOf(), await inPage('heard')], [{ volts: null, battery: null }, []], 'a screen that does not tell')
+  const { isOpen } = await knock('right', key, {}, 700, 0, [], [[], [99, 1], [12, 9, 0, 0], [12, 3, 172, 15], [12, 3, 176, 15]])
+  assert.ok(isOpen, 'an unknown pong is only a sign of life')
+  assert.deepEqual(await stateOf(), { volts: 4.016, battery: { power: 'charging', percent: 85 } })
+  assert.deepEqual(await inPage('heard'), [{ power: 'charging', percent: 85 }], 'only a change reaches the page')
+  await knock('right', key, {}, 700, 0, [], [[12, 0, 0, 0]])
+  assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
+  console.log('ok: a screen tells how its battery does, and its page hears only what changes')
 }
 
 /** A page that is white until its things are there. */
@@ -647,6 +667,7 @@ const run = async () => {
   for (let y = 0; y < 800; y++) for (let x = 0; x < 480; x++) assert.equal(after90[(x * 800 + 799 - y) * 4], before90[(y * 480 + x) * 4])
   console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
 
+  await battery(command, pageOf, right.key)
   await saves(command, pageOf, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))

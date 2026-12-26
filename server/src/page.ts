@@ -3,6 +3,7 @@ import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
+import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Size } from './panels/panel.ts'
@@ -25,7 +26,7 @@ const LIKE_A_FINGER = `
   0`
 
 /** What a page gets from us. */
-type Gets = { home: Home, mail: Mail }
+type Gets = { home: Home, mail: Mail, battery: Meter }
 type Press = { kind: 'press', which: Button['which'] }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
@@ -190,7 +191,7 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = ({ home, mail }: Gets, page: WebContents) => {
+  const offer = ({ home, mail, battery }: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -198,7 +199,7 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
         return false // A frame that just died throws at every question.
       }
     }
-    const tell = (what: 'home' | 'messages', news: View | Line[]) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
+    const tell = (what: 'home' | 'messages' | 'battery', news: View | Line[] | Battery) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
     const refused = 'This page may not do that.'
     const visit = home.visit()
     let stop = () => {}
@@ -227,7 +228,13 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
     })
     page.ipc.on('messages:seen', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail.seen(id) })
     page.ipc.on('messages:open', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail.open(id) })
-    page.on('destroyed', () => { stop(); stopMail() })
+    let stopBattery = () => {}
+    page.ipc.on('battery:listen', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      stopBattery()
+      stopBattery = battery.listen((newest) => tell('battery', newest))
+    })
+    page.on('destroyed', () => { stop(); stopMail(); stopBattery() })
   }
 
   refuseEverything(own)

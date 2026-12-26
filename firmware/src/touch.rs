@@ -1,13 +1,15 @@
 use esp_hal::{
-    Blocking,
     delay::Delay,
     gpio::{Input, Output},
-    i2c::master::{Error, I2c},
+    i2c::master::Error,
 };
 
 use protocol::{Contact, Hand, MOST_FINGERS};
 
-use crate::display::{HEIGHT, WIDTH};
+use crate::{
+    board::Bus,
+    display::{HEIGHT, WIDTH},
+};
 
 const ADDRESSES: [u8; 2] = [0x5D, 0x14];
 const RANGE: u16 = 0x8048;
@@ -22,7 +24,7 @@ const REPORT_BYTES: usize = 1 + MOST_FINGERS * CONTACT_BYTES;
 
 /// GT911 touch controller.
 pub struct Touch {
-    bus: I2c<'static, Blocking>,
+    bus: &'static Bus,
     address: u8,
     range: [u16; 2],
     _reset: Output<'static>,
@@ -32,7 +34,7 @@ pub struct Touch {
 impl Touch {
     /// * `reset` - low
     pub fn start(
-        mut bus: I2c<'static, Blocking>,
+        bus: &'static Bus,
         mut reset: Output<'static>,
         interrupt: Input<'static>,
     ) -> Result<Self, Error> {
@@ -42,13 +44,14 @@ impl Touch {
         delay.delay_millis(120);
         let mut range = [0; 4];
         let mut probe = |address| {
-            bus.write_read(address, &RANGE.to_be_bytes(), &mut range)
+            bus.borrow_mut()
+                .write_read(address, &RANGE.to_be_bytes(), &mut range)
                 .map(|()| address)
         };
         let [usual, other] = ADDRESSES;
         let address = probe(usual).or_else(|_| probe(other))?;
         let [x_low, x_high, y_low, y_high] = range;
-        let mut touch = Self {
+        let touch = Self {
             bus,
             address,
             range: [[x_low, x_high], [y_low, y_high]].map(u16::from_le_bytes),
@@ -96,13 +99,14 @@ impl Touch {
                 ),
         );
         let [high, low] = STATUS.to_be_bytes();
-        self.bus.write(self.address, &[high, low, 0])?;
+        self.bus.borrow_mut().write(self.address, &[high, low, 0])?;
         Ok(Some(hand))
     }
 
-    fn read<const N: usize>(&mut self, register: u16) -> Result<[u8; N], Error> {
+    fn read<const N: usize>(&self, register: u16) -> Result<[u8; N], Error> {
         let mut bytes = [0; N];
         self.bus
+            .borrow_mut()
             .write_read(self.address, &register.to_be_bytes(), &mut bytes)?;
         Ok(bytes)
     }

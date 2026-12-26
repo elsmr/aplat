@@ -9,6 +9,8 @@ import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
+import { openMeter } from './battery.ts'
+import type { Meter } from './battery.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import { keptFileOf, openManager, parse, replace, usedFileOf } from './manager.ts'
@@ -85,7 +87,7 @@ type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, openCover: OpenCover) => {
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openCover: OpenCover) => {
   let screen = first
   const say = (text: string) => log(screen.id, text)
   /** What the screen has to show: `below`, the newest of the page, or that of the cover. */
@@ -218,6 +220,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, openCover: OpenCover)
     every: screen.every,
     turn: screen.turn,
     mac: screen.mac,
+    battery,
     page: () => page.contents(),
     reload,
     /** Takes another name or page. With only another name the page stays as it is. */
@@ -227,7 +230,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, openCover: OpenCover)
       if (isOther) reload()
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...battery.state() }),
     sent: () => ink.standing,
     look,
     touch,
@@ -286,6 +289,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, openCover: OpenCover)
         lastStatus = status
         say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
       }
+      if (said.kind === 'battery') {
+        battery.hear({ power: said.power, volts: said.volts })
+        say(`Power: ${said.power}${said.volts === null ? '' : `, ${said.volts.toFixed(3)} V`}`)
+      }
     },
   }
 }
@@ -305,6 +312,10 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   socket.on('close', () => {
     clearTimeout(tooLate)
     screen?.disconnect(socket)
+  })
+  socket.on('pong', (data: Buffer) => {
+    const said = read(data)
+    if (said?.kind === 'battery') screen?.hear(socket, said)
   })
   socket.on('message', (data: Buffer, isBinary: boolean) => {
     if (socket.readyState !== socket.OPEN) return
@@ -328,6 +339,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
   const desk = openDesk(everyScreen.map(({ id, panel, every }) => ({ id, extra: panel.listens === 'always' ? 0 : every * 60_000 })), (text) => log('messages', text))
+  const batteries = new Map(everyScreen.map(({ id }) => [id, openMeter()]))
   const senders = messages.apps.map(({ name, key, answer }) => ({ key, sender: webSender(name, answer) }))
   for (const name of messages.from) if (!things.connections.has(name)) log('messages', `There is no connection "${name}".`)
   const keepInTurn = oneAtATime()
@@ -352,22 +364,23 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
   const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
-    if (!screen.dashboard) return screen.home ? { home, mail: noMail } : null
+    const battery = batteries.get(screen.id)!
+    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery } : null
     try {
       const { needs, messages } = await store.read(screen.dashboard)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow) }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery }
     } catch (error) {
       say((error as Error).message)
-      return { home: home.only(() => new Map()), mail: noMail }
+      return { home: home.only(() => new Map()), mail: noMail, battery }
     }
   }, isAgain)
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
     openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
-  const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), openCover)
+  const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, openCover)
   const real = screens.map(start)
   const pretended = pretend && start(pretend)
   const all = pretended ? [...real, pretended] : real
@@ -377,7 +390,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: OpenScreen) => {
     const seen = pictures.seen(id)
-    return seen ? { ...state(), lastSeen: seen.at, volts: seen.volts, isOnline: Date.now() - seen.at.getTime() < every * 2.5 * 60_000 } : { ...state(), volts: null }
+    return seen ? { ...state(), lastSeen: seen.at, isOnline: Date.now() - seen.at.getTime() < every * 2.5 * 60_000 } : state()
   }
   const manage = openManager({
     file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, owned: () => owned,
