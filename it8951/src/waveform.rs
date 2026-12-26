@@ -73,6 +73,30 @@ pub fn refresh(Pushes { full, away }: Pushes) -> impl Fn(Gray, Gray, usize) -> P
     }
 }
 
+/// Black and white for pixels that get a refresh, in a table that does both.
+pub const REFRESHED: [Gray; 2] = [Gray(1), Gray(14)];
+
+/// Waveform rule that follows `refresh` for the levels of `REFRESHED`, and `plain` for black and
+/// white, so that both can run at the same time.
+pub fn plain_or_refresh(pushes: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    let (plain, refresh) = (plain(pushes), refresh(pushes));
+    move |old, new, scan| match (color(old), color(new)) {
+        (Some(from), Some(to)) if REFRESHED.contains(&new) => refresh(from, to, scan),
+        (Some(from), Some(to)) => plain(from, to, scan),
+        _ => Push::Nothing,
+    }
+}
+
+fn color(level: Gray) -> Option<Gray> {
+    let [black, white] = REFRESHED;
+    match level {
+        Gray::BLACK | Gray::WHITE => Some(level),
+        _ if level == black => Some(Gray::BLACK),
+        _ if level == white => Some(Gray::WHITE),
+        _ => None,
+    }
+}
+
 impl<L: Link> Controller<L> {
     /// Returns where the table is that the engines follow.
     pub fn table_address(&mut self) -> Result<u32, L::Error> {

@@ -17,14 +17,14 @@ pub const WHOLE: Area = Area {
 
 /// Pictures of one bit per pixel lie side by side in the rows of the chip's memory, this many bytes
 /// apart: room for a row, and a multiple of 4 like the addresses of the chip's own firmware.
-pub(crate) const LAYER_BYTES: u32 = 256;
+pub const LAYER_BYTES: u32 = 256;
 
 /// The chip's own tables end before this.
 const OWN_TABLES_OFFSET: u32 = 0x1_0000;
-/// Room for 128 scans.
-const OWN_TABLE_BYTES: u32 = 0x2000;
-const TABLE_SCANS: usize = 48;
+/// More than any rule pushes.
+const TABLE_SCANS: usize = 128;
 const SCAN_WORDS: usize = 32;
+const OWN_TABLE_BYTES: u32 = (TABLE_SCANS * SCAN_WORDS * 2) as u32;
 /// As many as the chip sends in one go.
 const SCANS_PER_READ: usize = 16;
 const PRIMER: Area = Area {
@@ -45,8 +45,9 @@ pub(crate) enum Table {
 
 /// Screen with its origin at the top left, showing only black and white.
 pub struct Display {
-    pub(crate) screen: Screen,
-    pub(crate) buffer: u32,
+    pub screen: Screen,
+    /// Where the chip keeps the picture, one byte per pixel.
+    pub buffer: u32,
     stock_table: u32,
     _power: Power,
 }

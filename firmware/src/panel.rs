@@ -1,4 +1,4 @@
-use it8951::{Pushes, Steps, Still};
+use it8951::{Pushes, Scans, Steps, Still};
 
 /// Everything that is tuned for one kind of glass.
 pub struct Panel {
@@ -84,6 +84,21 @@ impl Panel {
         in_use
             .filter(is_near)
             .unwrap_or_else(|| self.pushes_at(celsius))
+    }
+
+    /// Returns how long an engine has to run.
+    pub fn scans(&self, pushes: Pushes) -> Scans {
+        Scans::new(self.length(pushes)).expect("fewer than 256 pushes")
+    }
+
+    /// Returns nearly the time an engine needs.
+    pub fn time_us(&self, pushes: Pushes) -> u32 {
+        u32::from(self.length(pushes)) * self.scan_us
+    }
+
+    /// Returns the number of scans with their rest.
+    pub fn length(&self, pushes: Pushes) -> u16 {
+        u16::from(pushes.full) + self.rest
     }
 
     fn pushes_at(&self, celsius: f32) -> Pushes {

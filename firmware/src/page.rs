@@ -1,6 +1,6 @@
 use embassy_time::{Duration, Instant};
 use esp_hal::time::Rate;
-use it8951::{Area, Engine, Pushes, Scans, plain, refresh};
+use it8951::{Area, Engine, Pushes, plain, refresh};
 use log::{error, info};
 use protocol::{Look, MAX_BITS, Notice};
 
@@ -145,11 +145,12 @@ impl Page {
 
     /// Returns when `advance` has something to do, if nothing new comes in.
     pub fn next_look(&self) -> Option<Instant> {
+        let time = Duration::from_micros(PANEL.time_us(self.pushes).into());
         let next_free = self
             .changes
             .iter()
             .flatten()
-            .map(|change| change.since + time(self.pushes))
+            .map(|change| change.since + time)
             .min();
         next_free
             .map(|free| free.max(Instant::now() + LOOK_AGAIN))
@@ -276,7 +277,7 @@ impl Page {
                 engine,
                 address(&self.display, layer),
                 mirrored(change.area),
-                scans(self.pushes),
+                PANEL.scans(self.pushes),
             )?;
             self.last_change = Instant::now();
             *slot = Some(Change {
@@ -372,24 +373,11 @@ fn load_clock(width: u16, is_changing: bool) -> Rate {
 ///
 /// * `table` - to follow from now on
 fn store_tables(display: &mut Display, pushes: Pushes, table: Table) -> Result<()> {
-    let scans = usize::from(length(pushes));
+    let scans = PANEL.length(pushes).into();
     let is_stored = display.store(PLAIN, scans, plain(pushes))?
         && display.store(REFRESH, scans, refresh(pushes))?;
     assert!(is_stored, "the chip lost the waveform");
     display.follow(table)
-}
-
-fn length(pushes: Pushes) -> u16 {
-    u16::from(pushes.full) + PANEL.rest
-}
-
-fn scans(pushes: Pushes) -> Scans {
-    Scans::new(length(pushes)).expect("fewer than 256 pushes")
-}
-
-/// Returns nearly the time an engine needs.
-fn time(pushes: Pushes) -> Duration {
-    Duration::from_micros(u64::from(length(pushes)) * u64::from(PANEL.scan_us))
 }
 
 fn address(display: &Display, layer: Layer) -> u32 {
