@@ -7,6 +7,7 @@ use e1003::{
     digits::Digits,
     display::Display,
     frames::Frames,
+    panel::PANEL,
     stepped::{Plan, QUICK_STEP, SteppedVideo},
     trace,
 };
@@ -116,9 +117,9 @@ fn run(mut display: Display, mut controls: Controls) -> Result<()> {
         to_tour = to_tour.saturating_sub(1);
         info!("RESULT page {}", page + 1);
         match PAGES[page] {
-            Page::Clip => display.use_table(step)?,
-            Page::Stills => display.use_table(still)?,
-            Page::Panel | Page::Wipe => display.use_table(quick_step)?,
+            Page::Clip => display.use_table(step(PANEL.steps))?,
+            Page::Stills => display.use_table(still(PANEL.still))?,
+            Page::Panel | Page::Wipe => display.use_table(quick_step(PANEL.steps))?,
         };
         show_number(&mut display, NUMBER, page as u32 + 1)?;
         let turn = match PAGES[page] {
@@ -371,7 +372,9 @@ fn operate(
             break None;
         }
         let window_us = match is_moving {
-            true => u32::from(Progress::<6>::PUSHES_PER_STEP) * SCAN_US - HEAD_START_US,
+            true => {
+                u32::from(Progress::<6>::pushes_per_step(PANEL.steps)) * SCAN_US - HEAD_START_US
+            }
             false => 0,
         };
         let pretended = Some((DESK.x + TRACK.x + (elapsed / 6000) as u16, DESK.y + 100));

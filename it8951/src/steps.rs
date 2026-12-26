@@ -1,43 +1,76 @@
 use crate::{Gray, Push};
 
-const PUSHES_PER_LEVEL: u8 = 2;
-const PUSHES_TO_WHITE: u8 = 24;
 /// Level that `quick_step` uses for white with a short pulse, and for the step before white.
 const QUICK_CLEANED_WHITE: Gray = Gray(13);
 const QUICK_LAST_STEP: Gray = Gray(10);
-const QUICK_LAST_STEP_PUSHES: u8 = 20;
+const QUICK_STEPS: u8 = 6;
 const EVERY_PIXEL: u32 = 0x1111_1111;
-const LEVELS_TO_WHITE: u32 = 12;
+const LEVELS_TO_WHITE: u8 = 12;
 const MOVED_BIT: u32 = 3;
 const CLEANED_WHITE: Gray = Gray(10);
 /// Half gray, for pixels that come from black and from white.
 const HALF_FROM_BLACK: Gray = Gray(14);
 const HALF_FROM_WHITE: Gray = Gray(13);
-const PUSHES_TO_HALF: u8 = 3;
-const CLEANING: [Push; 4] = [Push::Black, Push::White, Push::Black, Push::White];
+
+/// Pushes for moving in steps, for one panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Steps {
+    /// From black to white, a multiple of 12.
+    pub full: u8,
+    /// From black or white to half gray.
+    pub half: u8,
+    /// To black and back to white, one by one, for white that moved.
+    pub cleaning: u8,
+}
+
+impl Steps {
+    pub const fn scans_to_clean(self) -> u16 {
+        2 * self.cleaning as u16
+    }
+}
 
 /// Waveform rule in which a level means how far a pixel is from black.
 ///
 /// Black and white are the same levels as in the chip's own modes. One more level stands for
 /// white that gets a short pulse, after which it matches white that never changed.
-pub fn step(old: Gray, new: Gray, scan: usize) -> Push {
-    drive(old, new, scan, CLEANED_WHITE, pushes)
+pub fn step(steps: Steps) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    move |old, new, scan| drive(steps, old, new, scan, CLEANED_WHITE, pushes)
 }
 
 /// Waveform rule like `step`, for six short steps between black and white instead of four.
-pub fn quick_step(old: Gray, new: Gray, scan: usize) -> Push {
-    drive(old, new, scan, QUICK_CLEANED_WHITE, |level| match level {
-        QUICK_LAST_STEP => QUICK_LAST_STEP_PUSHES,
-        QUICK_CLEANED_WHITE => PUSHES_TO_WHITE,
-        level => pushes(level),
-    })
+pub fn quick_step(steps: Steps) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    move |old, new, scan| {
+        drive(
+            steps,
+            old,
+            new,
+            scan,
+            QUICK_CLEANED_WHITE,
+            |steps, level| match level {
+                QUICK_LAST_STEP => steps.full - steps.full / QUICK_STEPS,
+                QUICK_CLEANED_WHITE => steps.full,
+                level => pushes(steps, level),
+            },
+        )
+    }
 }
 
-fn drive(old: Gray, new: Gray, scan: usize, cleaned: Gray, pushes: fn(Gray) -> u8) -> Push {
+fn drive(
+    steps: Steps,
+    old: Gray,
+    new: Gray,
+    scan: usize,
+    cleaned: Gray,
+    pushes: fn(Steps, Gray) -> u8,
+) -> Push {
     if (old, new) == (Gray::WHITE, cleaned) {
-        return CLEANING.get(scan).copied().unwrap_or(Push::Nothing);
+        return match scan % 2 {
+            _ if scan >= steps.scans_to_clean().into() => Push::Nothing,
+            0 => Push::Black,
+            _ => Push::White,
+        };
     }
-    let (old, new) = (pushes(old), pushes(new));
+    let (old, new) = (pushes(steps, old), pushes(steps, new));
     match scan < usize::from(old.abs_diff(new)) {
         true if new > old => Push::White,
         true => Push::Black,
@@ -46,12 +79,12 @@ fn drive(old: Gray, new: Gray, scan: usize, cleaned: Gray, pushes: fn(Gray) -> u
 }
 
 /// Returns the number of pushes that bring a black pixel to a level.
-fn pushes(level: Gray) -> u8 {
+fn pushes(Steps { full, half, .. }: Steps, level: Gray) -> u8 {
     match level {
-        CLEANED_WHITE => PUSHES_TO_WHITE,
-        HALF_FROM_BLACK => PUSHES_TO_HALF,
-        HALF_FROM_WHITE => PUSHES_TO_WHITE - PUSHES_TO_HALF,
-        Gray(level) => (level * PUSHES_PER_LEVEL).min(PUSHES_TO_WHITE),
+        CLEANED_WHITE => full,
+        HALF_FROM_BLACK => half,
+        HALF_FROM_WHITE => full - half,
+        Gray(level) => (level * (full / LEVELS_TO_WHITE)).min(full),
     }
 }
 
@@ -64,12 +97,14 @@ pub struct Progress<const STEPS: u32>(u32);
 
 impl<const STEPS: u32> Progress<STEPS> {
     pub const WHITE: Self = Self(STEPS * EVERY_PIXEL);
-    pub const PUSHES_PER_STEP: u16 = PUSHES_TO_WHITE as u16 / STEPS as u16;
     const CLEANED: Gray = match STEPS {
         6 => QUICK_CLEANED_WHITE,
         _ => CLEANED_WHITE,
     };
-    pub const PUSHES_TO_CLEAN: u16 = CLEANING.len() as u16;
+
+    pub const fn pushes_per_step(steps: Steps) -> u16 {
+        steps.full as u16 / STEPS as u16
+    }
 
     /// * `white` - one bit per pixel, 1 to go towards white, the first pixel in the lowest bit
     ///
@@ -93,8 +128,8 @@ impl<const STEPS: u32> Progress<STEPS> {
     }
 
     fn levels(self) -> u32 {
-        let past_last_step = u32::from(Gray::WHITE.0) - LEVELS_TO_WHITE;
-        (self.0 & !(EVERY_PIXEL << MOVED_BIT)) * (LEVELS_TO_WHITE / STEPS)
+        let past_last_step = u32::from(Gray::WHITE.0 - LEVELS_TO_WHITE);
+        (self.0 & !(EVERY_PIXEL << MOVED_BIT)) * (u32::from(LEVELS_TO_WHITE) / STEPS)
             + self.at_white() * past_last_step
     }
 
@@ -194,11 +229,17 @@ mod tests {
 
     type Progress = super::Progress<4>;
 
+    const STEPS: Steps = Steps {
+        full: 24,
+        half: 3,
+        cleaning: 2,
+    };
+
     fn net_pushes(from: u16, to: u16) -> i32 {
-        net_pushes_with(step, from, to)
+        net_pushes_with(step(STEPS), from, to)
     }
 
-    fn net_pushes_with(rule: fn(Gray, Gray, usize) -> Push, from: u16, to: u16) -> i32 {
+    fn net_pushes_with(rule: impl Fn(Gray, Gray, usize) -> Push, from: u16, to: u16) -> i32 {
         let gray = |level| Gray::new(level as u8).unwrap();
         (0..26)
             .map(|scan| match rule(gray(from), gray(to), scan) {
@@ -234,7 +275,7 @@ mod tests {
             })
             .collect();
         assert_eq!(path, [15, 10, 8, 6, 4, 2, 0]);
-        let net = |from, to| net_pushes_with(quick_step, from, to);
+        let net = |from, to| net_pushes_with(quick_step(STEPS), from, to);
         assert!(
             path.windows(2)
                 .all(|w| net(w[0], w[1]) == -4 && net(w[1], w[0]) == 4)

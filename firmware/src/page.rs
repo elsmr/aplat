@@ -7,6 +7,7 @@ use crate::{
     board::{Board, COMMAND_CLOCK, PIXEL_CLOCK, READ_CLOCK, Result, at_clock},
     display::{Display, LAYER_BYTES, Table, WHOLE, WIDTH, mirrored, mirrored_bits},
     notice,
+    panel::PANEL,
 };
 
 const ENGINES: usize = Engine::COUNT as usize;
@@ -344,7 +345,10 @@ fn load_clock(width: u16, is_changing: bool) -> Rate {
 ///
 /// * `table` - to follow from now on
 fn store_tables(display: &mut Display, table: Table) -> Result<()> {
-    assert!(display.use_table(refresh)?, "the chip lost the waveform");
+    assert!(
+        display.use_table(refresh(PANEL.pushes(None, None)))?,
+        "the chip lost the waveform"
+    );
     display.follow(table)
 }
 

@@ -2,11 +2,12 @@ use it8951::{Area, Engine, Gray, Mode, Push, Scans, pack, table};
 
 use crate::{
     board::{Board, Power, Result, Screen},
+    panel::PANEL,
     trace,
 };
 
-pub const WIDTH: u16 = 1872;
-pub const HEIGHT: u16 = 1404;
+pub const WIDTH: u16 = PANEL.width;
+pub const HEIGHT: u16 = PANEL.height;
 pub const WHOLE: Area = Area {
     x: 0,
     y: 0,
@@ -18,7 +19,6 @@ pub const WHOLE: Area = Area {
 /// apart: room for a row, and a multiple of 4 like the addresses of the chip's own firmware.
 pub(crate) const LAYER_BYTES: u32 = 256;
 
-const ROOM_CELSIUS: u16 = 22;
 /// The chip's own tables end before this.
 const OWN_TABLE_OFFSET: u32 = 0x1_0000;
 const TABLE_SCANS: usize = 48;
@@ -52,7 +52,7 @@ impl Display {
         let (mut screen, power) = board.power_on()?;
         let buffer = screen.device_info()?.image_buffer;
         let stock_table = screen.table_address()?;
-        screen.set_temperature(ROOM_CELSIUS)?;
+        screen.set_temperature(PANEL.told(None))?;
         let mut display = Self {
             screen,
             buffer,
