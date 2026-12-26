@@ -38,6 +38,8 @@ import type { Post } from './things/kinds.ts'
 import { openThings, secretIn } from './things/things.ts'
 import { HOLD, cut, follow, hold, letGo, noHand, readTouches } from './touch.ts'
 import type { Finger } from './touch.ts'
+import { openUpdates } from './update.ts'
+import type { Release } from './update.ts'
 import { watch } from './watch.ts'
 
 const MOST_FOR_HELLO = 10_000
@@ -58,7 +60,7 @@ const NEWEST = 'newest'
 const REPLACED = 4000
 
 type Hello = Extract<FromScreen, { kind: 'hello' }>
-type Said = Exclude<FromScreen, Hello>
+type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
 const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
 
@@ -125,6 +127,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let lastSeen: Date | null = null
   let lastStatus: Status | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
+  const updates = openUpdates(say)
 
   const update = () => {
     clearTimeout(soon)
@@ -247,7 +250,12 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       if (isOther) reload()
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...battery.state() }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state() }),
+    /** Offers a new version. The screen then asks for it part by part. */
+    update: (release: Release) => {
+      const offer = updates.start(release)
+      socket?.send(offer)
+    },
     sent: () => ink.standing,
     look,
     touch,
@@ -277,12 +285,14 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       socket = newest
       lastSeen = new Date()
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
+      updates.connect(hello)
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
       update()
     },
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
+      updates.disconnect()
       stopWaiting()
       answer(null)
       move(letGo(hand, performance.now()))
@@ -291,6 +301,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     hear: (from: WebSocket, said: Said) => {
       if (from !== socket) return
       lastSeen = new Date()
+      const next = updates.hear(said)
+      if (next) from.send(next)
       if (said.kind === 'done') {
         ink = finish(ink, said.number)
         stopWaiting()
@@ -330,14 +342,11 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
     clearTimeout(tooLate)
     screen?.disconnect(socket)
   })
-  socket.on('pong', (data: Buffer) => {
-    const said = read(data)
-    if (said?.kind === 'battery') screen?.hear(socket, said)
-  })
   socket.on('message', (data: Buffer, isBinary: boolean) => {
     if (socket.readyState !== socket.OPEN) return
     const said = isBinary ? read(data, screen?.panel) : null
     if (!said) return refuse('broken message or other version')
+    if (said.kind === 'unknown') return
     if (screen && said.kind !== 'hello') return screen.hear(socket, said)
     if (screen || said.kind !== 'hello') return refuse('message out of order')
     const known = screens.find(({ id }) => id === said.id)

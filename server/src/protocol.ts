@@ -6,7 +6,10 @@ import type { Reading } from './battery.ts'
 import type { Size } from './panels/panel.ts'
 import type { Finger } from './touch.ts'
 
-const VERSION = 3
+/** The first version that skips a message it does not know. An older screen closes the connection, so it never gets a new one. */
+export const SKIPS_UNKNOWN = 4
+/** The oldest version that a screen may speak. Any newer one is fine too: both sides skip what they do not know. */
+const OLDEST = 3
 const MOST_FINGERS = 5
 const LOOKS = { plain: 0, refresh: 1, flash: 2 }
 
@@ -14,14 +17,20 @@ const LOOKS = { plain: 0, refresh: 1, flash: 2 }
 export type Touch = { kind: 'touch', fingers: Finger[] }
 export type Button = { kind: 'button', which: 'left' | 'right' | 'green' }
 export type ReadBack = Area & { kind: 'read', pixels: Buffer }
+/** What a screen says about a new version, in the order of `Verdict` in `protocol/src/release.rs`. */
+export const VERDICTS = ['on trial', 'passed', 'wrong signature', 'wrong size', 'not newer', 'cannot go back', 'damaged', 'not written'] as const
+export type Verdict = typeof VERDICTS[number]
 export type FromScreen =
-  | { kind: 'hello', session: number, id: string, firmware: string, nonce: Buffer, mac: Buffer }
+  | { kind: 'unknown' }
+  | { kind: 'hello', speaks: number, session: number, id: string, firmware: string, nonce: Buffer, mac: Buffer }
   | { kind: 'done', number: number }
   | Touch
   | Button
   | ReadBack
   | { kind: 'status', uptime: number, free: number, lowestFree: number, wifi: number }
   | Reading & { kind: 'battery' }
+  | { kind: 'wants', at: number }
+  | { kind: 'update', verdict: Verdict }
 
 export const newNonce = () => randomBytes(32)
 
@@ -32,7 +41,7 @@ export const macOf = (from: 'screen' | 'server', key: Buffer, first: Buffer, sec
 export const isGenuine = (key: Buffer, challenged: Buffer, hello: { nonce: Buffer, mac: Buffer }) =>
   timingSafeEqual(hello.mac, macOf('screen', key, challenged, hello.nonce))
 
-export const challenge = (nonce: Buffer) => Buffer.concat([Buffer.of(1, VERSION), nonce])
+export const challenge = (nonce: Buffer) => Buffer.concat([Buffer.of(1, OLDEST), nonce])
 
 export const welcome = (session: number, key: Buffer, challenged: Buffer, nonce: Buffer) => {
   const head = Buffer.of(3, 0, 0, 0, 0)
@@ -67,14 +76,24 @@ export const readBackMessage = ({ x, y, width, height }: Area) => {
   return message
 }
 
+export const offerMessage = (sealed: Buffer) => Buffer.concat([Buffer.of(13), sealed])
+
+export const partMessage = (at: number, data: Buffer) => {
+  const head = Buffer.of(14, 0, 0, 0, 0)
+  head.writeUInt32LE(at, 1)
+  return Buffer.concat([head, data])
+}
+
+/** Its layout is the same in every version. */
 const readHello = (data: Buffer): FromScreen | null => {
-  if (data.length < 7 || data[1] !== VERSION) return null
+  if (data.length < 7 || data[1] < OLDEST) return null
   const idEnd = 7 + data[6]
   if (data.length <= idEnd) return null
   const firmwareEnd = idEnd + 1 + data[idEnd]
   if (data.length !== firmwareEnd + 64) return null
   return {
     kind: 'hello',
+    speaks: data[1],
     session: data.readUInt32LE(2),
     id: data.toString('utf8', 7, idEnd),
     firmware: data.toString('utf8', idEnd + 1, firmwareEnd),
@@ -104,22 +123,31 @@ const readReadBack = (data: Buffer, size: Size): FromScreen | null => {
   return fits && data.length === 9 + width / 8 * height ? { kind: 'read', x, y, width, height, pixels: data.subarray(9) } : null
 }
 
-/** Comes in a pong, because older servers refuse a message that they do not know. */
 const readBattery = (data: Buffer): FromScreen | null => {
   const power = POWERS[data[1]]
   return power && data.length === 4 ? { kind: 'battery', power, volts: power === 'none' ? null : data.readUInt16LE(2) / 1000 } : null
 }
 
-/** Null when the message is broken or not part of this version. Until the hello nobody knows the size, so nothing with a place is read. */
+const readVerdict = (data: Buffer): FromScreen | null => {
+  const verdict = VERDICTS[data[1]]
+  return verdict && data.length === 2 ? { kind: 'update', verdict } : null
+}
+
+/** Null when the message is broken. Until the hello nobody knows the size, so nothing with a place is read. */
 export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromScreen | null => {
-  if (data[0] === 2) return readHello(data)
-  if (data[0] === 5 && data.length === 5) return { kind: 'done', number: data.readUInt32LE(1) }
-  if (data[0] === 6) return readTouch(data, size)
-  if (data[0] === 7 && data.length === 2) return readButton(data)
-  if (data[0] === 10) return readReadBack(data, size)
-  if (data[0] === 12) return readBattery(data)
-  if (data[0] === 8 && data.length === 14) {
-    return { kind: 'status', uptime: data.readUInt32LE(1), free: data.readUInt32LE(5), lowestFree: data.readUInt32LE(9), wifi: data.readInt8(13) }
+  switch (data[0]) {
+    case undefined: return null
+    case 2: return readHello(data)
+    case 5: return data.length === 5 ? { kind: 'done', number: data.readUInt32LE(1) } : null
+    case 6: return readTouch(data, size)
+    case 7: return data.length === 2 ? readButton(data) : null
+    case 8: return data.length === 14
+      ? { kind: 'status', uptime: data.readUInt32LE(1), free: data.readUInt32LE(5), lowestFree: data.readUInt32LE(9), wifi: data.readInt8(13) }
+      : null
+    case 10: return readReadBack(data, size)
+    case 12: return readBattery(data)
+    case 15: return data.length === 5 ? { kind: 'wants', at: data.readUInt32LE(1) } : null
+    case 16: return readVerdict(data)
+    default: return { kind: 'unknown' }
   }
-  return null
 }

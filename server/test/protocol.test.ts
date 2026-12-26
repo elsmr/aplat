@@ -3,13 +3,13 @@ import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
 import { panels } from '../src/panels/panel.ts'
-import { areaMessage, challenge, isGenuine, macOf, newNonce, read as readFor, readBackMessage, showMessage, welcome } from '../src/protocol.ts'
+import { areaMessage, challenge, isGenuine, macOf, newNonce, offerMessage, partMessage, read as readFor, readBackMessage, showMessage, welcome } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']
 const read = (data: Buffer) => readFor(data, PANEL)
 const key = randomBytes(32)
-const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer) =>
-  Buffer.concat([Buffer.of(2, 3, 7, 0, 0, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
+const hello = (id: string, firmware: string, nonce: Buffer, mac: Buffer, speaks = 3) =>
+  Buffer.concat([Buffer.of(2, speaks, 7, 0, 0, 1, Buffer.byteLength(id)), Buffer.from(id), Buffer.of(Buffer.byteLength(firmware)), Buffer.from(firmware), nonce, mac])
 
 test('a hello is genuine only with the right key and the right challenge', () => {
   const [theirs, mine] = [newNonce(), newNonce()]
@@ -19,6 +19,27 @@ test('a hello is genuine only with the right key and the right challenge', () =>
   assert.ok(isGenuine(key, theirs, said))
   assert.ok(!isGenuine(randomBytes(32), theirs, said))
   assert.ok(!isGenuine(key, newNonce(), said))
+})
+
+test('a screen may speak the version before, this one or a newer one', () => {
+  const speaks = (version: number) => {
+    const said = read(hello('hall', 'v1', newNonce(), newNonce(), version))
+    return said?.kind === 'hello' ? said.speaks : null
+  }
+  assert.deepEqual([2, 3, 4, 5, 255].map(speaks), [null, 3, 4, 5, 255])
+})
+
+test('an unknown message is not a broken one', () => {
+  for (const bytes of [[1], [9, 1, 2], [17], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
+  assert.equal(read(Buffer.alloc(0)), null)
+})
+
+test('a new version is offered, sent in parts and judged', () => {
+  assert.deepEqual([...offerMessage(Buffer.of(7, 8))], [13, 7, 8])
+  assert.deepEqual([...partMessage(4096, Buffer.of(7, 8))], [14, 0, 16, 0, 0, 7, 8])
+  assert.deepEqual(read(Buffer.of(15, 0, 16, 0, 0)), { kind: 'wants', at: 4096 })
+  assert.deepEqual([0, 1, 7].map((code) => read(Buffer.of(16, code))), ['on trial', 'passed', 'not written'].map((verdict) => ({ kind: 'update', verdict })))
+  for (const broken of [[15], [15, 0, 0, 0], [16], [16, 8], [16, 1, 0]]) assert.equal(read(Buffer.from(broken)), null)
 })
 
 test('challenge and welcome have the layout of the protocol', () => {
@@ -80,6 +101,6 @@ test('what lies outside the screen is refused, and before the hello every place 
 test('broken messages are refused', () => {
   const whole = hello('kitchen', 'v1', randomBytes(32), randomBytes(32))
   for (let length = 0; length < whole.length; length++) assert.equal(read(whole.subarray(0, length)), null)
-  const broken = [[], [9], [4, 0], [5, 1, 0, 0], [6], [6, 0, 0], [6, 1, 0, 0, 0, 0, 0], [6, 2, 0, 0, 0, 0, 0, 0], [6, 1, 0, 0x50, 7, 0, 0, 0], [6, 1, 0, 0, 0, 0x7c, 5, 0], [6, 6, ...Array(36).fill(0)], [7, 3], [7], [8, 0]]
+  const broken = [[], [5, 1, 0, 0], [6], [6, 0, 0], [6, 1, 0, 0, 0, 0, 0], [6, 2, 0, 0, 0, 0, 0, 0], [6, 1, 0, 0x50, 7, 0, 0, 0], [6, 1, 0, 0, 0, 0x7c, 5, 0], [6, 6, ...Array(36).fill(0)], [7, 3], [7], [8, 0]]
   for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 2), whole.subarray(2)])]) assert.equal(read(bytes), null)
 })

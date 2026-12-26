@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+ed25519-dalek = { version = "3.0.0", default-features = false }
 heapless = "0.9.4"
 hmac = "0.13.0"
 it8951 = { path = "../it8951" }

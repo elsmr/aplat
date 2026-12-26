@@ -17,12 +17,13 @@ import { rightsOf } from './things/kinds.ts'
 import type { Field, Need, Source } from './things/kinds.ts'
 import { secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
+import { readRelease } from './update.ts'
 
 type Parts = {
   /** The settings, which also hold the keys. */
   file: string
   store: Store
-  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload'>[]
+  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
   actions: Pick<Actions, 'list'>
@@ -43,6 +44,8 @@ export const replace = async (file: string, text: string, mode?: number) => {
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
 /** Which keys devices have used, not the keys themselves. */
 export const usedFileOf = (file: string) => `${file}.used-keys`
+/** The newest firmware that the owner signed. `firmware/run` puts it there. */
+const releaseFileOf = (file: string) => `${file}.firmware`
 
 export const parse = (body: string): Record<string, unknown> => {
   try {
@@ -136,6 +139,15 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     for (const one of behind) one.reload()
     return screen.state()
   })
+
+  /** Only one screen, and only when someone asks for it. */
+  const startUpdate = async (id: string) => {
+    const screen = screens.find((one) => one.id === id)
+    if (!screen) throw new Error(`There is no screen "${id}".`)
+    const release = await readFile(releaseFileOf(file)).catch(() => { throw new Error('There is no new version. Make one first, see docs/08.') })
+    screen.update(readRelease(release))
+    return screen.state()
+  }
 
   /** Loads a dashboard again where it is shown, when there is something new. */
   const saved = async (id: string, base: unknown, saving: Promise<string>) => {
@@ -308,10 +320,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens/id') return change(id, parse(body))
+    if (route === 'POST screens/id/update') return startUpdate(id)
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))

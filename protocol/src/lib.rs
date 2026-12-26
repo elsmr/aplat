@@ -1,4 +1,11 @@
-//! What a screen and the server say to each other, version 3.
+//! What a screen and the server say to each other, version 4.
+//!
+//! So that old and new go together:
+//!
+//! - The challenge names the oldest version that the server speaks, the hello that of the screen.
+//!   Both keep their layout in every version.
+//! - Both skip a message of a kind that they do not know. So a message that changes gets a new kind.
+//! - Version 3 does not skip but closes the connection. A server never sends it something new.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -7,6 +14,7 @@ mod battery;
 mod from_server;
 mod key;
 mod notice;
+mod release;
 mod settings;
 mod to_server;
 mod touch;
@@ -15,11 +23,12 @@ pub use battery::{Battery, Power};
 pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
 pub use notice::{Notice, Trouble, notice};
+pub use release::{PART_BYTES, Release, SEALED_BYTES, Verdict};
 pub use settings::{MAX_SETTINGS, Settings};
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
 
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

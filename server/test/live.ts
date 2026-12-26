@@ -1,6 +1,6 @@
 /** Runs the server in Electron with a pretend screen that is a real browser page. */
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { once } from 'node:events'
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -12,6 +12,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app, nativeImage, session } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
+import { seal } from '../../firmware/sign.ts'
 import { blank, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
@@ -94,7 +95,7 @@ const canvasOf = async (window: BrowserWindow) => {
 const isSame = async (window: BrowserWindow, page: WebContents) => (await canvasOf(window)).equals(await truth(page))
 
 /** Connects like a real screen that is always done at once. Resolves with the kinds of the messages that came back before `after` ms or the end. */
-const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = [], pongs: readonly number[][] = []) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
+const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = [], { says = [], speaks = 3, firmware = '', hears = () => [] }: { says?: readonly number[][], speaks?: number, firmware?: string, hears?: (data: Buffer) => readonly Buffer[] } = {}) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
   let session = 0
   const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`, options)
   const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN, session }); socket.terminate() }
@@ -104,14 +105,15 @@ const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kin
     kinds.push(data[0])
     if (data[0] === 3) {
       session = data.readUInt32LE(1)
-      for (const pong of pongs) socket.pong(Buffer.from(pong))
+      for (const one of says) socket.send(Buffer.from(one))
     }
+    for (const one of hears(data)) socket.send(one)
     if (data[0] === 4 || data[0] === 11) socket.send(Buffer.concat([Buffer.of(5), data.subarray(1, 5)]))
     if (data[0] !== 1) return
     const known = Buffer.alloc(4)
     known.writeUInt32LE(last)
     const nonce = randomBytes(32)
-    socket.send(Buffer.concat([Buffer.of(2, 3), known, Buffer.of(id.length), Buffer.from(id), Buffer.of(0), nonce, macOf('screen', key, data.subarray(2), nonce)]))
+    socket.send(Buffer.concat([Buffer.of(2, speaks), known, Buffer.of(id.length), Buffer.from(id), Buffer.of(firmware.length), Buffer.from(firmware), nonce, macOf('screen', key, data.subarray(2), nonce)]))
   })
   setTimeout(end, after)
 })
@@ -222,17 +224,61 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   const inPage = (code: string) => pageOf('right').mainFrame.executeJavaScript(code)
   assert.ok((await knock('right', key)).isOpen)
   assert.deepEqual([await stateOf(), await inPage('heard')], [{ volts: null, battery: null }, []], 'a screen that does not tell')
-  const { isOpen } = await knock('right', key, {}, 700, 0, [], [[], [99, 1], [12, 9, 0, 0], [12, 3, 172, 15], [12, 3, 176, 15]])
-  assert.ok(isOpen, 'an unknown pong is only a sign of life')
+  const { isOpen } = await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[99, 1], [255], [12, 3, 172, 15], [12, 3, 176, 15]] })
+  assert.ok(isOpen, 'an unknown message is skipped')
   assert.deepEqual(await stateOf(), { volts: 4.016, battery: { power: 'charging', percent: 85 } })
   assert.deepEqual(await inPage('heard'), [{ power: 'charging', percent: 85 }], 'only a change reaches the page')
-  await knock('right', key, {}, 700, 0, [], [[12, 0, 0, 0]])
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
   console.log('ok: a screen tells how its battery does, and its page hears only what changes')
 }
 
 /** A page that is white until its things are there. */
 const FLASHING = `<body style="background:#fff"><script>home.listen(() => { document.body.style.background = '#000' })</script>`
+
+/** The old version of a screen gets nothing that it does not know, a new one gets a new version while its page goes on. */
+const updates = async (command: Command, file: string, key: Buffer) => {
+  const start = () => command('screens/left/update', {})
+  const stateOf = async () => { const { firmware, update } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'left'); return { firmware, step: update?.step, problem: update?.problem } }
+  const known = [1, 3, 4, 9, 11]
+  assert.match((await start()).body.problem, /no new version/)
+  const body = randomBytes(40_000)
+  const image = Buffer.concat([body, createHash('sha256').update(body).digest()])
+  writeFileSync(`${file}.firmware`, seal(image, 2000, 'new', generateKeyPairSync('ed25519').privateKey))
+  assert.match((await start()).body.problem, /away/)
+
+  const kinds: number[] = []
+  const old = knock('left', key, {}, 900, 0, kinds, { firmware: '0.1.0' })
+  await until('the old one is there', () => kinds.includes(11))
+  assert.match((await start()).body.problem, /by cable once/)
+  assert.ok((await old).isOpen && kinds.every((kind) => known.includes(kind)))
+  assert.deepEqual(await stateOf(), { firmware: '0.1.0', step: undefined, problem: undefined })
+
+  const wants = (at: number) => { const message = Buffer.of(15, 0, 0, 0, 0); message.writeUInt32LE(at, 1); return message }
+  /** Goes on with the parts until `most` bytes. */
+  const taking = (got: Buffer[], most: number) => (data: Buffer) => {
+    if (data[0] === 13) return [wants(0)]
+    if (data[0] !== 14) return []
+    got.push(data.subarray(5))
+    const { length } = Buffer.concat(got)
+    return length < most || length === image.length ? [wants(length)] : []
+  }
+  for (const [most, step] of [[20_000, 'failed'], [image.length, 'starting']] as const) {
+    const [got, seen] = [[] as Buffer[], [] as number[]]
+    const taken = knock('left', key, {}, 900, 0, seen, { speaks: 4, firmware: 'now', hears: taking(got, most) })
+    await until('the new one is there', () => seen.includes(3))
+    assert.equal((await start()).code, 200)
+    await taken
+    await until('it is gone', async () => (await stateOf()).step === step)
+    assert.ok(image.subarray(0, most).equals(Buffer.concat(got).subarray(0, most)))
+    assert.ok(seen.includes(4), 'the page goes on')
+  }
+  await knock('left', key, {}, 300, 0, [], { speaks: 4, firmware: 'new' })
+  assert.deepEqual(await stateOf(), { firmware: 'new', step: 'trial', problem: null })
+  await knock('left', key, {}, 300, 0, [], { speaks: 5, firmware: 'new', says: [[16, 1], [200, 1, 2]] })
+  assert.deepEqual(await stateOf(), { firmware: 'new', step: 'done', problem: null })
+  console.log('ok: an old screen gets nothing that it does not know, a new one gets a new version, and a cut connection ends that')
+}
 
 const saves = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const save = async (version: string | null, files: object) => (await command('dashboards/still', { version, files })).body.version
@@ -703,6 +749,7 @@ const run = async () => {
   console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
 
   await battery(command, pageOf, right.key)
+  await updates(command, file, left.key)
   await saves(command, pageOf, right.key)
   await apps(command, pageOf)
 

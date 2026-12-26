@@ -1,6 +1,6 @@
 use it8951::Area;
 
-use crate::{HEIGHT, Nonce, Proof, VERSION, WIDTH};
+use crate::{HEIGHT, Nonce, Proof, SEALED_BYTES, VERSION, WIDTH};
 
 /// Most bytes in one area, before packing.
 pub const MAX_BITS: usize = 32768;
@@ -23,6 +23,13 @@ pub enum FromServer<'a> {
         look: Look,
     },
     ReadBack(Area),
+    /// A firmware that this screen may ask for, see `Release`.
+    Offer(&'a [u8; SEALED_BYTES]),
+    /// What the screen asked for with `ToServer::Wants`.
+    Part {
+        at: u32,
+        data: &'a [u8],
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,8 +56,11 @@ pub struct Picture<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Invalid {
-    /// Too short, too long or of an unknown kind.
+    /// Too short or too long.
     Message,
+    /// From a newer server, which goes on without an answer.
+    Unknown(u8),
+    /// The oldest version that the server speaks is newer than this one.
     Version(u8),
     Area(Area),
     /// The pixels do not fill the area, or cannot be unpacked.
@@ -60,11 +70,11 @@ pub enum Invalid {
 impl<'a> FromServer<'a> {
     pub fn parse(message: &'a [u8]) -> Result<Self, Invalid> {
         match message {
-            [1, VERSION, nonce @ ..] => nonce
+            [1, oldest, ..] if *oldest > VERSION => Err(Invalid::Version(*oldest)),
+            [1, _, nonce @ ..] => nonce
                 .try_into()
                 .map(Self::Challenge)
                 .map_err(|_| Invalid::Message),
-            [1, version, ..] => Err(Invalid::Version(*version)),
             [3, s0, s1, s2, s3, proof @ ..] => Ok(Self::Welcome {
                 session: u32::from_le_bytes([*s0, *s1, *s2, *s3]),
                 proof: proof.try_into().map_err(|_| Invalid::Message)?,
@@ -86,7 +96,16 @@ impl<'a> FromServer<'a> {
                     _ => Look::Plain,
                 },
             }),
-            _ => Err(Invalid::Message),
+            [13, sealed @ ..] => sealed
+                .try_into()
+                .map(Self::Offer)
+                .map_err(|_| Invalid::Message),
+            [14, a0, a1, a2, a3, data @ ..] => Ok(Self::Part {
+                at: u32::from_le_bytes([*a0, *a1, *a2, *a3]),
+                data,
+            }),
+            [] | [1 | 3 | 11 | 14, ..] => Err(Invalid::Message),
+            [kind, ..] => Err(Invalid::Unknown(*kind)),
         }
     }
 }
@@ -277,6 +296,7 @@ mod tests {
             [&[3][..], &[5; 36]].concat(),
             [&[9][..], &AREA_BYTES].concat(),
             [&[11, 9, 0, 0, 0][..], &AREA_BYTES, &[1]].concat(),
+            [&[13][..], &[5; SEALED_BYTES]].concat(),
             message(AREA, 0, 0, &[0; 20]),
             message(AREA, 0, 1, &lz4_flex::block::compress(&[0; 20])),
         ];
@@ -320,9 +340,30 @@ mod tests {
     }
 
     #[test]
-    fn another_version_is_named() {
-        let message = [&[1, 2][..], &[0; 40]].concat();
-        assert_eq!(FromServer::parse(&message), Err(Invalid::Version(2)));
+    fn a_server_may_be_older_but_not_too_new() {
+        let challenge = |oldest| [&[1, oldest][..], &[5; 32]].concat();
+        let parsed = |oldest| FromServer::parse(&challenge(oldest)).map(|_| ());
+        assert_eq!([3, VERSION].map(parsed), [Ok(()); 2]);
+        assert_eq!(parsed(VERSION + 1), Err(Invalid::Version(VERSION + 1)));
+    }
+
+    #[test]
+    fn a_message_of_a_newer_server_is_unknown_and_not_broken() {
+        let parsed = [&[2][..], &[99], &[255, 1, 2]].map(FromServer::parse);
+        assert_eq!(parsed, [2, 99, 255].map(|kind| Err(Invalid::Unknown(kind))));
+        assert_eq!(FromServer::parse(&[]), Err(Invalid::Message));
+    }
+
+    #[test]
+    fn reads_a_part_of_a_firmware() {
+        assert_eq!(
+            FromServer::parse(&[14, 0, 16, 0, 0, 7, 8]),
+            Ok(FromServer::Part {
+                at: 4096,
+                data: &[7, 8]
+            })
+        );
+        assert_eq!(FromServer::parse(&[14, 0, 16, 0]), Err(Invalid::Message));
     }
 
     #[test]

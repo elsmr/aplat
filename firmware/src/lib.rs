@@ -18,4 +18,6 @@ pub mod trace;
 #[cfg(feature = "screen")]
 pub mod trial;
 #[cfg(feature = "screen")]
+pub mod update;
+#[cfg(feature = "screen")]
 pub mod wifi;

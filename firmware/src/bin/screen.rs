@@ -3,6 +3,7 @@
 
 use core::{
     array,
+    cell::RefCell,
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -10,9 +11,10 @@ use e1003::{
     board::{Board, COMMAND_CLOCK, Controls, Result, bus, still_alive},
     charger::{self, Meter},
     page::{Frame, Order, Page},
-    session::{Buffers, Copied, Event, Events, Fingers, Frames, Session},
+    session::{Buffers, Copied, Event, Events, Fingers, Frames, Lost, Session},
     touch::Touch,
     trial::Trial,
+    update::{self, Updates},
     wifi,
 };
 use embassy_executor::Spawner;
@@ -99,7 +101,7 @@ async fn main(spawner: Spawner) -> ! {
             ))
         });
     let (board, controls, radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
-    info!("BOOT screen");
+    info!("BOOT screen, version {}", update::VERSION);
     match charger {
         None => {}
         Some(Ok(state)) if state.is_right() => info!("charger off, 1000 mA from USB: {state:02x?}"),
@@ -141,7 +143,8 @@ async fn main(spawner: Spawner) -> ! {
                 spawner.spawn(watch_battery(meter).expect("started once"));
             }
             let stack = wifi::join(spawner, radio.wifi, &settings);
-            stay_connected(stack, &settings, frames, trial, radio.flash).await
+            let updates = Updates::new(trial, radio.flash);
+            stay_connected(stack, &settings, frames, updates).await
         }
         Err(name) => {
             warn!("setting {name} is missing or wrong");
@@ -165,11 +168,11 @@ async fn stay_connected(
     stack: embassy_net::Stack<'static>,
     settings: &Settings<'_>,
     mut frames: Frames,
-    mut trial: Option<Trial>,
-    mut flash: FLASH<'static>,
+    updates: Updates,
 ) -> ! {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
     let buffers = BUFFERS.take();
+    let updates = RefCell::new(updates);
     let (mut failures, mut session) = (0, 0);
     for connection in 0.. {
         let lost = Session {
@@ -181,23 +184,28 @@ async fn stay_connected(
             events: &EVENTS,
             fingers: &FINGERS,
             copied: &COPIED,
+            updates: &updates,
         }
         .run(buffers, async || {
             failures = 0;
-            if let Some(trial) = trial.take() {
-                let passed = trial.pass(flash.reborrow());
-                info!("new version passed: {passed:?}");
-            }
             NEWS.send(News::Connected).await;
         })
         .await;
         warn!("no connection: {lost:?}");
+        if lost == Lost::Replaced {
+            start_new_version();
+        }
         NEWS.send(News::Lost(lost.trouble())).await;
         let pause = Timer::after_secs(pause_after(failures));
         select(pause, forget_events()).await;
         failures += 1;
     }
     unreachable!()
+}
+
+/// By a panic, which takes the voltage off the panel first.
+fn start_new_version() -> ! {
+    panic!("on purpose, to start the new version");
 }
 
 /// Nobody has to know what happens while there is no connection.

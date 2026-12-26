@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # Usage: ./run <test> [seconds]
 # BOOTLOADER=bootloader.bin ./run screen: with the bootloader that can go back, see docs/08.
+# SIGN=../server/screens.json.firmware ./run screen: installs nothing, but signs it for an update over Wi-Fi.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ~/export-esp.sh
 
 test=$1 limit=${2:-60}
-port=${PORT:-$(ls /dev/cu.wchusbserial* | head -1)}
 log=../.scratch/runs/$(date +%m%d-%H%M%S)-$test.log
 mkdir -p "$(dirname "$log")"
 
 build=(--release --bin "$test") table=()
+if [ "$test" = screen ] || [ "$test" = trial ]; then
+  build+=(--features screen)
+  export APLAT_TIME=$(date +%s)
+  export APLAT_VERSION="$(git describe --always --dirty=+ --exclude '*') $(date -r "$APLAT_TIME" '+%F %H:%M')"
+fi
 if [ "$test" = screen ]; then
-  build+=(--features screen) table=(--partition-table partitions.csv)
+  table=(--partition-table partitions.csv)
   [ -z "${BOOTLOADER:-}" ] || table+=(--bootloader "$BOOTLOADER" --erase-parts otadata)
 fi
 code=$PWD/target/$test.ll
@@ -23,9 +28,21 @@ if grep -nE "$halves" "$code" || [ ! -s "$code" ]; then
   echo "NOT INSTALLED: the compiler cut an address in half (esp-rs/rust#283), or $code is missing"
   exit 1
 fi
+elf=target/xtensa-esp32s3-none-elf/release/$test
+if [ -n "${SIGN:-}" ]; then
+  if [ "${APLAT_PLAN:-}" = pass ] && [[ $SIGN != target/* ]]; then
+    echo "NOT SIGNED: a program that passes without Wi-Fi would lock a screen out, so it only goes to target/"
+    exit 1
+  fi
+  espflash save-image --chip esp32s3 --flash-size 32mb --partition-table partitions.csv "$elf" "target/$test.bin" >/dev/null
+  node sign.ts "target/$test.bin" "$APLAT_TIME" "$APLAT_VERSION" "$SIGN"
+  echo "signed $test, version $APLAT_VERSION: $SIGN"
+  exit
+fi
+port=${PORT:-$(ls /dev/cu.wchusbserial* | head -1)}
 espflash flash --chip esp32s3 --port "$port" --baud 921600 --flash-size 32mb \
   ${table[@]+"${table[@]}"} --non-interactive --monitor --monitor-baud 460800 \
-  "target/xtensa-esp32s3-none-elf/release/$test" >"$log" 2>&1 &
+  "$elf" >"$log" 2>&1 &
 flash=$!
 trap 'kill $flash 2>/dev/null || true' EXIT
 
