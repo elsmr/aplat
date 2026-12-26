@@ -1,0 +1,221 @@
+import { readFile } from 'node:fs/promises'
+import type { Actions } from '../actions/actions.ts'
+import { readChanges } from '../dashboards/dashboard.ts'
+import type { Store } from '../dashboards/store.ts'
+import { panels } from '../panels/panel.ts'
+import type { Panel } from '../panels/panel.ts'
+import type { FetchingScreen } from '../screens/picture.ts'
+import { smallestText } from './look.ts'
+import type { Look, Samples } from './look.ts'
+import type { Content, Tool } from './mcp.ts'
+
+type Parts = {
+  store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack'>
+  screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, isOnline: boolean } })[]
+  actions: Pick<Actions, 'list' | 'call'>
+  look: Look
+  /** Shows the newest version of a dashboard on this screen, and on the others that have it. */
+  show: (screen: string, dashboard: string) => Promise<unknown>
+}
+
+const MOST_LETTERS = 60_000
+const MOST_VERSIONS = 10
+const LONGEST_ASKED = 500
+
+export const INSTRUCTIONS = 'Aplat shows pages on the e-ink screens in a home. You make those pages. Call the tool "start" first: it says how.'
+
+const say = (...lines: readonly string[]): Content[] => [{ type: 'text', text: lines.join('\n') }]
+const cut = (text: string) => (text.length > MOST_LETTERS ? `${text.slice(0, MOST_LETTERS)}\n... ${text.length - MOST_LETTERS} more letters` : text)
+const json = (value: unknown) => cut(JSON.stringify(value) ?? 'nothing')
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const parse = (bytes: Buffer | null | undefined): Record<string, unknown> => {
+  try {
+    return Object(JSON.parse(String(bytes)))
+  } catch {
+    return {}
+  }
+}
+
+/** The examples with other answers in their place. */
+export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...one }])) })
+
+const readAnswers = (answers: Record<string, unknown>): Samples => {
+  if (!Object.values(answers).every(isObject)) throw new Error('"answers" must look like sample.json: { "<connection>": { "<action>": <answer> } }.')
+  return answers as Samples
+}
+
+/** The screen that is meant: one of the home, or any size, also of a screen that nobody has. */
+const panelFor = (screens: Parts['screens'], { screen, width, height, inches, shades, touch }: Record<string, any>): { panel: Panel, name: string } => {
+  if (width === undefined && height === undefined) {
+    const found = screen === undefined ? screens[0] : screens.find(({ id }) => id === screen)
+    if (found) return { panel: found.panel, name: found.state().name }
+    if (screen !== undefined) throw new Error(`There is no screen "${screen}", only: ${screens.map(({ id }) => id).join(', ') || 'none'}.`)
+    return { panel: panels['reterminal-e1003'], name: 'A screen' }
+  }
+  if (screen !== undefined) throw new Error('Give a "screen" or a size, not both.')
+  if (![width, height].every((side) => Number.isInteger(side) && side >= 200 && side <= 4000)) throw new Error('Give "width" and "height" in pixels, each from 200 to 4000.')
+  const known = Object.values(panels).find((one) => one.width === width && one.height === height)
+  if (!known && !(inches >= 2 && inches <= 60)) throw new Error('Say with "inches" how large this screen is from corner to corner.')
+  if (![undefined, 2, 4, 16].includes(shades)) throw new Error('"shades" must be 2, 4 or 16.')
+  const usual = known ?? { ...panels.trmnl, width: Math.ceil(width / 8) * 8, height }
+  return {
+    panel: { ...usual, dpi: inches ? Math.round(Math.hypot(width, height) / inches) : usual.dpi, shades: shades ?? usual.shades, touch: touch === undefined ? usual.touch : touch ? 'one' : 'none' },
+    name: 'A screen',
+  }
+}
+
+const sizeOf = (panel: Panel) => ({
+  width: panel.width, height: panel.height, dpi: panel.dpi, millimetres: [panel.width, panel.height].map((side) => Math.round(side / panel.dpi * 25.4)).join(' x '),
+  shades: panel.shades, touch: panel.touch !== 'none', smallestText: `${smallestText(panel)} px`,
+})
+
+/** What `uses` names that is not there, and which examples are missing. */
+const missingIn = async (uses: Record<string, unknown>, samples: Record<string, unknown>, actions: Parts['actions']) => {
+  const wanted = Object.entries(uses)
+  if (!wanted.length) return []
+  const all = await actions.list()
+  return wanted.flatMap(([id, names]) => {
+    const connection = all.find((one) => one.id === id)
+    if (!Array.isArray(names)) return [`"uses" in dashboard.json must have a list of actions for "${id}".`]
+    return [
+      ...(connection ? [] : [`"${id}" in "uses" is not a connection here. That is fine for a page with examples: tell the person.`]),
+      ...names.flatMap((name) => {
+        const action = connection?.actions.find((one) => one.name === name)
+        const isThere = Object.keys(Object(samples[id])).some((key) => key === name || key.startsWith(`${name} `))
+        return [
+          ...(connection?.actions.length && !action ? [`"${id}" has no action "${name}".`] : []),
+          ...(action?.changes || isThere ? [] : [`sample.json has no example answer for "${name}" of "${id}".`]),
+        ]
+      }),
+    ]
+  })
+}
+
+/** What an agent can do here, in plain words, because an agent reads them. */
+export const openTools = ({ store, screens, actions, look, show }: Parts): readonly Tool[] => {
+  const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id)
+  const why = (dashboard: string, asked: string | undefined, by: string | null) =>
+    ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, isHidden: shownOn(dashboard).length > 0 })
+  const DASHBOARD = { type: 'string', description: 'The id of the dashboard: small letters, digits and dashes, like washing-clock.' } as const
+  const ASKED = { type: 'string', description: 'What the person asked for, in one sentence and in their words. It is kept with this version.' } as const
+  const VERSION = { type: 'string', description: 'The newest version, that you started from. Leave it out only for a new dashboard.' } as const
+
+  return [
+    {
+      name: 'start', isReadOnly: true, fields: {},
+      description: 'Read this first: what makes a good page on e-ink, what a page can use, and how to work.',
+      run: async () => say(await readFile(new URL('start.md', import.meta.url), 'utf8')),
+    },
+    {
+      name: 'screens', isReadOnly: true, fields: {},
+      description: 'The screens in this home: their size, and which dashboard they show.',
+      run: async () => say(...(screens.length ? screens.map(({ id, panel, every, state }) => {
+        const { name, dashboard, isOnline } = state()
+        return json({ id, name, dashboard, isOnline, ...sizeOf(panel), changes: panel.listens === 'always' ? 'at once' : `fetches a picture every ${every} minutes, so no clock` })
+      }) : ['There are no screens yet. You can still make a dashboard and look at it in any size.'])),
+    },
+    {
+      name: 'connections', isReadOnly: true,
+      description: 'The apps in this home that a page can get data from, with what they can do. Give a connection to see the input of each action.',
+      fields: { connection: { type: 'string', description: 'The id of one connection.' } },
+      run: async ({ connection }) => {
+        const all = await actions.list()
+        const one = all.find(({ id }) => id === connection)
+        if (connection !== undefined && !one) throw new Error(`There is no connection "${connection}", only: ${all.map(({ id }) => id).join(', ') || 'none'}.`)
+        if (one) return say(json(one))
+        if (!all.length) return say('Nothing is connected yet. Make the page with examples in sample.json, and tell the person what to connect.')
+        return say(...all.map(({ actions, ...rest }) => json({ ...rest, actions: actions.map(({ name, what, changes }) => ({ name, what: what.slice(0, 200), ...(changes && { changes }) })) })))
+      },
+    },
+    {
+      name: 'try_action', isReadOnly: true, required: ['connection', 'action'],
+      description: 'Asks a connection for real, to see what an answer looks like. An action that changes something is only pretended.',
+      fields: {
+        connection: { type: 'string', description: 'The id of the connection.' },
+        action: { type: 'string', description: 'The name of the action.' },
+        input: { type: 'object', description: 'What the action needs, see connections.' },
+      },
+      run: async ({ connection, action, input = {} }) => {
+        const one = (await actions.list()).find(({ id }) => id === connection)
+        const known = one?.actions.find(({ name }) => name === action)
+        if (!one || !known) throw new Error(`There is no action "${action}" of "${connection}". See the tool connections.`)
+        if (!one.isConnected) throw new Error(`"${connection}" is not connected${one.problem ? `: ${one.problem}` : ''}. Make the page with an example in sample.json, and tell the person to connect it.`)
+        const answer = await actions.call(connection, action, input, { pretend: true })
+        return say(known.changes && answer === null ? 'This may change something, so it was only pretended.' : json(answer))
+      },
+    },
+    {
+      name: 'dashboards', isReadOnly: true, fields: { dashboard: DASHBOARD },
+      description: 'All dashboards. Give one to read its files, its newest version and the versions before.',
+      run: async ({ dashboard }) => {
+        if (dashboard === undefined) {
+          const all = await store.list()
+          return say(...(all.length ? all.map(({ id, version, shown, dashboard, problem }) =>
+            json({ id, name: dashboard?.name, onScreens: shownOn(id), ...(shown !== version && { note: 'Screens still show an older version. The tool show brings the newest.' }), ...(problem && { problem }) })) : ['There are no dashboards yet.']))
+        }
+        const { version, files } = await store.open(dashboard)
+        const versions = (await store.versions(dashboard)).slice(0, MOST_VERSIONS)
+        return [
+          ...say(`Newest version: ${version}`, `On screens: ${shownOn(dashboard).join(', ') || 'none'}`, ...versions.map(({ version, at, text, asked, by }) => json({ version, at, text, asked, by }))),
+          ...[...files].flatMap(([path, bytes]) => say(`=== ${path}${bytes?.includes(0) ? ` (${bytes.length} bytes, not a text)` : `\n${cut(String(bytes))}`}`)),
+        ]
+      },
+    },
+    {
+      name: 'write_dashboard', isReadOnly: false, required: ['dashboard', 'files'],
+      description: 'Makes a dashboard or changes its files. Every write is a version that you can go back to. No screen changes until show.',
+      fields: {
+        dashboard: DASHBOARD,
+        files: { type: 'object', description: 'The files to write, each with its whole text: { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null }. null deletes. What you leave out stays. A new dashboard needs index.html, dashboard.json and sample.json.' },
+        version: VERSION,
+        asked: ASKED,
+      },
+      run: async ({ dashboard, files, version = null, asked }, client) => {
+        const saved = await store.save(dashboard, version, readChanges(files), why(dashboard, asked, client))
+        return say(`Saved as version ${saved}. Now look at it.`)
+      },
+    },
+    {
+      name: 'go_back', isReadOnly: false, required: ['dashboard', 'version', 'to'],
+      description: 'Makes an older version of a dashboard the newest again. This can be undone in the same way.',
+      fields: { dashboard: DASHBOARD, version: VERSION, to: { type: 'string', description: 'The older version, from dashboards.' }, asked: ASKED },
+      run: async ({ dashboard, version, to, asked }, client) => say(`Saved as version ${await store.goBack(dashboard, version, to, why(dashboard, asked, client))}.`),
+    },
+    {
+      name: 'look', isReadOnly: true, required: ['dashboard'],
+      description: 'A picture of the newest version exactly as a screen shows it, and what is wrong with it: errors, text that is too small or cut off, what does not fit. Look after every write, at each state and in two sizes.',
+      fields: {
+        dashboard: DASHBOARD,
+        screen: { type: 'string', description: 'The id of a screen. Without this and without a size it is the first screen.' },
+        width: { type: 'number', description: 'In pixels, for a screen that is not in this home. 800 x 480 is a TRMNL, 1072 x 1448 a Kindle, 1872 x 1404 a 10.3 inch reTerminal.' },
+        height: { type: 'number', description: 'In pixels.' },
+        inches: { type: 'number', description: 'From corner to corner. Needed for other sizes than those three.' },
+        shades: { type: 'number', description: '2 for only black and white, else 4 or 16 shades of grey.' },
+        touch: { type: 'boolean', description: 'Whether that screen can be touched.' },
+        answers: { type: 'object', description: 'Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out comes from sample.json. Without this the page gets real data where it is connected.' },
+      },
+      run: async ({ dashboard, answers, ...size }) => {
+        const { panel, name } = panelFor(screens, size)
+        const { version, files } = await store.open(dashboard)
+        const samples = parse(files.get('sample.json')) as Samples
+        const missing = await missingIn(Object(parse(files.get('dashboard.json')).uses), samples, actions)
+        const { picture, problems } = await look(dashboard, panel, answers ? mix(samples, readAnswers(answers)) : null)
+        const all = [...missing, ...problems]
+        return [
+          { type: 'image', data: picture.toString('base64'), mimeType: 'image/png' },
+          ...say(`${name}: ${json(sizeOf(panel))}`, `Version ${version}`, ...(all.length ? ['What is wrong:', ...all.map((one) => `- ${one}`)] : ['No mistakes found. Now judge the picture yourself: is the most important thing the largest, and is every part right and in its place? Then the other states, and another size.'])),
+        ]
+      },
+    },
+    {
+      name: 'show', isReadOnly: false, required: ['dashboard', 'screen'],
+      description: 'Puts the newest version of a dashboard on a screen in the home, now. People see it, so do this only when they asked for it.',
+      fields: { dashboard: DASHBOARD, screen: { type: 'string', description: 'The id of the screen.' } },
+      run: async ({ dashboard, screen }) => {
+        await show(screen, dashboard)
+        return say(`On: ${shownOn(dashboard).join(', ')}.`)
+      },
+    },
+  ]
+}

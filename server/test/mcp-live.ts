@@ -1,0 +1,85 @@
+/** Runs the server in Electron and lets a pretend agent make, look at and show a dashboard. */
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { setTimeout as wait } from 'node:timers/promises'
+import { app, nativeImage } from 'electron'
+import { serve } from '../src/server.ts'
+import { readSettings } from '../src/settings.ts'
+
+const GOOD = '<body style="margin:0;background:#fff;font:600 200px system-ui"><p style="margin:40px">12:30</p>'
+const BAD = `<body style="margin:0;background:#fff;font:600 100px system-ui">
+  <p style="font-size:12px">tiny words</p><p style="width:200px;overflow:hidden;white-space:nowrap">a very long sentence</p>
+  <div style="height:100px;overflow:auto"><p>one</p><p>two</p></div><div style="position:absolute;top:5000px">below</div><img src="nope.png">
+  <svg viewBox="0 0 100 100" width="1000" height="1000"><text y="50" font-size="10">large enough</text></svg>
+  <script>fetch('http://127.0.0.1/').catch(() => {}); undefined.x</script>`
+const RESTLESS = `<body style="margin:0;font-size:100px"><script>setInterval(() => { document.body.textContent = Date.now() }, 500)</script>`
+
+const freePort = async () => {
+  const one = createServer().listen(0)
+  await once(one, 'listening')
+  const { port } = one.address() as AddressInfo
+  one.close()
+  return port
+}
+
+const run = async () => {
+  const port = await freePort()
+  const file = `${mkdtempSync(`${tmpdir()}/mcp-live-`)}/screens.json`
+  writeFileSync(file, JSON.stringify({ port, screens: [{ id: 'hall', name: 'Hall', key: randomBytes(32).toString('hex'), url: `http://127.0.0.1:${port}/nope` }] }))
+  const { screens } = await serve(readSettings(readFileSync(file, 'utf8')), file)
+  const post = (body: object, headers = {}) => fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...body }), headers })
+  const use = async (name: string, input = {}) => {
+    const { result } = await (await post({ method: 'tools/call', params: { name, arguments: input } })).json()
+    const text: string = result.content.map(({ text = '' }) => text).join('\n')
+    return { text, isError: result.isError, picture: result.content.find(({ type }: { type: string }) => type === 'image')?.data as string | undefined }
+  }
+  const write = async (dashboard: string, html: string, version?: string) =>
+    (await use('write_dashboard', { dashboard, ...(version && { version }), files: { 'dashboard.json': '{ "name": "Test" }', 'index.html': html } })).text.match(/[0-9a-f]{40}/)![0]
+  const isShown = async (what: string) => {
+    for (let i = 0; i < 100; i++, await wait(50)) if (await screens[0].page()?.mainFrame.executeJavaScript('document.body.textContent').then((text: string) => text.includes(what), () => false)) return
+    assert.fail(`"${what}" is not on the screen`)
+  }
+
+  assert.deepEqual([(await fetch(`http://127.0.0.1:${port}/mcp`)).status, (await post({ method: 'ping' }, { origin: 'http://elsewhere' })).status, (await post({ method: 'ping' }, { 'sec-fetch-site': 'cross-site' })).status], [405, 404, 404])
+  console.log('ok: a web page elsewhere cannot talk to it')
+
+  const first = await write('good', GOOD)
+  const good = await use('look', { dashboard: 'good', width: 800, height: 480 })
+  assert.match(good.text, /No mistakes found/)
+  const image = nativeImage.createFromBuffer(Buffer.from(good.picture!, 'base64'))
+  assert.deepEqual([image.getSize(), image.toBitmap().every((byte) => [0, 255].includes(byte)), image.toBitmap().includes(0)], [{ width: 800, height: 480 }, true, true])
+  console.log('ok: a good page has a picture and no mistakes')
+
+  await write('bad', BAD)
+  const bad = (await use('look', { dashboard: 'bad' })).text
+  for (const problem of ['"tiny words" is too small to read: 12 px', '"a very long sentence" is cut off', 'The box with "one', 'px higher than the screen', 'nope.png', "reading 'x'"]) assert.ok(bad.includes(problem), `${problem}: ${bad}`)
+  assert.ok(!bad.includes('large enough'), bad)
+  await write('restless', RESTLESS)
+  assert.match((await use('look', { dashboard: 'restless' })).text, /never comes to rest/)
+  await write('stuck', '<body><script>for (;;);</script>')
+  assert.match((await use('look', { dashboard: 'stuck' })).text, /did not open/)
+  console.log('ok: what is wrong with a page is said in words')
+
+  await use('show', { dashboard: 'good', screen: 'hall' })
+  await isShown('12:30')
+  const second = await write('good', GOOD.replace('12:30', '12:31'), first)
+  await wait(500)
+  screens[0].reload()
+  await wait(1500)
+  await isShown('12:30')
+  await use('show', { dashboard: 'good', screen: 'hall' })
+  await isShown('12:31')
+  assert.ok(second)
+  console.log('ok: a screen keeps its version, also when it loads again, until the newest is shown')
+}
+
+app.disableHardwareAcceleration()
+app.dock?.hide()
+app.on('window-all-closed', () => {})
+process.on('uncaughtException', (error) => { console.error(error); app.exit(1) })
+app.whenReady().then(run).then(() => app.exit(0), (error) => { console.error(error); app.exit(1) })

@@ -93,12 +93,23 @@ These commands work only on the computer that runs the server. They answer with 
 |---|---|
 | `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `version`, `shown`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
 
 What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
+
+## Let an agent build a page
+
+The server speaks MCP at `http://127.0.0.1:4180/mcp`, only on the computer that runs it. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
+
+- The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first.
+- **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command, or saving it that way, shows the newest version too. `shown` in `GET /api/dashboards` is what screens show, `version` is the newest.
+- Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
+- While an agent looks or tries, nothing in your home changes.
+
+**For agents on other computers** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name. A key in a header, like that of an app for messages, would be much less work, but not every agent can send one.
 
 ## Things
 
@@ -215,6 +226,6 @@ Without the right to `read`, and on a page at a `url`, the list is empty and `op
 
 ## Test
 
-`pnpm test` checks the parts, then runs everything in Electron with a pretend screen. It uses ports 4188 and 4189.
+`pnpm test` checks the parts, then runs everything in Electron with a pretend screen, on ports 4188 and 4189, and then with a pretend agent.
 
 `src/areas.ts` decides what to send: pure functions, start reading there.

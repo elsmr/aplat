@@ -15,9 +15,12 @@ const OWN_WAY = Object.entries({
   'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.excludesFile': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
 }).flatMap(([name, value]) => ['-c', `${name}=${value}`])
 
-export type Version = { version: string, at: string, text: string }
-/** `version` is null while it was never saved. `problem` says why it cannot be shown. */
-export type Listed = { id: string, version: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
+/** `asked` is what someone wanted, in their words, and `by` is the agent that did it. */
+export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null }
+/** `isHidden`: screens that show this dashboard keep the version that they have, until `reveal`. */
+export type Why = { asked?: string | null, by?: string | null, isHidden?: boolean }
+/** `version` is null while it was never saved. `shown` is what screens show. `problem` says why it cannot be shown. */
+export type Listed = { id: string, version: string | null, shown: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
 
 /** Someone else was first. */
 export class Outdated extends Error {}
@@ -32,25 +35,42 @@ export const oneAtATime = () => {
   }
 }
 
-const run = async (args: readonly string[]) => {
+const runRaw = async (args: readonly string[]): Promise<Buffer> => {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
   try {
-    return (await promisify(execFile)('git', [...OWN_WAY, ...args], { env, maxBuffer: 50_000_000 })).stdout.trim()
+    return (await promisify(execFile)('git', [...OWN_WAY, ...args], { env, maxBuffer: 50_000_000, encoding: 'buffer' })).stdout
   } catch (error) {
-    const { code, stderr } = error as { code: unknown, stderr?: string }
-    throw new Error(code === 'ENOENT' ? 'Git is not installed on this computer.' : `Git could not do this: ${stderr?.trim()}`)
+    const { code, stderr } = error as { code: unknown, stderr?: Buffer }
+    throw new Error(code === 'ENOENT' ? 'Git is not installed on this computer.' : `Git could not do this: ${stderr?.toString().trim()}`)
   }
 }
+const run = async (args: readonly string[]) => (await runRaw(args)).toString().trim()
+
+/** The second line of a commit, null for one without. */
+const whyOf = (line: string): Pick<Version, 'asked' | 'by'> => {
+  try {
+    const { asked = null, by = null } = JSON.parse(line)
+    return { asked, by }
+  } catch {
+    return { asked: null, by: null }
+  }
+}
+const HIDDEN = 'refs/shown/'
 
 /** All dashboards: a folder for each, in one git repository. Every save is a commit. */
 export const openStore = (root: string) => {
   const inTurn = oneAtATime()
-  const git = (...args: string[]) => run([`--git-dir=${join(root, '.git')}`, `--work-tree=${root}`, '-C', root, ...args])
+  const here = [`--git-dir=${join(root, '.git')}`, `--work-tree=${root}`, '-C', root]
+  const git = (...args: string[]) => run([...here, ...args])
+  /** For each dashboard with newer versions that nobody showed yet, the one that screens keep. In git too, for after a restart. */
+  let kept: ReadonlyMap<string, string> = new Map()
 
   const make = async () => {
     await mkdir(root, { recursive: true })
     if (!await lstat(join(root, '.git')).catch(() => null)) await run(['init', '-q', root])
     if (!await git('rev-parse', '-q', '--verify', 'HEAD').catch(() => '')) await git('commit', '-q', '--allow-empty', '-m', 'Start')
+    const refs = await git('for-each-ref', '--format=%(refname) %(objectname)', HIDDEN)
+    kept = new Map(refs.split('\n').filter(Boolean).map((line) => line.slice(HIDDEN.length).split(' ') as [string, string]))
   }
   const ready = make()
   ready.catch(() => {})
@@ -63,17 +83,32 @@ export const openStore = (root: string) => {
     return real?.startsWith(folder + sep) && (await stat(real)).isFile() ? real : null
   }
 
-  const read = async (name: string): Promise<Dashboard> => {
-    const file = await find(name, 'dashboard.json')
-    if (!file) throw new Error(`There is no dashboard "${name}" with a dashboard.json.`)
-    if (!await find(name, 'index.html')) throw new Error(`The dashboard "${name}" has no index.html.`)
-    return readDashboard(await readFile(file, 'utf8'))
+  /** A file of the newest version, null when there is none. */
+  const newestFile = async (name: string, path: string) => {
+    const file = await find(name, path)
+    return file && readFile(file)
   }
+  /** The same of the version that screens show. */
+  const shownFile = async (name: string, path: string) => {
+    await ready
+    const version = kept.get(name)
+    if (!version) return newestFile(name, path)
+    return path.split('/').some((part) => part.startsWith('.')) ? null : runRaw([...here, 'cat-file', 'blob', `${version}:${name}/${path}`]).catch(() => null)
+  }
+  const readWith = async (name: string, file: typeof newestFile): Promise<Dashboard> => {
+    const text = await file(name, 'dashboard.json')
+    if (!text) throw new Error(`There is no dashboard "${name}" with a dashboard.json.`)
+    if (!await file(name, 'index.html')) throw new Error(`The dashboard "${name}" has no index.html.`)
+    return readDashboard(text.toString())
+  }
+  const read = (name: string) => readWith(name, newestFile)
+  const typed = (path: string, bytes: Buffer | null) => bytes && { type: TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', bytes }
 
   const versions = async (name: string, ...most: string[]): Promise<Version[]> =>
-    (await git('log', '--format=%H%x09%cI%x09%s', ...most, '--', name)).split('\n').filter(Boolean).map((line) => {
-      const [version, at, ...text] = line.split('\t')
-      return { version, at, text: text.join('\t') }
+    (await git('log', '--format=%x1e%H%x09%cI%x09%s%n%b', ...most, '--', name)).split('\x1e').slice(1).map((one) => {
+      const [first, why = ''] = one.split('\n')
+      const [version, at, ...text] = first.split('\t')
+      return { version, at, text: text.join('\t'), ...whyOf(why) }
     })
   const newest = async (name: string) => (await versions(name, '-1'))[0]?.version ?? null
   const isChanged = async (name: string) => await git('status', '--porcelain', '--', name) !== ''
@@ -95,17 +130,33 @@ export const openStore = (root: string) => {
     if ([self, ...all].some((one) => one?.isSymbolicLink())) throw new Error(`There is a link in the folder of "${name}". Replace it with the file itself.`)
   }
 
+  const keepShown = async (name: string, version: string) => {
+    await git('update-ref', HIDDEN + name, version)
+    kept = new Map([...kept, [name, version]])
+  }
+  /** From now on screens show the newest version. Whether they did not before. */
+  const reveal = async (name: string) => {
+    if (!kept.has(name)) return false
+    await git('update-ref', '-d', HIDDEN + name)
+    kept = new Map([...kept].filter(([one]) => one !== name))
+    return true
+  }
+
   /** All or nothing: a dashboard that cannot be shown is never saved. */
-  const change = (name: string, base: unknown, text: string, work: () => Promise<unknown>) => inTurn(async () => {
+  const change = (name: string, base: unknown, text: string, { asked = null, by = null, isHidden = false }: Why, work: () => Promise<unknown>) => inTurn(async () => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
     if (before !== base) throw new Outdated(`"${name}" was changed after the version that you started from. Look at the newest version first.`)
+    const isFirstHidden = isHidden && before !== null && !kept.has(name)
     try {
+      if (isFirstHidden) await keepShown(name, before)
       await work()
       await read(name)
-      if (await isChanged(name)) await git('commit', '-q', '-m', text, '--', name)
+      if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by ? ['-m', JSON.stringify({ asked, by })] : []), '--', name)
+      if (!isHidden) await reveal(name)
     } catch (error) {
+      if (isFirstHidden) await reveal(name)
       await git('reset', '-q', '--', name)
       await git('clean', '-fdq', '--', name)
       if (before) await git('checkout', '-q', 'HEAD', '--', name)
@@ -118,16 +169,29 @@ export const openStore = (root: string) => {
     ready,
     read,
     /** A file for the page itself, null when there is none. */
-    file: async (name: string, path: string) => {
-      const file = await find(name, path)
-      return file && { type: TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream', bytes: await readFile(file) }
+    file: async (name: string, path: string) => typed(path, await newestFile(name, path)),
+    /** The same as screens show it. */
+    shown: {
+      read: (name: string) => readWith(name, shownFile),
+      file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await shownFile(name, path)) : null),
     },
+    reveal: (name: string) => inTurn(() => reveal(name)),
+    /** All files of the newest version. */
+    open: (name: string) => inTurn(async () => {
+      await known(name)
+      await keepChanges(name)
+      const version = await newest(name)
+      if (!version) throw new Error(`There is no dashboard "${name}".`)
+      const paths = (await git('ls-files', '-z', '--', name)).split('\0').filter(Boolean).map((path) => path.slice(name.length + 1))
+      return { version, files: new Map(await Promise.all(paths.map(async (path) => [path, await newestFile(name, path)] as const))) }
+    }),
     list: () => inTurn(async (): Promise<Listed[]> => {
       await ready
       const folders = (await readdir(root, { withFileTypes: true })).filter((one) => one.isDirectory() && isDashboard(one.name))
       return Promise.all(folders.map(async ({ name: id }) => {
         const version = await newest(id)
-        return read(id).then((dashboard) => ({ id, version, dashboard, problem: null }), ({ message }) => ({ id, version, dashboard: null, problem: message }))
+        const versions = { id, version, shown: kept.get(id) ?? version }
+        return read(id).then((dashboard) => ({ ...versions, dashboard, problem: null }), ({ message }) => ({ ...versions, dashboard: null, problem: message }))
       }))
     }),
     /** The newest first. */
@@ -137,7 +201,7 @@ export const openStore = (root: string) => {
       return versions(name)
     }),
     /** `base` is the version that the changes were made on, null for a new dashboard. Resolves with the new version. */
-    save: (name: string, base: unknown, changes: Changes) => change(name, base, `Saved ${name}`, async () => {
+    save: (name: string, base: unknown, changes: Changes, why: Why = {}) => change(name, base, `Saved ${name}`, why, async () => {
       await refuseLinks(name)
       for (const [path, bytes] of changes) {
         const file = join(root, name, path)
@@ -150,7 +214,7 @@ export const openStore = (root: string) => {
       await git('add', '-A', '-f', '--', ...[...changes.keys()].map((path) => `${name}/${path}`))
     }),
     /** Saves an old version again, so that this can be undone too. */
-    goBack: async (name: string, base: unknown, to: unknown) => change(name, base, `Back to an older version of ${name}`, async () => {
+    goBack: async (name: string, base: unknown, to: unknown, why: Why = {}) => change(name, base, `Back to an older version of ${name}`, why, async () => {
       if (!(await versions(name)).some(({ version }) => version === to)) throw new Error(`"${name}" does not have this version.`)
       await git('restore', `--source=${to}`, '--staged', '--worktree', '--', name)
     }),

@@ -76,8 +76,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. */
-export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. */
+export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -145,6 +145,9 @@ export const openPage = ({ id, url, panel, dashboard }: Pick<Screen, 'id' | 'pan
       isWhole = true
       picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
       if (!isHeld) show(picture)
+    })
+    page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
+      if (level === 'error') hear(`${message} (${sourceId.replace(/^https?:\/\/[^/]*\//, '') || 'index.html'}, line ${lineNumber})`)
     })
     page.on('dom-ready', () => {
       page.insertCSS(NO_SELECTING).catch(() => {})

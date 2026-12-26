@@ -8,6 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
 import { blank, clean, countDifferent, finish, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
+import type { Actions } from './actions/actions.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
@@ -19,6 +20,9 @@ import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Message } from './messages/messages.ts'
 import { webSender } from './messages/web.ts'
+import { openLook } from './mcp/look.ts'
+import { openMcp } from './mcp/mcp.ts'
+import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
@@ -44,6 +48,8 @@ const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
 /** Where the page of a message is. No dashboard can have this name. */
 const COVER = 'cover.message'
+/** Comes after the name of a dashboard for its newest version, which screens may not show yet. */
+const NEWEST = 'newest'
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
@@ -367,7 +373,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const battery = batteries.get(screen.id)!
     if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery } : null
     try {
-      const { needs, messages } = await store.read(screen.dashboard)
+      const { needs, messages } = await store.shown.read(screen.dashboard)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
@@ -400,6 +406,25 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       desk.tell()
     },
   })
+  const actions: Actions = { list: async () => [], call: async () => { throw new Error('Nothing is connected.') } }
+  /** Sees what a screen would see, and changes nothing. */
+  const look = openLook((id, panel, answers, changed, hear) => {
+    const dashboard = `${id}.${NEWEST}`
+    return openPage({ id: 'look', panel, dashboard, url: `http://${hostOf(dashboard)}:${port}/` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
+      try {
+        const { needs } = await store.read(id)
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of('look', () => []), battery: openMeter() }
+      } catch (error) {
+        hear((error as Error).message)
+        return null
+      }
+    }, false, hear)
+  })
+  const show = async (screen: string, dashboard: string) => {
+    const { code, body } = await manage('POST', `/api/screens/${screen}`, JSON.stringify({ dashboard }))
+    if (code !== 200) throw new Error((body as { problem: string }).problem)
+  }
+  const answerAgent = openMcp(openTools({ store, screens: all, actions, look, show }), INSTRUCTIONS)
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })
@@ -442,12 +467,13 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
-    const dashboard = host?.split('.localhost:')[0]
+    const name = host?.split('.localhost:')[0] ?? ''
+    const [dashboard, which, ...rest] = name.split('.')
     try {
-      if (isDashboard(dashboard) && isLocal(request, port, [hostOf(dashboard)])) {
+      if (isDashboard(dashboard) && [undefined, NEWEST].includes(which) && !rest.length && isLocal(request, port, [hostOf(name)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
-        const found = isRefused ? null : await store.file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
+        const found = isRefused ? null : await (which ? store : store.shown).file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
       }
       if (isLocal(request, port, [hostOf(COVER)])) {
@@ -461,6 +487,11 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
         return answer(code, 'application/json', JSON.stringify(body))
       }
       if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (request.url === '/mcp') {
+        if (request.method !== 'POST') return answer(405, 'text/plain', 'Send a message with POST.', { allow: 'POST' })
+        const { code, body, more } = await answerAgent(request.headers, await text(request))
+        return answer(code, 'application/json', body ? JSON.stringify(body) : '', more)
+      }
       if (request.url?.startsWith('/api/')) {
         const { code, body } = await manage(request.method!, request.url, request.method === 'POST' ? await text(request) : '')
         return answer(code, 'application/json', JSON.stringify(body))

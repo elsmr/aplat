@@ -101,6 +101,7 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
   const connectionsInTurn = oneAtATime()
   const read = (text: string) => readSettings(text, dirname(file))
 
+  /** Who chooses a dashboard for a screen gets the newest version, also on the other screens that show it. */
   const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
     if (name === undefined && dashboard === undefined) throw new Error('Give a "name", a "dashboard" or both.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
@@ -112,7 +113,10 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
     await replace(file, text)
+    const isRevealed = typeof dashboard === 'string' && await store.reveal(dashboard)
+    const behind = isRevealed ? screens.filter((one) => one.state().dashboard === dashboard) : []
     screen.become(next)
+    for (const one of behind) one.reload()
     return screen.state()
   })
 
@@ -250,8 +254,8 @@ export const openManager = ({ file, store, screens, connected, home, owned, own 
     return messagesOf(id, asked)
   }
 
-  const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+  const list = async () => (await store.list()).map(({ id, version, shown, dashboard, problem }) =>
+    ({ id, name: dashboard?.name ?? id, version, shown, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const [, what, id, more = ''] = path.match(/^\/api\/(screens|dashboards|connections|things)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things)?)?$/) ?? []
