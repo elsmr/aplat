@@ -33,6 +33,9 @@ type Parts = {
   mayChange?: () => boolean
 }
 
+/** What is on its way to one connection. */
+type Lane = { busy: number, waiting: number, queue: (() => void)[], turns: Map<string, ReturnType<typeof oneAtATime>> }
+
 export class NotConnected extends Error {}
 
 const SECOND = 1000
@@ -41,7 +44,10 @@ const LEAST = 5 * SECOND
 const USUAL = 300
 const LONGEST = 24 * 3600
 const MOST_FOR_ANSWER = 30 * SECOND
-const MOST_WAITING = 20
+const MOST_FOR_LIST = 8 * SECOND
+const LONGEST_PAUSE = 60 * SECOND
+const AT_ONCE = 6
+const MOST_WAITING = 200
 /** What changes together is told together. */
 const TOGETHER = 200
 /** An app can get other actions while it is connected. */
@@ -50,9 +56,9 @@ const KEEP_ACTIONS = 60 * SECOND
 const reasonOf = (error: unknown) => String(Object(error).message ?? error)
 const effectOf = ({ changes, effect }: KnownAction, input: unknown): Effect => effect?.(input) ?? (changes ? 'changes' : 'looks')
 
-const inTime = async <T>(work: Promise<T>): Promise<T> => {
+const inTime = async <T>(work: Promise<T>, most = MOST_FOR_ANSWER): Promise<T> => {
   const stop = new AbortController()
-  const tooLate = wait(MOST_FOR_ANSWER, null, { signal: stop.signal }).then(() => { throw new Error('There is no answer.') })
+  const tooLate = wait(most, null, { signal: stop.signal }).then(() => { throw new Error('There is no answer.') })
   tooLate.catch(() => {})
   return Promise.race([work, tooLate]).finally(() => stop.abort())
 }
@@ -81,8 +87,7 @@ const shared = <T>(most: number) => {
 export const openActions = ({ connected, others = () => [], mayChange = () => true }: Parts): Live => {
   const answers = shared<unknown>(LEAST)
   const known = shared<readonly KnownAction[]>(KEEP_ACTIONS)
-  const waiting = new Map<string, number>()
-  const turns = new Map<string, ReturnType<typeof oneAtATime>>()
+  const lanes = new Map<string, Lane>()
   const follows = new Map<string, ReturnType<typeof openFollow>>()
 
   const find = (id: string) => {
@@ -96,20 +101,34 @@ export const openActions = ({ connected, others = () => [], mayChange = () => tr
     throw error
   })
 
-  const limited = async <T>(id: string, work: () => Promise<T>) => {
-    const count = waiting.get(id) ?? 0
-    if (count >= MOST_WAITING) throw new Error('Too much at once.')
-    waiting.set(id, count + 1)
-    try {
-      return await work()
-    } finally {
-      waiting.set(id, waiting.get(id)! - 1)
-    }
+  const laneOf = (id: string) => {
+    const lane: Lane = lanes.get(id) ?? { busy: 0, waiting: 0, queue: [], turns: new Map() }
+    lanes.set(id, lane)
+    return lane
   }
-  const inTurn = (key: string) => {
-    const turn = turns.get(key) ?? oneAtATime()
-    turns.set(key, turn)
-    return turn
+  /** Some at once for each connection, the others wait. With an `order`, those with the same one go one by one. */
+  const limited = async <T>(id: string, work: () => Promise<T>, order?: string): Promise<T> => {
+    const lane = laneOf(id)
+    if (lane.waiting >= MOST_WAITING) throw new Error('Too much at once.')
+    const run = async () => {
+      if (lane.busy < AT_ONCE) lane.busy++
+      else await new Promise<void>((resolve) => { lane.queue.push(resolve) })
+      try {
+        return await inTime(work())
+      } finally {
+        const next = lane.queue.shift()
+        if (next) next()
+        else lane.busy--
+      }
+    }
+    const turn = order === undefined ? undefined : lane.turns.get(order) ?? oneAtATime()
+    if (order !== undefined && turn) lane.turns.set(order, turn)
+    lane.waiting++
+    try {
+      return await (turn ? turn(run) : run())
+    } finally {
+      lane.waiting--
+    }
   }
 
   const keyOf = (id: string, action: string, input: unknown) => `${id} ${action} ${textOf(input)}`
@@ -119,13 +138,14 @@ export const openActions = ({ connected, others = () => [], mayChange = () => tr
     if (!found) throw new Error(`"${id}" has no action "${action}".`)
     const effect = effectOf(found, input)
     if (effect === 'looks') {
-      const work = () => limited(id, () => inTime(offer.call(action, input)))
-      const isAtHand = follows.get(keyOf(id, action, input))?.isWatched()
-      return { answer: await (isAtHand ? work() : answers.get(keyOf(id, action, input), work)), isPretended: false }
+      const work = () => limited(id, () => offer.call(action, input))
+      const key = keyOf(id, action, input)
+      const isAtHand = [key, `${key} pretend`].some((one) => follows.get(one)?.isWatched())
+      return { answer: await (isAtHand ? work() : answers.get(key, work)), isPretended: false }
     }
     if (pretend) return { answer: null, isPretended: true }
     if (!mayChange()) throw new Error('Changing things is switched off in the settings.')
-    const answer = await limited(id, () => inTurn(`${id} ${action}`)(() => inTime(offer.call(action, input))))
+    const answer = await limited(id, () => offer.call(action, input), action)
     if (!isFollowed) askAgain(id)
     return { answer, isPretended: false }
   }
@@ -170,7 +190,7 @@ export const openActions = ({ connected, others = () => [], mayChange = () => tr
       news = now
       failures = now.problem ? failures + 1 : 0
       const every = Math.min(...[...listeners].map((one) => one.every)) * SECOND
-      next(isAgain ? TOGETHER : failures ? Math.min(LEAST * 2 ** (failures - 1), every) : every)
+      next(isAgain ? TOGETHER : failures ? Math.min(LEAST * 2 ** (failures - 1), LONGEST_PAUSE, every) : every)
       isAgain = false
       if (before && before.problem === now.problem && before.isPretended === now.isPretended && isDeepStrictEqual(before.answer, now.answer)) return
       for (const { hear } of listeners) hear(now)
@@ -230,7 +250,7 @@ export const openActions = ({ connected, others = () => [], mayChange = () => tr
       const all = connected()
       const working = await Promise.all(all.map(async ({ id, name, offer, problem }): Promise<Listed> => {
         try {
-          return { id, name, isConnected: true, actions: offer ? (await actionsOf(id, offer)).map(plain) : [], problem }
+          return { id, name, isConnected: true, actions: offer ? (await inTime(actionsOf(id, offer), MOST_FOR_LIST)).map(plain) : [], problem }
         } catch (error) {
           return { id, name, isConnected: true, actions: [], problem: reasonOf(error) }
         }

@@ -181,7 +181,7 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 ```
 
 - `follow` calls at once, and again when the answer or the problem is another one. It asks at least every `every` seconds: 300 when you leave it out, never less than 5. All pages share one answer. With a `problem`, `answer` is the last right one, from the moment `at`. After a `call` that may change something, everything from that app is asked again. An action that changes something cannot be followed.
-- `call` ends when it is done, and fails with the reason in words. It is done right away, so wait for one before you send the next.
+- `call` ends when it is done, and fails with the reason in words. Those of one action are done one by one.
 - `sample.json` next to `dashboard.json` has example answers: `{ "at": "2026-12-26T09:00:00Z", "norish": { "get_planned_recipes": [] } }`. A page gets them, with `isSample`, while the app is not connected. A key like `"request /api/memories"` is for an input with `/api/memories` in it.
 - A picture in an answer is text for the `src` of an `img`. A key never reaches a page, also not when the app repeats it.
 

@@ -77,8 +77,9 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
   /** Everything in the home, followed from the first time that someone wants it until this connection ends. */
   let home: { of: Connection, all: Promise<() => { entities: Entities, areas: Awaited<ReturnType<typeof placesIn>> }> } | null = null
 
+  /** Not every user may see the areas, then nothing has one. */
   const followAll = async (connection: Connection) => {
-    const areas = await placesIn(connection)
+    const areas = await placesIn(connection).catch(() => new Map() as Awaited<ReturnType<typeof placesIn>>)
     let entities: Entities = {}
     await new Promise<void>((resolve, reject) => {
       connection.subscribeMessage<unknown>((message) => {
@@ -130,10 +131,10 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
       const area = input.area === undefined ? null : String(input.area).toLowerCase()
       const { entities, areas } = await homeNow()
       return Object.entries(entities)
-        .map(([entity_id, { state, attributes, changed }]) => ({
-          entity_id, state, attributes: Object.fromEntries(Object.entries(attributes).filter(([name]) => !SECRET.includes(name))), last_changed: dateOf(changed), area: areas.get(entity_id)?.area || null,
+        .filter(([id]) => (!ids || ids.includes(id)) && (area === null || areas.get(id)?.area.toLowerCase() === area) && (input.kind === undefined || id.startsWith(`${input.kind}.`)))
+        .map(([id, { state, attributes, changed }]) => ({
+          entity_id: id, state, attributes: Object.fromEntries(Object.entries(attributes).filter(([name]) => !SECRET.includes(name))), last_changed: dateOf(changed), area: areas.get(id)?.area || null,
         }))
-        .filter((one) => (!ids || ids.includes(one.entity_id)) && (area === null || one.area?.toLowerCase() === area) && (input.kind === undefined || one.entity_id.startsWith(`${input.kind}.`)))
     },
     call_service: (input) => serve(input, false),
     ask_service: (input) => serve(input, true),

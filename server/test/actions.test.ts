@@ -75,6 +75,40 @@ test('pages share one answer, hear only what is new, and a change is seen at onc
   second()
 })
 
+test('many at once wait for each other, and pretending hears changes too', async () => {
+  let [busy, most, value] = [0, 0, 1]
+  const watching = new Set<() => void>()
+  const what = (name: string, changes: boolean) => ({ name, what: '', input: {}, changes })
+  const actions = only('app', {
+    actions: async () => [what('look', false), what('change', true), what('live', false)],
+    call: async (action, input) => {
+      most = Math.max(most, ++busy)
+      await wait(action === 'live' ? 0 : 10)
+      busy--
+      return action === 'live' ? value : input
+    },
+    watch: (action, changed) => {
+      if (action !== 'live') return null
+      watching.add(changed)
+      return () => { watching.delete(changed) }
+    },
+  })
+  assert.deepEqual(await Promise.all(Array.from({ length: 40 }, (_, i) => actions.call('app', 'look', i))), Array.from({ length: 40 }, (_, i) => i))
+  assert.equal(most, 6)
+  most = 0
+  await Promise.all(Array.from({ length: 5 }, (_, i) => actions.call('app', 'change', i)))
+  assert.equal(most, 1)
+  assert.equal((await Promise.allSettled(Array.from({ length: 201 }, (_, i) => actions.call('app', 'change', i)))).filter(({ status }) => status === 'rejected').length, 1)
+  const heard: unknown[] = []
+  const end = actions.follow('app', 'live', {}, { pretend: true }, ({ answer }) => heard.push(answer))
+  await until(() => heard.length === 1)
+  value = 2
+  for (const tell of watching) tell()
+  await until(() => heard.length === 2, 1000)
+  end()
+  assert.deepEqual([heard, watching.size], [[1, 2], 0])
+})
+
 test('what changes something is not followed, only pretended when asked so, and refused when the owner says so', async (t) => {
   const { server, actions } = await washing(t)
   const heard: News[] = []
