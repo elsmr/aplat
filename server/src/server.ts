@@ -17,6 +17,7 @@ import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
+import type { Store } from './dashboards/store.ts'
 import { keptFileOf, openManager, parse, replace, usedFileOf } from './manager.ts'
 import { NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
@@ -54,9 +55,9 @@ const MINUTE = 60_000
 const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
 /** Where the page of a message is. No dashboard can have this name. */
-const COVER = 'cover.message'
-/** Comes after the name of a dashboard for its newest version, which screens may not show yet. */
-const NEWEST = 'newest'
+const COVER = '_message'
+/** For pictures of the newest version. No screen can have this id. */
+const LOOK = '_look'
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
@@ -73,9 +74,10 @@ const isLocal = ({ socket, headers }: IncomingMessage, port: number, names = ['1
 /**
  * Every dashboard has a name of its own under localhost. Chromium takes each of those for another site: another process, other
  * cookies and storage, and a request to another one counts as from elsewhere. A port of its own would still share its cookies.
+ * With a screen in front it is the version that this screen shows, else the newest.
  */
-const hostOf = (dashboard: string) => `${dashboard}.localhost`
-const addressOf = ({ dashboard, url }: Screen, port: number) => (dashboard ? `http://${hostOf(dashboard)}:${port}/` : url!)
+const hostOf = (dashboard: string, screen?: string) => `${screen ? `${screen}.` : ''}${dashboard}.localhost`
+const addressOf = ({ id, dashboard, url }: Screen, port: number) => (dashboard ? `http://${hostOf(dashboard, id)}:${port}/` : url!)
 /** A dashboard loads only itself. Pictures of things come as data. It gets no service worker, which would keep showing an old version. */
 const ONLY_ITSELF = {
   'content-security-policy': "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'",
@@ -407,7 +409,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
   /** Without the file there are no examples. One that is wrong must not keep the page away. */
-  const samplesOf = async (dashboard: string, say: (text: string) => void, from: Pick<typeof store, 'file'> = store): Promise<Samples> => {
+  const samplesOf = async (dashboard: string, say: (text: string) => void, from: Pick<Store, 'file'> = store): Promise<Samples> => {
     try {
       const file = await from.file(dashboard, 'sample.json')
       return file ? readSamples(file.bytes.toString()) : {}
@@ -421,8 +423,9 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const battery = batteries.get(screen.id)!
     if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, aplat: null } : null
     try {
-      const { needs, messages, uses } = await store.shown.read(screen.dashboard)
-      const samples = await samplesOf(screen.dashboard, say, store.shown)
+      const shown = store.on(screen.id)
+      const { needs, messages, uses } = await shown.read(screen.dashboard)
+      const samples = await samplesOf(screen.dashboard, say, shown)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
@@ -458,12 +461,11 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   })
   /** Sees what a screen would see, and changes nothing. */
   const look = openLook((id, panel, answers, changed, hear) => {
-    const dashboard = `${id}.${NEWEST}`
-    return openPage({ id: 'look', panel, dashboard, url: `http://${hostOf(dashboard)}:${port}/` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
+    return openPage({ id: LOOK, name: 'Look', panel, dashboard: id, url: `http://${hostOf(id)}:${port}/` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
       try {
         const { needs, uses } = await store.read(id)
         const samples = answers ?? await samplesOf(id, hear)
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of('look', () => []), battery: openMeter(), aplat: { uses, samples, actions, pretend: true, onlySamples: answers !== null } }
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses, samples, actions, pretend: true, onlySamples: answers !== null } }
       } catch (error) {
         hear((error as Error).message)
         return null
@@ -518,12 +520,12 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
     const name = host?.split('.localhost:')[0] ?? ''
-    const [dashboard, which, ...rest] = name.split('.')
+    const [dashboard, on, ...rest] = name.split('.').reverse()
     try {
-      if (isDashboard(dashboard) && [undefined, NEWEST].includes(which) && !rest.length && isLocal(request, port, [hostOf(name)])) {
+      if (isDashboard(dashboard) && !rest.length && isLocal(request, port, [hostOf(name)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
-        const found = isRefused ? null : await readKit(path) ?? await (which ? store : store.shown).file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
+        const found = isRefused ? null : await readKit(path) ?? await (on ? store.on(on) : store).file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
       }
       if (isLocal(request, port, [hostOf(COVER)])) {

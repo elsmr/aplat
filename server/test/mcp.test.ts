@@ -23,13 +23,13 @@ const home = () => {
   const root = mkdtempSync(`${tmpdir()}/mcp-`)
   const store = openStore(root)
   const done: unknown[] = []
-  let dashboard: string | null = null
+  const shows: Record<string, string | null> = { hall: null, bed: null }
   const tools = openTools({
     store,
-    screens: [{ id: 'hall', panel: panels.trmnl, every: 15, state: () => ({ name: 'Hall', dashboard, isOnline: true }) }],
+    screens: Object.keys(shows).map((id) => ({ id, panel: panels.trmnl, every: 15, state: () => ({ name: id, dashboard: shows[id], isOnline: true }) })),
     actions: { list: async () => [HA], call: async (...call) => { done.push(call); return null } },
     look: async (id, { width, height, dpi, touch }, answers) => { done.push([id, width, height, dpi, touch, answers]); return { picture: Buffer.from('png'), problems: ['"x" is cut off.'] } },
-    show: async (_, id) => { await store.reveal(id); dashboard = id },
+    show: async (screen, id) => { await store.reveal(id, screen); shows[screen] = id },
   })
   const answer = openMcp(tools, INSTRUCTIONS)
   /** As agents did it until 2025. */
@@ -55,41 +55,42 @@ test('old and new clients can talk to us, and a wrong one hears why', async () =
   assert.deepEqual([start.result.protocolVersion, start.result.serverInfo.name], ['2025-11-25', 'aplat'])
   assert.deepEqual(await answer({}, '{ "jsonrpc": "2.0", "method": "notifications/initialized" }'), { code: 202, body: null })
   const { result: { tools } } = await ask({ method: 'tools/list' })
-  assert.deepEqual(tools.map(({ name }: { name: string }) => name), ['start', 'screens', 'connections', 'try_action', 'dashboards', 'write_dashboard', 'go_back', 'look', 'show'])
+  assert.deepEqual(tools.map(({ name }: { name: string }) => name), ['start', 'kit', 'screens', 'connections', 'try_action', 'dashboards', 'write_dashboard', 'go_back', 'look', 'show'])
   assert.deepEqual([(await ask({ method: 'nope' })).error.code, (await answer({}, '{')).code, (await answer({}, '[]')).code], [-32601, 400, 400])
 
   const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'New' } }
   const headers = { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'tools/call', 'mcp-name': 'start' }
   const call = (name: string, more = {}) => ask({ method: 'tools/call', params: { name, _meta } }, { ...headers, ...more })
-  assert.match((await call('start')).result.content[0].text, /aplat\.follow/)
-  assert.match((await call('start', { 'mcp-name': '=?base64?c3RhcnQ=?=' })).result.content[0].text, /aplat\.follow/)
+  assert.match((await call('start')).result.content[0].text, /sample\.json/)
+  assert.match((await call('start', { 'mcp-name': '=?base64?c3RhcnQ=?=' })).result.content[0].text, /sample\.json/)
   assert.deepEqual([(await call('screens')).error.code, (await call('start', { 'mcp-method': undefined })).error.code], [-32020, -32020])
   const old = await ask({ method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1900-01-01' } } }, { 'mcp-protocol-version': '1900-01-01', 'mcp-method': 'tools/list' })
   assert.deepEqual([old.code, old.error.code, old.error.data.supported[0]], [400, -32022, '2026-07-28'])
   assert.equal((await ask({ method: 'nope', params: { _meta } }, { ...headers, 'mcp-method': 'nope' })).code, 404)
 })
 
-test('an agent makes a page, and a screen changes only when it shows it', async () => {
+test('an agent makes a page, and only the screen that it is shown on changes', async () => {
   const { store, agent, done } = home()
   const use = await agent('Claude Code')
-  const shown = async () => (await store.shown.file('washing', 'index.html'))?.bytes.toString()
+  const shown = async (screen = 'hall') => (await store.on(screen).file('washing', 'index.html'))?.bytes.toString()
   const first = versionIn((await use('write_dashboard', { dashboard: 'washing', files: FILES, asked: 'A quiet clock,\nthat says when the "washing" is done' })).text)
   const [{ asked, by }] = await store.versions('washing')
   assert.deepEqual([asked, by], ['A quiet clock,\nthat says when the "washing" is done', 'Claude Code'])
-  assert.equal((await use('show', { dashboard: 'washing', screen: 'hall' })).text, 'On: hall.')
+  assert.equal((await use('show', { dashboard: 'washing', screen: 'hall' })).text, '"hall" shows it now.')
+  await use('show', { dashboard: 'washing', screen: 'bed' })
 
   const second = versionIn((await use('write_dashboard', { dashboard: 'washing', version: first, files: { 'index.html': '<p>two' } })).text)
   await use('write_dashboard', { dashboard: 'washing', version: second, files: { 'index.html': '<p>three' } })
   assert.deepEqual([await shown(), (await store.file('washing', 'index.html'))?.bytes.toString()], ['<p>one', '<p>three'])
-  assert.match((await use('dashboards')).text, /older version/)
+  assert.match((await use('dashboards')).text, /"stillAnOlderVersionOn":\["hall","bed"\]/)
   const all = (await use('dashboards', { dashboard: 'washing' })).text
   assert.ok(all.includes('=== index.html\n<p>three') && all.includes('"by":"Claude Code"'))
   assert.match((await use('write_dashboard', { dashboard: 'washing', files: FILES })).text, /was changed after/)
 
-  await use('show', { dashboard: 'washing', screen: 'hall' })
-  assert.equal(await shown(), '<p>three')
+  assert.match((await use('show', { dashboard: 'washing', screen: 'hall' })).text, /older version on: bed\./)
+  assert.deepEqual([await shown(), await shown('bed')], ['<p>three', '<p>one'])
   await use('go_back', { dashboard: 'washing', version: (await store.versions('washing'))[0].version, to: first })
-  assert.equal(await shown(), '<p>three')
+  assert.deepEqual([await shown(), await shown('bed')], ['<p>three', '<p>one'])
 
   assert.match((await use('try_action', { connection: 'ha', action: 'call_service', input: { a: 1 } })).text, /only pretended/)
   assert.deepEqual(done, [['ha', 'call_service', { a: 1 }, { pretend: true }]])
@@ -105,7 +106,7 @@ test('looking gives a picture for any size, and says what is missing', async () 
   assert.ok(!text.includes('"call_service"'))
   await use('look', { dashboard: 'washing', width: 1404, height: 1872, inches: 10.3, touch: true, answers: { ha: { states: [2] } } })
   assert.deepEqual(done, [['washing', 800, 480, 124, 'none', null], ['washing', 1408, 1872, 227, 'one', { ha: { states: [2] } }]])
-  for (const [input, problem] of [[{ screen: 'x' }, /only: hall/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /sample\.json/]] as const) {
+  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /sample\.json/]] as const) {
     const answer = await use('look', { dashboard: 'washing', ...input })
     assert.ok(answer.isError)
     assert.match(answer.text, problem)
@@ -117,17 +118,18 @@ test('looking gives a picture for any size, and says what is missing', async () 
 
 test('what screens show survives a restart, and a change by a person shows at once', async () => {
   const { root, store } = home()
-  const save = (base: string | null, text: string, isHidden: boolean, from = store) => from.save('a', base, new Map(Object.entries({ ...FILES, 'index.html': text }).map(([path, one]) => [path, Buffer.from(one)])), { isHidden })
-  const shown = async (from = store) => (await from.shown.file('a', 'index.html'))?.bytes.toString()
-  const one = await save(null, 'one', false)
-  await assert.rejects(store.save('a', one, new Map([['dashboard.json', Buffer.from('{')]]), { isHidden: true }))
+  const save = (base: string | null, text: string, keepFor: readonly string[], from = store) => from.save('a', base, new Map(Object.entries({ ...FILES, 'index.html': text }).map(([path, one]) => [path, Buffer.from(one)])), { keepFor })
+  const shown = async (from = store, screen = 'hall') => (await from.on(screen).file('a', 'index.html'))?.bytes.toString()
+  const one = await save(null, 'one', [])
+  await assert.rejects(store.save('a', one, new Map([['dashboard.json', Buffer.from('{')]]), { keepFor: ['hall'] }))
   writeFileSync(join(root, 'a/index.html'), 'by hand')
   assert.equal(await shown(), 'by hand', 'a save that fails holds nothing')
   const [{ version }] = await store.versions('a')
-  const two = await save(version, 'two', true)
+  const two = await save(version, 'two', ['hall'])
   const again = openStore(root)
-  assert.deepEqual([await shown(again), await again.shown.file('a', '../b'), await again.shown.file('a', '.git/config'), await again.shown.file('a', 'no.js')], ['by hand', null, null, null])
-  assert.notEqual((await again.list())[0].shown, two)
-  await save(two, 'three', false, again)
-  assert.deepEqual([await shown(again), (await again.list())[0].shown === (await again.list())[0].version], ['three', true])
+  const hall = again.on('hall')
+  assert.deepEqual([await shown(again), await hall.file('a', '../b'), await hall.file('a', '.git/config'), await hall.file('a', 'no.js')], ['by hand', null, null, null])
+  assert.deepEqual([await shown(again, 'bed'), again.isBehind('a', 'hall'), again.isBehind('a', 'bed')], ['two', true, false])
+  await save(two, 'three', [], again)
+  assert.deepEqual([await shown(again), again.isBehind('a', 'hall')], ['three', false])
 })

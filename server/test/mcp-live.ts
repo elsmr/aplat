@@ -31,7 +31,7 @@ const freePort = async () => {
 const run = async () => {
   const port = await freePort()
   const file = `${mkdtempSync(`${tmpdir()}/mcp-live-`)}/screens.json`
-  writeFileSync(file, JSON.stringify({ port, screens: [{ id: 'hall', name: 'Hall', key: randomBytes(32).toString('hex'), url: `http://127.0.0.1:${port}/nope` }] }))
+  writeFileSync(file, JSON.stringify({ port, screens: ['hall', 'bed'].map((id) => ({ id, name: id, key: randomBytes(32).toString('hex'), url: `http://127.0.0.1:${port}/nope` })) }))
   const { screens } = await serve(readSettings(readFileSync(file, 'utf8')), file)
   const post = (body: object, headers = {}) => fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...body }), headers })
   const use = async (name: string, input = {}) => {
@@ -41,9 +41,9 @@ const run = async () => {
   }
   const write = async (dashboard: string, html: string, version?: string) =>
     (await use('write_dashboard', { dashboard, ...(version && { version }), files: { 'dashboard.json': '{ "name": "Test" }', 'index.html': html } })).text.match(/[0-9a-f]{40}/)![0]
-  const isShown = async (what: string) => {
-    for (let i = 0; i < 100; i++, await wait(50)) if (await screens[0].page()?.mainFrame.executeJavaScript('document.body.textContent').then((text: string) => text.includes(what), () => false)) return
-    assert.fail(`"${what}" is not on the screen`)
+  const isShown = async (what: string, screen = screens[0]) => {
+    for (let i = 0; i < 100; i++, await wait(50)) if (await screen.page()?.mainFrame.executeJavaScript('document.body.textContent').then((text: string) => text.includes(what), () => false)) return
+    assert.fail(`"${what}" is not on ${screen.id}`)
   }
 
   assert.deepEqual([(await fetch(`http://127.0.0.1:${port}/mcp`)).status, (await post({ method: 'ping' }, { origin: 'http://elsewhere' })).status, (await post({ method: 'ping' }, { 'sec-fetch-site': 'cross-site' })).status], [405, 404, 404])
@@ -55,6 +55,15 @@ const run = async () => {
   const image = nativeImage.createFromBuffer(Buffer.from(good.picture!, 'base64'))
   assert.deepEqual([image.getSize(), image.toBitmap().every((byte) => [0, 255].includes(byte)), image.toBitmap().includes(0)], [{ width: 800, height: 480 }, true, true])
   console.log('ok: a good page has a picture and no mistakes')
+
+  const kit = (await use('kit')).text
+  for (const part of ['# Pages for e-ink', 'export const timeline = ({ items', 'export const page = async', '--mm:', 'washing-machine', '"example":"glance"']) assert.ok(kit.includes(part), part)
+  const example = await use('kit', { example: 'glance' })
+  assert.ok(example.picture && example.text.includes('=== index.html') && example.text.includes('=== sample.json'))
+  assert.ok((await use('kit', { example: '../rules.md' })).isError)
+  await use('write_dashboard', { dashboard: 'copy', files: Object.fromEntries(example.text.split(/^=== /m).slice(1).map((one) => [one.slice(0, one.indexOf('\n')), one.slice(one.indexOf('\n') + 1)])) })
+  assert.match((await use('look', { dashboard: 'copy', width: 800, height: 480 })).text, /No mistakes found/)
+  console.log('ok: an agent gets the kit, and a copy of an example is a good page')
 
   await write('bad', BAD)
   const bad = (await use('look', { dashboard: 'bad' })).text
@@ -90,17 +99,19 @@ const run = async () => {
   await machine.stop()
   console.log('ok: a look has real answers or those that the agent gives, and changes nothing')
 
-  await use('show', { dashboard: 'good', screen: 'hall' })
+  for (const screen of ['hall', 'bed']) await use('show', { dashboard: 'good', screen })
   await isShown('12:30')
-  const second = await write('good', GOOD.replace('12:30', '12:31'), first)
+  await write('good', GOOD.replace('12:30', '12:31'), first)
   await wait(500)
-  screens[0].reload()
+  for (const screen of screens) screen.reload()
   await wait(1500)
   await isShown('12:30')
   await use('show', { dashboard: 'good', screen: 'hall' })
   await isShown('12:31')
-  assert.ok(second)
-  console.log('ok: a screen keeps its version, also when it loads again, until the newest is shown')
+  screens[1].reload()
+  await wait(1500)
+  await isShown('12:30', screens[1])
+  console.log('ok: each screen keeps its version, also when it loads again, until the newest is shown on it')
 }
 
 app.disableHardwareAcceleration()

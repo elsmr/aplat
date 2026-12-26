@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
+import { names as ICONS } from '../../../kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
 import { readChanges } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
@@ -10,11 +11,11 @@ import type { Look, Samples } from './look.ts'
 import type { Content, Tool } from './mcp.ts'
 
 type Parts = {
-  store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack'>
+  store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack' | 'isBehind'>
   screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, isOnline: boolean } })[]
   actions: Pick<Actions, 'list' | 'call'>
   look: Look
-  /** Shows the newest version of a dashboard on this screen, and on the others that have it. */
+  /** Shows the newest version of a dashboard on this screen. */
   show: (screen: string, dashboard: string) => Promise<unknown>
 }
 
@@ -36,6 +37,16 @@ const parse = (bytes: Buffer | null | undefined): Record<string, unknown> => {
     return {}
   }
 }
+
+const KIT = new URL('../../../kit/', import.meta.url)
+const EXAMPLE = ['dashboard.json', 'index.html', 'sample.json']
+/** What a file of the kit says about itself, and of each export its comment and first line. The code behind it is much longer. */
+const DOCS = /(?:\/\*\*(?:(?!\*\/)[^])*\*\/\n)?export const [^\n]*|\/\*\*(?:(?!\*\/)[^])*\*\/\n(?=import)/g
+
+const inKit = (path: string) => readFile(new URL(path, KIT), 'utf8')
+const examples = async () => (await readdir(new URL('examples/', KIT), { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
+const pictureOf = async (example: string, model: string): Promise<Content> =>
+  ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, KIT))).toString('base64'), mimeType: 'image/png' })
 
 /** The examples with other answers in their place. */
 export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...one }])) })
@@ -95,8 +106,9 @@ const missingIn = async (uses: Record<string, unknown>, samples: Record<string, 
 /** What an agent can do here, in plain words, because an agent reads them. */
 export const openTools = ({ store, screens, actions, look, show }: Parts): readonly Tool[] => {
   const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id)
+  const behindOn = (dashboard: string) => shownOn(dashboard).filter((screen) => store.isBehind(dashboard, screen))
   const why = (dashboard: string, asked: string | undefined, by: string | null) =>
-    ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, isHidden: shownOn(dashboard).length > 0 })
+    ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, keepFor: shownOn(dashboard) })
   const DASHBOARD = { type: 'string', description: 'The id of the dashboard: small letters, digits and dashes, like washing-clock.' } as const
   const ASKED = { type: 'string', description: 'What the person asked for, in one sentence and in their words. It is kept with this version.' } as const
   const VERSION = { type: 'string', description: 'The newest version, that you started from. Leave it out only for a new dashboard.' } as const
@@ -104,8 +116,26 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
   return [
     {
       name: 'start', isReadOnly: true, fields: {},
-      description: 'Read this first: what makes a good page on e-ink, what a page can use, and how to work.',
+      description: 'Read this first: how to work, and what a page can use.',
       run: async () => say(await readFile(new URL('start.md', import.meta.url), 'utf8')),
+    },
+    {
+      name: 'kit', isReadOnly: true, fields: { example: { type: 'string', description: 'The id of one example, to get its files and what it looks like.' } },
+      description: 'What every page is made of: the rules, the blocks with what they take, the style, the icons, and a list of examples. Then give the example that is nearest to what you make.',
+      run: async ({ example }) => {
+        const all = await examples()
+        if (example === undefined) {
+          const [rules, style, ...code] = await Promise.all(['rules.md', 'kit.css', 'blocks.js', 'page.js'].map(inKit))
+          const asked = await Promise.all(all.map(async (id) => json({ example: id, asked: JSON.parse(await inKit(`examples/${id}/dashboard.json`)).ask })))
+          return [
+            ...say(rules), ...say('=== /kit/blocks.js: each comment and the first line behind it', ...code.flatMap((one) => one.match(DOCS) ?? [])),
+            ...say(`=== /kit/kit.css\n${style}`), ...say(`Icons: ${ICONS.join(', ')}`), ...say('Examples:', ...asked),
+          ]
+        }
+        if (!all.includes(example)) throw new Error(`There is no example "${example}", only: ${all.join(', ')}.`)
+        const files = await Promise.all(EXAMPLE.map(async (path) => say(`=== ${path}\n${cut(await inKit(`examples/${example}/${path}`))}`)))
+        return [...files.flat(), ...await Promise.all(['reterminal-e1003', 'trmnl'].map((model) => pictureOf(example, model)))]
+      },
     },
     {
       name: 'screens', isReadOnly: true, fields: {},
@@ -151,8 +181,8 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
       run: async ({ dashboard }) => {
         if (dashboard === undefined) {
           const all = await store.list()
-          return say(...(all.length ? all.map(({ id, version, shown, dashboard, problem }) =>
-            json({ id, name: dashboard?.name, onScreens: shownOn(id), ...(shown !== version && { note: 'Screens still show an older version. The tool show brings the newest.' }), ...(problem && { problem }) })) : ['There are no dashboards yet.']))
+          return say(...(all.length ? all.map(({ id, dashboard, problem }) =>
+            json({ id, name: dashboard?.name, onScreens: shownOn(id), ...(behindOn(id).length && { stillAnOlderVersionOn: behindOn(id) }), ...(problem && { problem }) })) : ['There are no dashboards yet.']))
         }
         const { version, files } = await store.open(dashboard)
         const versions = (await store.versions(dashboard)).slice(0, MOST_VERSIONS)
@@ -210,11 +240,12 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
     },
     {
       name: 'show', isReadOnly: false, required: ['dashboard', 'screen'],
-      description: 'Puts the newest version of a dashboard on a screen in the home, now. People see it, so do this only when they asked for it.',
+      description: 'Puts the newest version of a dashboard on one screen in the home, now. Other screens keep theirs. People see it, so do this only when they asked for it.',
       fields: { dashboard: DASHBOARD, screen: { type: 'string', description: 'The id of the screen.' } },
       run: async ({ dashboard, screen }) => {
         await show(screen, dashboard)
-        return say(`On: ${shownOn(dashboard).join(', ')}.`)
+        const behind = behindOn(dashboard)
+        return say(`"${screen}" shows it now.`, ...(behind.length ? [`Still an older version on: ${behind.join(', ')}.`] : []))
       },
     },
   ]

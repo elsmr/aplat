@@ -121,7 +121,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const connectionsInTurn = oneAtATime()
   const read = (text: string) => readSettings(text, dirname(file))
 
-  /** Who chooses a dashboard for a screen gets the newest version, also on the other screens that show it. */
+  /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
   const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
     if (name === undefined && dashboard === undefined) throw new Error('Give a "name", a "dashboard" or both.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
@@ -133,10 +133,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
     await replace(file, text)
-    const isRevealed = typeof dashboard === 'string' && await store.reveal(dashboard)
-    const behind = isRevealed ? screens.filter((one) => one.state().dashboard === dashboard) : []
+    const isNewer = typeof dashboard === 'string' && await store.reveal(dashboard, id) && screen.state().dashboard === dashboard
     screen.become(next)
-    for (const one of behind) one.reload()
+    if (isNewer) screen.reload()
     return screen.state()
   })
 
@@ -315,8 +314,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return messagesOf(id, asked)
   }
 
-  const list = async () => (await store.list()).map(({ id, version, shown, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, shown, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+  const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')

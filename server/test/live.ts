@@ -179,7 +179,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
     } catch {}
     const form = Object.assign(document.createElement('form'), { action: 'http://${host}/f', method: 'POST' })
     document.body.append(form)
-    const failed = await Promise.all(['http://${host}/g', 'http://two.localhost:${PORT}/index.html', 'http://127.0.0.1:${PORT}/api/screens', 'http://localhost:${PORT}/api/screens'].map((to) => fetch(to, { mode: 'no-cors' }).then(() => 'loaded', () => 'refused')))
+    const failed = await Promise.all(['http://${host}/g', 'http://right.two.localhost:${PORT}/index.html', 'http://127.0.0.1:${PORT}/api/screens', 'http://localhost:${PORT}/api/screens'].map((to) => fetch(to, { mode: 'no-cors' }).then(() => 'loaded', () => 'refused')))
     form.submit()
     setTimeout(() => { location = 'http://${host}/h' }, 200)
     return failed
@@ -187,7 +187,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   assert.deepEqual(await inPage('right', flee), Array(4).fill('refused'))
   await wait(2500)
   assert.equal(heard, 0, 'nothing leaves a dashboard')
-  assert.equal(await inPage('right', 'location.href'), `http://one.localhost:${PORT}/`)
+  assert.equal(await inPage('right', 'location.href'), `http://right.one.localhost:${PORT}/`)
   await pageOf('touched').mainFrame.executeJavaScript(flee).catch(() => {})
   await until('the same page elsewhere does get out', () => heard >= 6)
   await netLog.stopLogging()
@@ -195,7 +195,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   assert.deepEqual([PORT, PAGES].map((port) => names.includes(`from-${port}.invalid`)), [false, true], 'a dashboard looks up no name')
   elsewhere.close()
   calls.close()
-  assert.deepEqual((await Promise.all([command('screens', undefined, { origin: `http://one.localhost:${PORT}` }), command('screens', undefined, { 'sec-fetch-site': 'cross-site' })])).map(({ code }) => code), [404, 404])
+  assert.deepEqual((await Promise.all([command('screens', undefined, { origin: `http://right.one.localhost:${PORT}` }), command('screens', undefined, { 'sec-fetch-site': 'cross-site' })])).map(({ code }) => code), [404, 404])
   console.log(`ok: a dashboard cannot reach another origin, a page without the policy got out ${heard} times`)
 
   const [before, away] = [pageOf('left'), pageOf('right')]

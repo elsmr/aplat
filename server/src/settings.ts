@@ -81,7 +81,7 @@ const readPage = (who: string, { dashboard, url, home = false, deepClean = true,
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
-  need(typeof id === 'string' && /^[a-z0-9-]{1,32}$/.test(id), `Screen ${i + 1} needs an "id" of small letters, digits and dashes.`)
+  need(typeof id === 'string' && /^(?!xn--)[a-z0-9-]{1,32}$/.test(id), `Screen ${i + 1} needs an "id" of small letters, digits and dashes.`)
   need(id !== PRETEND, `The id "${PRETEND}" is taken by the pretend screen.`)
   need(typeof name === 'string' && name, `Screen "${id}" needs a "name".`)
   need(typeof key === 'string' && /^[0-9a-f]{64}$/i.test(key), `Screen "${id}" needs a "key" of 64 hex digits. Make one with: openssl rand -hex 32`)

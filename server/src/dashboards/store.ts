@@ -17,10 +17,10 @@ const OWN_WAY = Object.entries({
 
 /** `asked` is what someone wanted, in their words, and `by` is the agent that did it. */
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null }
-/** `isHidden`: screens that show this dashboard keep the version that they have, until `reveal`. */
-export type Why = { asked?: string | null, by?: string | null, isHidden?: boolean }
-/** `version` is null while it was never saved. `shown` is what screens show. `problem` says why it cannot be shown. */
-export type Listed = { id: string, version: string | null, shown: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
+/** The screens in `keepFor` go on with the version before, until `reveal`. All others show the newest. */
+export type Why = { asked?: string | null, by?: string | null, keepFor?: readonly string[] }
+/** `version` is null while it was never saved. `problem` says why it cannot be shown. */
+export type Listed = { id: string, version: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
 
 /** Someone else was first. */
 export class Outdated extends Error {}
@@ -55,22 +55,23 @@ const whyOf = (line: string): Pick<Version, 'asked' | 'by'> => {
     return { asked: null, by: null }
   }
 }
-const HIDDEN = 'refs/shown/'
+const KEPT = 'refs/shown/'
+const keptBy = (screen: string, name: string) => `${name}/${screen}`
 
 /** All dashboards: a folder for each, in one git repository. Every save is a commit. */
 export const openStore = (root: string) => {
   const inTurn = oneAtATime()
   const here = [`--git-dir=${join(root, '.git')}`, `--work-tree=${root}`, '-C', root]
   const git = (...args: string[]) => run([...here, ...args])
-  /** For each dashboard with newer versions that nobody showed yet, the one that screens keep. In git too, for after a restart. */
+  /** For each dashboard and screen the version that it keeps while there are newer ones. In git too, for after a restart. */
   let kept: ReadonlyMap<string, string> = new Map()
 
   const make = async () => {
     await mkdir(root, { recursive: true })
     if (!await lstat(join(root, '.git')).catch(() => null)) await run(['init', '-q', root])
     if (!await git('rev-parse', '-q', '--verify', 'HEAD').catch(() => '')) await git('commit', '-q', '--allow-empty', '-m', 'Start')
-    const refs = await git('for-each-ref', '--format=%(refname) %(objectname)', HIDDEN)
-    kept = new Map(refs.split('\n').filter(Boolean).map((line) => line.slice(HIDDEN.length).split(' ') as [string, string]))
+    const refs = await git('for-each-ref', '--format=%(refname) %(objectname)', KEPT)
+    kept = new Map(refs.split('\n').filter(Boolean).map((line) => line.slice(KEPT.length).split(' ') as [string, string]))
   }
   const ready = make()
   ready.catch(() => {})
@@ -88,10 +89,10 @@ export const openStore = (root: string) => {
     const file = await find(name, path)
     return file && readFile(file)
   }
-  /** The same of the version that screens show. */
-  const shownFile = async (name: string, path: string) => {
+  /** The same of the version that this screen shows. */
+  const fileOn = (screen: string) => async (name: string, path: string) => {
     await ready
-    const version = kept.get(name)
+    const version = kept.get(keptBy(screen, name))
     if (!version) return newestFile(name, path)
     return path.split('/').some((part) => part.startsWith('.')) ? null : runRaw([...here, 'cat-file', 'blob', `${version}:${name}/${path}`]).catch(() => null)
   }
@@ -130,33 +131,32 @@ export const openStore = (root: string) => {
     if ([self, ...all].some((one) => one?.isSymbolicLink())) throw new Error(`There is a link in the folder of "${name}". Replace it with the file itself.`)
   }
 
-  const keepShown = async (name: string, version: string) => {
-    await git('update-ref', HIDDEN + name, version)
-    kept = new Map([...kept, [name, version]])
+  const keep = async (key: string, version: string) => {
+    await git('update-ref', KEPT + key, version)
+    kept = new Map([...kept, [key, version]])
   }
-  /** From now on screens show the newest version. Whether they did not before. */
-  const reveal = async (name: string) => {
-    if (!kept.has(name)) return false
-    await git('update-ref', '-d', HIDDEN + name)
-    kept = new Map([...kept].filter(([one]) => one !== name))
+  const letGo = async (key: string) => {
+    if (!kept.has(key)) return false
+    await git('update-ref', '-d', KEPT + key)
+    kept = new Map([...kept].filter(([one]) => one !== key))
     return true
   }
 
   /** All or nothing: a dashboard that cannot be shown is never saved. */
-  const change = (name: string, base: unknown, text: string, { asked = null, by = null, isHidden = false }: Why, work: () => Promise<unknown>) => inTurn(async () => {
+  const change = (name: string, base: unknown, text: string, { asked = null, by = null, keepFor = [] }: Why, work: () => Promise<unknown>) => inTurn(async () => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
     if (before !== base) throw new Outdated(`"${name}" was changed after the version that you started from. Look at the newest version first.`)
-    const isFirstHidden = isHidden && before !== null && !kept.has(name)
+    const first = before === null ? [] : keepFor.map((screen) => keptBy(screen, name)).filter((key) => !kept.has(key))
     try {
-      if (isFirstHidden) await keepShown(name, before)
+      for (const key of first) await keep(key, before!)
       await work()
       await read(name)
       if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by ? ['-m', JSON.stringify({ asked, by })] : []), '--', name)
-      if (!isHidden) await reveal(name)
+      if (!keepFor.length) for (const key of kept.keys()) if (key.startsWith(keptBy('', name))) await letGo(key)
     } catch (error) {
-      if (isFirstHidden) await reveal(name)
+      for (const key of first) await letGo(key)
       await git('reset', '-q', '--', name)
       await git('clean', '-fdq', '--', name)
       if (before) await git('checkout', '-q', 'HEAD', '--', name)
@@ -170,12 +170,15 @@ export const openStore = (root: string) => {
     read,
     /** A file for the page itself, null when there is none. */
     file: async (name: string, path: string) => typed(path, await newestFile(name, path)),
-    /** The same as screens show it. */
-    shown: {
-      read: (name: string) => readWith(name, shownFile),
-      file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await shownFile(name, path)) : null),
-    },
-    reveal: (name: string) => inTurn(() => reveal(name)),
+    /** The same as this screen shows it. */
+    on: (screen: string) => ({
+      read: (name: string) => readWith(name, fileOn(screen)),
+      file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await fileOn(screen)(name, path)) : null),
+    }),
+    /** Whether this screen still shows an older version. */
+    isBehind: (name: string, screen: string) => kept.has(keptBy(screen, name)),
+    /** From now on this screen shows the newest version. Whether it did not before. */
+    reveal: (name: string, screen: string) => inTurn(() => letGo(keptBy(screen, name))),
     /** All files of the newest version. */
     open: (name: string) => inTurn(async () => {
       await known(name)
@@ -190,8 +193,7 @@ export const openStore = (root: string) => {
       const folders = (await readdir(root, { withFileTypes: true })).filter((one) => one.isDirectory() && isDashboard(one.name))
       return Promise.all(folders.map(async ({ name: id }) => {
         const version = await newest(id)
-        const versions = { id, version, shown: kept.get(id) ?? version }
-        return read(id).then((dashboard) => ({ ...versions, dashboard, problem: null }), ({ message }) => ({ ...versions, dashboard: null, problem: message }))
+        return read(id).then((dashboard) => ({ id, version, dashboard, problem: null }), ({ message }) => ({ id, version, dashboard: null, problem: message }))
       }))
     }),
     /** The newest first. */

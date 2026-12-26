@@ -88,7 +88,7 @@ It never gets more than it asks for, than you give it here, or than the thing ha
 
 The messages of its screen are a right too. A dashboard asks for them with `"messages": ["read", "seen"]` next to its `needs`: to read and open them, and to close them. What you allow is in `messages`, see there.
 
-Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
+Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. That is the newest version. `http://hall.kitchen.localhost:4180/` is what the screen `hall` shows. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
 
 These commands work only on the computer that runs the server. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
 
@@ -97,7 +97,7 @@ These commands work only on the computer that runs the server. They answer with 
 | `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `shown`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
@@ -108,8 +108,8 @@ What you change in the folder yourself is kept as a version of its own at the ne
 
 The server speaks MCP at `http://127.0.0.1:4180/mcp`, only on the computer that runs it. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
 
-- The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first.
-- **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command, or saving it that way, shows the newest version too. `shown` in `GET /api/dashboards` is what screens show, `version` is the newest.
+- The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
+- **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
 - While an agent looks or tries, nothing in your home changes.
 
