@@ -1,0 +1,6 @@
+{
+  "name": "Out the door",
+  "about": "Everyone's morning, counting down to the bus. After nine it shows the house.",
+  "ask": "Before school: who has to be where, what to wear for the rain, and how long until we leave. After nine, show the house instead.",
+  "uses": { "ha": ["calendar", "states"], "bvg": ["request"], "open-meteo": ["request"] }
+}

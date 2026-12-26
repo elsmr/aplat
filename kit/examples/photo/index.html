@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>On this day</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { padding: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr) } main > * { grid-area: 1 / 1 }
+.where { position: relative; align-self: end; justify-self: start; margin: var(--edge); background: #fff; border-radius: var(--round); padding: calc(4 * var(--mm)) calc(6 * var(--mm)) }
+/* A wide photo on an upright screen would lose its sides, so it hangs above its name. */
+[data-shape=tall] main { grid-template: minmax(0, 62%) minmax(0, 1fr) / minmax(0, 1fr); gap: 0 } [data-shape=tall] .where { grid-area: 2 / 1; align-self: center; margin: 0; padding: 0 var(--edge) }
+</style>
+<main></main>
+<script type="module">
+import { clockOf, dateOf, dayOf, html, momentOf, page, picture, strengthOf } from '/kit/blocks.js'
+
+/** Of so many photos it looks which one does best in ink. */
+const MOST = 6
+
+/** How strong a photo is in black and white, by its address. */
+let strengths = {}
+
+const yearsOf = (memories, now) => (memories ?? []).filter(({ data }) => data.year < now.getFullYear())
+const photosOf = (memories, now) => yearsOf(memories, now).flatMap(({ assets }) => assets.filter(({ type }) => type === 'IMAGE').slice(0, 2)).slice(0, MOST)
+/** Of those that are there, once each was looked at. */
+const strongest = (photos, all) => photos.map((photo, i) => ({ ...photo, src: all[`photo${i}`].answer })).filter(({ src }) => src in strengths).toSorted((a, b) => strengths[b.src] - strengths[a.src])[0]
+const get = (path, query) => ['immich', 'request', { method: 'GET', path, query }, 3600]
+
+const { again } = await page({
+  asks: (all) => {
+    const photos = photosOf(all.memories.answer, all.now)
+    const best = strongest(photos, all)
+    return {
+      memories: get('/memories', { type: 'on_this_day', for: `${dayOf(all.now)}T00:00:00.000Z` }),
+      ...Object.fromEntries(photos.map(({ id }, i) => [`photo${i}`, get(`/assets/${id}/thumbnail`, { size: 'preview' })])),
+      details: best && get(`/assets/${best.id}`),
+    }
+  },
+  draw: (all) => {
+    const { memories, details, now } = all
+    const photos = photosOf(memories.answer, now)
+    for (const src of photos.map((_, i) => all[`photo${i}`].answer)) {
+      if (src && !(src in strengths)) strengthOf(src).catch(() => 0).then((strength) => { strengths = { ...strengths, [src]: strength }; again() })
+    }
+    const best = strongest(photos, all)
+    const { city, state, country } = details.answer?.exifInfo ?? {}
+    if (memories.answer && !photos.length) return html`<section class="where"><h1>No photo of this day yet</h1><p>${dateOf(now)}</p></section>`
+    return html`${picture({ from: memories, src: best?.src, alt: 'The photo is on its way' })}
+      ${best && html`<section class="where"><h1>${[city ?? state, country].filter(Boolean).join(', ') || 'On this day'}</h1><p>${dateOf(best.localDateTime)} ${momentOf(best.localDateTime).getFullYear()}, ${clockOf(best.localDateTime)}</p></section>`}`
+  },
+})
+</script>
+</html>

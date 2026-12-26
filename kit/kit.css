@@ -1,0 +1,88 @@
+/*
+ * Pages for e-ink. Black on white, thin lines, much space, one thing that leads.
+ * All sizes start from a millimetre, which `page` sets from the screen, so a page reads the same on any of them.
+ */
+@font-face { font-family: Inter; src: url(fonts/inter-latin-wght-normal.woff2); font-weight: 100 900 }
+
+:root {
+  --mm: 3.78px;
+  /* From how many metres people read it. The normal text follows, and all other sizes follow the text. */
+  --metres: .65;
+  --text: calc(var(--metres) * 8.4 * var(--mm));
+  --line: max(2px, round(.34 * var(--mm), 1px));
+  --edge: 7vmin;
+  --gap: calc(5 * var(--mm));
+  --round: calc(3 * var(--mm));
+  --touch: calc(14 * var(--mm));
+}
+
+*, ::before, ::after { margin: 0; padding: 0; box-sizing: border-box }
+ul, ol { list-style: none }
+body { background: #fff; color: #000; overflow: hidden; user-select: none; font: 500 var(--text)/1.24 Inter, sans-serif; letter-spacing: -.012em }
+/* Every digit as wide as the next, so that a new minute changes only the digits that differ. */
+.value, time, .hours { font-variant-numeric: tabular-nums }
+/* The page itself. Give it `grid-template` in the page, with `minmax(0, 1fr)` for what may shrink. */
+main { display: grid; gap: var(--gap); height: 100vh; padding: var(--edge); overflow: hidden }
+main > *, .list, .timeline { min-width: 0; min-height: 0 }
+
+/* Four sizes: small, text, title and the number that leads. */
+small, .small { font-size: .76em; font-weight: 500; letter-spacing: 0 }
+b, h2, strong { font-weight: 650 }
+h1 { font-size: 2em; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; margin-left: -.03em }
+h2 { font-size: 1em; padding-bottom: .4em; border-bottom: var(--line) solid }
+[data-shape=low] h1, [data-shape=tall] h1 { font-size: 1.75em }
+/* What someone else wrote can be long. */
+h1, .notice strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
+h1 { padding-bottom: .1em; margin-bottom: -.1em; max-height: 2.26em }
+
+.icon { width: 1.25em; height: 1.25em; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.black { background: #000; color: #fff; border-radius: var(--round); padding: calc(5 * var(--mm)) calc(6 * var(--mm)) }
+/* While its answer is on its way. */
+.black:has(> :only-child:empty) { visibility: hidden }
+.old, .lost { display: flex; align-items: center; gap: .4em } .old { font-size: calc(.76 * var(--text)); line-height: 1.2; margin-top: .5em; white-space: nowrap }
+
+.number { display: flex; flex-direction: column } .number > p { line-height: 1.2 }
+.number .value { line-height: .95 } .number strong { font-size: 3.4em; letter-spacing: -.05em; margin-left: -.04em; white-space: nowrap } .number strong small { font-size: .5em; font-weight: 650; letter-spacing: -.02em; margin-left: .15em }
+.giant { height: 100%; text-align: center } .giant .value { flex: 1; min-height: 0; container-type: size; display: grid; place-content: center } .giant strong { font-size: min(104cqh, 97cqw / var(--ems)); font-weight: 600; margin: 0 }
+.giant > p:not(.old, .lost) { font-size: 1.3em } .giant .old { justify-content: center }
+
+.list, .timeline { display: flex; flex-direction: column } .list ul, .timeline ol { flex: 0 1 auto; min-height: 0; overflow: hidden }
+.row { display: flex; align-items: center; gap: .55em; width: 100%; padding: .32em 0 } .row > span { flex: 1; min-width: 0 } .row small, .timeline small { display: block; line-height: 1.25 }
+.row > span, .timeline li > span { overflow: hidden; overflow-wrap: anywhere }
+.tick { flex: none; width: 1.1em; height: 1.1em; border: var(--line) solid; border-radius: .26em; display: grid; place-items: center } .tick .icon { width: .9em; height: .9em; stroke-width: 3 }
+.done { text-decoration: line-through; text-decoration-thickness: var(--line) }
+.list .more, .days .more { font-weight: 650; padding: .32em 0 }
+
+.timeline li { display: grid; grid-template-columns: 2.7em auto minmax(0, 1fr); gap: 0 .6em; padding-bottom: .62em; position: relative } .timeline li:last-child { padding-bottom: 0 }
+.timeline time { font-weight: 650 } .timeline i { width: .62em; height: .62em; margin-top: .31em; border: var(--line) solid; border-radius: 50%; background: #fff; position: relative; z-index: 1 } .timeline .past i { background: #000 }
+.timeline li:not(:last-child)::after { content: ''; position: absolute; left: calc(2.7em + .6em + .31em - var(--line) / 2); top: .6em; bottom: -.4em; width: var(--line); background: #000 }
+.timeline .more { display: block; padding-left: 4.52em; font-weight: 650 }
+
+.days { display: flex; flex-direction: column; min-height: 0; font-size: .82em; line-height: 1.2 } .days b { font-weight: 650 }
+.table { flex: 1; min-height: 0; font-size: .93em; display: grid; grid-template: auto repeat(var(--rows), minmax(0, 1fr)) / calc(17 * var(--mm)) repeat(var(--days), minmax(0, 1fr)) } .table > * { border-top: var(--line) solid; padding: .5em .3em .4em .4em; min-width: 0; min-height: 0 } .table > b:not(.day) { padding-left: 0 }
+.table ul { overflow: hidden; overflow-wrap: anywhere } .table li + li { margin-top: .4em } .table small { display: block; font-size: 1em } .table .day, .table > :first-child { border: 0 } .table .day.today { border-radius: .4em .4em 0 0 }
+.day.today { background: #000; color: #fff } .table ul.today { border-inline: var(--line) solid } .table .last.today { border-bottom: var(--line) solid }
+.days ol { flex: 0 1 auto; min-height: 0; overflow: hidden } .days ol li { display: grid; grid-template-columns: 3.9em minmax(0, 1fr); align-items: start; gap: .6em; border-top: var(--line) solid; padding: .4em 0 .5em } .days ol .day { justify-self: start; white-space: nowrap } .days ol .today { border-radius: .3em; padding: 0 .3em; margin-left: -.05em } .days ol .more { display: block }
+
+.chart { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; height: 100% } .chart .old { margin: 0 }
+.keys { display: flex; flex-wrap: wrap; gap: 0 1.4em; font-size: .82em; margin-bottom: .5em } .keys span { display: flex; align-items: center; gap: .45em } .keys i { width: 1.1em; height: .8em } .keys .area { background: #000 } .keys .line { height: calc(1.6 * var(--line)); background: #000 } .keys .bar { border: var(--line) solid }
+.plot { position: relative; min-height: 0; border-bottom: var(--line) solid; background: #fff; isolation: isolate } .plot svg { position: absolute; inset: 0; width: 100%; height: 100% } .plot path, .plot rect { vector-effect: non-scaling-stroke; stroke-width: var(--line) }
+.plot .area { fill: #000 } .plot .line { fill: none; stroke: #fff; stroke-width: calc(1.6 * var(--line)); stroke-linejoin: round; mix-blend-mode: difference } .plot rect { fill: #fff; stroke: #000 } .plot rect.on { fill: #000 }
+.plot .now { position: absolute; top: 0; bottom: 0; border-left: var(--line) dashed } .plot .now::before { content: 'now'; position: absolute; top: 0; left: .4em; font-style: normal; font-size: .82em; line-height: 1 }
+.hours { position: relative; height: 1.3em; font-size: .82em; margin-top: .3em } .hours span { position: absolute; transform: translateX(-50%) } .hours span:first-child { transform: none } .hours span:last-child { transform: translateX(-100%) }
+
+.picture { position: relative; min-height: 0; height: 100% } .picture .old { position: absolute; inset: calc(2 * var(--mm)) auto auto calc(2 * var(--mm)); margin: 0; background: #fff; border-radius: var(--round); padding: .3em .6em } .picture .lost { padding: var(--edge) } .picture figure { position: relative; width: 100%; height: 100%; overflow: hidden } .picture canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated }
+.picture .gone { border: var(--line) solid; display: grid; place-items: center; text-align: center; padding: .5em } .picture .gone::after { content: attr(data-alt) } .picture .gone canvas { display: none }
+
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1em } .notice > .icon { width: 2.6em; height: 2.6em } .notice > div { flex: 1; min-width: 0 } .notice strong { font-size: 1.6em; line-height: 1.12; letter-spacing: -.025em; padding-bottom: .06em; max-height: 2.3em }
+.notice.quiet { gap: 0 .6em } .notice.quiet > div { display: flex; flex-wrap: wrap; gap: 0 .4em } .notice.quiet > .icon { width: 1.5em; height: 1.5em } .notice.quiet strong { font-size: 1em; letter-spacing: -.012em; line-height: 1.24 }
+.notice > .old { width: 100% }
+
+button { font: inherit; color: inherit; letter-spacing: inherit; background: none; border: 0; text-align: left; cursor: pointer }
+button:not(.row) { min-height: var(--touch); padding: 0 1.2em; border: var(--line) solid; border-radius: calc(var(--touch) / 2); font-weight: 650; display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap }
+button.main { background: #000; color: #fff; border-color: #000 } .black button:not(.row) { background: #fff; color: #000; border-color: #fff }
+button.row { min-height: calc(12.5 * var(--mm)) }
+/* Seen at once, and as long as it is being done. A black one turns white. */
+button:not(.main):is(:active, [aria-busy=true]), button:not(.row)[aria-pressed=true] { background: #000; color: #fff } button.main:is(:active, [aria-busy=true]) { background: #fff; color: #000 } .black button:not(.row):is(:active, [aria-busy=true]) { background: #000; color: #fff }
+
+.failed { position: fixed; inset: auto 0 0; display: flex; align-items: center; gap: .6em; padding: .45em var(--edge); background: #fff; border-top: calc(2 * var(--line)) solid; font-weight: 650 }

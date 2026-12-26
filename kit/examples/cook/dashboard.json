@@ -1,0 +1,6 @@
+{
+  "name": "Dinner in time",
+  "about": "Tonight's recipe step by step, counted back from when it has to be ready.",
+  "ask": "Tonight's recipe step by step, timed so it is ready at 18:30. Cross off what we have at home, and put the rest on the shopping list.",
+  "uses": { "norish": ["get_planned_recipes", "get_recipe", "list_groceries", "set_grocery_done", "add_grocery"] }
+}

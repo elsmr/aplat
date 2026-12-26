@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Only when it matters</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+/* Read from the other side of the kitchen. */
+:root { --metres: 1 } [data-shape=low] { --metres: .85 } [data-shape=tall] { --metres: .8 } [data-shape=tall] .number > p { font-size: 1em }
+main { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; gap: 0 } .number { padding: var(--edge) var(--edge) calc(var(--edge) * .8) }
+.notice { border-radius: 0; padding: calc(var(--edge) * .8) var(--edge) } [data-shape=tall] .notice { display: grid; gap: .5em; padding-bottom: var(--edge) }
+</style>
+<main></main>
+<script type="module">
+import { clockOf, dateOf, dayOf, html, notice, number, page, screen } from '/kit/blocks.js'
+
+/** What they are called in this home. The washing machine says `complete` when it is done, its door is `on` while it is open. */
+const WASHER = 'sensor.washing_machine_state'
+const WASHER_DOOR = 'binary_sensor.washing_machine_door'
+const DOORS = ['binary_sensor.front_door', 'binary_sensor.garden_door']
+const BINS = 'calendar.bins'
+const isNight = (now) => now.getHours() >= 22 || now.getHours() < 6
+
+/** What needs someone, the most urgent first. */
+const needs = (states, bins, now) => {
+  const of = (id) => states?.find(({ entity_id }) => entity_id === id)
+  const nameOf = ({ attributes }) => attributes.friendly_name
+  const [washer, door] = [of(WASHER), of(WASHER_DOOR)]
+  const open = isNight(now) ? DOORS.map(of).filter((one) => one?.state === 'on') : []
+  const tomorrow = now.getHours() >= 17 ? bins?.[BINS]?.filter(({ start }) => start.slice(0, 10) === dayOf(now, 1)) ?? [] : []
+  return [
+    ...open.map((one) => ({ sign: 'door-open', title: `${nameOf(one)} is open`, text: `Since ${clockOf(one.last_changed)}` })),
+    ...tomorrow.map(({ summary }) => ({ sign: 'trash-2', title: `${summary} out tonight`, text: 'They come early in the morning' })),
+    washer?.state === 'complete' && !(new Date(door?.last_changed) > new Date(washer.last_changed)) && { sign: 'washing-machine', title: 'The washing is done', text: `Since ${clockOf(washer.last_changed)}` },
+  ].filter(Boolean)
+}
+
+page({
+  asks: () => ({
+    states: ['ha', 'states', { ids: [WASHER, WASHER_DOOR, ...DOORS] }, 60],
+    bins: ['ha', 'calendar', { ids: [BINS] }, 3600],
+  }),
+  draw: ({ states, bins, now }) => {
+    const [day, ...date] = dateOf(now).split(' ')
+    const [first, ...others] = needs(states.answer, bins.answer, now)
+    return html`
+      ${number(screen.isLive ? { value: clockOf(now), after: dateOf(now), isGiant: true } : { value: day, after: date.join(' '), isGiant: true })}
+      ${notice({ from: states, ...first, text: others.length ? `Also: ${others.map(({ title }) => title.charAt(0).toLowerCase() + title.slice(1)).join(', ')}` : first?.text })}`
+  },
+})
+</script>
+</html>

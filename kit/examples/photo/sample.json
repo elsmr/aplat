@@ -1,0 +1,39 @@
+{
+  "at": "2026-12-25T09:00",
+  "immich": {
+    "request /memories": [
+      {
+        "id": "m1",
+        "type": "on_this_day",
+        "data": {"year":2019},
+        "memoryAt": "2019-12-25",
+        "assets": [{"id":"reine","type":"IMAGE","originalFileName":"reine.jpg","localDateTime":"2019-12-25T21:10","fileCreatedAt":"2019-12-25T21:10"}]
+      },
+      {
+        "id": "m2",
+        "type": "on_this_day",
+        "data": {"year":2016},
+        "memoryAt": "2016-12-25",
+        "assets": [{"id":"aurora","type":"IMAGE","originalFileName":"aurora.jpg","localDateTime":"2016-12-25T11:32","fileCreatedAt":"2016-12-25T11:32"}]
+      }
+    ],
+    "request /assets/reine/thumbnail": "photos/reine.jpg",
+    "request /assets/aurora/thumbnail": "photos/aurora.jpg",
+    "request /assets/reine": {
+      "id": "reine",
+      "type": "IMAGE",
+      "originalFileName": "reine.jpg",
+      "localDateTime": "2019-12-25T21:10",
+      "fileCreatedAt": "2019-12-25T21:10",
+      "exifInfo": {"city":"Reine","state":"Nordland","country":"Norway","dateTimeOriginal":"2019-12-25T21:10"}
+    },
+    "request /assets/aurora": {
+      "id": "aurora",
+      "type": "IMAGE",
+      "originalFileName": "aurora.jpg",
+      "localDateTime": "2016-12-25T11:32",
+      "fileCreatedAt": "2016-12-25T11:32",
+      "exifInfo": {"city":null,"state":"Nordland","country":"Norway","dateTimeOriginal":"2016-12-25T11:32"}
+    }
+  }
+}

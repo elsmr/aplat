@@ -1,0 +1,46 @@
+{
+  "at": "2026-12-25T10:20",
+  "ha": {
+    "calendar": {
+      "calendar.noor": [
+        {"summary":"Swimming","start":"2026-12-26T10:00","end":"2026-12-26T11:00"},
+        {"summary":"Piano","start":"2026-12-28T16:30","end":"2026-12-28T17:00"},
+        {"summary":"Dentist","start":"2026-12-30T09:10","end":"2026-12-30T09:40"},
+        {"summary":"Sleepover","start":"2026-12-31","end":"2026-12-31"}
+      ],
+      "calendar.sam": [
+        {"summary":"Football","start":"2026-12-25T13:30","end":"2026-12-25T15:00"},
+        {"summary":"Grandma","start":"2026-12-27","end":"2026-12-28"},
+        {"summary":"Library","start":"2026-12-29T15:00","end":"2026-12-29T16:00"},
+        {"summary":"Party","start":"2026-12-31T19:00","end":"2026-12-31T23:00"}
+      ],
+      "calendar.you": [
+        {"summary":"Bread","start":"2026-12-25T16:00","end":"2026-12-25T16:15"},
+        {"summary":"Lunch","start":"2026-12-27T12:30","end":"2026-12-27T14:00"},
+        {"summary":"Haircut","start":"2026-12-29T17:30","end":"2026-12-29T18:00"},
+        {"summary":"Day off","start":"2026-12-31","end":"2026-12-31"}
+      ],
+      "calendar.birthdays": [{"summary":"Mia turns 7","start":"2026-12-27","end":"2026-12-28"}],
+      "calendar.who_cooks": [
+        {"summary":"You","start":"2026-12-25","end":"2026-12-26"},
+        {"summary":"Noor","start":"2026-12-26","end":"2026-12-27"},
+        {"summary":"Grandma","start":"2026-12-27","end":"2026-12-28"},
+        {"summary":"Sam","start":"2026-12-28","end":"2026-12-29"},
+        {"summary":"You","start":"2026-12-29","end":"2026-12-30"},
+        {"summary":"Nobody","start":"2026-12-30","end":"2026-12-31"},
+        {"summary":"All of us","start":"2026-12-31","end":"2026-12-31"}
+      ]
+    }
+  },
+  "norish": {
+    "get_planned_recipes": [
+      {"id":"p25","date":"2026-12-25","slot":"Dinner","itemType":"recipe","recipeId":"r25","title":null,"recipeName":"Risotto","recipeImage":null,"servings":6,"calories":null},
+      {"id":"p26","date":"2026-12-26","slot":"Dinner","itemType":"recipe","recipeId":"r26","title":null,"recipeName":"Pancakes","recipeImage":null,"servings":6,"calories":null},
+      {"id":"p27","date":"2026-12-27","slot":"Dinner","itemType":"recipe","recipeId":"r27","title":null,"recipeName":"Roast","recipeImage":null,"servings":6,"calories":null},
+      {"id":"p28","date":"2026-12-28","slot":"Dinner","itemType":"recipe","recipeId":"r28","title":null,"recipeName":"Leek soup","recipeImage":null,"servings":6,"calories":null},
+      {"id":"p29","date":"2026-12-29","slot":"Dinner","itemType":"recipe","recipeId":"r29","title":null,"recipeName":"Curry","recipeImage":null,"servings":6,"calories":null},
+      {"id":"p30","date":"2026-12-30","slot":"Dinner","itemType":"note","recipeId":null,"title":"Takeaway","recipeName":null,"recipeImage":null,"servings":6,"calories":null},
+      {"id":"p31","date":"2026-12-31","slot":"Dinner","itemType":"recipe","recipeId":"r31","title":null,"recipeName":"Fondue","recipeImage":null,"servings":6,"calories":null}
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Film night</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) } header { display: flex; justify-content: space-between; align-items: baseline }
+.reel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(7 * var(--mm)); min-height: 0 } .reel li { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: calc(3 * var(--mm)); min-height: 0 }
+.reel h2 { border: 0; padding: 0; font-size: 1.2em; line-height: 1.15 } .reel button { width: 100%; margin-top: calc(3 * var(--mm)) }
+[data-shape=low] main { gap: calc(3 * var(--mm)) } [data-shape=low] .reel { gap: calc(6 * var(--mm)) } [data-shape=low] .reel p { font-size: .9em } [data-shape=low] .reel li { gap: calc(2 * var(--mm)) }
+[data-shape=tall] main { gap: calc(4 * var(--mm)) } [data-shape=tall] .reel { grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr); gap: calc(4 * var(--mm)) } [data-shape=tall] .reel li { grid-template: minmax(0, 1fr) / calc(26 * var(--mm)) minmax(0, 1fr); align-items: center; gap: calc(5 * var(--mm)) }
+</style>
+<main></main>
+<script type="module">
+import { button, call, html, list, page, picture, plural } from '/kit/blocks.js'
+
+/** The television as Home Assistant knows it, and the scene that dims the lights. */
+const [TV, SCENE] = ['remote.living_room_tv', 'scene.tv']
+const MOST = 3
+const NEW = 7 * 24 * 3_600_000
+
+const lengthOf = (minutes) => (!minutes ? '' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`)
+/** What came in this week, the newest first. */
+const newest = (downloads, library, now) => downloads.rows.filter(({ state, updatedAt }) => state === 'done' && now - new Date(updatedAt) < NEW)
+  .toSorted((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+  .flatMap(({ imdbId, episodeKey }) => {
+    const { item } = library.rows.find((one) => one.imdbId === imdbId) ?? {}
+    const episode = Number(/E(\d+)/.exec(episodeKey)?.[1])
+    return item ? [{ title: item.title, poster: item.poster, link: `${imdbId}/${episodeKey ?? 'movie'}`, isEpisode: episodeKey !== null, about: [episode ? `Episode ${episode}` : episodeKey ?? 'Film', lengthOf(item.runtimeMin)].filter(Boolean).join(', ') }] : []
+  })
+
+page({
+  asks: () => ({
+    downloads: ['skoop', 'list_downloads', { limit: 100 }, 600],
+    library: ['skoop', 'list_library', { limit: 500 }, 600],
+  }),
+  draw: ({ downloads, library, now }) => {
+    const all = downloads.answer && library.answer ? newest(downloads.answer, library.answer, now) : []
+    const episodes = all.filter(({ isEpisode }) => isEpisode).length
+    return html`
+      <header><h1>Tonight</h1><p>${episodes > 0 && plural(episodes, 'new episode')}</p></header>
+      ${all.length ? html`<ul class="reel">${all.slice(0, MOST).map(({ title, poster, link, about }) => html`<li>${picture({ from: [downloads, library], src: poster, alt: title })}
+        <div><h2>${title}</h2><p>${about}</p>${button({ text: 'Play', sign: 'play', does: 'play', value: link, isMain: true })}</div></li>`)}</ul>` : list({ from: [downloads, library], empty: 'Nothing new this week' })}`
+  },
+  does: {
+    play: async (link) => {
+      await call('ha', 'call_service', { domain: 'scene', service: 'turn_on', target: { entity_id: SCENE } })
+      await call('ha', 'call_service', { domain: 'remote', service: 'turn_on', target: { entity_id: TV }, data: { activity: `skoop://play/${link}` } })
+    },
+  },
+})
+</script>
+</html>

@@ -79,6 +79,13 @@ const ONLY_ITSELF = {
   'x-content-type-options': 'nosniff',
 }
 
+/** The blocks for pages, under `/kit/` of every dashboard. Null for anything else, and for what is not a plain name. */
+const readKit = async (path: string) => {
+  const name = path.match(/^kit\/((fonts\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const bytes = name && await readFile(new URL(`../../kit/${name}`, import.meta.url)).catch(() => null)
+  return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
+}
+
 /** The page to manage all screens. Each of its places is the same file. Null for any other address. */
 const readManager = async (address: string) => {
   const name = /^\/(dashboards|connections|(dashboards|screens|connections(\/add)?)\/[a-z0-9-]+)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
@@ -493,7 +500,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       if (isDashboard(dashboard) && [undefined, NEWEST].includes(which) && !rest.length && isLocal(request, port, [hostOf(name)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
-        const found = isRefused ? null : await (which ? store : store.shown).file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
+        const found = isRefused ? null : await readKit(path) ?? await (which ? store : store.shown).file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
       }
       if (isLocal(request, port, [hostOf(COVER)])) {

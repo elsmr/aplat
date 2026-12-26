@@ -1,0 +1,6 @@
+{
+  "name": "Sun and power",
+  "about": "What the roof makes against what the house uses, and the cheapest hours tonight.",
+  "ask": "What the roof makes against what the house uses, over the day. Then the cheapest two hours tonight for the dishwasher and the car.",
+  "uses": { "ha": ["history"], "awattar": ["request"] }
+}

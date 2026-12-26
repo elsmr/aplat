@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sun and power</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) } .nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap) }
+[data-shape=low] main { gap: calc(3 * var(--mm)) } [data-shape=low] .number strong { font-size: 2.3em } [data-shape=tall] .number strong { font-size: 2.3em }
+</style>
+<main></main>
+<script type="module">
+import { chart, clockOf, dayOf, html, momentOf, notice, number, page, screen } from '/kit/blocks.js'
+
+/** In watts. */
+const [ROOF, HOUSE] = ['sensor.solar_power', 'sensor.house_power']
+const [HOUR, TEN_MINUTES] = [3_600_000, 600_000]
+/** Tonight, for what can wait. The dishwasher needs two hours, the car takes the rest of the cheap ones. */
+const NIGHT = { from: 20, to: 6 }
+const CHEAP_HOURS = 2
+
+const at = (now, later, hour) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + later, hour)
+/** Home Assistant writes every change. Averages of ten minutes make a calm line. */
+const calm = (changes = []) => Object.entries(Object.groupBy(changes.filter(({ state }) => Number.isFinite(parseFloat(state))), ({ last_changed }) => Math.floor(momentOf(last_changed) / TEN_MINUTES) * TEN_MINUTES))
+  .map(([moment, some]) => ({ at: new Date(Number(moment)), value: some.reduce((sum, { state }) => sum + Number(state), 0) / some.length }))
+const hoursOf = (answer) => (answer?.data ?? []).map(({ start_timestamp, marketprice }) => ({ at: new Date(start_timestamp), value: marketprice }))
+const cheapest = (hours) => hours.map((_, i) => hours.slice(i, i + CHEAP_HOURS)).filter((some) => some.length === CHEAP_HOURS)
+  .toSorted((a, b) => a.reduce((sum, { value }) => sum + value, 0) - b.reduce((sum, { value }) => sum + value, 0))[0] ?? []
+const kilowatts = (points) => (points.length ? (points.at(-1).value / 1000).toFixed(1) : null)
+
+page({
+  asks: ({ now }) => ({
+    power: ['ha', 'history', { ids: [ROOF, HOUSE], start: `${dayOf(now)}T00:00:00` }, 300],
+    prices: ['awattar', 'request', { method: 'GET', path: '/v1/marketdata', query: { start: at(now, 0, 0).getTime(), end: at(now, 1, NIGHT.to).getTime() } }, 1800],
+  }),
+  draw: ({ power, prices, now }) => {
+    const [roof, house] = [ROOF, HOUSE].map((id) => calm(power.answer?.[id]))
+    const coming = hoursOf(prices.answer).filter((hour) => hour.at.getTime() + HOUR > now)
+    const best = cheapest(coming.filter((hour) => hour.at >= at(now, 0, NIGHT.from)))
+    const until = best.length && new Date(best.at(-1).at.getTime() + HOUR)
+    return html`
+      <section class="nums">${number({ from: power, value: kilowatts(roof), unit: 'kW', after: 'from the roof' })}${number({ from: power, value: kilowatts(house), unit: 'kW', after: 'used at home' })}</section>
+      ${chart({ from: [power, prices], start: at(now, 0, screen.shape === 'tall' ? 6 : 0), end: at(now, 1, NIGHT.to), now,
+        area: { name: 'Roof', points: roof }, line: { name: 'House', points: house },
+        bars: { name: 'Price', items: coming.map((hour) => ({ ...hour, isOn: best.some((one) => one.at.getTime() === hour.at.getTime()) })) } })}
+      ${notice({ from: prices, isQuiet: true, sign: 'zap', ...(best.length ? { title: `Cheapest ${clockOf(best[0].at)} to ${clockOf(until)}`, text: 'for dishwasher and car' } : { title: 'The prices for tonight come in the afternoon' }) })}`
+  },
+})
+</script>
+</html>
