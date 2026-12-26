@@ -1,7 +1,7 @@
 use heapless::Vec;
 use it8951::Area;
 
-use crate::{Battery, Contact, Hand, Nonce, Proof, VERSION};
+use crate::{Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict};
 
 /// A hello with two texts of 64 bytes.
 pub const MAX_TO_SERVER: usize = 200;
@@ -33,9 +33,11 @@ pub enum ToServer<'a> {
     },
     /// Part of the memory of the display chip; the pixels follow in the same message.
     Read(Area),
-    /// Goes in a pong, because servers that do not know a message close the connection, and take any
-    /// pong for a sign of life.
     Battery(Battery),
+    /// The part of the offered firmware that starts here. Its size means that all of it is there,
+    /// whole, and starts now.
+    Wants(u32),
+    Update(Verdict),
 }
 
 impl ToServer<'_> {
@@ -92,6 +94,8 @@ impl ToServer<'_> {
             Self::Battery(Battery { power, millivolts }) => {
                 join(&[&[12, power as u8], &millivolts.to_le_bytes()])
             }
+            Self::Wants(at) => join(&[&[15], &at.to_le_bytes()]),
+            Self::Update(verdict) => join(&[&[16, verdict as u8]]),
         }
     }
 }
@@ -123,7 +127,7 @@ mod tests {
             .to_bytes()
         };
         let bytes = hello("hall").unwrap();
-        assert_eq!(bytes[..15], *b"\x02\x03\x07\0\0\0\x04hall\x030.1");
+        assert_eq!(bytes[..15], *b"\x02\x04\x07\0\0\0\x04hall\x030.1");
         assert_eq!(bytes[15..], [[7; 32], [8; 32]].concat());
         assert!(hello(&"x".repeat(64)).is_some());
         assert_eq!(hello(&"x".repeat(300)), None);
@@ -137,6 +141,8 @@ mod tests {
         let battery = |power, millivolts| bytes(ToServer::Battery(Battery { power, millivolts }));
         assert_eq!(battery(Power::Charging, 4012), [12, 3, 172, 15]);
         assert_eq!(battery(Power::NoBattery, 0), [12, 0, 0, 0]);
+        assert_eq!(bytes(ToServer::Wants(4096)), [15, 0, 16, 0, 0]);
+        assert_eq!(bytes(ToServer::Update(Verdict::NotWritten)), [16, 7]);
         assert_eq!(
             bytes(ToServer::Status {
                 uptime_s: 1,
