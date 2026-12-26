@@ -7,8 +7,7 @@ import type { Connection, News, Post, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }
-/** `isLocked` when the owner wrote that nothing may change. Without a word, `mayChange` is false and only counts for things. */
-export type ThingsSettings = { connections: ReadonlyMap<string, Configured>, allowed: Allowed, mayChange: boolean, isLocked?: boolean }
+export type ThingsSettings = { connections: ReadonlyMap<string, Configured>, allowed: Allowed, mayChange: boolean }
 
 /** At most 5 changes a second for each thing. */
 const BETWEEN_CHANGES = 200

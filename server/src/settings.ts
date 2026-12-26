@@ -96,11 +96,10 @@ const readConnection = (name: string, settings: Record<string, unknown>, folder:
   }
 }
 
-const readThings = ({ connections = {}, things = {}, mayChange: written }: Record<string, unknown>, folder: string): ThingsSettings => {
-  const mayChange = written ?? false
+const readThings = ({ connections = {}, things = {}, mayChange = false }: Record<string, unknown>, folder: string): ThingsSettings => {
   need(typeof mayChange === 'boolean', '"mayChange" must be true or false.')
   const known = new Map(Object.entries(Object(connections)).map(([name, one]) => [name, readConnection(name, Object(one), folder)]))
-  return { connections: known, allowed: readAllowed(things, known), mayChange: mayChange as boolean, isLocked: written === false }
+  return { connections: known, allowed: readAllowed(things, known), mayChange: mayChange as boolean }
 }
 
 /** The pretend screen is only the url of its page, or { "dashboard": "clock", "model": "trmnl" }, or { "url": "...", "home": true }. */

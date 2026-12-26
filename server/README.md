@@ -170,7 +170,7 @@ Besides things, a dashboard can use the **actions** of apps: any MCP server, any
 { "name": "Dinner in time", "about": "Says when to start cooking.", "uses": { "norish": ["get_planned_recipes"], "ha": ["states", "call_service"] } }
 ```
 
-There is nothing more to allow: what an app may do is what the key allows that you gave. Only `"mayChange": false`, written in the settings, stops every change. When you leave it out, it stops only `things`.
+There is nothing more to allow: the key that you gave says what an app may do. `mayChange` and `can` are only about `things` and do not stop an action, so give a key that may do no more than your screens should.
 
 In the page:
 

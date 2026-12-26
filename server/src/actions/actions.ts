@@ -29,8 +29,6 @@ type Parts = {
   connected: () => readonly Connected[]
   /** What else could be connected, with the actions that are known before. */
   others?: () => readonly { id: string, name: string, actions: readonly Action[] }[]
-  /** False when the owner wrote that nothing may change. */
-  mayChange?: () => boolean
 }
 
 /** What is on its way to one connection. */
@@ -84,7 +82,7 @@ const shared = <T>(most: number) => {
 }
 
 /** All actions of all connections, for everybody in the server who uses them. */
-export const openActions = ({ connected, others = () => [], mayChange = () => true }: Parts): Live => {
+export const openActions = ({ connected, others = () => [] }: Parts): Live => {
   const answers = shared<unknown>(LEAST)
   const known = shared<readonly KnownAction[]>(KEEP_ACTIONS)
   const lanes = new Map<string, Lane>()
@@ -144,7 +142,6 @@ export const openActions = ({ connected, others = () => [], mayChange = () => tr
       return { answer: await (isAtHand ? work() : answers.get(key, work)), isPretended: false }
     }
     if (pretend) return { answer: null, isPretended: true }
-    if (!mayChange()) throw new Error('Changing things is switched off in the settings.')
     const answer = await limited(id, () => offer.call(action, input), action)
     if (!isFollowed) askAgain(id)
     return { answer, isPretended: false }
