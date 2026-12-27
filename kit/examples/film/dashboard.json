@@ -2,5 +2,9 @@
   "name": "Film night",
   "about": "What is new of what we follow. One tap starts it on the TV and dims the lights.",
   "ask": "New episodes of what we follow and how long they are. Tap one to start it on the TV and dim the lights.",
+  "choices": {
+    "tv": { "ask": "The television", "from": ["ha", "states", { "kind": "remote" }], "example": { "id": "remote.living_room_tv", "name": "Living room TV" } },
+    "scene": { "ask": "What dims the lights", "from": ["ha", "states", { "kind": "scene" }], "example": { "id": "scene.tv", "name": "TV" } }
+  },
   "uses": { "skoop": ["list_downloads", "list_library"], "ha": ["call_service"] }
 }
