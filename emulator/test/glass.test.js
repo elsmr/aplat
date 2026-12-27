@@ -53,8 +53,16 @@ test('a trace of old text stays after a plain change, fades with a refresh and i
     return at(glass, Infinity) - at(glass, Infinity, 90)
   }
   assert.ok(lighterBy() >= 5)
-  assert.ok(lighterBy(['refresh', WHITE]) <= 1)
+  assert.ok(lighterBy(['refresh', WHITE]) < lighterBy())
   assert.equal(lighterBy(['flash', WHITE]), 0)
+})
+
+test('white that is refreshed often gets grey, a margin that is never pushed stays white, and a flash repairs it', () => {
+  const page = { ...whole, width: 48 }
+  const often = Array(10).fill(['refresh', all(0xff, page), page])
+  const [once, tired, repaired] = [often.slice(0, 1), often, [...often, ['flash', WHITE]]].map((kinds) => after(E1003, ...kinds))
+  assert.ok(at(tired, Infinity) < at(once, Infinity) && at(tired, Infinity) <= 168)
+  assert.deepEqual([at(tired, Infinity, 90), at(repaired, Infinity)], [175, 175])
 })
 
 test('traces build up where the maker says that they do', () => {

@@ -84,7 +84,9 @@ export const devices = {
    * - `changes`: ours, for a room of 21 to 24 °C (firmware/src/panel.rs, page.rs): a push takes 11.75 ms; 24 pushes and 2 of rest,
    *   a refresh 8 away and 8 back, a flash three changes in a row. Colder is slower, up to three times.
    * - `traces`: ours (docs/07): what was just driven white is lighter than paper that was left alone, and 15 times is no worse than
-   *   once. How much lighter is a guess. That 8 pushes away and 8 back end a little darker follows from `toWhite`, how much is a guess.
+   *   once. How much lighter is a guess. White that is refreshed often got grey in a day, next to a margin that is never pushed. How
+   *   grey is from E Ink, more than 3 steps after 24 small balanced pushes, https://patents.google.com/patent/US20160133196A1/en.
+   *   How fast is a guess.
    * - `atOnce`, `table`, `sleeps`: ours (firmware/src/page.rs).
    * - `frame`: sheet for the size, https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/. Where the glass is in it is
    *   read from the front view there, a few mm unsure. The colour is a guess.
@@ -96,7 +98,7 @@ export const devices = {
       paper: [0.43, 0.43, 0.4], ink: [0.031, 0.031, 0.031], toBlack, toWhite,
       changes: {
         plain: { changed: [['new', 282], ['rest', 23.5]], same: [], table: 0, traces: { changed: [2, 1], same: [0, 0] } },
-        refresh: { changed: [['new', 282], ['rest', 23.5]], same: [['opposite', 94], ['new', 94]], table: 1, traces: { changed: [2, 1], same: [-1, 0.85] } },
+        refresh: { changed: [['new', 282], ['rest', 23.5]], same: [['opposite', 94], ['new', 94]], table: 1, traces: { changed: [2, 1], same: [-3, 0.3] } },
         flash: {
           changed: [['black', 282], ['rest', 23.5], ['white', 282], ['rest', 23.5], ['new', 282], ['rest', 23.5]],
           same: [['black', 282], ['rest', 23.5], ['white', 282], ['rest', 23.5], ['new', 282], ['rest', 23.5]],

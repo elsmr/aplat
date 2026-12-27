@@ -48,4 +48,4 @@ Five things to compare by eye, the pretend screen (`/pretend?monitor=...`) next 
 2. **Refresh:** change to another dashboard. Does the whole real page turn dark for a tenth of a second, also where it stays white?
 3. **Green button:** black, white, picture, together about a second. Is the real one as fast, and does it stay black as long?
 4. **Trace:** look at the place where a large black number just changed, in the first two seconds. Is the old one still there, lighter than the paper, and as faint?
-5. **After the refresh:** two seconds later, is the trace gone, and is the paper there a little darker than where nothing ever changed?
+5. **Grey:** after a day, is the paper where the clock changes darker than the margin, and as much as here after ten changes?
