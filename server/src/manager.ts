@@ -79,7 +79,8 @@ const withoutPassword = (address: unknown) => {
 }
 const shownOf = (one: Configured) => {
   const values = valuesOf(one)
-  return Object.fromEntries(one.source.fields.filter(({ isSecret }) => !isSecret).map(({ name, type }) => [name, (type === 'address' ? withoutPassword(values[name]) : values[name]) ?? null]))
+  return Object.fromEntries(one.source.fields.filter(({ isSecret, type }) => !isSecret || type === 'addresses').map(({ name, type }) =>
+    [name, (type === 'addresses' ? Object.keys(Object(values[name])) : type === 'address' ? withoutPassword(values[name]) : values[name]) ?? null]))
 }
 
 const isAddress = (value: unknown) => isWebPage(value) && withoutPassword(value)!.replace(/\/$/, '') === new URL(value as string).href.replace(/\/$/, '')
@@ -93,12 +94,19 @@ const addressFor = (app: App | null, given: unknown) => {
   return start.replace(/\/+$/, '').endsWith(end) ? start : start.replace(/\/+$/, '') + end
 }
 
+/** Those that were there and the new ones. Null takes one away. */
+const addressesOf = (old: unknown, given: unknown) => {
+  const all = Object.entries({ ...Object(old), ...Object(given) }).filter(([, address]) => address !== null)
+  return all.length ? Object.fromEntries(all) : undefined
+}
+
 /** What is left empty stays as it was. Not a secret when the address changes: it would go to someone else. */
 const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values => {
   const all = Object(given)
   for (const name of Object.keys(all)) need(fields.some((one) => one.name === name), `There is no field "${name}".`)
   const filled = fields.map((field) => {
     const value = typeof all[field.name] === 'string' ? all[field.name].trim() : all[field.name]
+    if (field.type === 'addresses') return { ...field, value: addressesOf(old[field.name], value) }
     return { ...field, value: [undefined, null, ''].includes(value) ? old[field.name] : value }
   })
   const isMoved = filled.some(({ name, type, value }) => type === 'address' && old[name] !== undefined && withoutPassword(value) !== withoutPassword(old[name]))
@@ -108,7 +116,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
   need(!empty.length, `Fill this in too: ${empty.join(', ')}.`)
   for (const { label, type, value } of filled.filter(({ value }) => value !== undefined)) {
     if (type === 'number') need(Number.isFinite(value), `"${label}" must be a number.`)
-    else need(typeof value === 'string', `"${label}" must be a text.`)
+    else if (type !== 'addresses') need(typeof value === 'string', `"${label}" must be a text.`)
     if (type === 'address') need(isAddress(value), `"${label}" must start with http:// or https://, without a password or anything after a ? or #.`)
   }
   return Object.fromEntries(filled.filter(({ value }) => value !== undefined).map(({ name, value }) => [name, value]))
@@ -223,17 +231,18 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
    * Connects an app of the catalog, again when it is connected already, or finds out by itself what is at an address.
    * An app that wants a sign-in is saved after it. Until then the answer has only the address where the person signs in.
    */
-  const connectApp = ({ app: id, address, key: given = '', send }: Record<string, unknown>) => connectionsInTurn(async () => {
+  const connectApp = ({ app: id, address, key: given = '', send, fields }: Record<string, unknown>) => connectionsInTurn(async () => {
     const before = id === undefined ? undefined : apps().find((one) => one.id === id)
     const old = address === undefined && !given && before ? Object(secretOf(before)) : {}
     const again = signInOf(old) ? String(old.url) : null
     const app = id === undefined ? null : appWith(id) ?? (again ? null : undefined)
     if (app === undefined) throw new Error(`The catalog has no app "${id}". Give only its "address".`)
+    const known = before?.name
+    const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
+    if (builtIn && fields !== undefined) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, before ? valuesOf(before) : {}, fields))
     const key = typeof given === 'string' ? given.trim() : given
     need(!app?.key || key || app.connect === 'sign-in', `Give the "key" too. ${app?.key?.help}`)
     const url = again ?? addressFor(app, address)
-    const known = before?.name
-    const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
     if (builtIn) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, {}, Object.fromEntries(builtIn.fields.map(({ name, isSecret }) => [name, isSecret ? key : url]))))
     const door = doorOf({ url, key, send: app?.key?.send ?? send })
     const connect = async (signIn?: SignedIn) => {
