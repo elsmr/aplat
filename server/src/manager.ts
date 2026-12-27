@@ -53,6 +53,8 @@ type Parts = {
   work: ReturnType<typeof openWork>
   rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose' | 'open'>
   previews: ReturnType<typeof openPreviews>
+  /** Whether a dashboard from someone else waits for another yes. */
+  wantsMore: (id: string) => Promise<boolean>
 }
 
 /** What a connection that sends messages has to remember. Secret. */
@@ -150,7 +152,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, ownInstaller, near, invite, work, previews, rehearsals }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, ownInstaller, near, invite, work, previews, rehearsals, wantsMore }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -259,13 +261,21 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const startFrom = async (example: string) => {
     const known = (await listExamples()).find((one) => one.id === example)
     if (!known) throw new Error(`There is no example "${example}".`)
-    const taken = (await store.list()).map(({ id }) => id)
+    const taken = [...await store.list(), ...await store.deleted()].map(({ id }) => id)
     const id = [example, ...taken.map((_, i) => `${example}-${i + 2}`)].find((one) => !taken.includes(one))!
     return { id, version: await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about }) }
   }
   const backTo = async (id: string, to: unknown) => {
     const { asked } = (await store.versions(id)).find(({ version }) => version === to) ?? {}
     return asked ? (asked.startsWith('Back to “') ? asked : `Back to “${asked}”`) : null
+  }
+  /** First off the screens, so that none of them has a page that is gone. */
+  const removeDashboard = async (id: string) => {
+    await store.read(id).catch(async (error) => { if (!(await store.list()).some((one) => one.id === id)) throw error })
+    const on = screens.filter((one) => one.state().dashboards.includes(id))
+    for (const screen of on) await change(screen.id, { dashboards: screen.state().dashboards.filter((one) => one !== id) })
+    await store.remove(id)
+    return { id, screens: on.map((screen) => screen.id) }
   }
   /** With `keep`, screens go on with what they have until someone shows them the newest. */
   const goBack = async (id: string, { version, to, keep }: Record<string, unknown>) =>
@@ -504,13 +514,13 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
-  const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id) }))
+  const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens') return add(parse(body))
@@ -529,6 +539,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'POST previews/id') return { touched: previews.touch(id, parse(body)) ?? id }
     if (route === 'GET previews/id') return { pretended: previews.pretended(id) }
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
+    if (route === 'DELETE dashboards/id') return removeDashboard(id)
+    if (route === 'POST dashboards/id/put-back') return store.putBack(id).then(() => ({ id }))
+    if (route === 'GET deleted') return store.deleted()
     if (route === 'POST dashboards') return startFrom(String(parse(body).example))
     if (route === 'GET dashboards/id/choices') return choicesOf(id)
     if (route === 'GET dashboards/id/offers') return offersFor(id)

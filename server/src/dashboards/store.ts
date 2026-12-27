@@ -56,6 +56,8 @@ const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> => {
     return { asked: null, by: null, reply: null }
   }
 }
+/** The start of the commit that takes one away, with its name behind it. */
+const DELETED = 'Deleted '
 const KEPT = 'refs/shown/'
 const WORKED = 'refs/worked/'
 const keptBy = (screen: string, name: string) => `${name}/${screen}`
@@ -167,6 +169,7 @@ export const openStore = (root: string) => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
+    if (before !== null && !await lstat(join(root, name)).catch(() => null)) throw new Error(`"${name}" was deleted. Give a new dashboard another name.`)
     if (before !== base) throw new Outdated(`"${name}" was changed after the version that you started from. Look at the newest version first.`)
     const wanted = keepFor.map((screen) => keptBy(screen, name))
     const first = before === null ? [] : wanted.filter((key) => !kept.has(key) && !failing.has(key))
@@ -249,6 +252,34 @@ export const openStore = (root: string) => {
         const version = await newest(id)
         return read(id).then((dashboard) => ({ id, version, dashboard, problem: null }), ({ message }) => ({ id, version, dashboard: null, problem: message }))
       }))
+    }),
+    /** Its versions stay, so it can be put back. No other dashboard gets its name, because that has rights and marks of its own. */
+    remove: (name: string) => inTurn(async () => {
+      await known(name)
+      await keepChanges(name)
+      const { name: called } = await read(name).catch(() => ({ name }))
+      await git('rm', '-rqf', '--', name)
+      await git('commit', '-q', '-m', `${DELETED}${called}`, '--', name)
+      await rm(join(root, name), { recursive: true, force: true })
+      for (const key of kept.keys()) if (key.startsWith(keptBy('', name))) await letGo(key)
+    }),
+    putBack: (name: string) => inTurn(async () => {
+      await known(name)
+      const [last] = await versions(name, '-1')
+      if (!last?.text.startsWith(DELETED)) throw new Error(`"${name}" was not deleted.`)
+      await git('restore', `--source=${last.version}^`, '--staged', '--worktree', '--', name)
+      await git('commit', '-q', '-m', `Put ${name} back`, '--', name)
+    }),
+    /** Those that can be put back, the last one first. */
+    deleted: () => inTurn(async () => {
+      await ready
+      const all = (await git('log', '--diff-filter=D', '--format=%x1e%cI%x09%s', '--name-only', '--', '*/dashboard.json')).split('\x1e').slice(1).flatMap((one) => {
+        const [first, ...paths] = one.split('\n').filter(Boolean)
+        const [at, text] = first.split('\t')
+        return text.startsWith(DELETED) ? paths.map((path) => ({ id: dirname(path), at, name: text.slice(DELETED.length) })) : []
+      })
+      const isGone = await Promise.all(all.map(({ id }, i) => all.findIndex((one) => one.id === id) === i && lstat(join(root, id)).then(() => false, () => true)))
+      return all.filter((_, i) => isGone[i])
     }),
     /** The newest first. */
     versions: (name: string) => inTurn(async () => {

@@ -703,8 +703,10 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     }
   }
   const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
+  /** Changes when a screen comes or goes while the server runs. */
+  let atHome: readonly { id: string, name: string }[] = everyScreen.map(({ id, name }) => ({ id, name }))
   const signInFor = (name: string): SignIn => ({
-    screens: everyScreen.map(({ id, name }) => ({ id, name })),
+    screens: atHome,
     kept: keptIn(keptFileOf(file, name)),
     keep: (value) => keep(keptFileOf(file, name), value),
   })
@@ -724,7 +726,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   }
   const screensFor = (name: string): Screens => ({
     ...(messages.from.includes(name) && { post: postFor(name) }),
-    ...(sensors.includes(name) && { senses: { ...signInFor(name), screens: screens.map(({ id, name }) => ({ id, name })), read: sensed } }),
+    ...(sensors.includes(name) && { senses: { ...signInFor(name), screens: atHome.filter(({ id }) => id !== pretend?.id), read: sensed } }),
   })
   const home = openThings(things, log, screensFor)
   const apps = () => withIds(home.offers())
@@ -840,6 +842,13 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }
   everyScreen.forEach(put)
+  /** A home makes a device for each screen when its connection opens. */
+  const tellHomes = () => {
+    const next = all.map((one) => ({ id: one.id, name: one.state().name }))
+    if (next.map(({ id }) => id).join() === atHome.map(({ id }) => id).join()) return
+    atHome = next
+    for (const name of new Set([...messages.from, ...sensors])) if (owned.things.connections.has(name)) home.become(owned.things, name)
+  }
   /** For everybody who writes dashboards: what comes from others stays marked. */
   const written = markedStore(store, grants, () => sharing.strangers())
   /** What is at an address of ours: the newest version, an older one, that of a screen, an example, or something from someone else that nobody said yes to. */
@@ -877,7 +886,9 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
   const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, put, take,
+    file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, wantsMore: (id) => sharing.wantsMore(id),
+    put: (screen) => { put(screen); tellHomes() },
+    take: (id) => { take(id); tellHomes() },
     ownInstaller: async () => (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
     invite: pictures.invite,
@@ -901,6 +912,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     secrets: () => [...owned.things.connections.values()].flatMap(({ access }) => secretsIn(access && keptIn(access), (host) => publicHosts.has(host))),
     people: () => [...owned.things.connections.values()].flatMap(({ access }) => Object.keys(Object(Object(access && keptIn(access)).calendars))),
     shownOn: (dashboard) => all.filter((screen) => screen.state().dashboards.includes(dashboard)).map(({ id }) => id),
+    given: (dashboard) => { for (const screen of all) if (screen.state().dashboards.includes(dashboard)) screen.reload(dashboard) },
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
   })
   const tools = [...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)]

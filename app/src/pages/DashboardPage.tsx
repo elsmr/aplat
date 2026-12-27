@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Ask, Button, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
+import { Alert, Ask, Button, notify, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
 import { columns, Stage, title } from 'aplat-design/designs/parts/pages'
 import { PageTitle } from 'etikit/behaviour'
 import { PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useScreens, useVersions, useWork } from '../api.ts'
@@ -143,7 +143,7 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
   <Page title="Dashboard"><State query={{ ...query, data: undefined, ...(query.data ? { error: new Error(`There is no such ${what}.`), isPending: false } : {}) }} what={what}>{() => null}</State></Page>
 
 function Known({ dashboard }: { dashboard: Dashboard }) {
-  const { id, name, uses, problem, trouble, way } = dashboard
+  const { id, name, uses, problem, trouble, wantsMore, way } = dashboard
   const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
   const [change, askFor] = [useChange(), useAskFor()]
   const job = work.data?.jobs.findLast((one) => one.dashboard === id && !one.isOver) ?? null
@@ -151,11 +151,18 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
   // Each step of an agent can be a new version.
   useEffect(() => { void versions.refetch() }, [job?.steps.length, job?.isOver])
   if (!versions.data || !screens) return <Loading query={kept(versions)} what="dashboard" />
+  const on = screens.filter((screen) => screen.dashboards.includes(id)).map((screen) => screen.name)
+  const remove = async () => {
+    await change(`dashboards/${id}`, {}, 'DELETE')
+    go('/dashboards', true)
+    void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: () => { void change(`dashboards/${id}/put-back`) } } })
+  }
   const turns = turnsOf(versions.data, job)
   if (!turns.length) return <Loading query={{ ...versions, data: true }} what="dashboard" />
   return (
     <>
       <Lost queries={[versions]} />
+      {wantsMore && <Alert title={`${name} asks for more than you said yes to`} body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/shared/${id}` }} />}
       {!problem && trouble && <Alert tone="warning" title={trouble} body="Your screens go on with the version before." />}
       {problem && <Alert tone="danger" title="No screen can show the newest version" body={`${problem} Go back to an older one.`} />}
       <OneDashboard
@@ -170,6 +177,7 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         <Missing uses={uses} />
         <Waits dashboard={dashboard} />
         {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} />}
+        <Button label={`Delete ${name}`} intent="quiet" confirm={`${on.length ? `It goes off ${listOf(on)}. ` : ''}Its versions stay, so you can put it back.`} onClick={remove} />
       </OneDashboard>
     </>
   )

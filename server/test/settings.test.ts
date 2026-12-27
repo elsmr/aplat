@@ -86,7 +86,7 @@ test('a screen shows a dashboard or a url, and only what was asked is changed in
   const { screens, ...more } = JSON.parse(before)
   assert.deepEqual(JSON.parse(after), { ...more, pretend: { url: 'https://example.org/', dashboard: 'clock' }, screens: [{ ...good, name: 'Cook', dashboard: 'clock' }, screens[1]] })
   assert.deepEqual(JSON.parse(changeScreen(after, 'kitchen', { dashboard: null })).screens[0], { ...good, name: 'Cook' })
-  assert.throws(() => readSettings(changeScreen(before, 'hall', { dashboard: null })), /Give screen "hall" a "dashboard" or a "url"/)
+  assert.deepEqual(readSettings(changeScreen(before, 'hall', { dashboard: null })).screens.map(({ dashboard, dashboards }) => [dashboard, dashboards]).at(-1), [null, []])
   assert.throws(() => changeScreen(before, 'nobody', { name: 'x' }), /no screen "nobody"/)
   for (const wrong of [{ '../x': {} }, { clock: { lamp: { thing: 'other' } } }, { clock: { lamp: 'counter' } }, { clock: { lamp: { thing: 'counter', can: 'dim' } } }]) assert.throws(() => readSettings(text([], { connections, things, dashboards: wrong })), /dashboard/)
   for (const dashboard of ['../x', 'Clock', '', 'xn--a', null]) assert.throws(() => readSettings(text([{ ...good, dashboard }])), /name of a folder/)

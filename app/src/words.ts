@@ -18,9 +18,12 @@ export type Dashboard = {
   choices: Record<string, unknown>, needs: Need[], messages: { can: string[], problem: string | null }, problem: string | null
   /** Why a screen stays with the version before, that works. */
   trouble?: string | null
+  /** It is from someone else and uses more than the person said yes to. */
+  wantsMore: boolean
 }
 export type Example = { id: string, name: string, about: string, uses: Uses, ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
+export type Deleted = { id: string, name: string, at: string }
 export type Job = { id: string, said: string | null, dashboard: string | null, screen: string | null, handOver: string | null, by: string | null, steps: string[], startedAt: number, lastAt: number, isOver: boolean }
 export type App = {
   id: string, name: string, what: string, isPopular: boolean, connect: string, address: string, docs: string
@@ -74,9 +77,12 @@ export const shownOn = (screens: readonly Screen[], dashboard: string, version: 
 
 /** What someone asked for, and the version that came of it, or the one before while nothing came yet. `version` is null when there is none at all. */
 export type Turn = { id: string, version: string | null, said: string, at: string | number | null, by: string | null, reply: string | null, job: Job | null }
-const saidOf = ({ asked, text }: Version) => asked ?? (text.startsWith('Changed') ? 'Changed by hand' : text.startsWith('Back') ? 'Back to an older version' : 'Saved')
+const saidOf = ({ asked, text }: Version) => asked ?? (text.startsWith('Changed') ? 'Changed by hand' : text.startsWith('Back') ? 'Back to an older version' : text.startsWith('Put') ? 'Put back' : 'Saved')
+/** What is left of a dashboard at the moment that it was deleted. */
+const isNothing = ({ asked, text }: Version) => asked === null && text.startsWith('Deleted ')
 /** The oldest first. An agent saves often for one wish, and those are one turn. A `job` that is not over is the last one, with what it saved. */
-export const turnsOf = (versions: readonly Version[], job: Job | null): Turn[] => {
+export const turnsOf = (all: readonly Version[], job: Job | null): Turn[] => {
+  const versions = all.filter((one) => !isNothing(one))
   const isOfJob = ({ at, by }: Version) => job !== null && !job.isOver && by === job.by && new Date(at).getTime() >= job.startedAt - 1000
   const [mine, before] = [versions.filter(isOfJob), versions.filter((one) => !isOfJob(one)).toReversed()]
   const turns = before.reduce<Turn[]>((all, one) => {
