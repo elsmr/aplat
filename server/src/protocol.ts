@@ -10,6 +10,8 @@ import type { Finger } from './touch.ts'
 export const SKIPS_UNKNOWN = 4
 /** From this version on a screen says after the welcome what is on its glass. Nothing is drawn before that. */
 export const TELLS_GLASS = 5
+/** From this version on it draws the digits of clocks while it is connected too, and knows the time to the millisecond. */
+export const DRAWS_DIGITS = 6
 /** The oldest version that a screen may speak. Any newer one is fine too: both sides skip what they do not know. */
 const OLDEST = 3
 const MOST_FINGERS = 5
@@ -26,6 +28,8 @@ export type Verdict = typeof VERDICTS[number]
 export type Glass = { kind: 'glass', canStore: boolean, below: 'same' | 'white' | 'page', name: Buffer, drew: Area[] }
 /** Minutes that the clocks here are ahead of UTC, and the next change of that, in seconds since 1970. */
 export type Zone = { minutes: number, changesAt: number, minutesAfter: number }
+/** What time the clock chip of the screen makes it, in milliseconds since 1970. `setFor` is how many seconds ago it was set, null when nobody knows. */
+export type ClockReading = { kind: 'clock', shows: number, setFor: number | null, celsius: number | null }
 export type FromScreen =
   | { kind: 'unknown' }
   | { kind: 'hello', speaks: number, session: number, id: string, firmware: string, nonce: Buffer, mac: Buffer }
@@ -39,6 +43,7 @@ export type FromScreen =
   | { kind: 'update', verdict: Verdict }
   | Glass
   | { kind: 'wantsPage', at: number, count: number }
+  | ClockReading
 
 export const newNonce = () => randomBytes(32)
 
@@ -106,16 +111,27 @@ export const pagePartMessage = (at: number, data: Buffer) => {
 }
 
 export const timeMessage = (now: Date, { minutes, changesAt, minutesAfter }: Zone) => {
-  const message = Buffer.alloc(13)
-  message.writeUInt8(19, 0)
-  message.writeUInt32LE(Math.round(now.getTime() / 1000), 1)
-  message.writeInt16LE(minutes, 5)
-  message.writeUInt32LE(changesAt, 7)
-  message.writeInt16LE(minutesAfter, 11)
+  const message = Buffer.alloc(15)
+  message.writeUInt8(22, 0)
+  message.writeUInt32LE(Math.floor(now.getTime() / 1000), 1)
+  message.writeUInt16LE(now.getMilliseconds(), 5)
+  message.writeInt16LE(minutes, 7)
+  message.writeUInt32LE(changesAt, 9)
+  message.writeInt16LE(minutesAfter, 13)
   return message
 }
 
+/** The same for version 5, in whole seconds. */
+export const oldTimeMessage = (now: Date, zone: Zone) => {
+  const message = timeMessage(new Date(Math.round(now.getTime() / 1000) * 1000), zone)
+  return Buffer.concat([Buffer.of(19), message.subarray(1, 5), message.subarray(7)])
+}
+
+/** For version 5: the digits of the parts with this name are on the glass, and only go on when we are away. */
 export const showsMessage = (name: Buffer) => Buffer.concat([Buffer.of(20), name])
+
+/** From now on the screen draws the digits of the parts with this name, and what we send has their place empty. All zeros ends that. */
+export const runsMessage = (name: Buffer) => Buffer.concat([Buffer.of(21), name])
 
 /** Its layout is the same in every version. */
 const readHello = (data: Buffer): FromScreen | null => {
@@ -176,6 +192,12 @@ const readGlass = (data: Buffer): FromScreen | null => {
   return { kind: 'glass', canStore: data[1] === 1, below, name: data.subarray(3, 11), drew }
 }
 
+const readClock = (data: Buffer): FromScreen | null => {
+  if (data.length !== 13) return null
+  const [setFor, celsius] = [data.readUInt32LE(7), data.readInt16LE(11)]
+  return { kind: 'clock', shows: data.readUInt32LE(1) * 1000 + data.readUInt16LE(5), setFor: setFor === 0xffffffff ? null : setFor, celsius: celsius === -32768 ? null : celsius / 100 }
+}
+
 /** Null when the message is broken. Until the hello nobody knows the size, so nothing with a place is read. */
 export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromScreen | null => {
   switch (data[0]) {
@@ -193,6 +215,7 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
     case 16: return readVerdict(data)
     case 17: return data.length < 12 ? null : readGlass(data)
     case 18: return data.length === 7 ? { kind: 'wantsPage', at: data.readUInt32LE(1), count: data.readUInt16LE(5) } : null
+    case 19: return readClock(data)
     default: return { kind: 'unknown' }
   }
 }

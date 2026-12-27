@@ -5,7 +5,9 @@ import { test } from 'node:test'
 import { withLine } from '../src/alone/line.ts'
 import { openKeeper } from '../src/alone/keeper.ts'
 import { nameOf, pack, signsOf, zoneAt } from '../src/alone/pack.ts'
-import type { Mark, Packed } from '../src/alone/pack.ts'
+import type { Mark, Own, Packed } from '../src/alone/pack.ts'
+import { follow, wordsOf } from '../src/alone/drift.ts'
+import { isRight, textAt, withoutDigits } from '../src/alone/own.ts'
 import { blank, cutOut, foundAgain, newInk, paste, plan, wholePage } from '../src/areas.ts'
 import type { Ink } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
@@ -25,7 +27,7 @@ const page = () => {
   }), 3)
   const places = [0, 1, 2, 3, 4].map((i) => ({ x: 200.4 + i * 20, y: 99.7, width: 20, height: 40 }))
   const marks: Mark[] = [
-    { kind: 'clock', moment: 0, places, font, size: 30, spacing: -1 },
+    { kind: 'clock', said: '14:45', moment: 0, places, font, size: 30, spacing: -1 },
     { kind: 'until', moment: Date.UTC(2026, 11, 27, 23) / 1000, places: [{ x: 640, y: 320, width: 64, height: 32 }], spacing: 0 },
   ]
   const words = paste(PANEL, blank(PANEL), { x: 656, y: 330, width: 32, height: 8 }, black(32, 8))
@@ -50,15 +52,17 @@ test('the screen hears when the clocks change', () => {
   const zone = zoneAt(new Date(NOW), inBerlin)
   assert.deepEqual(zone, { minutes: 60, changesAt: Date.UTC(2027, 2, 28, 1) / 1000, minutesAfter: 120 })
   assert.deepEqual(zoneAt(new Date(NOW), () => -210), { minutes: -210, changesAt: 0, minutesAfter: -210 })
-  assert.deepEqual([...timeMessage(new Date(1000), { minutes: 60, changesAt: 2, minutesAfter: 120 })], [19, 1, 0, 0, 0, 60, 0, 2, 0, 0, 0, 120, 0])
+  assert.deepEqual([...timeMessage(new Date(1500), { minutes: 60, changesAt: 2, minutesAfter: 120 })], [22, 1, 0, 0, 0, 0xf4, 1, 60, 0, 2, 0, 0, 0, 120, 0])
 })
 
-const pageOf = (size: number, fill: number): Packed => ({ name: Buffer.alloc(8, fill), bytes: Buffer.alloc(size, fill), picture: blank(PANEL) })
+const OWN: Own = { marks: [], places: [], boxes: [], ground: blank(PANEL) }
+const pageOf = (size: number, fill: number): Packed => ({ name: Buffer.alloc(8, fill), bytes: Buffer.alloc(size, fill), picture: blank(PANEL), own: OWN })
 /** Asks like a screen, 4048 bytes at a time. */
 const talk = () => {
   const [said, stored, has] = [[] as Buffer[], [] as string[], new Map<number, string>()]
   let isCalm = true
-  const keeper = openKeeper((text) => said.push(Buffer.from(text)), () => isCalm)
+  let mayRun = true
+  const keeper = openKeeper((text) => said.push(Buffer.from(text)), () => isCalm, () => mayRun, () => { said.push(Buffer.of(0)) })
   let offer = { place: 0, size: 0, name: '' }
   const wants = (at: number, count: number) => {
     const message = Buffer.alloc(7)
@@ -83,7 +87,7 @@ const talk = () => {
       ask(message.readUInt32LE(1) + message.length - 5)
     }
   }
-  return { keeper, said, stored, send, rest: (value: boolean) => { isCalm = value } }
+  return { keeper, said, stored, send, rest: (value: boolean) => { isCalm = value }, allow: (value: boolean) => { mayRun = value } }
 }
 const soon = () => new Promise((resolve) => { setTimeout(resolve, 20) })
 
@@ -91,10 +95,10 @@ test('a page goes to the screen in parts, and only when it is another one', asyn
   const { keeper, said, stored, send } = talk()
   keeper.keep(1, pageOf(9000, 1))
   assert.equal(said.length, 0)
-  keeper.start(send)
+  keeper.start(send, 6)
   keeper.keep(2, pageOf(10, 2))
   await soon()
-  assert.deepEqual(said.map(([kind]) => kind), [19, 17, 18, 18, 18, 17, 18])
+  assert.deepEqual(said.map(([kind]) => kind), [22, 17, 18, 18, 18, 17, 18])
   keeper.keep(1, pageOf(9000, 1))
   keeper.keep(3, null)
   await soon()
@@ -106,7 +110,7 @@ test('a page goes to the screen in parts, and only when it is another one', asyn
 test('a page waits while something goes on at the screen', async () => {
   const { keeper, stored, send, rest } = talk()
   rest(false)
-  keeper.start(send)
+  keeper.start(send, 6)
   keeper.keep(1, pageOf(10, 1))
   await soon()
   assert.equal(stored.length, 0)
@@ -116,24 +120,79 @@ test('a page waits while something goes on at the screen', async () => {
   keeper.stop()
 })
 
-test('a clock on the glass counts only once the screen has it, and not any more on another page', async () => {
-  const { keeper, said, stored, send } = talk()
+test('the screen draws a clock only once it has it, and not any more on another page', async () => {
+  const { keeper, said, stored, send, allow } = talk()
   const [clock, other] = [pageOf(20, 5), pageOf(20, 6)]
-  const shows = () => said.filter(([kind]) => kind === 20).map((message) => message[1])
-  keeper.start(send)
+  const runs = () => said.filter(([kind]) => kind === 21).map((message) => message[1])
+  keeper.start(send, 6)
   keeper.shows(clock)
-  assert.deepEqual(shows(), [])
+  keeper.shows(clock)
+  assert.deepEqual(runs(), [])
   await soon()
-  assert.deepEqual([shows(), stored.length], [[5], 1])
+  assert.deepEqual([runs(), stored.length], [[5], 1])
   keeper.shows(null)
+  assert.deepEqual([...said.slice(-2).map(([kind]) => kind)], [21, 0], 'the screen hears it before we draw there again')
   keeper.shows(clock)
   keeper.shows(clock)
-  assert.deepEqual([shows(), stored.length], [[5, 0, 5], 1], 'back on the page nothing is written')
+  assert.deepEqual([runs(), stored.length], [[5, 0, 5], 1], 'back on the page nothing is written')
+  keeper.shows({ ...clock, own: undefined })
+  assert.equal(keeper.running(), null, 'the page counts differently now')
+  allow(false)
+  keeper.shows(clock)
+  assert.equal(keeper.running(), null)
+  allow(true)
   keeper.shows(other)
   keeper.shows(null)
   await soon()
-  assert.deepEqual(shows(), [5, 0, 5, 0])
+  assert.deepEqual(runs(), [5, 0, 5, 0])
   keeper.stop()
+})
+
+test('a screen of version 5 only hears what goes on when we are away', async () => {
+  const { keeper, said, send } = talk()
+  keeper.start(send, 5)
+  assert.deepEqual([said[0][0], said[0].length], [19, 13])
+  keeper.shows({ ...pageOf(20, 5), own: undefined })
+  await soon()
+  keeper.shows(null)
+  assert.deepEqual([keeper.running(), said.filter(([kind]) => [0, 20, 21].includes(kind)).map(([kind, name]) => [kind, name])], [null, [[20, 5], [20, 0]]])
+  keeper.stop()
+})
+
+test('the server leaves the digits out, until something around them changes', () => {
+  const { picture, marks, signs } = page()
+  const own = pack(PANEL, picture, marks, signs, false)!.own!
+  const [clock] = own.marks
+  const local = (hours: number, minutes: number, seconds = 0) => new Date(2026, 11, 27, hours, minutes, seconds).getTime()
+  const [now, later] = [local(14, 45), local(14, 46)]
+  const bare = withoutDigits(PANEL, own, picture, now)!
+  const ticked = paste(PANEL, picture, { x: 208, y: 104, width: 64, height: 30 }, black(64, 30))
+  assert.ok(withoutDigits(PANEL, own, ticked, later)!.equals(bare), 'a minute that passes is no change')
+  const elsewhere = paste(PANEL, picture, { x: 1600, y: 1200, width: 32, height: 8 }, black(32, 8))
+  assert.ok(withoutDigits(PANEL, own, elsewhere, now))
+  const [box] = own.boxes
+  assert.equal(withoutDigits(PANEL, own, paste(PANEL, picture, { x: box.x, y: box.y + box.height - 1, width: 8, height: 1 }, black(8, 1)), now), null)
+
+  assert.deepEqual([isRight(own, now), isRight(own, now + 62_000), isRight(own, later)], [true, false, true], 'the page may be a moment late')
+  assert.ok(!isRight({ ...own, marks: [clock, clock], places: [own.places[0], { ...own.places[0], x: box.x + box.width - 8 }], boxes: [box, box] }, now), 'two in each other\'s way')
+  const left = (kind: 'minutes' | 'seconds', seconds: number) => textAt({ kind, moment: now / 1000 + seconds }, now)
+  assert.deepEqual([left('minutes', 61), left('minutes', 60), left('minutes', -5), left('seconds', 61), left('seconds', 600)], ['2', '1', '0', '1:01', '10:00'])
+  const countdown = { ...own, marks: [{ ...clock, kind: 'seconds' as const, moment: now / 1000 + 600, said: '10:00' }] }
+  assert.ok(withoutDigits(PANEL, countdown, picture, now))
+  assert.equal(withoutDigits(PANEL, countdown, picture, now + 1000), null, 'a shorter text is somewhere else')
+})
+
+test('the server learns how well the clock of a screen counts', () => {
+  const HOUR = 3_600_000
+  const says = (off: number, hours: number, setFor: number | null) => [{ shows: NOW + hours * HOUR + off, setFor }, NOW + hours * HOUR] as const
+  const set = follow(null, ...says(12, 0, 1))
+  assert.deepEqual([set.off, set.perDay], [12, null])
+  const night = follow(follow(set, ...says(99, 0.9, 3241)), ...says(312, 6, 6 * 3600 + 1))
+  assert.deepEqual([night.off, night.perDay, night.every], [312, 1200, 10])
+  assert.equal(wordsOf(night, 21.5), 'Clock: 312 ms fast, 1.20 s a day (13.9 ppm), right within half a second for 10.0 hours, 21.5 °C')
+  assert.equal(follow(night, ...says(5, 8, 60)).perDay, null, 'it was set again')
+  const unknown = follow(follow(null, ...says(-100, 0, null)), ...says(-100, 24, null))
+  assert.deepEqual([unknown.perDay, unknown.every, wordsOf(unknown, null)], [0, null, 'Clock: 100 ms slow, 0.00 s a day (0.0 ppm)'])
 })
 
 const settled = (ink: Ink, looks: string[] = []) => ({ looks, sent: plan(ink, blank(PANEL)).send })

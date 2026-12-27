@@ -30,7 +30,7 @@ test('a screen may speak the version before, this one or a newer one', () => {
 })
 
 test('an unknown message is not a broken one', () => {
-  for (const bytes of [[1], [9, 1, 2], [19], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
+  for (const bytes of [[1], [9, 1, 2], [99], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
   assert.equal(read(Buffer.alloc(0)), null)
 })
 
@@ -76,6 +76,9 @@ test('touch, button, done and status are read', () => {
 test('the battery is read', () => {
   assert.deepEqual(read(Buffer.of(12, 3, 172, 15)), { kind: 'battery', power: 'charging', volts: 4.012 })
   assert.deepEqual(read(Buffer.of(12, 0, 0, 0)), { kind: 'battery', power: 'none', volts: null })
+  assert.deepEqual(read(Buffer.of(19, 1, 0, 0, 0, 244, 1, 16, 14, 0, 0, 106, 255)), { kind: 'clock', shows: 1500, setFor: 3600, celsius: -1.5 })
+  assert.deepEqual(read(Buffer.of(19, 1, 0, 0, 0, 0, 0, 255, 255, 255, 255, 0, 128)), { kind: 'clock', shows: 1000, setFor: null, celsius: null })
+  assert.equal(read(Buffer.of(19, 1, 0, 0)), null)
   for (const broken of [[12], [12, 5, 172, 15], [12, 3, 172], [12, 3, 172, 15, 0]]) assert.equal(read(Buffer.from(broken)), null)
 })
 

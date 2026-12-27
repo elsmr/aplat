@@ -339,11 +339,12 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
 }
 
 /** The pages that a screen keeps, and what it gets when it comes back after it went on alone. */
-const alone = async (command: Command, key: Buffer) => {
+const alone = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   await command('dashboards/clock', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Clock', alone: ['', '?page=more', '?page=more'] }),
-    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock">14:05</b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
-      <script>if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock"></b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
+      <script>const tick = () => { document.querySelector('b').textContent = new Date().toTimeString().slice(0, 5) }; tick(); setInterval(tick, 200)
+      if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
   } })
   await command('screens/left', { dashboard: 'clock' })
   await wait(1500)
@@ -353,7 +354,7 @@ const alone = async (command: Command, key: Buffer) => {
   const keeping = () => {
     let offer = { place: 0, size: 0, name: Buffer.alloc(8), parts: [] as Buffer[] }
     return (data: Buffer) => {
-      if (data[0] === 20) shown.push(data.subarray(1))
+      if (data[0] === 21) shown.push(data.subarray(1))
       if (data[0] !== 17 && data[0] !== 18) return []
       if (data[0] === 17) offer = { place: data[1], size: data.readUInt32LE(2), name: data.subarray(6), parts: [] }
       if (data[0] === 18) offer.parts.push(data.subarray(5))
@@ -369,7 +370,7 @@ const alone = async (command: Command, key: Buffer) => {
   const back = async (last: number, says: number[][], after = 900) => {
     const pictures: Buffer[] = []
     const keep = keeping()
-    const { kinds, session, isOpen } = await knock('left', key, {}, after, last, [], { speaks: 5, says, hears: (data) => {
+    const { kinds, session, isOpen } = await knock('left', key, {}, after, last, [], { speaks: 6, says, hears: (data) => {
       if (data[0] === 4 || data[0] === 11) pictures.push(data)
       return keep(data)
     } })
@@ -377,6 +378,8 @@ const alone = async (command: Command, key: Buffer) => {
     return { kinds, session, pictures: pictures.map((data) => [data[0], ...[5, 7, 9, 11].map((at) => data.readUInt16LE(at)), data[13]]) }
   }
   assert.deepEqual((await back(0, [])).kinds, [1, 3], 'nothing is drawn before the screen says what is there')
+  // A minute that passes before the screen has the clock is one more picture.
+  while (new Date().getSeconds() > 40) await wait(1000)
   const { session, pictures } = await back(0, [glass(1)], 16_000)
   assert.deepEqual(pictures.map(([kind]) => kind), [...Array(11).fill(4), 11])
   const isOf = (place: number) => pages.get(place)!.name.equals(createHash('sha256').update(pages.get(place)!.bytes).digest().subarray(0, 8))
@@ -391,6 +394,38 @@ const alone = async (command: Command, key: Buffer) => {
   assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
   const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
   assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 1]], 'one that nobody knows is replaced without a flash')
+  await command('dashboards/counting', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Counting' }),
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="countdown"></b><p style="position:absolute;left:300px;top:900px;font-size:80px"></p>
+      <script>const end = Math.floor(Date.now() / 1000) * 1000 + 3000_000, clock = document.querySelector('b')
+      clock.dataset.end = new Date(end).toISOString()
+      const tick = () => { const left = Math.ceil((end - Date.now()) / 1000); clock.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') }
+      tick()
+      setInterval(tick, 100)</script>`,
+  } })
+  await command('screens/left', { dashboard: 'counting' })
+  await wait(1500)
+  const inPage = (code: string) => pageOf('left').mainFrame.executeJavaScript(code)
+  const heard: { kind: number, runs: boolean, at: number, y: number }[] = []
+  const keep = keeping()
+  const last = (runs: boolean) => heard.findLast((one) => one.kind === 21)?.runs === runs
+  const watching = knock('left', key, {}, 24_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
+    if ([4, 11, 21].includes(data[0])) heard.push({ kind: data[0], runs: data[0] === 21 && data.some((byte, i) => i > 0 && byte !== 0), at: performance.now(), y: data[0] === 4 ? data.readUInt16LE(7) : -1 })
+    return keep(data)
+  } })
+  await until('the screen draws the digits', () => last(true))
+  const from = heard.length
+  await wait(3500)
+  assert.deepEqual(heard.slice(from), [], 'three seconds pass and nothing is sent')
+  await inPage("document.querySelector('p').textContent = 'Something else'; 0")
+  await until('the rest of the page still changes', () => heard.length > from)
+  assert.ok(heard.slice(from).every(({ kind, y }) => kind === 4 && y > 800), 'without the digits')
+  await inPage("document.body.style.background = '#000'; document.body.style.color = '#fff'; 0")
+  await until('the server takes the digits back', () => last(false))
+  await until('and draws them itself', () => heard.at(-1)!.kind !== 21)
+  await until('until the screen has the new ones', () => last(true))
+  await watching
+  console.log('ok: a connected screen draws the digits itself, and the server does when something around them changes')
   console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
 }
 
@@ -809,7 +844,7 @@ const run = async () => {
 
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
-  await alone(command, left.key)
+  await alone(command, pageOf, left.key)
   await saves(command, pageOf, right.key)
   await apps(command, pageOf)
 

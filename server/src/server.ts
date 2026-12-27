@@ -14,8 +14,11 @@ import type { Samples } from './actions/visit.ts'
 import { marksOf, openDrawer } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
+import { follow as followClock, wordsOf } from './alone/drift.ts'
+import type { Drift } from './alone/drift.ts'
 import { withLine } from './alone/line.ts'
-import { blank, countDifferent, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
+import { isRight, withoutDigits } from './alone/own.ts'
+import { blank, countDifferent, cutOut, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
@@ -151,10 +154,25 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let isKnown = false
   /** It has not said yet what is on its glass. */
   let isUntold = false
+  let speaks = 0
   let keepAt: NodeJS.Timeout | undefined
   let marksAt: NodeJS.Timeout | undefined
   let looks = 0
-  const keeper = openKeeper(say, () => isStill(ink) && hand.is === 'up')
+  let drift: Drift | null = null
+  const boxesOnly = (picture: Picture, from: Picture) => (keeper.running()?.boxes ?? []).reduce((result, box) => paste(screen.panel, result, box, cutOut(screen.panel, from, box)), picture)
+  /** Where the screen drew digits until now. They may be in a page that is only half there, so this waits until that is shown. */
+  let left: readonly Area[] = []
+  /** While the screen draws the digits, their places count as empty. */
+  const keeper = openKeeper(say, () => isStill(ink) && hand.is === 'up', (own) => {
+    if (ink.round || isUntold || isLooking) {
+      lookForMarks()
+      return false
+    }
+    if (!picture || !withoutDigits(screen.panel, own, picture, Date.now())) return false
+    const empty = (known: Picture) => own.boxes.reduce((result, box) => paste(screen.panel, result, box, cutOut(screen.panel, own.ground, box)), known)
+    ink = { ...ink, standing: empty(ink.standing), shown: empty(ink.shown) }
+    return true
+  }, (own) => { left = own.boxes })
 
   const keepPages = async () => {
     clearTimeout(keepAt)
@@ -183,14 +201,18 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   const partsNow = async () => {
     const [contents, seen] = [cover ? null : page.contents(), picture]
     const marks = contents && seen ? await marksOf(contents) : []
-    return marks.length && seen ? drawer.parts(screen, seen, marks) : null
+    const now = Date.now()
+    const parts = marks.length && seen ? await drawer.parts(screen, seen, marks) : null
+    return parts?.own && !isRight(parts.own, now) ? { ...parts, own: undefined } : parts
   }
   /** Finds the clocks on the page that is on the glass now. A newer look counts more than one that took long. */
   const readMarks = async () => {
     marksAt = undefined
     const turn = ++looks
     const parts = await partsNow().catch(() => null)
-    if (turn === looks) keeper.shows(parts)
+    if (turn !== looks) return
+    keeper.shows(parts)
+    update()
   }
   const lookForMarks = () => { if (keeper.isOn()) marksAt ??= setTimeout(readMarks, MARKS_EVERY) }
 
@@ -198,11 +220,18 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     clearTimeout(soon)
     if (!picture || !socket || isUntold || (isLooking && !isInTheMiddle(ink))) return
     if (mustFlash && flash()) return say('Cleaned, as the green button asked')
-    send(plan(ink, picture, hand.is === 'dragging'))
+    const own = ink.round ? null : keeper.running()
+    const bare = own && withoutDigits(screen.panel, own, picture, Date.now())
+    if (own && !bare) keeper.release()
+    if (left.length && !ink.round) {
+      ink = foundAgain(ink, 'same', left)
+      left = []
+    }
+    send(plan(ink, bare ?? picture, hand.is === 'dragging'))
   }
   const send = (next: ReturnType<typeof plan>) => {
     if (!socket) return
-    if (next.ink.round && !ink.round) keeper.shows(null)
+    if (next.ink.round && !ink.round && !keeper.running()) keeper.shows(null)
     ink = next.ink
     if (next.send.some((one) => one.kind === 'show' && one.look === 'flash')) lastFlash = new Date()
     for (const one of next.send) socket.send(one.kind === 'area' ? areaMessage(one) : showMessage(one))
@@ -304,7 +333,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
         if (read?.y !== strip.y || read.pixels.length !== strip.width / 8 * strip.height) throw new Error('The screen does not answer.')
         chip = paste(screen.panel, chip, strip, read.pixels)
       }
-      const different = countDifferent(chip, ink.standing)
+      const different = countDifferent(boxesOnly(chip, ink.standing), ink.standing)
       say(different ? `The chip differs from what was sent in ${different} pixels` : 'The chip has exactly what was sent')
       return { chip, different }
     } finally {
@@ -336,7 +365,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       const offer = updates.start(release)
       socket?.send(offer)
     },
-    sent: () => ink.standing,
+    sent: () => (picture ? boxesOnly(ink.standing, picture) : ink.standing),
     flash,
     look,
     touch,
@@ -356,8 +385,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     },
     /** Goes on from the last picture when the screen was only gone for a while. */
     connect: (newest: WebSocket, nonce: Buffer, hello: Hello) => {
+      keeper.stop()
       isKnown = session !== 0 && hello.session === session
-      isUntold = hello.speaks >= TELLS_GLASS
+      speaks = hello.speaks
+      isUntold = speaks >= TELLS_GLASS
       socket?.close(REPLACED)
       stopWaiting()
       answer(null)
@@ -390,13 +421,17 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
         if (said.below !== 'white') ink = foundAgain(ink, said.below === 'page' ? keeper.find(said.name) : isKnown ? 'same' : null, said.drew)
         if (said.below === 'page' || said.drew.length) say(`It went on alone, with ${said.below === 'page' ? 'a page that it kept' : 'the page that it had'}`)
         if (said.canStore) {
-          keeper.start((message) => from.send(message))
+          keeper.start((message) => from.send(message), speaks)
           keepSoon()
           lookForMarks()
         }
         update()
       }
       keeper.hear(said)
+      if (said.kind === 'clock') {
+        drift = followClock(drift, said, lastSeen.getTime())
+        say(wordsOf(drift, said.celsius))
+      }
       const next = updates.hear(said)
       if (next) from.send(next)
       if (said.kind === 'done') {

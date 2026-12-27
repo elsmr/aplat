@@ -21,7 +21,7 @@ export const findMarks = () => {
       return boxOf(range.getBoundingClientRect())
     })
     return [{
-      kind: isClock ? 'clock' : said.includes(':') ? 'seconds' : 'minutes', moment: isClock ? 0 : secondsOf(element.dataset.end), places,
+      said, kind: isClock ? 'clock' : said.includes(':') ? 'seconds' : 'minutes', moment: isClock ? 0 : secondsOf(element.dataset.end), places,
       font: Object.fromEntries(FONT.map((name) => [name, style[name]])), size: parseFloat(style.fontSize), spacing: spacingOf(style),
     }]
   }
