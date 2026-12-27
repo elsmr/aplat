@@ -6,11 +6,10 @@ Keeps one web page open per screen and sends only what changes, in black and whi
 
 ```sh
 pnpm install
-cp screens.example.json screens.json   # then put your screens in it
 pnpm start
 ```
 
-`screens.json` is not in git, because it holds the keys.
+The first start makes a `screens.json` without screens; `screens.example.json` shows how one looks. It is not in git, because it holds the keys. To run it on a computer that is always on, see [`../docker`](../docker/README.md).
 
 | Setting | What it is |
 |---|---|
@@ -22,7 +21,7 @@ pnpm start
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 
-To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer.
+To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
 
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 
@@ -59,6 +58,18 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 `POST /screens/kitchen/flash` cleans the whole page now, like at night. With the text `left` only the left half, to see whether it makes a difference.
 
+## From another computer
+
+Open `http://<this computer>:4180` there and ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
+
+| Command | What it does |
+|---|---|
+| `GET /api/devices` | who came in: `id`, `name`, `kind` (`browser` or `agent`), `since` |
+| `POST /api/devices` | `{ "name": "Claude Code" }` makes a `key` for an agent, which is shown only this once. It opens nothing but `/mcp` |
+| `DELETE /api/devices/<id>` | lets it in no more |
+
+`screens.json.devices` keeps only hashes of the keys. The keys themselves travel over your network unencrypted, and another server on the same computer also gets the cookie of a browser that opens both. So do not put Aplat on the internet.
+
 ## Pages
 
 - A page gets as many pixels as the model of its screen has: 1872 x 1404 on the reTerminal E1003. Everything at least half as bright as white becomes white, the rest black. On a model with more shades each pixel gets the nearest one.
@@ -90,7 +101,7 @@ The messages of its screen are a right too. A dashboard asks for them with `"mes
 
 Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. That is the newest version. `http://hall.kitchen.localhost:4180/` is what the screen `hall` shows. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
 
-These commands work only on the computer that runs the server. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
+These commands work on the computer that runs the server, and in a browser that came in with a code. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
 
 | Command | What it does |
 |---|---|
@@ -121,14 +132,14 @@ Below 20% of the battery every page says so at the top. At 3.3 V the screen writ
 
 ## Let an agent build a page
 
-The server speaks MCP at `http://127.0.0.1:4180/mcp`, only on the computer that runs it. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
+The server speaks MCP at `http://127.0.0.1:4180/mcp`. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. On another computer use the address of the server and a key of its own, see From another computer: `--header "Authorization: Bearer <key>"`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
 
 - The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
 - **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
 - While an agent looks or tries, nothing in your home changes, see Try a dashboard.
 
-**For agents on other computers** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name. A key in a header, like that of an app for messages, would be much less work, but not every agent can send one.
+**For agents that cannot send a key** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name.
 
 ## New versions of a screen
 

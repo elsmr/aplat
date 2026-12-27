@@ -40,6 +40,8 @@ export const keptFileOf = (file: string, name: string) => `${file}.${name}.messa
 export const usedFileOf = (file: string) => `${file}.used-keys`
 /** How dashboards are tried, and what answers of apps look like. */
 export const triesFileOf = (file: string) => `${file}.tries`
+/** Who may open Aplat from elsewhere: only the hash of each key. */
+export const devicesFileOf = (file: string) => `${file}.devices`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 
