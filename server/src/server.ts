@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
 import { dirname, extname, resolve } from 'node:path'
-import { text } from 'node:stream/consumers'
+import { buffer, text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
@@ -22,6 +22,7 @@ import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
 import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
+import type { Dashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
@@ -38,13 +39,22 @@ import { png } from './png.ts'
 import { TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
-import type { Trial } from './rehearse/rehearse.ts'
+import type { How, Trial } from './rehearse/rehearse.ts'
 import { withDots } from './screens/dots.ts'
 import { holds, openPictures } from './screens/picture.ts'
 import { after, dueNow, keptOf, openRound, turnFrom } from './screens/round.ts'
 import type { Direction } from './screens/round.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
+import { openGrants } from './share/grants.ts'
+import { guarded, idsOf, startsIn } from './share/guard.ts'
+import { markedStore } from './share/origin.ts'
+import { CHOSEN, MOST_BYTES } from './share/package.ts'
+import { secretsIn } from './share/private.ts'
+import { openSharing } from './share/share.ts'
+import type { Sharing } from './share/share.ts'
+import { shareTools } from './share/tools.ts'
+import { answerShared } from './share/web.ts'
 import { noStatus, openStatus } from './status.ts'
 import { connect } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
@@ -580,6 +590,19 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     others: () => catalog.map(({ id, name, connect }) => ({ id, name, actions: SOURCES.find(({ kind }) => kind === connect)?.offers ?? [] })),
   })
   const store = openStore(resolve(dirname(file), 'dashboards'))
+  const grants = openGrants(`${file}.granted`, (granted) => keep(`${file}.granted`, granted))
+  /** What a page may do in apps. With something from others in it that is only what the person said yes to, and never a lock. */
+  const aplatFor = async (id: string, from: Pick<Store, 'file'>, version: string | null, dashboard: Pick<Dashboard, 'uses' | 'choices'>, how: How, say: (text: string) => void = () => {}) => {
+    const actions = rehearsals.open(how)
+    const { uses } = dashboard
+    const isStranger = sharing.has(id)
+    if (!isStranger && !grants.isFromOthers(id, version)) return { uses, actions }
+    const chosen = idsOf(startsIn(dashboard, (await from.file(id, CHOSEN))?.bytes.toString() ?? null))
+    if (isStranger) return { uses, actions: guarded(actions, chosen) }
+    const waiting = [grants.waiting(id, uses), grants.waitingStarts(id, chosen)].flatMap((all) => Object.entries(all)).flatMap(([app, names]) => names.map((name) => `${name} of ${app}`))
+    if (waiting.length) say(`"${id}" has something from others in it, and waits for the yes of the person to use: ${waiting.join(', ')}. That is at http://127.0.0.1:${port}/shared/${id}`)
+    return { uses: grants.of(id, uses), actions: guarded(actions, grants.startsOf(id, chosen)) }
+  }
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
   /** Without the file there are no examples. One that is wrong must not keep the page away. */
@@ -611,13 +634,13 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, status: noStatus, aplat: null } : null
     try {
       const shown = store.on(screen.id)
-      const { needs, messages, uses } = await shown.read(screen.dashboard)
+      const { needs, messages, uses, choices } = await shown.read(screen.dashboard)
       const samples = await samplesOf(screen.dashboard, say, shown)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, status: noStatus, aplat: null }
@@ -631,9 +654,9 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
     const shown = store.on(screen.id)
-    const { needs, uses } = await shown.read(screen.dashboard)
+    const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { uses, actions: rehearsals.open({ way: 'look', samples }) } }
+    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }) }
   }))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, openCover, drawer, aloneOf)
@@ -648,8 +671,10 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const seen = pictures.seen(id)
     return seen ? { ...state(), lastSeen: seen.at, isOnline: Date.now() - seen.at.getTime() < every * 2.5 * 60_000 } : state()
   }
+  /** For everybody who writes dashboards: what comes from others stays marked. */
+  const written = markedStore(store, grants, () => sharing.strangers())
   const manage = openManager({
-    file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, actions, owned: () => owned,
+    file, store: written, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, actions, owned: () => owned,
     own: (next, changed) => {
       owned = next
       home.become(next.things, changed)
@@ -661,12 +686,15 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   /** Sees what a screen would see, and changes nothing. */
   const look = openLook((id, panel, { answers, ...how }, changed, hear) => {
     let trial: Trial | null = null
-    const page = openPage({ id: LOOK, name: 'Look', panel, dashboard: id, url: `http://${hostOf(id)}:${port}/` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
+    const isStranger = sharing.has(id)
+    const from = isStranger ? sharing : store
+    const page = openPage({ id: LOOK, name: 'Look', panel, dashboard: id, url: `http://${hostOf(id)}:${port}/${isStranger ? sharing.demoOf(id) : ''}` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
       try {
-        const { needs, uses } = await store.read(id)
-        const samples = answers ?? await samplesOf(id, hear)
-        trial = rehearsals.open({ ...how, way: how.way ?? 'look', samples })
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), status: noStatus, aplat: { uses, actions: trial } }
+        const { needs, uses, choices } = await from.read(id)
+        const samples = answers ?? await samplesOf(id, hear, from)
+        const aplat = await aplatFor(id, from, isStranger ? null : await store.versionOn(id, null), { uses, choices }, { ...how, way: isStranger ? 'made-up' : how.way ?? 'look', samples }, hear)
+        trial = aplat.actions
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), status: noStatus, aplat }
       } catch (error) {
         hear((error as Error).message)
         return null
@@ -678,7 +706,16 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const { code, body } = await manage('POST', `/api/screens/${screen}`, JSON.stringify({ dashboard }))
     if (code !== 200) throw new Error((body as { problem: string }).problem)
   }
-  const answerAgent = openMcp(openTools({ store, screens: all, actions, rehearse: rehearsals.open, look, show }), INSTRUCTIONS)
+  const publicHosts = new Set(catalog.flatMap(({ address }) => (URL.canParse(address) ? [new URL(address).hostname] : [])))
+  const sharing: Sharing = openSharing({
+    store, look, actions, grants, folder: resolve(dirname(file), 'shared'),
+    ask: (connection, action) => rehearsals.open({ way: 'look' }).call(connection, action, {}),
+    secrets: () => [...owned.things.connections.values()].flatMap(({ access }) => secretsIn(access && keptIn(access), (host) => publicHosts.has(host))),
+    people: () => [...owned.things.connections.values()].flatMap(({ access }) => Object.keys(Object(Object(access && keptIn(access)).calendars))),
+    shownOn: (dashboard) => all.filter((screen) => screen.state().dashboards.includes(dashboard)).map(({ id }) => id),
+    hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
+  })
+  const answerAgent = openMcp([...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)], INSTRUCTIONS)
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })
@@ -727,7 +764,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       if (isDashboard(dashboard) && !rest.length && isLocal(request, port, [hostOf(name)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
-        const from = on ? store.on(on) : store
+        const from = on ? store.on(on) : sharing.has(dashboard) ? sharing : store
         const choices = async () => {
           const chosen = await from.file(dashboard, path)
           return { type: 'application/json', bytes: Buffer.from(JSON.stringify(choicesFor((await from.read(dashboard)).choices, chosen?.bytes.toString() ?? null))) }
@@ -757,6 +794,9 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
         const { code, body, more } = await answerAgent(request.headers, await text(request))
         return answer(code, 'application/json', body ? JSON.stringify(body) : '', more)
       }
+      const isTooMuch = Number(request.headers['content-length'] ?? 0) > MOST_BYTES
+      const shared = await answerShared(sharing, request.method!, request.url!, async () => { if (isTooMuch) throw new Error(`This is too large: at most ${MOST_BYTES / 1_000_000} MB.`); return buffer(request) })
+      if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
       if (request.url?.startsWith('/api/')) {
         const { code, body } = await manage(request.method!, request.url, request.method === 'POST' ? await text(request) : '')
         return answer(code, 'application/json', JSON.stringify(body))
