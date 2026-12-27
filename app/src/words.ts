@@ -82,7 +82,7 @@ export const turnsOf = (versions: readonly Version[], job: Job | null): Turn[] =
     return isSame ? [...all.slice(0, -1), turn] : [...all, turn]
   }, [])
   if (!job || job.isOver) return turns
-  return [...turns, { id: job.id, version: mine[0]?.version ?? turns.at(-1)?.version ?? null, said: job.said ?? 'Your agent makes something', at: job.startedAt, by: job.by, reply: null, job }]
+  return [...turns, { id: job.id, version: mine[0]?.version ?? turns.at(-1)?.version ?? null, said: job.said ?? 'Your agent makes something', at: job.startedAt, by: job.by, reply: mine[0]?.reply ?? null, job }]
 }
 
 /** The ids of apps that it uses and that are not connected. */

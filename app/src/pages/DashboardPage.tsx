@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Ask, Button, Page, State, Tabs, Talk, useParams } from 'aplat-design'
+import { Alert, Ask, Button, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
 import { columns, Stage, title } from 'aplat-design/designs/parts/pages'
 import { PageTitle } from 'etikit/behaviour'
-import { useCatalog, useChange, useConnections, useDashboards, useExamples, useScreens, useVersions, useWork } from '../api.ts'
-import { noScreen } from '../hardware.ts'
+import { PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useScreens, useVersions, useWork } from '../api.ts'
+import { drawingOf, noScreen } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { Choices } from '../parts/Choices.tsx'
 import { Command } from '../parts/Command.tsx'
@@ -59,7 +59,7 @@ type StageProps = {
   children?: ReactNode
   onSay: (said: string, screen: string | undefined) => Promise<unknown>
   /** Puts the newest on a screen. */
-  onShow: (screen: Screen) => Promise<unknown>
+  onShow?: (screen: Screen) => Promise<unknown>
   onBack?: (turn: Turn) => Promise<unknown>
   onStop?: () => unknown
   isOn: (screen: Screen) => boolean
@@ -75,7 +75,8 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
   const turn = turns.find(({ id }) => id === openId) ?? last
   const isLast = turn === last
   const shown = shownOf(turn)
-  const isWorking = Boolean(last.job?.by)
+  /** An agent may go on for a while, but what it saved can be on a screen already. */
+  const hasNothingNew = Boolean(last.job) && !last.reply
   const hasData = Object.keys(uses).length > 0
   const isExample = shown?.version === null
   const all = screens.length ? [...screens].sort((a, b) => Number(b.id === onNow()) - Number(a.id === onNow())) : [{ ...noScreen, id: '' }]
@@ -104,7 +105,7 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
             turns={turns.map((one) => ({
               id: one.id, said: one.said, when: whenOf(one), reply: one.reply ?? undefined, isWorking: Boolean(one.job?.by), steps: one.job?.steps,
               children: one !== last ? <>{onBack && <Button label="Go back to this" intent="primary" onClick={() => onBack(one).then(() => open(null))} />}<Button label="Stay with the newest" onClick={() => open(null)} /></>
-                : one.job ? !one.job.by && <HandOver job={one.job} /> : children,
+                : one.job ? (one.job.by ? one.reply && <p>{one.reply}</p> : <HandOver job={one.job} />) : children,
             }))}
           />
           <Ask label="What should change?" send="Send" onSend={send} onStop={onStop} className="max-md:order-2" />
@@ -116,11 +117,11 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
             content: (
               <div className="@container">
                 {shown ? <Preview key={screen.id} shown={shown} screen={screen} tried={isExample ? { way: 'made-up' } : tried} moves={moves} nameOf={nameOf} />
-                  : <p className="grid min-h-60 place-items-center rounded-2xl bg-surface p-8 text-center text-muted-foreground">Your dashboard appears here as soon as your agent has something to show.</p>}
+                  : <div className="relative max-md:mx-auto w-fit"><Drawn screen={drawingOf(screen)} picture={PAPER} alt="" moves={moves} within={['100cqw', 'var(--high)']} /><p className="absolute inset-0 grid place-items-center p-[15%] text-center text-(--kit-inverse)">It appears here as soon as your agent has something to show.</p></div>}
                 <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-6 gap-y-2 max-md:mt-3 md:absolute md:right-0 md:bottom-0">
                   {shown && hasData && !isExample && <Try tried={tried} onChange={choose} />}
                   {screen.id && <Button label={`Set up ${screen.name}`} intent="quiet" href={`/screens/${screen.id}`} />}
-                  {!shown || isWorking || !isLast ? null : !screens.length ? <Button label="Add a screen" intent="primary" href="/screens/add" />
+                  {!shown || !onShow || hasNothingNew || !isLast ? null : !screens.length ? <Button label="Add a screen" intent="primary" href="/screens/add" />
                     : isOn(screen as Screen) ? <p className="text-muted-foreground">On {screen.name} now</p> : <Button label={`Show on ${screen.name}`} intent="primary" onClick={() => onShow(screen as Screen)} />}
                 </div>
               </div>
@@ -216,7 +217,7 @@ export function NewDashboardPage() {
     <OneDashboard
       name="Something new" moves="new" screens={screens} uses={{}} firstWay="look" isOn={() => false} whereIs={() => []} shownOf={() => null}
       turns={[{ id: job.id, version: null, said: job.said ?? '', at: job.startedAt, by: job.by, reply: isWaiting ? null : 'Nobody works on this any more. Nothing was made.', job: isWaiting ? job : null }]}
-      onSay={async (said, screen) => { const next = await askFor(said, { screen }); go(`/dashboards/new/${next.id}`, true) }} onShow={async () => {}}
+      onSay={async (said, screen) => { const next = await askFor(said, { screen }); go(`/dashboards/new/${next.id}`, true) }}
       onStop={isWaiting ? () => change(`work/${job.id}`, {}, 'DELETE').then(() => go('/dashboards', true)) : undefined}
     >
       <Button label="Ask for it again" intent="primary" onClick={async () => { const next = await askFor(job.said!, { screen: job.screen ?? undefined }); go(`/dashboards/new/${next.id}`, true) }} />

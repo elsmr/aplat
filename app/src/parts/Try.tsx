@@ -5,7 +5,7 @@ const STATES = [['usual', 'As usual'], ['empty', 'Nothing there'], ['many', 'A l
 
 /** How the preview is: with the real home, live, or with made-up data in one of its states. */
 export const Try = ({ tried: { way, state = 'usual' }, onChange }: { tried: Tried, onChange: (tried: Tried) => void }) => (
-  <div className="flex flex-col">
+  <div className="relative">
     <select
       aria-label="How to try it" value={way === 'made-up' ? state : way}
       onChange={({ target: { value } }) => onChange(WAYS.some((one) => one.way === value) ? { way: value } : { way: 'made-up', state: value })}
@@ -14,6 +14,6 @@ export const Try = ({ tried: { way, state = 'usual' }, onChange }: { tried: Trie
       {WAYS.map(({ way, name }) => <option key={way} value={way}>{name}</option>)}
       <optgroup label="Made-up data">{STATES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</optgroup>
     </select>
-    <p className="text-xs text-muted-foreground">{WAYS.find((one) => one.way === way)?.what ?? 'Nothing is real, so you see how it copes.'}</p>
+    <p className="text-xs text-muted-foreground md:absolute md:top-9.5 md:right-0 md:w-max">{WAYS.find((one) => one.way === way)?.what ?? 'Nothing is real, so you see how it copes.'}</p>
   </div>
 )
