@@ -5,7 +5,7 @@
   "main": "src/main.ts",
   "scripts": {
     "start": "electron .",
-    "test": "node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.js' '../kit/test/*.test.js' && electron test/live.ts && electron test/mcp-live.ts",
+    "test": "node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.js' '../kit/test/*.test.js' '../emulator/test/*.test.js' && electron test/live.ts && electron test/mcp-live.ts",
     "look": "node test/look.ts",
     "home": "node src/connections/home-assistant/list.ts"
   },
@@ -13,6 +13,7 @@
     "electron": "45.8.2",
     "home-assistant-js-websocket": "9.11.0",
     "lz4-napi": "2.10.0",
+    "oauth4webapi": "3.8.9",
     "ws": "8.23.4"
   }
 }

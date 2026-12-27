@@ -1,5 +1,4 @@
 import { crc32, deflateSync } from 'node:zlib'
-import type { Picture } from './areas.ts'
 import type { Size } from './panels/panel.ts'
 
 const chunk = (type: string, data: Buffer) => {
@@ -10,7 +9,7 @@ const chunk = (type: string, data: Buffer) => {
 }
 
 /** A page as a PNG in shades of grey. Its rows are the same as ours, each with a 0 in front for "no filter". */
-export const png = ({ width, height }: Size, picture: Picture, bits = 1) => {
+export const png = ({ width, height }: Size, picture: Uint8Array, bits = 1) => {
   const head = Buffer.from([0, 0, 0, 0, 0, 0, 0, 0, bits, 0, 0, 0, 0])
   head.writeUInt32BE(width, 0)
   head.writeUInt32BE(height, 4)

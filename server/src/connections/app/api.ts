@@ -28,6 +28,9 @@ export const addressIn = ({ url }: Pick<Door, 'url'>, path: unknown, query: unkn
 
 const methodOf = (input: unknown) => String(Object(input).method ?? 'GET').toUpperCase()
 
+/** Which answer a path gets: the same one for every id in it. */
+const sortOf = (input: unknown) => String(Object(input).path).split(/[?#]/)[0].split('/').map((part) => (/\d/.test(part) && !/^v\d+$/.test(part) ? '*' : part)).join('/')
+
 /** What an app says about a mistake, when it does. */
 const reasonIn = (content: unknown) => {
   const { message, error, detail } = Object(content)
@@ -41,7 +44,7 @@ export const openApi = (door: Door, docs: string | null, signal?: AbortSignal): 
     what: `Asks the API of this app, and answers with its JSON, or with a picture as the address for an img. Only GET changes nothing.${docs ? ` How the API works: ${docs}` : ''}`,
   }
   return {
-    actions: async () => [{ ...request, effect: (input) => (methodOf(input) === 'GET' ? 'looks' : 'changes') }],
+    actions: async () => [{ ...request, effect: (input) => (methodOf(input) === 'GET' ? 'looks' : 'changes'), sort: sortOf }],
     call: async (_, input) => {
       const { path, query, body } = Object(input)
       const method = methodOf(input)

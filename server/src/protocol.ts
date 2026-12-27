@@ -15,7 +15,7 @@ export const DRAWS_DIGITS = 6
 /** The oldest version that a screen may speak. Any newer one is fine too: both sides skip what they do not know. */
 const OLDEST = 3
 const MOST_FINGERS = 5
-const LOOKS = { plain: 0, refresh: 1, flash: 2 }
+const LOOKS = { plain: 0, flash: 2 }
 
 /** All fingers that are on the screen now. */
 export type Touch = { kind: 'touch', fingers: Finger[] }
