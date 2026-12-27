@@ -50,7 +50,7 @@ test('a new screen gets the whole page unseen, at most 8 strips at a time, then 
   assert.ok(isStill(finishAll(third.ink)))
 })
 
-test('a large change waits until the ink stands still, then is shown at once with a refresh', () => {
+test('a large change waits until the ink stands still, then is shown at once', () => {
   const [small, large] = [{ x: 0, y: 0, width: 16, height: 16 }, { x: 144, y: 160, width: 800, height: 900 }]
   const { ink } = plan(inkOf(blank()), fill(blank(), small))
   const page = fill(blank(), large)
@@ -59,13 +59,13 @@ test('a large change waits until the ink stands still, then is shown at once wit
   assert.ok(loading.send.every((one) => one.kind === 'area' && one.waits))
   const moved = fill(page, { x: 1584, y: 0, width: 32, height: 16 })
   const showing = plan(finishAll(loading.ink), moved)
-  assert.deepEqual(showing.send.map((one) => one.kind === 'show' && one.look), ['refresh'])
+  assert.deepEqual(showing.send.map((one) => one.kind === 'show' && one.look), ['plain'])
   assert.deepEqual(plan(showing.ink, moved).send, [])
   assert.equal(countDifferent(finishAll(showing.ink).standing, page), 0)
   assert.deepEqual(plan(finishAll(showing.ink), moved).send.map(place), [{ x: 1584, y: 0, width: 32, height: 16 }])
 })
 
-test('many small changes are shown at once too, but without a refresh', () => {
+test('many small changes are shown at once too', () => {
   const page = Array.from({ length: 9 }, (_, i) => ({ x: i * 208, y: i * 160, width: 16, height: 16 })).reduce((all, area) => fill(all, area), blank())
   const loading = plan(inkOf(blank()), page)
   assert.equal(loading.send.length, 8)
@@ -152,7 +152,7 @@ const obey = (screen: ReturnType<typeof newScreen>, one: Sending | Showing) => {
 
 const models: Record<string, (roll: Roll) => Panel> = { 'the reTerminal E1003': () => PANEL, 'a TRMNL': () => panels.trmnl, 'any other panel': randomPanel }
 for (const [name, panelFor] of Object.entries(models)) test(`with random changes, random done and dropouts nothing under way overlaps and the ink ends at the page, on ${name}`, () => {
-  const seen = { flash: 0, refresh: 0, plain: 0, dropouts: 0 }
+  const seen = { flash: 0, plain: 0, dropouts: 0 }
   for (let seed = 1; seed <= 60; seed++) {
     const roll = dice(seed)
     const panel = panelFor(roll)

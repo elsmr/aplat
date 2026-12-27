@@ -8,6 +8,8 @@ import { wordsFor } from '../src/mcp/look.ts'
 import { openMcp } from '../src/mcp/mcp.ts'
 import { INSTRUCTIONS, mix, openTools } from '../src/mcp/tools.ts'
 import { panels } from '../src/panels/panel.ts'
+import { rehearse } from '../src/rehearse/rehearse.ts'
+import { openActions } from '../src/actions/actions.ts'
 
 const FILES = {
   'dashboard.json': JSON.stringify({ name: 'Washing', uses: { ha: ['states', 'call_service', 'nope'], gone: ['x'] } }),
@@ -24,11 +26,16 @@ const home = () => {
   const store = openStore(root)
   const done: unknown[] = []
   const shows: Record<string, string | null> = { hall: null, bed: null }
+  const actions = openActions({ connected: () => [{ ...HA, offer: { actions: async () => HA.actions, call: async (...call) => { done.push(call); return null } } }] })
   const tools = openTools({
     store,
     screens: Object.keys(shows).map((id) => ({ id, panel: panels.trmnl, every: 15, state: () => ({ name: id, dashboard: shows[id], isOnline: true }) })),
-    actions: { list: async () => [HA], call: async (...call) => { done.push(call); return null } },
-    look: async (id, { width, height, dpi, touch }, answers) => { done.push([id, width, height, dpi, touch, answers]); return { picture: Buffer.from('png'), problems: ['"x" is cut off.'] } },
+    actions,
+    rehearse: (how) => rehearse(actions, () => null, how),
+    look: async (id, { width, height, dpi, touch }, wish) => {
+      done.push([id, width, height, dpi, touch, JSON.parse(JSON.stringify(wish))])
+      return { picture: Buffer.from('png'), problems: ['"x" is cut off.'], pretended: [{ connection: 'ha', action: 'call_service', input: { a: 1 }, at: '' }], madeUp: ['ha states'] }
+    },
     show: async (screen, id) => { await store.reveal(id, screen); shows[screen] = id },
   })
   const answer = openMcp(tools, INSTRUCTIONS)
@@ -92,8 +99,11 @@ test('an agent makes a page, and only the screen that it is shown on changes', a
   await use('go_back', { dashboard: 'washing', version: (await store.versions('washing'))[0].version, to: first })
   assert.deepEqual([await shown(), await shown('bed')], ['<p>three', '<p>one'])
 
-  assert.match((await use('try_action', { connection: 'ha', action: 'call_service', input: { a: 1 } })).text, /only pretended/)
-  assert.deepEqual(done, [['ha', 'call_service', { a: 1 }, { pretend: true }]])
+  assert.match((await use('try_action', { connection: 'ha', action: 'call_service', input: { a: 1 } })).text, /Only pretended.*\n- {"connection":"ha","action":"call_service","input":{"a":1}}/)
+  assert.match((await use('try_action', { connection: 'ha', action: 'call_service', way: 'live' })).text, /Only the person can try a dashboard live/)
+  assert.deepEqual(done, [])
+  await use('try_action', { connection: 'ha', action: 'states' })
+  assert.deepEqual(done, [['states', {}]])
 })
 
 test('looking gives a picture for any size, and says what is missing', async () => {
@@ -103,10 +113,11 @@ test('looking gives a picture for any size, and says what is missing', async () 
   const { content, text } = await use('look', { dashboard: 'washing' })
   assert.deepEqual(content[0], { type: 'image', data: Buffer.from('png').toString('base64'), mimeType: 'image/png' })
   for (const problem of ['no action "nope"', 'no example answer for "nope"', '"gone" in "uses" is not a connection', '"x" is cut off']) assert.ok(text.includes(problem), problem)
-  assert.ok(!text.includes('"call_service"'))
+  assert.ok(!text.includes('for "call_service"') && text.includes('would have been done:\n- {"connection":"ha"') && text.includes('Not real, from sample.json or made up: ha states'))
+  await use('look', { dashboard: 'washing', state: 'empty', seed: 'x' })
   await use('look', { dashboard: 'washing', width: 1404, height: 1872, inches: 10.3, touch: true, answers: { ha: { states: [2] } } })
-  assert.deepEqual(done, [['washing', 800, 480, 124, 'none', null], ['washing', 1408, 1872, 227, 'one', { ha: { states: [2] } }]])
-  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /sample\.json/]] as const) {
+  assert.deepEqual(done, [['washing', 800, 480, 124, 'none', {}], ['washing', 800, 480, 124, 'none', { way: 'made-up', state: 'empty', seed: 'x' }], ['washing', 1408, 1872, 227, 'one', { way: 'made-up', answers: { ha: { states: [2] } } }]])
+  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /sample\.json/], [{ way: 'live' }, /Only the person/], [{ state: 'odd' }, /"state" must be one of/], [{ state: 'empty', way: 'look' }, /only for made-up/]] as const) {
     const answer = await use('look', { dashboard: 'washing', ...input })
     assert.ok(answer.isError)
     assert.match(answer.text, problem)

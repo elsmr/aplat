@@ -83,11 +83,13 @@ const until = async (what: string, isTrue: () => unknown, most = 10_000) => {
 }
 
 const truth = async (page: WebContents) => pasteColours(PANEL, blank(PANEL), WHOLE, (await page.capturePage()).toBitmap())
+/** Black and white, once the ink is at rest. */
 const canvasOf = async (window: BrowserWindow) => {
-  const bits: string = await window.webContents.executeJavaScript(`(() => {
+  const bits: string = await window.webContents.executeJavaScript(`(async () => {
+    while (Number(document.querySelector('canvas').dataset.moving)) await new Promise((resolve) => setTimeout(resolve, 5))
     const pixels = new Uint32Array(ink.getImageData(0, 0, ${WIDTH}, ${HEIGHT}).data.buffer)
     const bits = new Uint8Array(pixels.length / 8)
-    pixels.forEach((pixel, i) => { if (pixel & 0xff) bits[i >> 3] |= 0x80 >> (i & 7) })
+    pixels.forEach((pixel, i) => { if ((pixel & 0xff) > 112) bits[i >> 3] |= 0x80 >> (i & 7) })
     return bits.toBase64()
   })()`.replace('ink.getImageData', `document.querySelector('canvas').getContext('2d').getImageData`))
   return Buffer.from(bits, 'base64')
@@ -304,13 +306,13 @@ const saves = async (command: Command, pageOf: (id: string) => WebContents, key:
   console.log(`ok: a save changes only what is different on the screen, also without things, after ${took} ms`)
 }
 
-const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
+const apps = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const washing = await pretendMcp()
   const inPage = async (code: string) => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
   await command('dashboards/washing', { version: null, files: {
-    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
+    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
     'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { list_stores: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
-    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one))</script>`,
+    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
   } })
   await command('screens/right', { dashboard: 'washing' })
   await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
@@ -330,6 +332,8 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
   assert.match(failed[1], /may not use "states"/)
   assert.deepEqual(failed.slice(2), ['This page may not do that.', 'Failed to fetch'])
   assert.deepEqual([washing.calls('leak'), washing.machine.starts], [0, 1])
+  await knock('right', key, {}, 9000, 0, [], { speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  assert.equal(washing.machine.starts, 1, 'a page that is drawn to be kept changes nothing')
   await inPage('end(); location.reload()')
   await until('it follows again after it loaded itself', () => inPage('told.length === 1 && told[0].answer.left === 9'))
   assert.equal(await pageOf('touched').mainFrame.executeJavaScript('typeof aplat'), 'undefined')
@@ -390,7 +394,7 @@ const alone = async (command: Command, key: Buffer) => {
   const turned = await back(0, [glass(2, pages.get(1)!.name, clock)])
   assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
   const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
-  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 1]], 'one that nobody knows is replaced without a flash')
+  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 0]], 'one that nobody knows is replaced without a flash')
   console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
 }
 
@@ -482,6 +486,8 @@ const messages = async (command: Command, home: Awaited<ReturnType<typeof preten
   assert.deepEqual(await inPage('felt.length'), 2)
 
   const fetched = () => fetch(`http://127.0.0.1:${PORT}/screens/shadow/picture.png?key=${slowKey}`)
+  // After 30 seconds a page that never finishes gives a picture too, and a busy computer is that slow.
+  pageOf('shadow').reload()
   await send({ title: 'Water in the kitchen', level: 'now', tag: 'leak', screens: ['shadow'] })
   await until('the message is in the next picture, while its page still loads', async () => (await fetched()).status === 200)
   await send({ title: 'Dry again', tag: 'leak', screens: ['shadow'] })
@@ -811,7 +817,7 @@ const run = async () => {
   await updates(command, file, left.key)
   await alone(command, left.key)
   await saves(command, pageOf, right.key)
-  await apps(command, pageOf)
+  await apps(command, pageOf, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()
@@ -838,6 +844,8 @@ const run = async () => {
   await until('a page that closes itself comes back', isBack, 40_000)
   console.log('ok: a page cannot open windows, leave, change its size, stay closed, get permissions or use Node')
 
+  // On a busy computer their pictures leave the second server no time for anything else.
+  for (const id of ['pretend', 'down']) await pageOf(id).executeJavaScript('storm = false')
   pages.close()
   pages.closeAllConnections()
   await fromNothing(PAGES)
