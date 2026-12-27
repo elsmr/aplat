@@ -110,7 +110,9 @@ const run = async () => {
   assert.equal(machine.machine.starts, 1)
 
   const api = (path: string, body?: object) => fetch(`http://127.0.0.1:${port}/api/${path}`, body && { method: 'POST', body: JSON.stringify(body) })
-  const starts = async () => { await wait(1500); return machine.machine.starts }
+  await use('show', { dashboard: 'good', screen: 'hall' })
+  const already = machine.machine.starts
+  const starts = async () => { await wait(1500); return machine.machine.starts - already }
   const sent = (await use('share', { dashboard: 'washing' })).text
   assert.match(sent, /no example answer for: "fail"/)
   const washes = (await use('dashboards', { dashboard: 'washing' })).text.match(/[0-9a-f]{40}/)![0]
