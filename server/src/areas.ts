@@ -16,7 +16,7 @@ export type Picture = Buffer
 /** Goes to the memory of the display chip, and `waits` there for a `Showing` or is shown at once. */
 export type Sending = Area & { kind: 'area', number: number, waits: boolean, pixels: Buffer }
 /** Shows what waits in the memory, in one go. */
-export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'refresh' | 'flash' }
+export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'flash' }
 /** A large change on its way to being shown at once. The page may move on meanwhile, this does not. */
 type Round = { page: Picture, areas: readonly Area[], toSend: readonly Area[], look: Showing['look'] }
 /** What the server knows about the ink. */

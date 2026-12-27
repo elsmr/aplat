@@ -1,4 +1,4 @@
-import type { Event } from '../../things/kinds.ts'
+import type { Event, Floor } from '../../things/kinds.ts'
 
 /** `changed` is when it got this state, in seconds since 1970. */
 export type Entity = { state: string, attributes: Readonly<Record<string, unknown>>, changed?: number }
@@ -15,9 +15,10 @@ export type HomeData = {
   daily: Parts<Forecast>
   hourly: Parts<Forecast>
   events: Parts<Event>
+  places: ReadonlyMap<string, { area: string, floor: Floor | null }>
 }
 
-export const nothingKnown: HomeData = { isAway: true, at: null, entities: {}, daily: {}, hourly: {}, events: {} }
+export const nothingKnown: HomeData = { isAway: true, at: null, entities: {}, daily: {}, hourly: {}, events: {}, places: new Map() }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 

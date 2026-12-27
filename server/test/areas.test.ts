@@ -152,7 +152,7 @@ const obey = (screen: ReturnType<typeof newScreen>, one: Sending | Showing) => {
 
 const models: Record<string, (roll: Roll) => Panel> = { 'the reTerminal E1003': () => PANEL, 'a TRMNL': () => panels.trmnl, 'any other panel': randomPanel }
 for (const [name, panelFor] of Object.entries(models)) test(`with random changes, random done and dropouts nothing under way overlaps and the ink ends at the page, on ${name}`, () => {
-  const seen = { flash: 0, refresh: 0, plain: 0, dropouts: 0 }
+  const seen = { flash: 0, plain: 0, dropouts: 0 }
   for (let seed = 1; seed <= 60; seed++) {
     const roll = dice(seed)
     const panel = panelFor(roll)
@@ -206,8 +206,7 @@ for (const [name, panelFor] of Object.entries(models)) test(`with random changes
     assert.ok(ink.standing.equals(page) && isStill(ink), `seed ${seed}`)
     assert.equal(flashes, 1, 'only a new screen flashes')
   }
-  const { plain, refresh, ...always } = seen
-  assert.equal(refresh, 0, 'nothing pushes white that stays white')
+  const { plain, ...always } = seen
   assert.ok(Object.values(always).every((count) => count > 20), JSON.stringify(seen))
   if (name === 'the reTerminal E1003') assert.ok(plain > 20, JSON.stringify(seen))
 })

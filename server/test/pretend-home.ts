@@ -13,7 +13,7 @@ type Message = { id: number, type: string, entity_ids?: string[], entity_id?: st
 type State = { s: string, a: Record<string, unknown> }
 
 /** The part of Home Assistant that we use, with a home that does not exist. */
-export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[] } = {}) => {
+export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[], areas?: { area_id: string, name: string, floor_id: string }[], places?: Record<string, string> } = {}) => {
   const states: Record<string, State> = {
     'light.lamp': { s: 'on', a: { friendly_name: 'Lamp', brightness: 128, supported_color_modes: ['brightness'] } },
     'light.other': { s: 'off', a: { friendly_name: 'Other lamp' } },
@@ -63,12 +63,14 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
     'history/history_during_period': ({ entity_ids }) => Object.fromEntries(entity_ids!.map((id) => [id, [{ s: 'off', lu: 1782000000 }, { s: 'on', lc: 1782000060, lu: 1782000061 }]])),
     call_service: ({ service, target, return_response: wants }) => ({ context: {}, ...(wants && service === 'get_events' && { response: Object.fromEntries((target as { entity_id: string[] }).entity_id.map((id) => [id, { events: holidays }])) }) }),
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
-    'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen' }],
+    'config/floor_registry/list': () => [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }],
+    'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' }, ...options.areas ?? []],
     'config/device_registry/list': () => [{ id: 'd1', area_id: 'kitchen' }],
     'config/entity_registry/list': () => [
       { entity_id: 'light.lamp', area_id: null, device_id: 'd1', hidden_by: null },
       { entity_id: 'light.other', area_id: null, device_id: null, hidden_by: 'user' },
       { entity_id: 'lock.front', area_id: 'kitchen', device_id: null, hidden_by: null },
+      ...Object.entries(options.places ?? {}).map(([entity_id, area_id]) => ({ entity_id, area_id, device_id: null, hidden_by: null })),
     ],
   }
   const first: Record<string, (message: Message) => object> = {

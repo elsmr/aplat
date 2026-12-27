@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MOODS, ageOf, batteryOf, homeOf, messageOf, stepsOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, homeOf, levelAt, levelOfAll, levelsFor, messageOf, stepsOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -15,8 +15,8 @@ const weather = (more) => thing('weather', { state: 'cloudy', temperature: 3.6, 
 const dinner = (day, title, more) => ({ day, moment: 'dinner', title, people: 2, recipe: null, picture: null, ...more })
 
 test('nothing connected gives nothing but a greeting', () => {
-  const { focus, part, isDark, today, rooms, lamps, moods, tvs, ...rest } = homeOf({}, now)
-  assert.deepEqual([rooms, lamps, moods, tvs, today], [[], [], [], [], []])
+  const { focus, part, isDark, today, rooms, lamps, ground, moods, tvs, ...rest } = homeOf({}, now)
+  assert.deepEqual([rooms, lamps, ground, moods, tvs, today], [[], [], [], [], [], []])
   assert.deepEqual(rest, { mood: null, outside: null, rain: null, calendar: null, days: null, meals: null, groceries: null, energy: null, next: null })
   assert.equal(focus.what, 'Good afternoon')
 })
@@ -54,6 +54,28 @@ test('only moods that light something, and the one that is on', () => {
   assert.equal(homeOf({ ...things, 'dining.table': light(0) }, now).mood, 'Off')
   assert.equal(homeOf({ ...things, 'dining.table': light(80) }, now).mood, null)
   assert.deepEqual(homeOf({ 'bedroom.ceiling': light(0) }, now).moods.map(({ name }) => name), ['Off'])
+})
+
+test('a mood and Off are for the ground floor, and for all lamps of a home without floors', () => {
+  const floor = (level) => ({ floor: { name: '', level } })
+  const things = { 'dining.table': light(41, floor(0)), 'living.sofa': light(9), 'kitchen.counter': light(9, floor(-1)), 'bedroom.bedside': light(30, floor(1)) }
+  const levelsOf = (given, name) => Object.keys(homeOf(given, now).moods.find((one) => one.name === name)?.levels ?? {})
+  assert.deepEqual([levelsOf(things, 'Off'), levelsOf(things, 'Cooking')], [['dining.table'], ['dining.table']])
+  assert.deepEqual(homeOf(things, now).lamps.length, 4)
+  assert.deepEqual(levelsOf({ 'dining.table': light(1), 'bedroom.bedside': light(1) }, 'Off'), ['dining.table', 'bedroom.bedside'])
+  assert.deepEqual(homeOf({ 'dining.table': light(1, floor(null)) }, now).moods, [])
+  assert.equal(homeOf({ ...things, 'dining.table': light(0, floor(0)) }, now).mood, 'Off')
+})
+
+test('the ends of a slider are wide, and the middle is where it looks', () => {
+  const line = { left: 100, width: 1000 }
+  assert.deepEqual([0, 100, 140, 600, 1060, 1100, 1300].map((x) => levelAt(x, line)), [0, 0, 0, 50, 100, 100, 100])
+})
+
+test('one level for a room: what cannot be dimmed stays between 0 and 100, and a group is only turned off', () => {
+  const lamps = [{ name: 'a', level: 40, isDimmable: true }, { name: 'b', level: 0, isDimmable: true }, { name: 'tree', level: 100, isDimmable: false }, { name: 'all', level: 40, isDimmable: true, members: ['a', 'b'] }]
+  assert.deepEqual([levelsFor(lamps, 30), levelsFor(lamps, 100), levelsFor(lamps, 0)], [{ a: 30, b: 30 }, { a: 100, b: 100, tree: 100 }, { a: 0, b: 0, tree: 0, all: 0 }])
+  assert.deepEqual([levelOfAll(lamps), levelOfAll(lamps.slice(2, 3)), levelOfAll(lamps.slice(1, 2)), levelOfAll([])], [40, 100, 0, 0])
 })
 
 test('the newest message is shown, with how many more there are', () => {

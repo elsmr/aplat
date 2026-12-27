@@ -486,6 +486,8 @@ const messages = async (command: Command, home: Awaited<ReturnType<typeof preten
   assert.deepEqual(await inPage('felt.length'), 2)
 
   const fetched = () => fetch(`http://127.0.0.1:${PORT}/screens/shadow/picture.png?key=${slowKey}`)
+  // After 30 seconds a page that never finishes gives a picture too, and a busy computer is that slow.
+  pageOf('shadow').reload()
   await send({ title: 'Water in the kitchen', level: 'now', tag: 'leak', screens: ['shadow'] })
   await until('the message is in the next picture, while its page still loads', async () => (await fetched()).status === 200)
   await send({ title: 'Dry again', tag: 'leak', screens: ['shadow'] })
@@ -629,7 +631,7 @@ const run = async () => {
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
   await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
   assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
-    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50 }, 'undefined', 1])
+    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50, isDimmable: true, area: 'Kitchen', floor: { name: 'Ground floor', level: 0 }, members: null }, 'undefined', 1])
   home.set('light.lamp', 'on', { brightness: 255 })
   await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
   const orders = () => home.heard.filter(({ type }) => type === 'call_service')
@@ -842,6 +844,8 @@ const run = async () => {
   await until('a page that closes itself comes back', isBack, 40_000)
   console.log('ok: a page cannot open windows, leave, change its size, stay closed, get permissions or use Node')
 
+  // On a busy computer their pictures leave the second server no time for anything else.
+  for (const id of ['pretend', 'down']) await pageOf(id).executeJavaScript('storm = false')
   pages.close()
   pages.closeAllConnections()
   await fromNothing(PAGES)
