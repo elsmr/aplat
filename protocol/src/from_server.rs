@@ -61,8 +61,6 @@ pub enum FromServer<'a> {
 pub enum Look {
     /// Moves only pixels that change.
     Plain,
-    /// Moves the others away and back too, against traces.
-    Refresh,
     /// Goes to black and to white first.
     Flash,
 }
@@ -116,8 +114,8 @@ impl<'a> FromServer<'a> {
                 number: u32::from_le_bytes([*n0, *n1, *n2, *n3]),
                 area: parse_area(area.try_into().map_err(|_| Invalid::Message)?)?,
                 look: match look {
-                    1 => Look::Refresh,
                     2 => Look::Flash,
+                    // 1 once moved the pixels that stay too, which made white grey.
                     _ => Look::Plain,
                 },
             }),
@@ -382,7 +380,7 @@ mod tests {
         });
         assert_eq!(
             looks,
-            [Look::Plain, Look::Refresh, Look::Flash, Look::Plain]
+            [Look::Plain, Look::Plain, Look::Flash, Look::Plain]
         );
         assert_eq!(
             FromServer::parse(&[&[9][..], &AREA_BYTES].concat()),

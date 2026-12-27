@@ -53,51 +53,6 @@ pub fn plain(Pushes { full, .. }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push 
     }
 }
 
-/// Waveform rule for black and white that also moves pixels that stay the same, against traces.
-///
-/// Those go a part of the way to the other color and back. Only for now and then: 50 times in a row
-/// cannot be seen, 200 times make white darker.
-pub fn refresh(Pushes { full, away }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
-    let (full, away) = (usize::from(full), usize::from(away));
-    move |old, new, scan| {
-        let (there, back) = match new {
-            Gray::BLACK => (Push::Black, Push::White),
-            Gray::WHITE => (Push::White, Push::Black),
-            _ => return Push::Nothing,
-        };
-        match old {
-            Gray::BLACK | Gray::WHITE if old != new && scan < full => there,
-            _ if old == new && scan < away => back,
-            _ if old == new && scan < 2 * away => there,
-            _ => Push::Nothing,
-        }
-    }
-}
-
-/// Black and white for pixels that get a refresh, in a table that does both.
-pub const REFRESHED: [Gray; 2] = [Gray(1), Gray(14)];
-
-/// Waveform rule that follows `refresh` for the levels of `REFRESHED`, and `plain` for black and
-/// white, so that both can run at the same time.
-pub fn plain_or_refresh(pushes: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
-    let (plain, refresh) = (plain(pushes), refresh(pushes));
-    move |old, new, scan| match (color(old), color(new)) {
-        (Some(from), Some(to)) if REFRESHED.contains(&new) => refresh(from, to, scan),
-        (Some(from), Some(to)) => plain(from, to, scan),
-        _ => Push::Nothing,
-    }
-}
-
-fn color(level: Gray) -> Option<Gray> {
-    let [black, white] = REFRESHED;
-    match level {
-        Gray::BLACK | Gray::WHITE => Some(level),
-        _ if level == black => Some(Gray::BLACK),
-        _ if level == white => Some(Gray::WHITE),
-        _ => None,
-    }
-}
-
 impl<L: Link> Controller<L> {
     /// Returns where the table is that the engines follow.
     pub fn table_address(&mut self) -> Result<u32, L::Error> {

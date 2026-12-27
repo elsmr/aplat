@@ -7,10 +7,8 @@ mod panel;
 #[path = "../../firmware/src/care.rs"]
 mod care;
 
-use care::{Care, rule};
-use it8951::{
-    Gray, Push, Pushes, REFRESHED, plain, plain_or_refresh, quick_step, refresh, step, still,
-};
+use care::{Care, refresh, rule};
+use it8951::{Gray, Push, Pushes, plain, quick_step, step, still};
 use panel::PANEL;
 
 const LONGEST: usize = 256;
@@ -65,27 +63,6 @@ fn steps_are_balanced_on_every_detour() {
     };
     assert!(is_balanced(&step(PANEL.steps)));
     assert!(is_balanced(&quick_step(PANEL.steps)));
-}
-
-#[test]
-fn one_table_does_what_the_two_do() {
-    let [black, white] = REFRESHED;
-    let known = [Gray::BLACK, black, white, Gray::WHITE];
-    for pushes in all_pushes() {
-        let both = plain_or_refresh(pushes);
-        assert!(is_balanced(both), "{pushes:?}");
-        for (i, old) in known.into_iter().enumerate() {
-            for scan in 0..LONGEST {
-                let old_color = if i < 2 { Gray::BLACK } else { Gray::WHITE };
-                let is =
-                    |new, rule: Push| assert_eq!(both(old, new, scan), rule, "{old:?} {new:?}");
-                is(Gray::BLACK, plain(pushes)(old_color, Gray::BLACK, scan));
-                is(Gray::WHITE, plain(pushes)(old_color, Gray::WHITE, scan));
-                is(black, refresh(pushes)(old_color, Gray::BLACK, scan));
-                is(white, refresh(pushes)(old_color, Gray::WHITE, scan));
-            }
-        }
-    }
 }
 
 #[test]

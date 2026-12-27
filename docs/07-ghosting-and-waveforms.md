@@ -24,7 +24,7 @@ Bands 16 to 21 have shorter DU, down to 11 pushes, because warm ink moves faster
 
 ### Following the temperature
 
-The live page has its own two tables, plain and refresh, for the temperature of the room (`firmware/src/panel.rs`). The number of pushes is that of DU in the chip's flash:
+The live page has its own table for the temperature of the room (`firmware/src/panel.rs`). The number of pushes is that of DU in the chip's flash:
 
 | From °C | 0 | 3 | 6 | 9 | 12 | 15 | 18 | 21 | 24 | 27 | 30 | 33 | 38 | 43 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -104,7 +104,7 @@ After a day of use the page was grey and its margin, which is never pushed, stil
 | 8 away and 8 back, only for what became white | 400 | dark numbers |
 | 1 away and 1 back, twice, only for what became white | 600 | light numbers |
 
-- **Our refresh made the grey.** It gets worse with each time, and it ran after every change of the clock. The rule now: a small change moves only what changes. A page turn still gets one refresh, and the flash at night takes away what 200 of them leave.
+- **Our refresh made the grey.** It gets worse with each time, and it ran after every change of the clock. The rule now: every change moves only what changes, also a page turn. Seen on the wall on 27 December: with a refresh the old page stayed visible, inverted, and without one the ghosting was gone. The flash at night stays.
 - **Going away for less is worse.** So the reason is not only that 8 pushes back are too few for white. E Ink saw it too: small balanced pushes on white cost more than 3 L* after 24 updates at 45 °C ([US 2016/0133196](https://patents.google.com/patent/US20160133196A1/en)).
 - **One flash is not always enough** after very many refreshes.
 - **Also the chip does it all the way or not at all.** For white that stays white DU does nothing, and GC16 goes all the way to black and back. There is no mode like GL16 in this chip.
@@ -113,7 +113,6 @@ Not known:
 
 - What the empty battery added on 26 December. The supply chip of the panel, TPS651851, is made for 3.0 V or more and typically cuts off at 2.9 V ([TI](https://www.ti.com/lit/ds/symlink/tps65185.pdf)). The battery went down to 2.33 V.
 - Why all the paper looked a bit more grainy after the test. The patch that was never pushed looked like the paper, so it is not the treatments. The flash at the start, six minutes of scanning with a common voltage that may not fit this glass, and the supply are all possible.
-- How a page turn without a refresh looks. The test had only small numbers.
 
 ## Tricks under test
 

@@ -7,7 +7,6 @@ Needs a yes from the owner, because each program replaces the one on the wall fo
 | | Test | Time | Someone has to look |
 |---|---|---|---|
 | 1 | Crash and hang | 2 to 3 min | no |
-| 2 | Plain change and refresh at once | 1 min | no |
 | 3 | Pushes in a cool room | 1 min, after an hour below 20 °C | **look 1**, 1 min |
 | 4 | The live page | 10 min | a glance |
 | 5 | Flash of half a page | 10 s, after a normal day | **look 2**, 1 min |
@@ -42,22 +41,7 @@ What it does not show:
 
 ## 2. Plain change and refresh at once
 
-`./run mixed`. **It decides about one commit that is left out until then:** `7ff41a3`, the last one of the branch `hc/driver`. That puts both into one waveform table, so that a tap does not wait for a refresh. It rests on a guess: an engine of the display chip reads the levels for black and white (register 0x1250) only when it starts.
-
-The program starts a refresh, changes the register after 0 to 100 ms, starts a plain change next to it, and reads from the chip what each one drew.
-
-| `RESULT` lines | Meaning |
-|---|---|
-| 0 wrong rows for every time | the guess is right, take that commit in |
-| wrong rows of the refresh only for 0 to 12 ms | the engine reads it during its first scan. Leave that commit out |
-| wrong rows of the refresh also for 25 ms | the guess is wrong. Leave that commit out |
-| wrong rows of the plain change | the test itself is wrong, see below |
-
-If the plain change is wrong too, the record is not where we think: compare the bytes in the line `record`. They should be 16 pixels `ee`, 16 pixels `11` for the refresh, and `ff` and `00` for the plain change. Then the test says nothing, and that commit stays out.
-
-`engines 0b11` says that both really ran at the same time. With `0b10` the refresh was already done, and that line proves nothing.
-
-To take it in: `git merge hc/driver`. Without it a tap waits for a running refresh, at most 0.3 s at 22 °C, as today.
+Gone. The screen has no refresh any more: it made white grey, and page turns look better without it, see [07](07-ghosting-and-waveforms.md).
 
 ## 3. Pushes in a cool room: look 1
 
@@ -79,8 +63,7 @@ Both halves show the same three pictures: a chessboard, stripes, then white abov
 2. Use the page for some minutes. It has to look as before: plain changes now follow our own table instead of the chip's, with the same pushes.
 3. `curl -s -o /dev/null -D - http://127.0.0.1:4180/screens/<id>/chip.png` says `x-different-pixels: 0`. This proves the memory of the chip, not the glass.
 4. Leave it alone for a minute, then touch it. The page has to react at once and completely: the tables are written again when the voltage comes back.
-5. Only with the commit of test 2: change something, wait two seconds until the refresh starts, and tap elsewhere. The tap no longer waits.
-6. Compare the temperature of the first line with a thermometer in the room, once after an hour without power and once after a day of use. The difference between the two is how much the device warms its own sensor.
+5. Compare the temperature of the first line with a thermometer in the room, once after an hour without power and once after a day of use. The difference between the two is how much the device warms its own sensor.
 
 Two things nobody can try here without breaking something on purpose:
 
