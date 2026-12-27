@@ -79,7 +79,7 @@ app.setMaxListeners(0)
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 
 /** What a page knows of its screen from the start. */
-const factsOf = (name: string, { width, height, dpi, shades, touch }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none' }))}`
+const factsOf = (name: string, { width, height, dpi, shades, touch, listens }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' }))}`
 
 const openWindow = (partition: string, { width, height }: Size, isSealed: boolean, preload?: string, facts: readonly string[] = []) => {
   const window = new BrowserWindow({
@@ -129,7 +129,6 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   let isHeld = isAgain
   let heldFor: NodeJS.Timeout | undefined
   let isWaiting = () => false
-  let showsStatus = false
   let isJudging = false
   /** Since this window opened. */
   let hasDrawn = false
@@ -141,6 +140,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   /** Why apps did not do or answer something. A page that fails because of that is not broken. */
   let refusals: readonly string[] = []
   let lacking: readonly string[] = []
+  let showsStatus = false
   let pages = ONE_PAGE
 
   const release = () => {
@@ -200,12 +200,12 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = async () => {
     window?.destroy()
-    showsStatus = false
     clearTimeout(heldFor)
     hasDrawn = isTold = isJudging = false
     error = null
     notes = refusals = lacking = []
     if (judge) isHeld = true
+    showsStatus = false
     pages = ONE_PAGE
     await sealed
     await judge?.begin()

@@ -8,6 +8,8 @@ import { choicesFor, readChanges, readChosen, readDashboard, usualOf } from '../
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
+import type { Panel } from '../src/panels/panel.ts'
+import type { Screen } from '../src/settings.ts'
 import type { Allowed } from '../src/things/allowed.ts'
 import { openThings } from '../src/things/things.ts'
 
@@ -176,7 +178,7 @@ test('commands change the file in one step and only the screens concerned, and n
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const manage = openManager({
     file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()),
-    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), own: () => {},
+    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), rehearsals: { wayOf: () => 'look', choose: () => 'look' }, own: () => {},
   })
   const post = async (path: string, body: object) => {
     const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))
@@ -202,7 +204,68 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 2], [200, 3]])
   assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
-  for (const [method, path] of [['GET', 'nope'], ['DELETE', 'screens/a'], ['POST', 'dashboards'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
+  for (const [method, path] of [['GET', 'nope'], ['PUT', 'screens/a'], ['DELETE', 'dashboards/clock'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
+  rmSync(root, { recursive: true })
+})
+
+test('a screen comes, changes its shape and goes while the server runs', async () => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  writeFileSync(file, JSON.stringify({ port: 1, screens: [] }), { mode: 0o600 })
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const screens: { id: string, panel: Panel, state: () => object }[] = []
+  const take = (id: string) => { screens.splice(0, screens.length, ...screens.filter((one) => one.id !== id)) }
+  const store = openStore(join(root, 'dashboards'))
+  const manage = openManager({
+    file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
+    put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
+    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), ownInstaller: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
+  } as unknown as Parameters<typeof openManager>[0])
+  const post = async (path: string, body = {}, method = 'POST') => {
+    const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
+    return { code: answer.code, body: Object(answer.body) }
+  }
+  assert.deepEqual((await post('screens', { name: 'Küche', model: 'reterminal-e1003' })).body, { id: 'kuche', dashboard: null })
+  assert.equal((await post('screens', { name: 'Küche', model: 'trmnl' })).body.id, 'kuche-2')
+  assert.equal((await post('screens', { name: 'Bed', model: 'toaster' })).code, 400)
+  assert.equal((await post('screens/kuche', { turn: 90, touch: false })).code, 200)
+  assert.deepEqual(screens.map(({ id, panel }) => [id, panel.width, panel.touch]), [['kuche-2', 800, 'none'], ['kuche', 1400, 'none']])
+
+  const { installer, given } = (await post('screens/kuche/installer')).body
+  assert.deepEqual([installer, given.server, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', '192.168.0.5:4180', 'kuche', true])
+  assert.equal((await post('screens/kuche-2/installer')).code, 400)
+
+  assert.equal((await post('screens/kuche', {}, 'DELETE')).code, 200)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).screens.map(({ id }: { id: string }) => id), ['kuche-2'])
+  await store.ready
+  rmSync(root, { recursive: true })
+})
+
+test('an example becomes a dashboard, and going back leaves the screens alone', async () => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  writeFileSync(file, '{ "port": 1, "screens": [] }')
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const store = openStore(join(root, 'dashboards'))
+  const hall = { id: 'hall', state: () => ({ id: 'hall', dashboard: 'photo', dashboards: ['photo'] }), reload: () => assert.fail('nothing on the wall changes') }
+  const manage = openManager({ file, store, screens: [hall], owned: () => ({ things, rights: new Map(), mail: new Map() }),
+    actions: { list: async () => [{ id: 'ha', isConnected: true, actions: [{ name: 'states', changes: false }, { name: 'call_service', changes: true }] }] },
+    rehearsals: { open: () => ({ call: async (_: string, action: string) => (action === 'states' ? [{ id: 'light.b', name: 'Lamp' }] : assert.fail('it was done')) }) },
+  } as unknown as Parameters<typeof openManager>[0])
+  const { body } = await manage('POST', '/api/dashboards', '{ "example": "photo" }')
+  const { id, version } = body as { id: string, version: string }
+  const [first] = await store.versions('photo')
+  assert.deepEqual([id, first.by, first.asked?.slice(0, 9)], ['photo', 'Aplat', 'One photo'])
+  await manage('POST', '/api/dashboards', '{ "example": "film" }')
+  assert.equal((await store.file('film', 'art/severance.svg'))?.type, 'image/svg+xml')
+  assert.equal(Object((await manage('POST', '/api/dashboards', '{ "example": "photo" }')).body).id, 'photo-2')
+  const second = await store.save('photo', version, new Map([['index.html', Buffer.from('two')]]), { keepFor: ['hall'] })
+  assert.equal((await manage('POST', '/api/dashboards/photo/back', JSON.stringify({ version: second, to: version, keep: true }))).code, 200)
+  assert.equal(store.keptOn('photo', 'hall'), version)
+
+  const choice = (action: string) => ({ ask: 'Which', from: ['ha', action, {}], example: { id: 'light.a', name: 'A' } })
+  await store.save('lamps', null, files('one', { 'dashboard.json': json({ uses: { ha: ['states', 'call_service'] }, choices: { lamp: choice('states'), trick: choice('call_service') } }) }))
+  assert.deepEqual(Object((await manage('GET', '/api/dashboards/lamps/choices', '')).body).offers, { lamp: [{ id: 'light.b', name: 'Lamp' }], trick: null }, 'a choice never does anything at home')
   rmSync(root, { recursive: true })
 })
 

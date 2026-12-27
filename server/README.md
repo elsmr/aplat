@@ -14,7 +14,10 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | Setting | What it is |
 |---|---|
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
-| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
+| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `../devices/devices.ts` has the list. `other` is any screen with a browser, with its `size`: `{ "width": 1200, "height": 824, "inches": 9.7, "shades": 16 }`. `"dashboard": null` is a screen with nothing on it yet |
+| `turn` of a screen | `90`, `180` or `270` turns the page clockwise, for a screen that hangs upright or upside down. The page gets the turned size. A reTerminal that is turned does not go on alone without the server yet |
+| `touch` of a screen | `false` when nobody should press things on it. Pages then leave out their buttons |
+| `installer` | the address of the page that puts Aplat on a screen over USB, when that is elsewhere. Without it the server gives out what `npm run build` made in `../installer`, which works only in a browser on the same computer |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
 | `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. Nobody knows the right number, so leave it out until you compared: then the values are called those of the device. `0` means compared, and right |
@@ -24,7 +27,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 | `sensors` | which connections to Home Assistant hear what the screens measure, like `["house"]`. None when you leave it out, see Sensors |
 
-To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
+The app is where you add screens, choose what they show and connect your data. Run `npm install` and `npm run build` in `../app` and in `../installer`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
 
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 
@@ -39,10 +42,9 @@ For the models `trmnl` and `kindle-paperwhite-3`, a screen can also have:
 | Setting | What it is |
 |---|---|
 | `every` | minutes between two pictures, 15 unless you say otherwise |
-| `turn` | `90`, `180` or `270` turns the picture clockwise, for a screen that hangs upright or upside down. The page gets the turned size |
 | `mac` | the address of a TRMNL device, like `94:A9:90:00:00:01`. The device gets its key by itself |
 
-- **TRMNL**: enter `http://<this computer>:4180` as the server when you connect the device to Wi-Fi. The log tells you its `mac`. It gets the key until a device has used it, also after a restart: the server remembers that in `screens.json.used-keys`. To set it up again on purpose, for example after a reset of the device, give its screen a new `key` in the settings and restart the server.
+- **TRMNL**: enter `http://<this computer>:4180` as the server when you connect the device to Wi-Fi. The page of its screen in the app then asks if it is yours, and the log tells you its `mac`. It gets the key until a device has used it, also after a restart: the server remembers that in `screens.json.used-keys`. To set it up again on purpose, for example after a reset of the device, give its screen a new `key` in the settings and restart the server.
 - **Anything that shows an address**: open `http://<this computer>:4180/screens/<id>/picture.png?key=<key>`. A browser gets a new picture by itself.
 
 While the page loads there is no picture, only the answer 503. The key of such a screen travels over your network unencrypted, so it opens nothing but this picture.
@@ -113,12 +115,23 @@ These commands work on the computer that runs the server, and in a browser that 
 | Command | What it does |
 |---|---|
 | `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `POST /api/screens` | a new one: `{ "name": "Hall", "model": "trmnl" }`, and `turn`, `size`, `mac` or a `key` of 64 hex digits. It is there at once, with nothing on it |
+| `DELETE /api/screens/<id>` | takes it out of the settings. Its dashboards stay |
+| `POST /api/screens/<id>/invite` | a short `path`, like `/k7m2qp`, that leads a browser to the picture of this screen. It works for ten minutes after the last time that someone asked for it here |
+| `POST /api/screens/<id>/installer` | what the installer has to know about a new reTerminal, with its key |
+| `GET /api/near` | `address`, where screens reach this server, `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself. Also `click` and `tooWarm`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, and `trouble` when a screen shows it and it does not work |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
-| `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
+| `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version. With `"keep": true`, here and when saving, screens go on with what they have until someone shows them the newest |
+| `GET /api/examples`, `POST /api/dashboards` | the examples of the kit, and `{ "example": "month" }` to start a dashboard from one |
+| `GET /api/dashboards/<id>/choices` | what there is to choose for it, what is chosen, and what the apps have for it |
+| `POST /api/dashboards/<id>/way` | how its preview is, see Try a dashboard |
+| `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0` |
+| `POST /api/previews` | opens one to try: `{ "dashboard": "month", "version": "...", "way": "look" }` and the size as above. `GET /previews/<its id>.png?after=0` waits for the next picture and gives its number in `x-number`, `POST /api/previews/<its id>` with `{ "phase": "down", "x": 10, "y": 10 }` is a finger. It closes when nobody looks |
+| `GET /api/work`, `POST /api/work` | what agents do now, and what someone asks for: `{ "said": "Larger", "dashboard": "month" }`. Its `handOver` is what to give to the own agent. An agent that calls `start` hears of it too |
 
 What you change in the folder yourself is kept as a version of its own at the next save, when the versions are listed or when a screen opens it. A screen opens it after a save, when you choose the dashboard for it again after a problem, and by itself only while the version before does not work.
 

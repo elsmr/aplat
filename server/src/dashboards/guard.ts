@@ -110,6 +110,7 @@ export const openGuarded = ({ dashboard, screen, versions, open, say, changed }:
     isFresh: () => top().isFresh(),
     /** Of the version that is shown. */
     pages: () => top().pages(),
+    showsStatus: () => current?.showsStatus() ?? false,
     turnTo: (to: number) => current?.turnTo(to),
     startAt: (to: number) => top().startAt(to),
     act: (act: Parameters<Page['act']>[0]) => current?.act(act),

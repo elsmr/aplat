@@ -1,0 +1,61 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Button, Page, Screen, Section, State, useParams } from 'aplat-design'
+import { ask, useChange, useDashboards } from '../api.ts'
+import { hardware } from '../hardware.ts'
+import { go } from '../moving.ts'
+
+type Asked = { id: string, name: string, about: string, words: string[], mark: string, isNew: boolean, isPart: boolean, seen: { screen: string, picture: string }[] }
+const calm = 'gap-8 md:pt-4.5 [&>*]:max-w-3xl'
+const idFrom = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '') || 'shared'
+
+/** Where someone opens a file that they got. Nothing is saved by that, and no app is asked. */
+export function SharedPage() {
+  const [file, choose] = useState<File>()
+  const open = async () => {
+    const answer = await fetch('/api/shared', { method: 'POST', body: file })
+    const said = await answer.json()
+    if (!answer.ok) throw new Error(said.problem)
+    go(`/shared/${said.id}`)
+  }
+  return (
+    <Page title="Something from someone else" body="Choose the file that you got. You see it with made-up data first, and nothing at home is asked." back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">A file that ends in .aplat<input type="file" accept=".aplat" onChange={({ target }) => choose(target.files?.[0])} className="text-base text-foreground file:mr-3 file:rounded-lg file:border file:bg-surface file:px-3.5 file:py-2.5 file:font-medium" /></label>
+      {file && <Button label="Open it" intent="primary" onClick={open} className="self-start" />}
+    </Page>
+  )
+}
+
+function Asks({ asked: { id, words, mark, isNew, isPart, seen, name } }: { asked: Asked }) {
+  const change = useChange()
+  const taken = useDashboards().data?.map((one) => one.id) ?? []
+  const start = idFrom(name)
+  const free = [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))
+  const drawn = hardware.find(({ model }) => model === seen[0]?.screen)
+  const agree = async () => {
+    const { dashboard } = await change<{ dashboard: string }>(`shared/${id}`, { ...(isNew && !isPart && { name: free }), mark })
+    go(`/dashboards/${dashboard}`, true)
+  }
+  return (
+    <>
+      {drawn && <div className="@container"><Screen screen={drawn} picture={`data:image/png;base64,${seen[0].picture}`} alt="" within={['100cqw', '50svh']} /><p className="mt-2 text-muted-foreground">With made-up data</p></div>}
+      <Section title={isNew ? 'If you say yes' : 'It asks for more than before'}>
+        <ul className="ml-5 max-w-[62ch] list-disc space-y-1.5">{words.map((one) => <li key={one}>{one}</li>)}</ul>
+        <p className="text-muted-foreground">If it ever wants more than this, you are asked again.</p>
+        <div className="flex flex-wrap items-center gap-x-5.5 gap-y-3"><Button label={isNew ? 'Yes, take it' : 'Yes, it may'} intent="primary" onClick={agree} /><Button label="No" href="/dashboards" /></div>
+        <p className="text-muted-foreground">{isNew ? 'If not, nothing is saved.' : 'If not, it goes on without that.'}</p>
+      </Section>
+    </>
+  )
+}
+
+/** What something from someone else may do here. Only a person can say yes to it. */
+export function AskedPage() {
+  const { id } = useParams<{ id: string }>()
+  const asked = useQuery({ queryKey: ['shared', id], queryFn: () => ask<Asked>(`shared/${id}`), retry: false, networkMode: 'always' })
+  return (
+    <Page title={asked.data?.name ?? 'Something from someone else'} body={asked.data?.about} back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
+      <State query={asked} what="file">{(all) => <Asks key={all.mark} asked={all} />}</State>
+    </Page>
+  )
+}

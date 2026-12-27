@@ -16,10 +16,10 @@ const OWN_WAY = Object.entries({
   'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.excludesFile': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
 }).flatMap(([name, value]) => ['-c', `${name}=${value}`])
 
-/** `asked` is what someone wanted, in their words, and `by` is the agent that did it. */
-export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null }
+/** `asked` is what someone wanted, in their words, `by` is the agent that did it, and `reply` what that says about it. */
+export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 /** The screens in `keepFor` go on with the version before, until `reveal`. All others show the newest. */
-export type Why = { asked?: string | null, by?: string | null, keepFor?: readonly string[] }
+export type Why = { asked?: string | null, by?: string | null, reply?: string | null, keepFor?: readonly string[] }
 /** `version` is null while it was never saved. `problem` says why it cannot be shown. */
 export type Listed = { id: string, version: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
 
@@ -48,12 +48,12 @@ const runRaw = async (args: readonly string[]): Promise<Buffer> => {
 const run = async (args: readonly string[]) => (await runRaw(args)).toString().trim()
 
 /** The second line of a commit, null for one without. */
-const whyOf = (line: string): Pick<Version, 'asked' | 'by'> => {
+const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> => {
   try {
-    const { asked = null, by = null } = JSON.parse(line)
-    return { asked, by }
+    const { asked = null, by = null, reply = null } = JSON.parse(line)
+    return { asked, by, reply }
   } catch {
-    return { asked: null, by: null }
+    return { asked: null, by: null, reply: null }
   }
 }
 const KEPT = 'refs/shown/'
@@ -97,13 +97,20 @@ export const openStore = (root: string) => {
     const file = await find(name, path)
     return file && readFile(file)
   }
+  const fileAt = (version: string) => async (name: string, path: string) => {
+    await ready
+    return !isDashboard(name) || path.split('/').some((part) => part.startsWith('.')) ? null : runRaw([...here, 'cat-file', 'blob', `${version}:${name}/${path}`]).catch(() => null)
+  }
   /** The same of the version that this screen shows. */
   const fileOn = (screen: string) => async (name: string, path: string) => {
     await ready
     const version = versionOn(keptBy(screen, name))
-    if (!version) return newestFile(name, path)
-    return path.split('/').some((part) => part.startsWith('.')) ? null : runRaw([...here, 'cat-file', 'blob', `${version}:${name}/${path}`]).catch(() => null)
+    return (version ? fileAt(version) : newestFile)(name, path)
   }
+  const reader = (file: typeof newestFile) => ({
+    read: (name: string) => readWith(name, file),
+    file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await file(name, path)) : null),
+  })
   const readWith = async (name: string, file: typeof newestFile): Promise<Dashboard> => {
     const text = await file(name, 'dashboard.json')
     if (!text) throw new Error(`There is no dashboard "${name}" with a dashboard.json.`)
@@ -156,7 +163,7 @@ export const openStore = (root: string) => {
   }
 
   /** All or nothing: a dashboard that cannot be shown is never saved. */
-  const change = (name: string, base: unknown, text: string, { asked = null, by = null, keepFor = [] }: Why, work: () => Promise<unknown>) => inTurn(async () => {
+  const change = (name: string, base: unknown, text: string, { asked = null, by = null, reply = null, keepFor = [] }: Why, work: () => Promise<unknown>) => inTurn(async () => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
@@ -167,7 +174,7 @@ export const openStore = (root: string) => {
       for (const key of first) await keep(key, before!)
       await work()
       await read(name)
-      if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by ? ['-m', JSON.stringify({ asked, by })] : []), '--', name)
+      if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by ? ['-m', JSON.stringify({ asked, by, ...(reply && { reply }) })] : []), '--', name)
       for (const key of kept.keys()) if (key.startsWith(keptBy('', name)) && (!keepFor.length || failing.has(key))) await letGo(key)
     } catch (error) {
       for (const key of first) await letGo(key)
@@ -185,10 +192,11 @@ export const openStore = (root: string) => {
     /** A file for the page itself, null when there is none. */
     file: async (name: string, path: string) => typed(path, await newestFile(name, path)),
     /** The same as this screen shows it. */
-    on: (screen: string) => ({
-      read: (name: string) => readWith(name, fileOn(screen)),
-      file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await fileOn(screen)(name, path)) : null),
-    }),
+    on: (screen: string) => reader(fileOn(screen)),
+    /** The same of an older version. */
+    at: (version: string) => reader(fileAt(version)),
+    /** The older version that this screen still shows, null when it shows the newest. */
+    keptOn: (name: string, screen: string) => versionOn(keptBy(screen, name)) ?? null,
     /** Whether this screen still shows an older version. */
     isBehind: (name: string, screen: string) => versionOn(keptBy(screen, name)) !== undefined,
     /** The version that this screen shows, or the newest one. Null when it was never saved. */

@@ -24,7 +24,8 @@ COPY dashboards dashboards
 COPY devices devices
 COPY emulator emulator
 COPY kit kit
-COPY manager/dist manager/dist
+COPY app/dist app/dist
+COPY installer/dist installer/dist
 COPY server server
 USER aplat
 ENV HOME=/tmp

@@ -4,7 +4,8 @@
 !docker
 !emulator
 !kit
-!manager/dist
+!app/dist
+!installer/dist
 !protocol/src/alone/letters.bin
 !server
 server/dashboards

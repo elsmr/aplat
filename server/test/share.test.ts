@@ -139,8 +139,8 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
     assert.deepEqual(grants.waiting('new', more), { ha: ['states'], bank: ['request'] })
     assert.deepEqual([grants.of('own', more), grants.waiting('own', more)], [more, {}])
   }
-  const page = await answerShared(sharing, 'GET', '/shared/new', async () => Buffer.of())
-  assert.match(String(page?.body), /asks for more than before[^]*who is there/)
+  const asked = await answerShared(sharing, 'GET', '/api/shared/new', async () => Buffer.of())
+  assert.match(String(asked?.body), /"isNew":false[^]*who is there/)
   const seen = (await sharing.asking('new')).mark
   const [{ version: newer }] = await store.versions('new')
   await store.save('new', newer, bytesOf({ 'dashboard.json': JSON.stringify({ name: 'New', uses: { ha: ['calendar'] } }) }))
@@ -155,15 +155,12 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
   await assert.rejects(sharing.takeFile('/dev/zero'), /no file/)
 })
 
-test('the words are ours, also when nobody knows an action, and a stranger cannot write into the page', async () => {
+test('the words are ours, also when nobody knows an action', async () => {
   assert.deepEqual(say({ uses: { nope: ['x'] }, needs: {}, messages: [] }, []), ['Uses "nope", an app that this Aplat does not know. That part shows nothing. If you ever connect it, you are asked again.', 'It changes nothing.'])
   assert.deepEqual(say({ uses: {}, needs: {}, messages: [] }, []), ['It asks nothing of your home and changes nothing.'])
   const { sharing } = home()
-  const { id } = await sharing.take(packed({ ...SENT, 'dashboard.json': JSON.stringify({ name: '<script>x</script>', about: '"><img>' }) }))
-  const page = String((await answerShared(sharing, 'GET', `/shared/${id}`, async () => Buffer.of()))!.body)
-  assert.ok(!page.includes('<script>x') && !page.includes('"><img>'))
-  assert.equal(await answerShared(sharing, 'GET', '/api/screens', async () => Buffer.of()), null)
-  assert.deepEqual((await Promise.all(['/shared/files/x.aplat', '/shared/nope'].map((path) => answerShared(sharing, 'GET', path, async () => Buffer.of())))).map((one) => one?.code), [404, 400])
+  assert.deepEqual(await Promise.all(['/api/screens', '/shared', '/shared/nope'].map((path) => answerShared(sharing, 'GET', path, async () => Buffer.of()))), [null, null, null])
+  assert.deepEqual((await Promise.all(['/shared/files/x.aplat', '/api/shared/nope'].map((path) => answerShared(sharing, 'GET', path, async () => Buffer.of())))).map((one) => one?.code), [404, 400])
 })
 
 test('a block of someone else gets into a page only with a yes to all that this page may', async () => {

@@ -43,6 +43,10 @@ export const NO_PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 const escape = (text: string) => text.replace(/[&<>"']/g, (sign) => `&#${sign.charCodeAt(0)};`)
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 
+/** For a screen that has nothing on it yet. */
+export const HELLO_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Hello</title><style>${font}
+  body { margin: 0; height: 100vh; display: grid; place-content: center; background: #fff; color: #000; font: 650 17vmin Inter, sans-serif; letter-spacing: -.03em }</style><body>Hello`
+
 /** A message over the whole screen. With buttons of its own there is also a cross, to close it without any of them. */
 export const coverPage = ({ id, title, text, at, picture, buttons }: Message, shades: number) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>Message</title>
 <style>${font}${LOOK}${shades === 2 ? DOTTED : ''}</style><body>

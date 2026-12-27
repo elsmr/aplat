@@ -55,8 +55,8 @@ const describe = ({ name, description, fields, required = [], isReadOnly }: Tool
   annotations: { readOnlyHint: isReadOnly, destructiveHint: false, openWorldHint: false },
 })
 
-/** Answers one message of an agent, in the way of MCP over Streamable HTTP. */
-export const openMcp = (tools: readonly Tool[], instructions: string) => async (headers: IncomingHttpHeaders, body: string): Promise<Answer> => {
+/** Answers one message of an agent, in the way of MCP over Streamable HTTP. `met` hears the name of each agent that says hello or uses a tool. */
+export const openMcp = (tools: readonly Tool[], instructions: string, met: (client: string | null) => void = () => {}) => async (headers: IncomingHttpHeaders, body: string): Promise<Answer> => {
   const failed = (code: number, id: unknown, error: { code: number, message: string, data?: object }): Answer => ({ code, body: { jsonrpc: '2.0', id: id ?? null, error } })
   const message = (() => {
     try {
@@ -84,6 +84,7 @@ export const openMcp = (tools: readonly Tool[], instructions: string) => async (
   if (method === 'server/discover') return done({ supportedVersions: [NEWEST, ...OLDER], ...about, ...canKeep })
   if (method === 'initialize' && !isNew) {
     const wanted = Object(params).protocolVersion
+    met(nameOf(Object(params).clientInfo))
     return done({ protocolVersion: OLDER.includes(wanted) ? wanted : OLDER[0], serverInfo: SERVER, ...about }, { 'mcp-session-id': sessionOf(nameOf(Object(params).clientInfo)) })
   }
   if (method === 'ping' && !isNew) return done({})
@@ -93,6 +94,7 @@ export const openMcp = (tools: readonly Tool[], instructions: string) => async (
   const tool = tools.find(({ name }) => name === Object(params).name)
   if (!tool) return failed(isNew ? 400 : 200, id, { code: -32602, message: `There is no tool with this name, only: ${tools.map(({ name }) => name).join(', ')}.` })
   const client = isNew ? nameOf(params._meta[`${META}clientInfo`]) : clientIn(headers['mcp-session-id'])
+  met(client)
   try {
     const input = Object(params.arguments)
     check(tool, input)
