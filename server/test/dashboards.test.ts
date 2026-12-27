@@ -67,6 +67,29 @@ test('what was changed by hand is kept as a version', async () => {
   assert.equal(await textOf(store), 'by hand')
 })
 
+test('a screen gets the last version that worked while the new one does not, and the next save at once', async () => {
+  const root = folder()
+  const store = openStore(root)
+  const on = async (store: ReturnType<typeof openStore>, screen = 'hall') => (await store.on(screen).file('clock', 'index.html'))?.bytes.toString()
+  const one = await store.save('clock', null, files('one'))
+  await store.works('clock', 'hall', one)
+  assert.equal(store.fails('clock', 'hall', one), false, 'there is nothing older')
+  assert.equal(await store.reveal('clock', 'hall'), true, 'choosing it again tries it again')
+  store.tryAgain('clock', 'hall')
+  writeFileSync(join(root, 'clock/index.html'), 'two')
+  const { version: two, isInstead } = await store.opens('clock', 'hall')
+  assert.deepEqual([two === one, isInstead, store.hasOlder('clock', 'hall', two!), store.hasOlder('clock', 'bed', two!)], [false, false, true, true])
+  for (const again of [store, openStore(root)]) {
+    await again.ready
+    assert.equal(await on(again), 'two')
+    assert.equal(again.fails('clock', 'hall', two!), true)
+    assert.deepEqual([await on(again), await on(again, 'bed'), await again.opens('clock', 'hall'), await again.versionOn('clock', 'hall'), again.isBehind('clock', 'hall')], ['one', 'two', { version: one, isInstead: true }, one, true])
+  }
+  await store.save('clock', two, files('three'), { keepFor: ['hall', 'bed'] })
+  store.tryAgain('clock', 'hall')
+  assert.deepEqual([await on(store), await on(store, 'bed')], ['three', 'two'], 'a screen that waits for a repair gets it')
+})
+
 test('what git ignores for the owner is kept too, and a save that is refused leaves nothing of it', async (t) => {
   const [root, home] = [folder(), folder()]
   writeFileSync(join(home, 'ignore'), '*.log\n')
@@ -225,7 +248,10 @@ test('an example becomes a dashboard, and going back leaves the screens alone', 
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const store = openStore(join(root, 'dashboards'))
   const hall = { id: 'hall', state: () => ({ id: 'hall', dashboard: 'photo', dashboards: ['photo'] }), reload: () => assert.fail('nothing on the wall changes') }
-  const manage = openManager({ file, store, screens: [hall], owned: () => ({ things, rights: new Map(), mail: new Map() }) } as unknown as Parameters<typeof openManager>[0])
+  const manage = openManager({ file, store, screens: [hall], owned: () => ({ things, rights: new Map(), mail: new Map() }),
+    actions: { list: async () => [{ id: 'ha', isConnected: true, actions: [{ name: 'states', changes: false }, { name: 'call_service', changes: true }] }] },
+    rehearsals: { open: () => ({ call: async (_: string, action: string) => (action === 'states' ? [{ id: 'light.b', name: 'Lamp' }] : assert.fail('it was done')) }) },
+  } as unknown as Parameters<typeof openManager>[0])
   const { body } = await manage('POST', '/api/dashboards', '{ "example": "photo" }')
   const { id, version } = body as { id: string, version: string }
   const [first] = await store.versions('photo')
@@ -236,6 +262,10 @@ test('an example becomes a dashboard, and going back leaves the screens alone', 
   const second = await store.save('photo', version, new Map([['index.html', Buffer.from('two')]]), { keepFor: ['hall'] })
   assert.equal((await manage('POST', '/api/dashboards/photo/back', JSON.stringify({ version: second, to: version, keep: true }))).code, 200)
   assert.equal(store.keptOn('photo', 'hall'), version)
+
+  const choice = (action: string) => ({ ask: 'Which', from: ['ha', action, {}], example: { id: 'light.a', name: 'A' } })
+  await store.save('lamps', null, files('one', { 'dashboard.json': json({ uses: { ha: ['states', 'call_service'] }, choices: { lamp: choice('states'), trick: choice('call_service') } }) }))
+  assert.deepEqual(Object((await manage('GET', '/api/dashboards/lamps/choices', '')).body).offers, { lamp: [{ id: 'light.b', name: 'Lamp' }], trick: null }, 'a choice never does anything at home')
   rmSync(root, { recursive: true })
 })
 

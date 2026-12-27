@@ -8,6 +8,7 @@ import { createServer } from 'node:http'
 import { connect, createServer as createListener } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
+import { dirname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app, nativeImage, session } from 'electron'
 import type { WebContents } from 'electron'
@@ -126,7 +127,7 @@ type Command = (path: string, body?: object, headers?: object) => Promise<{ code
 const dashboards = async (command: Command, pageOf: (id: string) => WebContents, file: string, mac: string) => {
   const content = (name: string) => ({
     'dashboard.json': JSON.stringify({ name, needs: { light: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } }),
-    'index.html': `<link rel="stylesheet" href="look.css"><body><script src="page.js"></script>`,
+    'index.html': `<link rel="stylesheet" href="look.css"><body>${name}<script src="page.js"></script>`,
     'look.css': 'body { background: #fff }',
     'page.js': `shown = '${name}'; views = []; home.listen((view) => views.push(view))`,
   })
@@ -221,7 +222,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
 
 const battery = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const stateOf = async () => { const { volts, battery } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'right'); return { volts, battery } }
-  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; air = []; home.battery.listen((one) => heard.push(one)); home.air.listen((one) => air.push(one))</script>' } })
+  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body>Power<script>heard = []; air = []; home.battery.listen((one) => heard.push(one)); home.air.listen((one) => air.push(one))</script>' } })
   await command('screens/right', { dashboard: 'power' })
   await until('the page is there', () => pageOf('right')?.getURL().includes('power'))
   const inPage = (code: string) => pageOf('right').mainFrame.executeJavaScript(code)
@@ -257,7 +258,7 @@ const senses = async (home: Awaited<ReturnType<typeof pretendHome>>, key: Buffer
 }
 
 /** A page that is white until its things are there. */
-const FLASHING = `<body style="background:#fff"><script>home.listen(() => { document.body.style.background = '#000' })</script>`
+const FLASHING = `<body style="background:#fff;color:#fff">Words<script>home.listen(() => { document.body.style.background = '#000' })</script>`
 
 /** The old version of a screen gets nothing that it does not know, a new one gets a new version while its page goes on. */
 const updates = async (command: Command, file: string, key: Buffer) => {
@@ -320,7 +321,7 @@ const saves = async (command: Command, pageOf: (id: string) => WebContents, key:
   await wait(2500)
   assert.deepEqual(kinds.slice(count), [], 'a save that changes nothing on the page changes nothing on the screen')
   const start = performance.now()
-  await save(second, { 'index.html': '<body style="background:#fff">' })
+  await save(second, { 'index.html': '<body style="background:#fff">Words' })
   await until('a page that never asks for its things is shown too', () => kinds.length > count, 2500)
   const took = Math.round(performance.now() - start)
   await screen
@@ -333,13 +334,13 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents, key: 
   await command('dashboards/washing', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
     'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { list_stores: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
-    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
+    'index.html': `<body>Washing<script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
   } })
   await command('screens/right', { dashboard: 'washing' })
   await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
   assert.deepEqual(await inPage('[told[0], aplat.screen]'), [
     { answer: { left: 1 }, problem: null, at: '2026-12-26T09:00:00Z', isSample: true },
-    { name: 'right', width: WIDTH, height: HEIGHT, dpi: PANEL.dpi, shades: 2, touch: true },
+    { name: 'right', width: WIDTH, height: HEIGHT, dpi: PANEL.dpi, shades: 2, touch: true, isLive: true },
   ])
   assert.deepEqual(await inPage('[other[0].isSample, other[0].problem !== null]'), [false, true], 'an app that is connected but away gives no example')
   const { code, body } = await command('connections', { address: washing.origin, key: MCP_KEY })
@@ -370,7 +371,7 @@ const strangers = async (command: Command, key: Buffer) => {
   const wishes = [['lock', 'unlock', 'lock.front'], ['scene', 'turn_on', 'scene.other'], ['light', 'turn_on', 'light.lamp']]
   const { body: { id } } = await command('shared', { aplat: 1, files: {
     'dashboard.json': JSON.stringify({ name: 'Theirs', alone: ['?kept'], uses: { ha: ['call_service', 'ask_service'] } }),
-    'index.html': `<body><script type="module">
+    'index.html': `<body>Theirs<script type="module">
       const said = await Promise.all(${JSON.stringify(wishes)}.map(([domain, service, entity_id]) => aplat.call('ha', 'call_service', { domain, service, target: { entity_id } }).then(() => 'yes', () => 'no')))
       if (location.search) aplat.call('ha', 'ask_service', { domain: 'calendar', service: 'get_events', target: { entity_id: ['calendar.' + said.join('_')] } })
     </script>`,
@@ -387,6 +388,110 @@ const strangers = async (command: Command, key: Buffer) => {
   assert.deepEqual(heard().slice(1), ['calendar.get_events calendar.no_no_yes'])
   await home.stop()
   console.log('ok: a page from someone else that is drawn to be kept is refused a lock and a scene that nobody chose')
+}
+
+/** A version that does not work never takes the place of one that does. */
+const guarded = async (command: Command, pageOf: (id: string) => WebContents, file: string, key: Buffer) => {
+  const APP = `import { text } from './things.js'; globalThis.shown = document.body.textContent = text`
+  const content = (text: string, app = APP) => ({
+    'dashboard.json': JSON.stringify({ name: 'Guarded', alone: ['?kept'], uses: { norish: ['list_stores'] } }),
+    'index.html': '<body style="background:#fff;font:200px serif;padding:200px"><script type="module" src="app.js"></script>',
+    'things.js': `export const text = '${text}'`,
+    'app.js': app,
+  })
+  const save = async (files: object) => {
+    const [newest] = (await command('dashboards/guarded/versions')).body
+    assert.equal((await command('dashboards/guarded', { version: newest?.version ?? null, files })).code, 200)
+  }
+  const find = async (all: string, id: string) => (await command(all)).body.find((one: { id: string }) => one.id === id)
+  const trouble = async (): Promise<string | null> => (await find('dashboards', 'guarded')).trouble
+  const shown = async () => pageOf('right')?.mainFrame.executeJavaScript('globalThis.shown').catch(() => null)
+  const shows = (text: string, most = 5000) => until(`the screen shows ${text}`, async () => await shown() === text, most)
+  /** What was sent to the screen, below the line at the top. */
+  const glass = async () => pasteColours(PANEL, blank(PANEL), WHOLE, nativeImage.createFromBuffer(Buffer.from(await (await fetch(`http://127.0.0.1:${PORT}/screens/right/sent.png`)).arrayBuffer())).toBitmap())
+  const below = (picture: Buffer) => picture.subarray(WIDTH / 8 * 100)
+  const said: string[] = []
+  const { log } = console
+  console.log = (...text) => { said.push(text.join(' ')); log(...text) }
+
+  await save(content('One'))
+  await command('screens/right', { dashboards: ['guarded'] })
+  await shows('One')
+  const offered: Buffer[] = []
+  /** Says of each page to keep that it has all of it. */
+  const connected = () => knock('right', key, {}, 60_000, 0, [], { speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]], hears: (data) => {
+    if (data[0] !== 17) return []
+    offered.push(data)
+    return [Buffer.concat([Buffer.of(18), data.subarray(2, 6), Buffer.alloc(2)])]
+  } })
+  connected()
+  await wait(2000)
+  const [page, one] = [pageOf('right'), await glass()]
+  assert.ok(below(one).some((byte) => byte !== 0xff))
+
+  await save({ 'app.js': `import { text, batteryOf } from './things.js'; globalThis.shown = document.body.textContent = text` })
+  await until('it is said', trouble, 5000)
+  assert.match((await trouble())!, /new version.*batteryOf.*app\.js, line 1/)
+  assert.deepEqual((await find('screens', 'right')).troubles, { guarded: await trouble() })
+  assert.ok(said.some((line) => line.includes('right') && line.includes('batteryOf')), 'it is in the log')
+  assert.equal(pageOf('right'), page, 'the page that works goes on')
+  await wait(1500)
+  const signed = await glass()
+  assert.ok(below(signed).equals(below(one)) && !signed.equals(one), 'the same page with a sign')
+  writeFileSync(`${dirname(file)}/dashboards/guarded/things.js`, `export const text = 'Two', batteryOf = 1`)
+  await shows('Two')
+  assert.equal(await trouble(), null)
+  await wait(1500)
+  assert.ok((await glass()).subarray(0, WIDTH / 8 * 100).every((byte) => byte === 0xff), 'the sign is gone')
+  console.log('ok: a version that throws does not take the place of the one that works, and a repaired file is shown at once')
+
+  await save({ 'app.js': 'globalThis.shown = "nothing"' })
+  await until('an empty page is noticed', trouble, 15_000)
+  assert.match((await trouble())!, /empty/)
+  assert.equal(await shown(), 'Two')
+  await command('screens/right', { dashboard: null })
+  await command('screens/right', { dashboard: 'guarded' })
+  await until('the version that worked is opened again', async () => await trouble() && await shown() === 'Two', 20_000)
+
+  await save({ 'app.js': `${APP}; setTimeout(() => { document.body.textContent = ''; undefined.x }, 2500)`, 'things.js': `export const text = 'Three'` })
+  await shows('Three')
+  await wait(1000)
+  const three = await glass()
+  await until('it breaks later', trouble)
+  assert.ok(below(await glass()).equals(below(three)), 'the last picture stays')
+  await save(content('Four', `${APP}; setTimeout(() => undefined.x, 4000)`))
+  await shows('Four')
+  await until('the error is in the log', () => said.at(-1)!.includes('Error in the page'))
+  await wait(500)
+  assert.deepEqual([await trouble(), await shown()], [null, 'Four'], 'an error that leaves the picture is no trouble')
+
+  await save({ 'app.js': `globalThis.shown = 'Dot'; document.body.innerHTML = '<div style="width:8px;height:8px;background:#000">'` })
+  await shows('Dot')
+  assert.equal(await trouble(), null, 'almost white is a page too')
+  await save({ 'app.js': `globalThis.shown = 'Waits'; aplat.follow('norish', 'list_stores', {}, ({ answer }) => { if (answer) document.body.textContent = answer.length })` })
+  await until('it waits for an app', async () => /waits/.test(await trouble() ?? ''), 15_000)
+  assert.equal(await shown(), 'Dot')
+
+  await save(content('Five'))
+  await shows('Five')
+  offered.length = 0
+  const screen = connected()
+  /** The size and name of the first page that it was given. */
+  const first = () => offered.findLast((data) => data[1] === 1)?.subarray(2)
+  await wait(1500)
+  const older = first()?.toString('hex')
+  await until('a page that works is kept', () => first() && first()!.toString('hex') !== older, 20_000)
+  const five = first()!
+  assert.ok(five.readUInt32LE() > 0)
+  await save({ 'app.js': `${APP}; if (location.search) undefined.x` })
+  await wait(1500)
+  await until('the page to keep breaks', () => said.some((line) => /the page before stays: TypeError/.test(line)), 20_000)
+  await wait(1000)
+  assert.deepEqual([first()!.toString('hex'), await trouble()], [five.toString('hex'), null], 'a page that breaks does not take its place')
+  await command('screens/right', { dashboard: null })
+  console.log = log
+  await screen
+  console.log('ok: a page that stays empty, breaks later or waits for an app leaves the last picture, and is never kept')
 }
 
 /** The pages that a screen keeps, and what it gets when it comes back after it went on alone. */
@@ -694,7 +799,7 @@ const fromNothing = async (port: number) => {
   assert.deepEqual((await command('GET', 'connections')).connections, [])
   await command('POST', 'dashboards/lamps', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Lamps', needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } }),
-    'index.html': '<body><script>views = []; home.listen((view) => views.push(view))</script>',
+    'index.html': '<body>Lamps<script>views = []; home.listen((view) => views.push(view))</script>',
   } })
   const page = () => screens[0].page()
   const inPage = async (code: string) => page()?.mainFrame.executeJavaScript(code).catch(() => null)
@@ -999,6 +1104,7 @@ const run = async () => {
   await saves(command, pageOf, right.key)
   await apps(command, pageOf, right.key)
   await strangers(command, right.key)
+  await guarded(command, pageOf, file, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()

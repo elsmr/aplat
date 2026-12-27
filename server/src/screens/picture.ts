@@ -7,6 +7,9 @@ import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 
 export { inShades }
+/** Said to whoever looks at a page, and of one that a screen should show. */
+export const EMPTY = 'The page is empty.'
+export const isEmpty = (pixels: Uint8Array) => pixels.every((byte) => byte === pixels[0])
 
 const MOST_FOR_LOG = 100_000
 /** In seconds. A page needs a few to open. */
@@ -72,7 +75,7 @@ const openPicture = (screen: FetchingScreen) => {
       const page = await screen.capture()
       if (page?.colours.length !== panel.width * panel.height * 4) return null
       const { size, bits, pixels } = inShades(panel, turn, page.colours)
-      if (page.isFresh && pixels.every((byte) => byte === pixels[0])) return null
+      if (page.isFresh && isEmpty(pixels)) return null
       const image = png(size, pixels, bits)
       last = { name: createHash('sha256').update(image).digest('hex').slice(0, 16), image }
       return last

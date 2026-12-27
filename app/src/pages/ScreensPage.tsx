@@ -50,6 +50,7 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
         <p className="text-muted-foreground">{factsOf(screen)}</p>
         {batteryOf(screen) && <p className="text-muted-foreground">{batteryOf(screen)}</p>}
         {state && <Status tone={screen.lastSeen ? 'danger' : 'neutral'}>{state}</Status>}
+        {Object.values(screen.troubles ?? {}).map((trouble) => <Status key={trouble} tone="danger">{trouble}</Status>)}
         <UpdateNote screen={screen} />
         <div className="mt-4.5 flex flex-wrap items-center gap-x-5.5 gap-y-3">
           <Button label={shown ? `Change ${shown.name}` : 'Put something on it'} intent="primary" href={placeOf(screen)} />

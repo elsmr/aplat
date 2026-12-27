@@ -6,6 +6,8 @@ export type Screen = {
   dashboard: string | null, dashboards: string[], turns: Turns | null, hasUrl: boolean
   /** The older version of its dashboard that it still shows, null for the newest. */
   olderVersion: string | null
+  /** What is wrong with its dashboards, by their id. It shows a version before that works. */
+  troubles?: Record<string, string>
   isOnline: boolean, lastSeen: string | null, firmware: string | null, update: Update | null
   battery: { power: 'battery' | 'charging' | 'full' | 'usb' | 'none', percent: number | null } | null
 }

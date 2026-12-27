@@ -48,7 +48,7 @@ export const keptOf = <T>(lists: readonly (readonly T[])[], most: number): T[] =
   return all.filter((one) => chosen.includes(one)).map(({ page }) => page)
 }
 
-type Page = { close: () => void, pages: () => Pages, startAt: (to: number) => void }
+type Page = { close: () => void, pages: () => Pages, startAt: (to: number) => void, /** Opens it again by itself, and stays what it was until that works. */ tryAgain?: () => void }
 /** `count` is what the dots show of it. `isFromBehind` when someone came to it before it had a picture. */
 type Opened<P> = { page: P, picture: Picture | null, count: number, isFromBehind: boolean }
 
@@ -99,6 +99,7 @@ export const openRound = <T extends string | null, P extends Page>(first: { all:
     page,
     shown: () => shown,
     all: () => all,
+    opened: () => [...opened].map(([dashboard, { page }]) => [dashboard, page] as const),
     /** Shows another one, at its first page or, when someone comes from behind, at its last. The old picture stays until the new page has one. */
     go: (to: T, by: Direction = 1, among: readonly T[] = all) => {
       const isOther = to !== shown
@@ -117,6 +118,7 @@ export const openRound = <T extends string | null, P extends Page>(first: { all:
     reload: (dashboard: T) => {
       const old = opened.get(dashboard)
       if (!old) return
+      if (old.page.tryAgain) return old.page.tryAgain()
       close(dashboard, old)
       opened = new Map([...opened, [dashboard, start(dashboard)]])
     },

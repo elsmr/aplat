@@ -15,8 +15,8 @@ const MOST_FOR_ANSWER = 10_000
 const LEANS = 0.06
 
 type Page = { contents: () => WebContents | null, isWaiting: () => boolean, close: () => void }
-/** Opens a page that nobody sees, and that changes nothing. */
-type Open = (screen: Screen, address: string, changed: () => void) => Page
+/** Opens a page that nobody sees, and that changes nothing. `broke` when it does not work. */
+type Open = (screen: Screen, address: string, changed: () => void, broke: (problem: string) => void) => Page
 
 const inTime = <T>(work: Promise<T>) => Promise.race([work, wait(MOST_FOR_ANSWER, null, { ref: false }).then(() => { throw new Error('The page does not answer.') })])
 /** Not the one of `webContents`, which waits until everything has loaded. */
@@ -34,11 +34,13 @@ export const openDrawer = (open: Open) => {
 
   const see = async <T>(screen: Screen, address: string, look: (page: WebContents) => Promise<T>) => {
     let last = 0
-    const page = open(screen, address, () => { last = performance.now() })
+    let problem: string | null = null
+    const page = open(screen, address, () => { last = performance.now() }, (why) => { problem = why })
     try {
       const end = performance.now() + MOST_FOR_CALM
       const isCalm = () => last > 0 && performance.now() - last > CALM && page.contents()?.isLoading() === false && !page.isWaiting()
-      while (!isCalm() && performance.now() < end) await wait(50)
+      while (!isCalm() && !problem && performance.now() < end) await wait(50)
+      if (problem) throw new Error(problem)
       const contents = page.contents()
       if (!contents) throw new Error('The page did not open.')
       return await look(contents)

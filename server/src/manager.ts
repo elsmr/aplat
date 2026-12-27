@@ -37,7 +37,7 @@ type Parts = {
   screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
-  actions: Pick<Actions, 'list' | 'call'>
+  actions: Pick<Actions, 'list'>
   owned: () => Owned
   /** Uses this from now on. `changed` is the connection that got another secret. */
   own: (next: Owned, changed?: string) => void
@@ -51,7 +51,7 @@ type Parts = {
   /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
-  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose'>
+  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose' | 'open'>
   previews: ReturnType<typeof openPreviews>
 }
 
@@ -473,10 +473,14 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   })
   /** What someone can choose for this dashboard, with what is chosen now, and for each choice from an app what that has. */
   const choicesOf = async (id: string) => {
-    const [{ choices }, chosen] = [await store.read(id), await store.file(id, CHOSEN)]
+    const [{ choices, uses }, chosen, all] = [await store.read(id), await store.file(id, CHOSEN), await actions.list()]
+    // Only looks: the page can be from someone else, and name an action that changes something.
+    const look = rehearsals.open({ way: 'look' })
     const asked = await Promise.all(Object.entries(choices).map(async ([name, choice]) => {
       if (!('from' in choice)) return null
-      return [name, await actions.call(...choice.from, { pretend: true }).then(pickedFrom, () => null)] as const
+      const [app, action, input] = choice.from
+      const isThere = Object.hasOwn(uses, app) && all.some((one) => one.id === app && one.isConnected && one.actions.some(({ name, changes }) => name === action && !changes))
+      return [name, isThere ? await look.call(app, action, input).then(pickedFrom, () => null) : null] as const
     }))
     return { choices, chosen: choicesFor(choices, chosen?.bytes.toString() ?? null), offers: Object.fromEntries(asked.filter((one) => one !== null)) }
   }
@@ -498,8 +502,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return messagesOf(id, asked)
   }
 
+  /** On the first screen where it has any. */
+  const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id) }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
