@@ -96,6 +96,26 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
       })
   }
 
+  test('bytes get lost all the time, and nobody has to do anything', async (t) => {
+    const file = newScreen('holes')
+    const before = readFileSync(file)
+    const { port, unplug, holes } = pretendPort(file, { losesEvery: 100_000, missesStart: true })
+    t.after(unplug)
+    const found = await look(port)
+    assert.ok(before.subarray(0, 0x90000).equals(found.copy))
+    assert.ok(holes() > 3, `${holes()} holes`)
+    const { reached } = await install(port, workFor(found))
+    assert.equal(reached, 'server')
+    await isInstalled(file)
+  })
+
+  test('starts the chip again when it stops answering', async (t) => {
+    const file = newScreen('hangs')
+    const before = readFileSync(file)
+    const found = await look(portOn(t, file, { hangsAfter: 200_000 }))
+    assert.ok(before.subarray(0, 0x90000).equals(found.copy))
+  })
+
   test('writes nothing to what is not an E1003 or may be another one', async (t) => {
     const small = newScreen('small')
     const one = portOn(t, small, { isSmall: true })
