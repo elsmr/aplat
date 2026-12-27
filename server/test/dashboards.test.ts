@@ -196,7 +196,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   const manage = openManager({
     file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
     put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
-    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), invite: (id: string) => `/${id}`,
+    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), ownInstaller: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
   } as unknown as Parameters<typeof openManager>[0])
   const post = async (path: string, body = {}, method = 'POST') => {
     const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
@@ -208,16 +208,12 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   assert.equal((await post('screens/kuche', { turn: 90, touch: false })).code, 200)
   assert.deepEqual(screens.map(({ id, panel }) => [id, panel.width, panel.touch]), [['kuche-2', 800, 'none'], ['kuche', 1400, 'none']])
 
-  const { command } = (await post('screens/kuche/cable', { wifi: 'Home', password: 'a secret of 1' })).body
-  const written = `${file}.kuche.cable`
-  assert.ok(command.includes(written) && !command.includes('a secret'))
-  assert.match(readFileSync(written, 'utf8'), /^wifi=Home\npassword=a secret of 1\nserver=192\.168\.0\.5:4180\nid=kuche\nkey=[0-9a-f]{64}\n$/)
-  assert.equal(statSync(written).mode & 0o777, 0o600)
-  for (const wrong of [{ wifi: 'Home\nkey=1', password: 'a secret of 1' }, { wifi: 'Home', password: 'short' }]) assert.equal((await post('screens/kuche/cable', wrong)).code, 400)
-  assert.equal((await post('screens/kuche-2/cable', { wifi: 'Home', password: 'a secret of 1' })).code, 400)
+  const { installer, given } = (await post('screens/kuche/installer')).body
+  assert.deepEqual([installer, given.server, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', '192.168.0.5:4180', 'kuche', true])
+  assert.equal((await post('screens/kuche-2/installer')).code, 400)
 
   assert.equal((await post('screens/kuche', {}, 'DELETE')).code, 200)
-  assert.deepEqual([existsSync(written), JSON.parse(readFileSync(file, 'utf8')).screens.map(({ id }: { id: string }) => id)], [false, ['kuche-2']])
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).screens.map(({ id }: { id: string }) => id), ['kuche-2'])
   await store.ready
   rmSync(root, { recursive: true })
 })

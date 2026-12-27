@@ -14,6 +14,6 @@ export const Try = ({ tried: { way, state = 'usual' }, onChange }: { tried: Trie
       {WAYS.map(({ way, name }) => <option key={way} value={way}>{name}</option>)}
       <optgroup label="Made-up data">{STATES.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</optgroup>
     </select>
-    <p className="text-xs text-muted-foreground md:absolute md:top-9.5 md:right-0 md:w-max">{WAYS.find((one) => one.way === way)?.what ?? 'Nothing is real, so you see how it copes.'}</p>
+    <p className="text-xs text-muted-foreground xl:absolute xl:top-9.5 xl:right-0 xl:w-max">{WAYS.find((one) => one.way === way)?.what ?? 'Nothing is real, so you see how it copes.'}</p>
   </div>
 )

@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Actions } from './actions/actions.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
@@ -66,9 +65,6 @@ export const triesFileOf = (file: string) => `${file}.tries`
 export const devicesFileOf = (file: string) => `${file}.devices`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
-/** What a screen has to know before it connects, for the cable. With the password of the Wi-Fi, so it has to go afterwards. */
-const cableFileOf = (file: string, id: string) => `${file}.${id}.cable`
-const FIRMWARE = fileURLToPath(new URL('../../firmware', import.meta.url))
 
 export const parse = (body: string): Record<string, unknown> => {
   try {
@@ -199,31 +195,16 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const text = await readFile(file, 'utf8')
     need(read(text).screens.some((one) => one.id === id), `There is no screen "${id}" in the settings.`)
     await replace(file, removeScreen(text, id))
-    await rm(cableFileOf(file, id), { force: true })
     take(id)
     return { id }
   })
-  const cableScreen = async (id: string) => {
-    const text = await readFile(file, 'utf8')
-    const screen = read(text).screens.find((one) => one.id === id)
-    need(screen?.model === 'reterminal-e1003', 'Only a reTerminal E1003 gets our firmware.')
-    return { key: screen!.key.toString('hex'), installer: parse(text).installer }
-  }
   /** What the page that installs over USB has to know. It has the key, so the app gives it to that page and never puts it into an address. */
   const forInstaller = async (id: string) => {
-    const { key, installer } = await cableScreen(id)
-    return { installer: isWebPage(installer) ? installer : await ownInstaller(), given: { server: near().address, id, key, version: process.env.APLAT_VERSION ?? 'dev' } }
-  }
-  /** Writes down what a reTerminal has to know, and says how to put that and our firmware on it. */
-  const prepareCable = async (id: string, { wifi, password }: Record<string, unknown>) => {
-    const { key } = await cableScreen(id)
-    const isLine = (value: unknown, least: number, most: number) => typeof value === 'string' && !/[\r\n]/.test(value) && Buffer.byteLength(value) >= least && Buffer.byteLength(value) <= most
-    need(isLine(wifi, 1, 32), 'The name of a Wi-Fi has 1 to 32 letters.')
-    need(isLine(password, 8, 63), 'The password of a Wi-Fi has 8 to 63 letters.')
-    const path = cableFileOf(file, id)
-    await replace(path, [`wifi=${wifi}`, `password=${password}`, `server=${near().address}`, `id=${id}`, `key=${key}`, ''].join('\n'), 0o600)
-    const quoted = [FIRMWARE, path].map((one) => `'${one.replaceAll("'", `'\\''`)}'`)
-    return { command: `cd ${quoted[0]} && ./settings ${quoted[1]} && rm ${quoted[1]} && BOOTLOADER=bootloader.bin ./run screen` }
+    const text = await readFile(file, 'utf8')
+    const screen = read(text).screens.find((one) => one.id === id)
+    if (screen?.model !== 'reterminal-e1003') throw new Error('Only a reTerminal E1003 gets our firmware.')
+    const { installer } = parse(text)
+    return { installer: isWebPage(installer) ? installer : await ownInstaller(), given: { server: near().address, id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
@@ -523,7 +504,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/cable|\/installer|\/offers|\/need|\/way|\/choices)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens') return add(parse(body))
@@ -531,7 +512,6 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'DELETE screens/id') return removeOne(id)
     if (route === 'POST screens/id/invite') return { path: invite(stateOf(id).id) }
     if (route === 'POST screens/id/installer') return forInstaller(id)
-    if (route === 'POST screens/id/cable') return prepareCable(id, parse(body))
     if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware }))
     if (route === 'GET examples') return listExamples()
     if (route === 'GET work') return work.state()

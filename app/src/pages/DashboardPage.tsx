@@ -90,6 +90,12 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
     await onSay(said, screens.length ? all[0].id : undefined)
     open(null)
   }
+  const more = ({ id, name }: Pick<Screen, 'id' | 'name'>) => (
+    <>
+      {shown && hasData && !isExample && <Try tried={tried} onChange={choose} />}
+      {id && <Button label={`Set up ${name}`} intent="quiet" href={`/screens/${id}`} />}
+    </>
+  )
   const whenOf = (one: Turn) => {
     const isSame = turns.some((other) => other !== one && other.version === one.version)
     const on = one.job && isSame ? [] : whereIs(one)
@@ -118,12 +124,12 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
               <div className="@container">
                 {shown ? <Preview key={screen.id} shown={shown} screen={screen} tried={isExample ? { way: 'made-up' } : tried} moves={moves} nameOf={nameOf} />
                   : <div className="relative max-md:mx-auto w-fit"><Drawn screen={drawingOf(screen)} picture={PAPER} alt="" moves={moves} within={['100cqw', 'var(--high)']} /><p className="absolute inset-0 grid place-items-center p-[15%] text-center text-(--kit-inverse)">It appears here as soon as your agent has something to show.</p></div>}
-                <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-6 gap-y-2 max-md:mt-3 md:absolute md:right-0 md:bottom-0">
-                  {shown && hasData && !isExample && <Try tried={tried} onChange={choose} />}
-                  {screen.id && <Button label={`Set up ${screen.name}`} intent="quiet" href={`/screens/${screen.id}`} />}
+                <div className="flex min-h-11 items-center justify-end gap-x-6 max-lg:mt-3 lg:absolute lg:right-0 lg:bottom-0">
+                  <div className="hidden items-center gap-x-6 xl:flex">{more(screen)}</div>
                   {!shown || !onShow || hasNothingNew || !isLast ? null : !screens.length ? <Button label="Add a screen" intent="primary" href="/screens/add" />
                     : isOn(screen as Screen) ? <p className="text-muted-foreground">On {screen.name} now</p> : <Button label={`Show on ${screen.name}`} intent="primary" onClick={() => onShow(screen as Screen)} />}
                 </div>
+                <div className="flex min-h-11 flex-wrap items-start justify-between gap-x-6 lg:absolute lg:inset-x-0 lg:top-full xl:hidden">{more(screen)}</div>
               </div>
             ),
           }))}

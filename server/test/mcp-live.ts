@@ -181,6 +181,33 @@ const run = async () => {
   await wait(1500)
   await isShown('12:30', screens[1])
   console.log('ok: each screen keeps its version, also when it loads again, until the newest is shown on it')
+
+  const added = await (await api('screens', { name: 'Shelf', model: 'other', size: { width: 825, height: 600, inches: 7, shades: 16 }, turn: 90 })).json()
+  assert.deepEqual([added.id, added.panel.width, added.panel.height, added.dashboard, screens.length], ['shelf', 600, 824, null, 3])
+  const started = await (await api('dashboards', { example: 'month' })).json()
+  assert.equal((await api('screens/shelf', { dashboard: started.id })).status, 200)
+  await isShown('We', screens[2])
+  const { path } = await (await api('screens/shelf/invite', {})).json()
+  const onShelf = await fetch(`http://127.0.0.1:${port}${path}`)
+  assert.deepEqual([onShelf.status, nativeImage.createFromBuffer(Buffer.from(await onShelf.arrayBuffer())).getSize()], [200, { width: 824, height: 600 }])
+  const size = { width: 800, height: 480, dpi: 124, shades: 2, touch: 1, live: 0 }
+  const drawn = await fetch(`http://127.0.0.1:${port}/drawings/${started.version}.${started.id}.png?${new URLSearchParams(Object.entries(size).map(([name, value]) => [name, String(value)]))}`)
+  assert.deepEqual([drawn.status, drawn.headers.get('content-type')], [200, 'image/png'])
+  const preview = await (await api('previews', { example: 'cook', ...size, width: 1872, height: 1404, dpi: 227, live: 1 })).json()
+  const see = async (after: number) => {
+    const next = await fetch(`http://127.0.0.1:${port}/previews/${preview.id}.png?after=${after}`)
+    return { number: Number(next.headers.get('x-number')), bytes: Buffer.from(await next.arrayBuffer()) }
+  }
+  let last = await see(0)
+  for (let next = last; next.number; next = await Promise.race([see(last.number), wait(1500).then(() => ({ number: 0, bytes: last.bytes }))])) last = next
+  for (const phase of ['down', 'up']) assert.equal((await api(`previews/${preview.id}`, { phase, x: 1550, y: 380 })).status, 200)
+  const pressed = await see(last.number)
+  assert.ok(pressed.number > last.number && !pressed.bytes.equals(last.bytes))
+  await fetch(`http://127.0.0.1:${port}/api/previews/${preview.id}`, { method: 'DELETE' })
+  assert.equal((await fetch(`http://127.0.0.1:${port}/previews/${preview.id}.png?after=0`)).status, 503)
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/screens/shelf`, { method: 'DELETE' })).status, 200)
+  assert.deepEqual([screens.length, (await fetch(`http://127.0.0.1:${port}${path}`)).status], [2, 404])
+  console.log('ok: a screen comes and goes while the server runs, and a preview works like one')
 }
 
 app.disableHardwareAcceleration()
