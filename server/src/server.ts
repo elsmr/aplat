@@ -15,7 +15,7 @@ import { marksOf, openDrawer } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
 import { withLine } from './alone/line.ts'
-import { blank, clean, countDifferent, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
+import { blank, countDifferent, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
@@ -51,8 +51,6 @@ import { watch } from './watch.ts'
 const MOST_FOR_HELLO = 10_000
 /** Areas that finish together free room for one larger area instead of several small ones. */
 const TOGETHER = 5
-/** Rest after which small changes get the refresh that they did without. */
-const QUIET = 2000
 /** A screen that is never done would stay behind for ever. After a new connection it gets what is missing. */
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
@@ -139,7 +137,6 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let hand = noHand(screen.panel)
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
-  let quiet: NodeJS.Timeout | undefined
   let overdue: NodeJS.Timeout | undefined
   let isLooking = false
   /** Someone asked for it while the screen was busy or away. */
@@ -199,16 +196,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
 
   const update = () => {
     clearTimeout(soon)
-    clearTimeout(quiet)
     if (!picture || !socket || isUntold || (isLooking && !isInTheMiddle(ink))) return
     if (mustFlash && flash()) return say('Cleaned, as the green button asked')
     send(plan(ink, picture, hand.is === 'dragging'))
-    if (isStill(ink)) quiet = setTimeout(tidy, QUIET)
-  }
-  /** Not under a finger: the next change would have to wait for it. */
-  const tidy = () => {
-    if (hand.is !== 'up') quiet = setTimeout(tidy, QUIET)
-    else if (!isLooking) send(clean(ink))
   }
   const send = (next: ReturnType<typeof plan>) => {
     if (!socket) return
