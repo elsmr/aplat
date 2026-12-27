@@ -1,8 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Kind, Source, Thing } from '../../things/kinds.ts'
-import { OFFERS } from './actions.ts'
-import { itemsOf, mealsOf, recipeOf, rowsOf } from './translate.ts'
+import { OFFERS, SLOTS } from './actions.ts'
+import { itemsOf, linesOf, mealsOf, recipeOf, rowsOf } from './translate.ts'
 import type { Row } from './translate.ts'
 
 const SECOND = 1000
@@ -54,7 +54,7 @@ const dayAfter = (days: number) => {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toLocaleDateString('sv')
 }
 
-type Request = { spend: () => void, signal: AbortSignal, change?: object, method?: 'PATCH' | 'POST' }
+type Request = { spend: () => void, signal: AbortSignal, change?: object, method?: 'PATCH' | 'POST' | 'DELETE' }
 type Part = { thing: Thing, at: Date, isOld: boolean }
 
 /** Groceries and planned meals, through the documented API of Norish. */
@@ -91,7 +91,7 @@ export const norish: Source<null> = {
     const load = async (path: string, { spend, signal, change, method = 'PATCH' }: Request) => {
       spend()
       const answer = await fetch(base + path, {
-        method: change ? method : 'GET', body: change && JSON.stringify(change), redirect: 'manual', signal,
+        method: change || method === 'DELETE' ? method : 'GET', body: change && JSON.stringify(change), redirect: 'manual', signal,
         headers: { 'x-api-key': key, ...(change && { 'content-type': 'application/json' }) },
       }).catch(() => { throw new Error(signal.aborted ? 'Norish does not answer.' : 'There is no connection to Norish.') })
       if (!answer.ok) {
@@ -159,6 +159,11 @@ export const norish: Source<null> = {
         await wait(pause, null, { signal: failures ? closing.signal : AbortSignal.any([closing.signal, alarm.signal]) }).catch(() => {})
       }
     }
+    /** Reads everything again now, not at its next turn. */
+    const wake = () => {
+      alarm.abort()
+      alarm = new AbortController()
+    }
     const follow = () => {
       for (const id of wanted) {
         if (following.has(id)) continue
@@ -191,8 +196,11 @@ export const norish: Source<null> = {
         const end = to ?? new Date(Date.parse(`${from}T00:00:00Z`) + (DAYS - 1) * 24 * HOUR || 0).toISOString().slice(0, 10)
         return ask(`/planned-recipes?${new URLSearchParams({ start: String(from), end: String(end), include: 'notes' })}`)
       },
-      get_recipe: ({ id }) => ask(`/recipes/${encodeURIComponent(String(id))}`),
-      search_recipes: ({ search, limit, tags }) => ask('/recipes/search', { search, limit, tags }),
+      get_recipe: async ({ id }) => {
+        const recipe = Object(await ask(`/recipes/${encodeURIComponent(String(id))}`))
+        return { ...recipe, recipeIngredients: linesOf(recipe.recipeIngredients, recipe), steps: linesOf(recipe.steps, recipe) }
+      },
+      search_recipes: ({ search, limit, cursor, tags, maxCookingTime }) => ask('/recipes/search', { search, limit, cursor, tags, maxCookingTime }),
       list_groceries: () => ask('/groceries'),
       list_stores: () => ask('/stores'),
       get_picture: async ({ path }) => {
@@ -207,9 +215,24 @@ export const norish: Source<null> = {
         await tick(id, done)
         return null
       },
-      add_grocery: ({ name, amount = null, unit = null }) => {
+      add_grocery: async ({ name, amount = null, unit = null }) => {
         if (typeof name !== 'string' || !name.trim()) throw new Error('Give the "name" of what to add.')
-        return ask('/groceries', { name, amount, unit })
+        const added = await ask('/groceries', { name, amount, unit })
+        wake()
+        return added
+      },
+      plan_recipe: async ({ recipeId, date, slot = 'Dinner' }) => {
+        if (typeof recipeId !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(String(date)) || !SLOTS.includes(slot)) throw new Error(`Give a "recipeId", a "date" like 2026-12-26 and as "slot" ${SLOTS.join(', ')}.`)
+        const planned = await ask('/planned-recipes', { recipeId, date, slot })
+        wake()
+        return planned
+      },
+      unplan_recipe: async ({ id, version }) => {
+        if (typeof id !== 'string' || !Number.isInteger(version)) throw new Error('Give the "id" and "version" of what is planned.')
+        const { stale } = Object(await api(`/planned-recipes/${encodeURIComponent(id)}?version=${version}`, { ...request(forPages), method: 'DELETE' }))
+        if (stale) throw new Error('Someone else changed this at the same moment.')
+        wake()
+        return null
       },
     }
 
@@ -230,8 +253,7 @@ export const norish: Source<null> = {
       listening: (is) => {
         isListening = is
         if (!is) return
-        alarm.abort()
-        alarm = new AbortController()
+        wake()
       },
       want: (next) => {
         wanted = next
