@@ -85,6 +85,21 @@ Sending at 20 MHz had no errors in 1.4 MB. Answers must be read at 10 MHz or slo
 
 The video now uses the short pulse as soon as the picture is still. On the last frame itself, the long pulse made no visible difference.
 
+## White that gets grey
+
+Seen after a day of use: the page got grey, its margin, which is never pushed, stayed white. Not proven on the glass yet, `firmware/src/bin/traces.rs` is the test.
+
+| Cause | For | Against |
+|---|---|---|
+| **Our refresh of white that stays white** | 8 pushes take white nearly to black, but 8 from black give only a bit more than 75 percent white (table below). A plain change never repairs that. The clock's place had about 230 of them in an afternoon | The table is judged by eye, once |
+| An empty battery | The supply chip of the panel, TPS651851, is made for 3.0 V or more and typically cuts off at 2.9 V ([TI](https://www.ti.com/lit/ds/symlink/tps65185.pdf)). The battery went down to 2.33 V on 26 December. A refresh that is cut off leaves white dark | That was only the last half hour |
+| White fades by itself | E Ink describes it | The margin fades too |
+| Edges next to letters | E Ink describes it | Does not make whole areas grey |
+| Changes that do not get to white | | They have the 24 pushes of the chip's own fast mode |
+
+- **E Ink measured the same:** small balanced pushes on white cost more than 3 L* after 24 updates at 45 °C. One more push to white each time brought that below 0.5 L*, at the price of a small imbalance ([US 2016/0133196](https://patents.google.com/patent/US20160133196A1/en)).
+- **The chip's own modes do it all the way or not at all.** For white that stays white DU does nothing, and GC16 goes all the way to black and back. There is no mode like GL16 in this chip.
+
 ## Tricks under test
 
 Each one is compared with everything approved so far (`firmware/src/bin/compare.rs`), then kept, dropped or changed. Kept ones stay on together.
