@@ -172,7 +172,7 @@ These commands do the same without a restart, under the same rules as those for 
 
 | Command | What it does |
 |---|---|
-| `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number` or `address`), `isSecret` |
+| `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number`, `address` or `addresses`), `isSecret` |
 | `POST /api/connections/<name>` | adds: `{ "kind": "home-assistant", "fields": { "url": "...", "token": "..." } }`. Without `kind` it changes the one that is there, and what you leave out or empty stays. Another address needs the secret again. It is tried first, for up to 30 seconds, and only saved when it works |
 | `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something |
 | `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`) and `names`, the short names that it has already |
@@ -232,7 +232,8 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 
 | App | Its actions |
 |---|---|
-| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `history` |
+| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `list_events`, `history` |
+| `calendar` | `list_events`, with the same answer as that of `ha` |
 | `norish` | `get_planned_recipes`, `get_recipe`, `search_recipes`, `list_groceries`, `list_stores`, `get_picture`, `set_grocery_done`, `add_grocery` |
 | an MCP server | its tools. One that does not say that it only looks counts as one that may change something |
 | an API | `request` with `method`, `path`, `query` and `body`. Only `GET` changes nothing. `path` cannot leave the address that you gave |
@@ -247,6 +248,18 @@ Connect them with these commands, under the same rules as those for dashboards:
 | `DELETE /api/connections/<name>` | disconnects it and deletes its key |
 
 The address of an app is kept as secret as its key, because some addresses have a key in them.
+
+**Calendars** of Google, Apple, Outlook, Nextcloud and others come by their secret address (iCalendar, it may start with `webcal://`). It only reads and needs no account. `where` of `calendar` in the catalog says how to find the address:
+
+```
+POST /api/connections   { "app": "calendar", "fields": { "calendars": { "Noor": "https://...", "Sam": "webcal://..." } } }
+```
+
+- The names say who a calendar is for. The same command again adds one, or replaces the one with that name. `null` instead of the address takes it away. Only the names come back.
+- `list_events` with `start` and `end` gives `{ events: [{ title, who, start, end, isAllDay, place }], late: [{ who, problem, since }] }`, all calendars together, in the time zone of this server. `end` of whole days is the day after.
+- A calendar is fetched when a page asks, and then not again for 10 minutes, or 1 minute when it did not work. While it does not answer, what it said last stays, and it is in `late`. This is only in memory. How soon Google, Apple or Outlook put a change into the file is up to them.
+- A redirect is followed only to https or to the same server. A file can have up to 20 MB.
+- `node-ical` reads the files: repeated appointments with exceptions, time zones, also those with the names of Windows. It leaves out extra dates that are written one by one (`RDATE`), which these calendars hardly use.
 
 **Apps that want a sign-in** (OAuth) cannot be connected yet. That needs: finding out where to sign in from the answer 401 of the app, making ourselves known there, a page on this server that the browser comes back to with a code, PKCE, a place for the tokens next to the keys, and a new one each time that one runs out. The browser has to run on the computer of the server, or the server needs an address with https.
 

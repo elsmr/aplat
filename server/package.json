@@ -13,6 +13,7 @@
     "electron": "45.8.2",
     "home-assistant-js-websocket": "9.11.0",
     "lz4-napi": "2.10.0",
+    "node-ical": "0.27.7",
     "ws": "8.23.4"
   }
 }

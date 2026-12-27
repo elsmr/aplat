@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { api, mcp } from './connections/app/source.ts'
+import { calendar } from './connections/calendar/source.ts'
 import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
@@ -32,7 +33,7 @@ export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<
 export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
 export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders } & Owned
 
-export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo]
+export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo, calendar]
 /** Any app at an address. They have actions, but no things. */
 export const APPS: readonly Source[] = [mcp, api]
 const PRETEND = 'pretend'
