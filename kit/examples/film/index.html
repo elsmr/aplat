@@ -21,27 +21,26 @@ const MOST = 3
 const NEW = 7 * 24 * 3_600_000
 
 const lengthOf = (minutes) => (!minutes ? '' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`)
-/** What came in this week, the newest first. */
-const newest = (downloads, library, now) => downloads.rows.filter(({ state, updatedAt }) => state === 'done' && now - new Date(updatedAt) < NEW)
-  .toSorted((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
-  .flatMap(({ imdbId, episodeKey }) => {
-    const { item } = library.rows.find((one) => one.imdbId === imdbId) ?? {}
+/** What came in this week, the newest first. An imported one is in the library already, it only still shares. */
+const newest = ({ answer }, now) => (answer?.rows ?? []).filter(({ state, item, createdAt }) => ['imported', 'done'].includes(state) && item && now - new Date(createdAt) < NEW)
+  .toSorted((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+  .map(({ imdbId, episodeKey, item }) => {
     const episode = Number(/E(\d+)/.exec(episodeKey)?.[1])
-    return item ? [{ title: item.title, poster: item.poster, link: `${imdbId}/${episodeKey ?? 'movie'}`, isEpisode: episodeKey !== null, about: [episode ? `Episode ${episode}` : episodeKey ?? 'Film', lengthOf(item.runtimeMin)].filter(Boolean).join(', ') }] : []
+    return { title: item.title, poster: item.poster, link: `${imdbId}/${episodeKey ?? 'movie'}`, isEpisode: episodeKey !== null, about: [episode ? `Episode ${episode}` : episodeKey ?? 'Film', lengthOf(item.runtimeMin)].filter(Boolean).join(', ') }
   })
 
 page({
-  asks: () => ({
+  asks: ({ downloads, now }) => ({
     downloads: ['skoop', 'list_downloads', { limit: 100 }, 600],
-    library: ['skoop', 'list_library', { limit: 500 }, 600],
+    ...Object.fromEntries(newest(downloads, now).slice(0, MOST).filter(({ poster }) => poster).map(({ poster }) => [poster, ['skoop', 'get_picture', { address: poster }, 86_400]])),
   }),
-  draw: ({ downloads, library, now }) => {
-    const all = downloads.answer && library.answer ? newest(downloads.answer, library.answer, now) : []
+  draw: ({ downloads, now, ...posters }) => {
+    const all = newest(downloads, now)
     const episodes = all.filter(({ isEpisode }) => isEpisode).length
     return html`
       <header><h1>Tonight</h1><p>${episodes > 0 && plural(episodes, 'new episode')}</p></header>
-      ${all.length ? html`<ul class="reel">${all.slice(0, MOST).map(({ title, poster, link, about }) => html`<li>${picture({ from: [downloads, library], src: poster, alt: title })}
-        <div><h2>${title}</h2><p>${about}</p>${button({ text: 'Play', sign: 'play', does: 'play', value: link, isMain: true })}</div></li>`)}</ul>` : list({ from: [downloads, library], empty: 'Nothing new this week' })}`
+      ${all.length ? html`<ul class="reel">${all.slice(0, MOST).map(({ title, poster, link, about }) => html`<li>${picture({ from: downloads, src: posters[poster]?.answer, alt: title })}
+        <div><h2>${title}</h2><p>${about}</p>${button({ text: 'Play', sign: 'play', does: 'play', value: link, isMain: true })}</div></li>`)}</ul>` : list({ from: downloads, empty: 'Nothing new this week' })}`
   },
   does: {
     play: async (link) => {

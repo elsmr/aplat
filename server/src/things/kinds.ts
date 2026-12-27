@@ -34,9 +34,15 @@ export type Meal = { day: string, moment: Word<'meals'>, title: string, people: 
 /** The answer to the question "recipe". Ingredients have their amount in the text, for as many people as the meal says. */
 export type Recipe = { title: string, ingredients: readonly string[], steps: readonly string[], minutes: number | null, picture: string | null }
 
+/** `level` is 0 on the ground floor, and null when nobody filled it in. */
+export type Floor = { name: string, level: number | null }
+
 type Fields = {
-  /** `level` from 0 to 100, 0 when it is off. */
-  light: { isOn: boolean, level: number }
+  /**
+   * `level` from 0 to 100, 0 when it is off. One that is not `isDimmable` can only be 0 or 100. `area` and `floor` are where it is, null when the source does not say.
+   * `members` is null for one lamp. For a group it has what is in it: the ids of the source, and for a page the names of those that the page has.
+   */
+  light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null }
   /** `position` from 0, closed, to 100, open. */
   cover: { state: Word<'cover'>, position: number | null }
   /** Temperatures in the unit of the home. */
@@ -137,7 +143,15 @@ export type Post = {
 export type Action = { name: string, what: string, input: object, changes: boolean }
 /** Whether an action only looks can depend on what it gets. Many apps do not tell, then it is unknown. */
 export type Effect = 'looks' | 'changes' | 'unknown'
-export type KnownAction = Action & { effect?: (input: unknown) => Effect }
+export type KnownAction = Action & {
+  effect?: (input: unknown) => Effect
+  /** What an answer looks like, as a JSON Schema, when the app says it. */
+  output?: object
+  /** When its answers are of several sorts, which one this input gets, like the path of an API. */
+  sort?: (input: unknown) => string
+  /** What the answer to another action of this app is after this change. For tries, where it is only pretended. */
+  shows?: (input: unknown, asked: { action: string, input: unknown, answer: unknown }) => unknown
+}
 
 /** The actions of one connection. Errors are for people, and never have a key in them. */
 export type Offer = {
@@ -165,6 +179,9 @@ export type Connection = {
   close: () => void
 }
 
+/** The file with the secret of a connection, for one that gets a new secret while it is used. It is in the secret as `file`. */
+export type SecretFile = { name: string, read: () => unknown, write: (secret: object) => Promise<void> }
+
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }
 
@@ -176,7 +193,7 @@ export type Source<Settings = any> = {
   /** When one of them is secret, all of them are in the file that the settings name in "access". */
   fields: readonly Field[]
   /** The actions that are known before it is connected. Only there when its connections have an offer. */
-  offers?: readonly Action[]
+  offers?: readonly KnownAction[]
   /** Checks what is in the settings. Errors say what to correct. */
   read: (settings: Record<string, unknown>) => Settings
   /** What an id is, or null when a page can never have it. */

@@ -2,38 +2,16 @@
   "at": "2026-12-25T19:40",
   "skoop": {
     "list_downloads": {
-      "total": 3,
-      "offset": 0,
       "rows": [
-        {"id":31,"imdbId":"tt11280740","episodeKey":"S02E04","state":"done","progressBytes":1,"createdAt":"2026-12-25T09:12","updatedAt":"2026-12-25T09:12"},
-        {"id":30,"imdbId":"tt5875444","episodeKey":"S05E02","state":"done","progressBytes":1,"createdAt":"2026-12-24T22:40","updatedAt":"2026-12-24T22:40"},
-        {"id":28,"imdbId":"tt4468740","episodeKey":null,"state":"done","progressBytes":1,"createdAt":"2026-12-23T18:05","updatedAt":"2026-12-23T18:05"}
-      ]
+        {"id": 31, "imdbId": "tt11280740", "episodeKey": "S02E04", "state": "imported", "createdAt": "2026-12-25T09:12:00Z", "updatedAt": "2026-12-25T09:12:00Z", "item": {"imdbId": "tt11280740", "kind": "series", "title": "Severance", "year": 2022, "runtimeMin": 52, "poster": "/images/posters/tt11280740-5d0c1a2b"}},
+        {"id": 30, "imdbId": "tt5875444", "episodeKey": "S05E02", "state": "done", "createdAt": "2026-12-24T22:40:00Z", "updatedAt": "2026-12-24T22:40:00Z", "item": {"imdbId": "tt5875444", "kind": "series", "title": "Slow Horses", "year": 2022, "runtimeMin": 47, "poster": "/images/posters/tt5875444-9e41b07c"}},
+        {"id": 28, "imdbId": "tt4468740", "episodeKey": null, "state": "done", "createdAt": "2026-12-23T18:05:00Z", "updatedAt": "2026-12-23T18:05:00Z", "item": {"imdbId": "tt4468740", "kind": "movie", "title": "Paddington 2", "year": 2017, "runtimeMin": 103, "poster": "/images/posters/tt4468740-c3a86f10"}}
+      ],
+      "total": 3
     },
-    "list_library": {
-      "total": 3,
-      "offset": 0,
-      "rows": [
-        {
-          "imdbId": "tt11280740",
-          "kind": "series",
-          "folder": "Severance (2022) [imdbid-tt11280740]",
-          "item": {"imdbId":"tt11280740","kind":"series","title":"Severance","year":2022,"runtimeMin":52,"poster":"art/severance.svg"}
-        },
-        {
-          "imdbId": "tt5875444",
-          "kind": "series",
-          "folder": "Slow Horses (2022) [imdbid-tt5875444]",
-          "item": {"imdbId":"tt5875444","kind":"series","title":"Slow Horses","year":2022,"runtimeMin":47,"poster":"art/slow-horses.svg"}
-        },
-        {
-          "imdbId": "tt4468740",
-          "kind": "movie",
-          "folder": "Paddington 2 (2017) [imdbid-tt4468740]",
-          "item": {"imdbId":"tt4468740","kind":"movie","title":"Paddington 2","year":2017,"runtimeMin":103,"poster":"art/paddington-2.svg"}
-        }
-      ]
-    }
+    "get_picture /images/posters/tt11280740-5d0c1a2b": "art/severance.svg",
+    "get_picture /images/posters/tt5875444-9e41b07c": "art/slow-horses.svg",
+    "get_picture /images/posters/tt4468740-c3a86f10": "art/paddington-2.svg"
   },
   "ha": {
     "call_service": null

@@ -4,7 +4,7 @@ ul, ol { list-style: none }
 button { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer }
 body { background: #fff; overflow: hidden }
 
-/* White, one thin line, one thing at a time. The cat sits on the line. */
+/* White, one thin line, one thing at a time. The line is an edge: the cat lies on it, and what hangs over it needs 44px below. */
 #screen { position: absolute; left: 0; top: 0; width: 1872px; height: 1404px; background: #fff; color: #000; overflow: hidden; user-select: none; font: 450 48px/1.32 Inter; letter-spacing: -.012em; font-variant-numeric: tabular-nums }
 #screen text { font: 450 40px Inter; text-anchor: middle }
 svg { display: block; flex: none } b { font-weight: 600 }
@@ -44,9 +44,9 @@ footer { position: absolute; inset: 1092px 112px auto; display: flex; gap: 28px 
 .focus { position: absolute; left: 112px; bottom: 624px; max-width: 1040px } .focus div { display: flex; gap: 24px; margin-top: 28px }
 .notes { position: absolute; inset: 872px 112px auto; height: 112px; overflow: hidden; display: flex; flex-wrap: wrap; gap: 0 56px }
 
-.devices { margin-top: -30px } .devices li { display: flex; align-items: center; gap: 36px; height: 158px } .devices b { width: 300px; font-size: 52px; line-height: 1.1 } .devices output { width: 150px; text-align: right } .devices > li > svg { margin: 0 40px 0 36px } .devices p { margin-left: auto }
+.devices { margin-top: -30px } .devices li { display: flex; align-items: center; gap: 36px; height: 158px } .devices b { width: 300px; font-size: 52px; line-height: 1.1 } .devices output { width: 150px; margin-left: auto; text-align: right } .devices > li > svg { margin: 0 40px 0 36px } .devices p { margin-left: auto }
 .switch { width: 140px; height: 112px; position: relative; flex: none } .switch::before { content: ''; position: absolute; inset: 18px 0; border: 4px solid #000; border-radius: 38px } .switch i { position: absolute; left: 14px; top: 32px; width: 48px; height: 48px; border-radius: 50%; border: 4px solid #000 } .switch[aria-checked=true]::before { background: #000 } .switch[aria-checked=true] i { left: 78px; background: #fff } .switch:active { background: none }
-.slide { flex: 1; position: relative; height: 128px; cursor: pointer; touch-action: none } .slide::before { content: ''; position: absolute; inset: 62px 0 auto; height: 4px; background: #000 } .slide i { position: absolute; left: 0; top: 58px; height: 12px; width: var(--level); border-radius: 6px; background: #000 } .slide i::after { content: ''; position: absolute; right: -32px; top: -26px; width: 64px; height: 64px; border-radius: 50%; background: #fff; border: 5px solid #000 }
+.slide { flex: 1; position: relative; height: 128px; cursor: pointer; touch-action: none; margin: 0 -36px } .track { position: absolute; inset: 0 36px } .track::before { content: ''; position: absolute; inset: 62px 0 auto; height: 4px; background: #000 } .track i { position: absolute; left: 0; top: 58px; height: 12px; width: var(--level); border-radius: 6px; background: #000 } .track i::after { content: ''; position: absolute; right: -32px; top: -26px; width: 64px; height: 64px; border-radius: 50%; background: #fff; border: 5px solid #000 }
 
 .calendar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px } .sky { display: flex; align-items: center; gap: 14px; margin: 12px 0 24px; font-size: 44px } .sky b { font-size: 76px; font-weight: 500; letter-spacing: -.04em } .calendar li { font-size: 44px; line-height: 1.2; margin-bottom: 14px } .calendar time { display: block; font-weight: 600 } .more { font-size: 44px; line-height: 1.2 }
 .hourly { position: absolute; inset: 880px 112px auto; display: flex; justify-content: space-between; align-items: center } .hourly p { margin-top: 8px }
@@ -70,8 +70,8 @@ footer { position: absolute; inset: 1092px 112px auto; display: flex; gap: 28px 
 .read .power { position: static; display: inline-flex; height: auto; gap: .2em; margin-left: .7em; font-size: 1em; vertical-align: bottom } .read .low { font-weight: 700 }
 .read header { white-space: nowrap } .read header > :first-child { flex: 1; min-width: 0 } .day { font-size: 2.5em; font-weight: 600; line-height: 1; letter-spacing: -.045em; margin-left: -.05em }
 .weather { text-align: right } .weather p:first-child { display: flex; align-items: center; justify-content: flex-end; gap: .3em; font-size: 2em; line-height: 1.25 } .weather b { letter-spacing: -.045em }
-.read section { margin-top: auto; min-height: 6em; max-width: 13.6em; display: flex; flex-direction: column; justify-content: flex-end } .read h1 { font-size: 1.7em }
-.read .line { position: relative; inset: auto; height: .08em; margin-top: .3em }
+.read section { margin-top: auto; min-height: 5.8em; max-width: 13.6em; display: flex; flex-direction: column; justify-content: flex-end } .read h1 { font-size: 1.7em }
+.read .line { position: relative; inset: auto; height: .08em; margin: .3em 0 12px }
 .read ul { flex: 0 1 auto; min-height: 0; display: flex; flex-flow: column wrap; overflow: hidden } .read li { display: flex; flex-wrap: wrap; width: 100%; padding-top: .3em } .read li b { width: 3.25em } .read li span:not(.old) { max-width: calc(100% - 3.25em); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .read li .old { margin-left: auto }
 /* What does not fit goes to a second column, out of sight. This lets the first one go there too. */
 .read ul::before { content: ''; width: 100% }
