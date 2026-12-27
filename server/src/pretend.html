@@ -6,19 +6,16 @@
 <style>
   body { margin: 0; height: 100vh; display: grid; place-content: center; justify-items: center; gap: 12px; background: #ddd; font: 15px system-ui }
   [hidden] { display: none !important }
-  canvas { max-width: 96vw; max-height: calc(100vh - 70px); background: #fff; touch-action: none }
 </style>
-<canvas></canvas>
 <canvas id="memory" hidden></canvas>
 <div id="state">Connecting</div>
 <script type="module">
-const PANEL = 300
-const PAGE = 700
+import { openDevice } from '/emulator/canvas.js'
+
 const LOAD = 10
+const KINDS = ['plain', 'refresh', 'flash']
 const BUTTONS = ['left', 'right', 'green']
 const TOUCH = { many: ' Mouse is touch, with Shift two fingers. A touch screen works too.', one: ' Mouse is touch. A touch screen works too.', none: '' }
-const canvas = document.querySelector('canvas')
-const ink = canvas.getContext('2d', { willReadFrequently: true })
 /** Stands for the memory of the display chip: an area can be in it and not on the screen. */
 const memory = document.querySelector('#memory').getContext('2d', { willReadFrequently: true })
 const say = (text) => { document.querySelector('#state').textContent = text }
@@ -28,15 +25,17 @@ const text = new TextEncoder()
 const join = (...parts) => new Uint8Array(parts.flatMap((part) => [...part]))
 const same = (a, b) => a.length === b.length && a.every((byte, i) => byte === b[i])
 
+const asked = new URLSearchParams(location.search)
 /** The model of screen that this one pretends to be. */
 let panel = null
-/** A new size wipes the canvas, so an old one is left alone. */
+let device = null
+/** The ink stays when the server comes back, unless it is another model now. The messages only know black and white, whatever the model can. */
 const become = (newest) => {
+  if (JSON.stringify(newest) === JSON.stringify(panel)) return
   panel = newest
-  for (const { canvas } of [ink, memory]) {
-    if (canvas.width !== panel.width) canvas.width = panel.width
-    if (canvas.height !== panel.height) canvas.height = panel.height
-  }
+  device?.close()
+  Object.assign(memory.canvas, { width: panel.width, height: panel.height })
+  device = openDevice(document.body, { ...panel, shades: 2 }, { monitorDpi: Number(asked.get('monitor')), isFast: asked.has('fast'), onFingers, onButton })
 }
 const isEdge = (x) => x === 0 || x === panel.width || (panel.columns.from === 'right' ? panel.width - x : x) % panel.columns.step === 0
 
@@ -82,52 +81,44 @@ const load = ({ x, y, width, height }, bits) => {
   new Uint32Array(picture.data.buffer).forEach((_, i, pixels) => { pixels[i] = bits[i >> 3] & 0x80 >> (i & 7) ? 0xffffffff : 0xff000000 })
   memory.putImageData(picture, x, y)
 }
-const showFromMemory = ({ x, y, width, height }) => ink.putImageData(memory.getImageData(x, y, width, height), x, y)
-const fill = ({ x, y, width, height }, colour) => {
-  ink.fillStyle = colour
-  ink.fillRect(x, y, width, height)
+const bitsOf = ({ x, y, width, height }) => {
+  const bits = new Uint8Array(width / 8 * height)
+  new Uint32Array(memory.getImageData(x, y, width, height).data.buffer).forEach((pixel, i) => { if (pixel & 0xff) bits[i >> 3] |= 0x80 >> (i & 7) })
+  return bits
 }
+const showFromMemory = (area, kind) => device.change({ kind, area, pixels: bitsOf(area) })
 
 /** Does the work of one message, then says `done`. Overlapping work is a mistake of the server. */
 const work = async (from, view, doIt) => {
   const [x, y, width, height] = [5, 7, 9, 11].map((at) => view.getUint16(at, true))
   const area = { number: view.getUint32(1, true), x, y, width, height }
   const touches = underWay.some((other) => x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height)
-  if (touches || !isEdge(x) || !isEdge(x + width) || y % panel.rows.step) canvas.dataset.mistakes = Number(canvas.dataset.mistakes ?? 0) + 1
+  if (touches || !isEdge(x) || !isEdge(x + width) || y % panel.rows.step) device.canvas.dataset.mistakes = Number(device.canvas.dataset.mistakes ?? 0) + 1
   underWay = [...underWay, area]
+  device.canvas.dataset.moving = underWay.length
   await doIt(area)
   underWay = underWay.filter((other) => other !== area)
+  device.canvas.dataset.moving = underWay.length
   if (from === socket) send(message(5, (done) => { done.setUint8(0, 5); done.setUint32(1, area.number, true) }))
 }
-const takesAbout = (ms) => wait(ms * (0.8 + Math.random() * 0.4))
 
 const takeArea = (from, view) => work(from, view, async (area) => {
   const data = new Uint8Array(view.buffer, 15)
   load(area, view.getUint8(14) === 1 ? unpack(data, area.width / 8 * area.height) : data)
-  if (view.getUint8(13) === 1) return takesAbout(LOAD)
-  await takesAbout(PANEL)
-  showFromMemory(area)
+  await (view.getUint8(13) === 1 ? wait(LOAD) : showFromMemory(area, 'plain'))
 })
 
 const show = (from, view) => work(from, view, async (area) => {
-  canvas.dataset.looks = `${canvas.dataset.looks ?? ''}${view.getUint8(13)}`
-  if (view.getUint8(13) === 2) {
-    for (const colour of ['#000', '#fff']) {
-      fill(area, colour)
-      await takesAbout(PANEL)
-    }
-  }
-  await takesAbout(PAGE)
-  showFromMemory(area)
+  device.canvas.dataset.looks = `${device.canvas.dataset.looks ?? ''}${view.getUint8(13)}`
+  await showFromMemory(area, KINDS[view.getUint8(13)] ?? 'plain')
 })
 
 const readBack = (view) => {
   const [x, y, width, height] = [1, 3, 5, 7].map((at) => view.getUint16(at, true))
-  const pixels = new Uint32Array(memory.getImageData(x, y, width, height).data.buffer)
   const answer = new Uint8Array(9 + width / 8 * height)
   answer.set(new Uint8Array(view.buffer, 0, 9))
   answer[0] = 10
-  pixels.forEach((pixel, i) => { if (pixel & 0xff) answer[9 + (i >> 3)] |= 0x80 >> (i & 7) })
+  answer.set(bitsOf({ x, y, width, height }), 9)
   send(answer)
 }
 
@@ -166,6 +157,20 @@ const connect = async () => {
   return closed
 }
 
+/** Of the fingers that are down now, all of them. */
+const onFingers = (fingers) => send(message(2 + fingers.length * 6, (view) => {
+  view.setUint8(0, 6)
+  view.setUint8(1, fingers.length)
+  fingers.forEach(({ id, x, y, size }, i) => {
+    const at = 2 + i * 6
+    view.setUint8(at, id)
+    view.setUint16(at + 1, x, true)
+    view.setUint16(at + 3, y, true)
+    view.setUint8(at + 5, size)
+  })
+}))
+const onButton = (button) => send(Uint8Array.of(7, BUTTONS.indexOf(button)))
+
 const stayConnected = async () => {
   const code = await connect().catch(() => null)
   if (code === 4000) return say('Open in another tab. Reload to use it here.')
@@ -176,67 +181,6 @@ const stayConnected = async () => {
 }
 stayConnected()
 
-const place = ({ clientX, clientY }) => {
-  const box = canvas.getBoundingClientRect()
-  const on = (value, size, most) => Math.max(0, Math.min(most - 1, Math.floor(value / size * most)))
-  return { x: on(clientX - box.left, box.width, canvas.width), y: on(clientY - box.top, box.height, canvas.height) }
-}
-const MOST = { many: 5, one: 1, none: 0 }
-const APART = 180
-const SIZE = 20
-/** The fingers of every pointer that is down. A mouse with Shift has two. */
-let pointers = new Map()
-let sent = { at: 0, hand: '[]' }
-const handOf = () => [...pointers.values()].flatMap(({ fingers }) => fingers)
-/** Sends all fingers that are down now, unless the server knows it already. */
-const report = () => {
-  const fingers = handOf()
-  const hand = JSON.stringify(fingers)
-  if (hand === sent.hand) return
-  sent = { at: performance.now(), hand }
-  send(message(2 + fingers.length * 6, (view) => {
-    view.setUint8(0, 6)
-    view.setUint8(1, fingers.length)
-    fingers.forEach(({ id, x, y, size }, i) => {
-      const at = 2 + i * 6
-      view.setUint8(at, id)
-      view.setUint16(at + 1, x, true)
-      view.setUint16(at + 3, y, true)
-      view.setUint8(at + 5, size)
-    })
-  }))
-}
-const freeIds = () => Array.from({ length: MOST[panel?.touch] ?? 0 }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
-const fingersAt = (event, { ids, apart }) => {
-  const at = place(event)
-  const size = event.pointerType === 'touch' ? Math.min(255, Math.round(event.width)) : SIZE
-  const second = { id: ids[1], x: Math.max(0, Math.min(canvas.width - 1, at.x + apart)), y: at.y, size }
-  return [{ id: ids[0], ...at, size }, ...(event.shiftKey && event.pointerType === 'mouse' && ids.length > 1 ? [second] : [])]
-}
-const follow = (event, pointer) => { pointers = new Map([...pointers, [event.pointerId, { ...pointer, fingers: fingersAt(event, pointer) }]]) }
-canvas.onpointerdown = (event) => {
-  const ids = freeIds().slice(0, event.pointerType === 'mouse' ? 2 : 1)
-  if (!ids.length) return
-  canvas.setPointerCapture(event.pointerId)
-  follow(event, { ids, apart: place(event).x + APART < canvas.width ? APART : -APART })
-  report()
-}
-canvas.onpointermove = (event) => {
-  const pointer = pointers.get(event.pointerId)
-  if (!pointer) return
-  const { length } = handOf()
-  follow(event, pointer)
-  if (handOf().length !== length || performance.now() - sent.at >= 1000 / 60) report()
-}
-canvas.onpointerup = canvas.onpointercancel = ({ pointerId }) => {
-  report()
-  pointers = new Map([...pointers].filter(([id]) => id !== pointerId))
-  report()
-}
-addEventListener('keydown', ({ key }) => {
-  const which = ['ArrowLeft', 'ArrowRight', 'Escape'].indexOf(key)
-  if (panel?.buttons.includes(BUTTONS[which])) send(Uint8Array.of(7, which))
-})
 setInterval(() => send(message(14, (view) => { view.setUint8(0, 8); view.setUint32(1, performance.now() / 1000, true) })), 60_000)
 </script>
 </html>

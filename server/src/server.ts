@@ -558,7 +558,8 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       }
       const manager = request.method === 'GET' ? await readManager(request.url!) : null
       if (manager) return answer(200, manager.type, manager.bytes)
-      if (pretend && route === 'GET /pretend') return answer(200, 'text/html; charset=utf-8', await readFile(new URL('pretend.html', import.meta.url)))
+      if (pretend && /^GET \/pretend(\?|$)/.test(route)) return answer(200, TYPES['.html'], await readFile(new URL('pretend.html', import.meta.url)))
+      if (pretend && ['GET /emulator/canvas.js', 'GET /emulator/glass.js'].includes(route)) return answer(200, TYPES['.js'], await readFile(new URL(`../..${request.url}`, import.meta.url)))
       if (pretend && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretend.id, key: pretend.key.toString('hex'), panel: pretend.panel }))
       if (screen && route === 'GET page.png') return answer(200, 'image/png', png(screen.panel, await screen.now()))
       if (screen && route === 'GET sent.png') return answer(200, 'image/png', png(screen.panel, screen.sent()))
