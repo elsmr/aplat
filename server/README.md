@@ -28,7 +28,7 @@ Restart the server after you change the file yourself. The commands below need n
 
 ## Without a device
 
-Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, and on a touch screen every finger counts. The left and right arrow keys and Escape are the buttons. Other computers cannot open it.
+Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two, and on a touch screen every finger counts. The left and right arrow keys and Escape are the buttons. It looks and takes as long as the real one, see [emulator](../emulator/README.md). `/pretend?monitor=254` shows it in its true size on a monitor with 254 pixels per inch, `/pretend?fast` does not wait for the ink. Other computers cannot open it.
 
 ## Screens that fetch a picture
 

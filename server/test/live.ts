@@ -83,11 +83,13 @@ const until = async (what: string, isTrue: () => unknown, most = 10_000) => {
 }
 
 const truth = async (page: WebContents) => pasteColours(PANEL, blank(PANEL), WHOLE, (await page.capturePage()).toBitmap())
+/** Black and white, once the ink is at rest. */
 const canvasOf = async (window: BrowserWindow) => {
-  const bits: string = await window.webContents.executeJavaScript(`(() => {
+  const bits: string = await window.webContents.executeJavaScript(`(async () => {
+    while (Number(document.querySelector('canvas').dataset.moving)) await new Promise((resolve) => setTimeout(resolve, 5))
     const pixels = new Uint32Array(ink.getImageData(0, 0, ${WIDTH}, ${HEIGHT}).data.buffer)
     const bits = new Uint8Array(pixels.length / 8)
-    pixels.forEach((pixel, i) => { if (pixel & 0xff) bits[i >> 3] |= 0x80 >> (i & 7) })
+    pixels.forEach((pixel, i) => { if ((pixel & 0xff) > 112) bits[i >> 3] |= 0x80 >> (i & 7) })
     return bits.toBase64()
   })()`.replace('ink.getImageData', `document.querySelector('canvas').getContext('2d').getImageData`))
   return Buffer.from(bits, 'base64')
