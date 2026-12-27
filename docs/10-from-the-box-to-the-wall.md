@@ -1,105 +1,88 @@
 # From the box to the wall
 
-For someone who bought a reTerminal E1003 yesterday and has a computer, Wi-Fi and nothing else. A plan: most of it is not built. To look at: `.scratch/onboarding/index.html`.
-**(r)** read, **(m)** measured, **(c)** reckoned, **(g)** guessed; no mark is a proposal.
+For someone who bought a reTerminal E1003 yesterday. A plan: most of it is not built. To look at: `.scratch/onboarding/index.html`.
+**(r)** read, **(m)** measured, **(c)** reckoned; no mark is a proposal. More links: `.scratch/research/fresh/07-docker-at-home.md`.
 
-## Today
-
-It cannot be done. The code is not published anywhere (m: no git remote), and a person would need about 14 steps, a Mac and a morning (g): USB driver, Rust, `espflash`, Node, builds, a key, `screens.json`, settings written to 0x9000 (nothing says how), a server in a terminal (r: `firmware/run`, `server/README.md`, `protocol/src/settings.rs`). And then:
-
-- None of the eight examples works without Home Assistant or an account; only `morning` does a part (r: `kit/examples/*/dashboard.json`).
-- The screen says "No Wi-Fi. Trying again", without a next step (m: `firmware/notices`, unpacked).
-- The shop promises 6 months on the battery, with one picture a day ([r](https://www.seeedstudio.com/reTerminal-E1003-p-6731.html)). Ours lasts 16 to 25 hours (c: `.scratch/research/fresh/06-energy.md`). **We must say this before the install.**
-
-## What the box brings, and what others do
-
-- **Seeed:** join the Wi-Fi of the screen, choose yours, make an account, type a code; or their phone app. After 30 seconds it sleeps and no computer sees it, until the green button ([r](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/)).
-- **No way in without a cable.** Since version 2.0 it updates over Wi-Fi ([r](https://sensecraft-hmi-docs.seeed.cc/en/release-notes/firmware/)), but only from Seeed's own address, and its Bluetooth commands know no other server (m: texts in their 2.0.1 firmware).
-- **The way back is easy:** their web page writes the old software by cable ([r](https://sensecraft.seeed.cc/hmi/tools/firmware)).
-
-| (r) | Steps (c) | Cable | Account | Good | Where people get stuck |
-|---|---|---|---|---|---|
-| Seeed's own | 6 | no | yes | a phone is enough | asleep after 30 s, 2.4 GHz |
-| [TRMNL](https://help.trmnl.com/en/articles/9416306-how-to-set-up-a-new-device) | 4 | no | yes | the screen says each step | [5 GHz, WPA2/3 mix, router](https://help.trmnl.com/en/articles/10193157-device-wi-fi-troubleshooting) |
-| [FrameOS on the E1003](https://frameos.net/guide/flasher/) | 4 | yes | no | no server at all | Mac driver, cable, only Chrome or Edge |
-| [HA Voice](https://support.nabucasa.com/hc/en-us/articles/25918770371229-Getting-started-with-Home-Assistant-Voice-Preview-Edition) | 8 | no | no | Wi-Fi by Bluetooth (Improv) | needs Home Assistant |
-
-[WLED](https://kno.wled.ge/basics/getting-started/) has a hotspot with a QR code, [Sonos](https://www.sonos.com/en-us/guides/setup) an app that finds the device, but an account. [ESPHome](https://esphome.io/install/getting-started/) and [Inkplate](https://docs.soldered.com/inkplate/10/quick-start-guide/) are for people who write settings or code. [Tesserae](https://tesserae.ink/) is nearest to us: server at home, one click in Home Assistant, pages by an agent (all r). **FrameOS is the one to beat:** we win only with what comes after: live changes, touch, pages in your words.
+Aplat is one Docker image on something at home that is always on. A public page installs screens (decision 14).
 
 ## The journey
 
-| Min (g) | You | The screen | Aplat |
+| | You | The screen | On your computer |
 |---|---|---|---|
-| 0 | Get Aplat for Mac or Windows, open it | | says: cable, Wi-Fi password, a socket |
-| 3 | Plug in, switch to ON | Seeed's welcome | finds it by itself |
-| 4 | Install | "Hello. Next: choose your Wi-Fi in Aplat" | copy of the old settings, then writes for about a minute (c) |
-| 5 | Choose Wi-Fi, type the password | "Joining Kastanje" | the networks that **the screen** hears; right or wrong at once, by cable |
-| 6 | Room and town | **time, date, weather, month** | town guessed from the time zone |
-| 8 | Another page, or the link of your calendar; then to the wall | your day | Today, Month, Photo |
+| 1 | Give Aplat a place | in its box | our page: "What is always on in your home?" |
+| 2 | Open Aplat, "Add a screen", **type a name** | | Aplat makes a key and opens our page |
+| 3 | Plug in, switch to ON, Install | Seeed's welcome, then Aplat | our page copies the old settings, takes the Wi-Fi out of them, writes for about a minute (c) |
+| 4 | Hang it up | **time, date, month** | "It works", said by the screen through the cable |
+| 5 | Connect weather, a calendar, Home Assistant | your day | each asks only for what it needs |
 
-One program, no account, one thing to type. The next morning: "Kitchen was alone from 23:10 to 7:05", with three choices: keep this computer awake ([possible](https://www.electronjs.org/docs/latest/api/power-save-blocker), r), move Aplat to a small box, or leave it.
+**What a person types:** a name, with a room as the example in the field. The name and password of the Wi-Fi only if nobody ever set the screen up: Seeed keeps them readable in `nvs.net80211`, as `sta.ssid` and `sta.pswd` (m: a copy of a real screen), and the installer copies that part anyway (r: `installer/src/install.ts`, `hc/installer`). What step 1 asks on top is below.
 
-## What we decided, and against what
+**First Aplat, then the screen.** Installing replaces software that already shows more than a clock. Who stops halfway through step 1 has lost nothing. It is also the way with the least to build: the server draws the first page, and the key comes with the link.
 
-**Where Aplat lives: first on the computer, then on a box.**
+**The other way round** works as well, and our page offers it in small letters. The screen gets the Wi-Fi and the time zone of the browser, but no server. It shows time, date and month, and "Next: give Aplat a place at home". Later it finds Aplat, both show the same number, and you say yes and give the name. This needs new firmware: it can draw a clock alone, but no date and no month, and it has its time from the server (r: `server/src/alone/pack.ts`, `hc/alone`).
 
-| | For | Against | |
-|---|---|---|---|
-| Program on Mac or PC | there already, free, our server is Electron | sleeps | **start here** |
-| Home Assistant app, also on a small box bought for it ([Green](https://www.home-assistant.io/green/), 179 €, r) | one click, always on, its sign-in | [only on Home Assistant OS](https://www.home-assistant.io/common-tasks/os/apps/) (r); Electron there never tried, speed not measured | **second** |
-| Server of ours | a phone is enough | account, costs, keys of homes with us; our pictures travel unencrypted (r: `.scratch/research/trmnl-split.md`) | no |
-| Screen alone | nothing to run | works out nothing new (decision 12) | **the floor under all**: clock, date, three pages |
+## A place for Aplat
 
-So the smallest honest thing is a program plus stored pages.
+The page asks what you have, not whether you know Docker.
 
-- **Install inside the program, not on a web page.** Electron has Web Serial and WebUSB on 127.0.0.1 (m: 45.8.2). A web page would need https or localhost, and Chrome, Edge or [Firefox](https://hacks.mozilla.org/2026/05/web-serial-support-in-firefox/), not Safari (r).
-- **The driver is the worst step.** Windows 11 mostly has it; a Mac needs WCH's and a yes in the settings ([r](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/)). `esptool-js` can talk to this chip through WebUSB without a driver (r: `src/webusb.ts`); on a Mac nobody tried. **Ten minutes to find out.**
-- **Copy 576 KB, not 32 MB.** Settings lie before 0x90000, the rest is public (m: their partition table). 6 seconds instead of 6 minutes at 921,600 (c).
-- **Wi-Fi by cable, later on the glass.** Improv has no field for a server or key (r: `.scratch/research/fresh/04-device.md`). A hotspot or Bluetooth needs a second network or a phone app, while our screen has touch and can show a keyboard, as FrameOS does (r).
-- **Trust by cable.** Aplat writes a key of its own to each screen. Both prove it later, it never travels by Wi-Fi (r: `protocol/src/key.rs`).
-- **Without an agent:** first ready pages with two or three choices; then the Claude app, whose extensions install with a double click ([r](https://claude.com/docs/connectors/building/mcpb)); then a coding agent. "Say what it should show" leads only when one of these is there.
-- **Only a phone:** not yet, borrow a computer once. An iPhone cannot write to the screen; Android 17 may, on some phones ([r](https://groups.google.com/a/chromium.org/g/blink-dev/c/HBJ-uYFvkpM/m/VzlWtw4rAAAJ)).
+| You have | You do | Honest |
+|---|---|---|
+| A computer that never sleeps | Install Docker Desktop, paste one line in the terminal, let it start when you sign in | It starts [only after someone signs in](https://docs.docker.com/desktop/settings-and-maintenance/settings/) (r), so not by itself after a power cut. Linux does |
+| A NAS | Synology: [Container Manager, Project, Create](https://kb.synology.com/en-global/DSM/help/ContainerManager/docker_project), paste our text, Done (r). Open its address with the port behind it | [Not every model](https://www.synology.com/en-us/dsm/packages/ContainerManager) (r). QNAP, UGREEN, Unraid and TrueNAS have the same under another name (r) |
+| Home Assistant | Press our link, Add, Install, Start | [Only Home Assistant OS](https://www.home-assistant.io/apps/) has apps (r). Nothing to type |
+| Nothing | Buy a [Home Assistant Green](https://www.home-assistant.io/green/), €179 (r), socket and router, choose a name and a password there, then as above | You get Home Assistant too. Preparing itself [can take 20 minutes](https://www.home-assistant.io/getting-started/onboarding/) (r). Nobody ran Aplat on one: 4 small cores, 4 GB |
+
+Someone who never heard of Docker takes the last row: it is the only one from nothing without a terminal or a pasted file. A Raspberry Pi 5 kit costs [as much](https://db-tronic.de/products/raspberry-pi-5-kit) and needs a terminal (r). Who wants none of these keeps Seeed's software; we say so.
+
+## What stands against it
+
+- **An https page and http at home.** They never call each other. Aplat opens a link, the page writes by cable, the screen calls Aplat. So no [permission for the home network](https://developer.chrome.com/blog/local-network-access) is needed (r). Aplat cannot install by itself, because Web Serial wants https or localhost (r).
+- **What is behind the `#`** never reaches our host ([r](https://www.rfc-editor.org/rfc/rfc9110.txt)), but our page can read it, and so can extensions; the page takes it out of the address bar at once. The key also goes once from Aplat to your browser over http: someone who listens in your Wi-Fi at that moment has it. To repair that, the link should carry a *public* key of Aplat, and screen and Aplat work out the secret together. The number of "the other way round" needs the same, so build it once.
+- **Trust in our page.** It sees the Wi-Fi password and decides what goes on the screen, as any installer does. What we can do: files only, no code from elsewhere, a rule in the page that lets it send nothing, a copy inside the image that works on localhost. None of this helps if someone takes over our host.
+- **A container hears no multicast.** Docker Desktop [does not do mDNS](https://github.com/docker/roadmap/issues/238) and a bridge does not pass it on (r, the second only from users). So the screen searches, not Aplat: it tries the known port on all 254 addresses of its network, in about half a minute if three at a time (c), and stays with the one that proves the key.
+- **The address changes, or was never right.** In a container Aplat does not know its own address in the home, and "localhost" in the browser means nothing to a screen. So the address in the link is a hint and the key decides; the same search repairs a wrong one. Until that is built Aplat refuses localhost, asks for the right address, and advises a fixed one in the router. A guest network stays out of reach.
+- **Others do this already.** [Tesserae](https://tesserae.ink/flash/) installs this screen from a public page and sends Wi-Fi and server by cable (r). We win only with what comes after: live changes, touch, pages in your words.
+
+**The worst step is still the driver on a Mac.** macOS has none for this USB chip (r: `fresh/04-device.md`). WebUSB may do without; nobody has tried it on a Mac without the driver (INK-76). Not in Safari, not from an iPhone; [Android only on some](https://groups.google.com/a/chromium.org/g/blink-dev/c/yGhvQ6mEmcY) (r).
 
 ## When it goes wrong
 
-The screen says what is true and then the next step; the words are in the picture.
-
-- **Before the screen can speak:** red light but no USB is a cable that only charges, USB without a port is the driver, nothing at all is the switch or sleep.
-- **Wi-Fi:** the list comes from the screen, so 5 GHz is never in it. WPA3 alone is grey, our Wi-Fi library cannot do it (r: `fresh/04-device.md`).
-- **Guest network or firewall:** Aplat compares both addresses. It asks Windows early, because a "no" there [stays](https://learn.microsoft.com/en-us/windows/security/operating-system-security/network-security/windows-firewall/rules) (r).
-- **Second screen:** the same from minute 3, about three minutes (g). **TRMNL:** enter our address in its own Wi-Fi page. **Kindle:** open an address; today that has a key of 64 characters in it, so it needs a short one and a yes in Aplat. Neither was tried for real.
-- **Moving Aplat:** copy pages, keys and screens to the box. The old one tells each screen the new address; a screen keeps the old one until the new one works.
-- **Giving away:** "Remove" empties Wi-Fi, key and stored pages. Without Aplat: both white buttons for ten seconds.
+The screen says what is true and then the next step; the words are in the storyboard. Before it can speak, our page does: wrong browser, asleep after 30 seconds, a cable that only charges, the driver, 2.4 GHz, WPA3 alone. New with a container: **"Aplat does not know me"**, when it was set up again without its folder. So the text that we give people always puts that folder in a fixed place, and Aplat says that it needs a copy.
 
 ## Architecture
 
-| Program | Where | Says | Holds | New versions | When it is gone |
-|---|---|---|---|---|---|
-| **Aplat**: app, server, data, installer | computer, later box | asks apps, sends changed parts | keys of apps and screens, dashboards | itself, or the app store of Home Assistant | screens keep three pages and the clock |
-| **Firmware** | E1003 | touches, battery | Wi-Fi password, its key, pages | from Aplat by Wi-Fi after a yes; goes back by itself (r: `docs/08`) | |
-| **Our web page** | internet | both programs, signed | nothing of anybody | | all goes on |
+| Part | Where | Holds | New versions | When it is gone |
+|---|---|---|---|---|
+| **Aplat**: app, server, data | one image, one folder | keys of apps and screens, dashboards | from the NAS, Home Assistant or Docker; Aplat says when there is one | screens go on with stored pages and the clock |
+| **Firmware** | the screen | Wi-Fi, its key, address, pages | from Aplat by Wi-Fi after a yes; goes back by itself (r: `docs/08`) | |
+| **Our page** | internet | nothing of anybody | | all goes on; for new screens there is the copy in the image |
 
-The firmware travels inside the program: one version for both, server first.
+The link names the version of Aplat, and the page takes the firmware that fits it.
 
-- **Differs:** decision 3 wants a home server, this starts on a computer. INK-44 wants Improv and a browser. `architecture.md` draws iCalendar, the code has none (r: `server/src/settings.ts:39`). "The key of the owner" in `docs/08` becomes that of the makers.
-- **Stays:** server, protocol, key check, updates, MCP, kit, TRMNL and Kindle. **Changes:** `run` and `settings_image` move into the installer. `screens.json` goes to the data folder of the person. `/api` answers only this computer (r: `isLocal`, `server.ts`); a phone needs a way in.
+**Who may open Aplat?** Today nobody can in a container: `/api`, `/mcp` and all pages answer only 127.0.0.1 (r: `isLocal`, `server/src/server.ts`), and behind Docker every caller has another address. Proposal: the first browser that opens a new Aplat owns it, as with Home Assistant; it holds no keys yet at that moment. Every other browser needs a yes from there, or a number from a connected screen. Inside Home Assistant its own sign-in does this.
+
+## After that
+
+- **Several dashboards on one screen** (INK-90): a list with an order. Two fingers or the white buttons turn them, or they turn by themselves, every so many minutes or by the time of day; a touch stops that for a while. Without Aplat the first page of each still turns, three at most (r: `INK-65`).
+- **Sharing** (INK-91): a file or a link with made-up data, never data, names or keys. Three sizes: a **dashboard**, a **template** with a few choices, a **block** for someone else's dashboard. Who gets one first sees what it reads and what it can change.
+- **Second screen:** steps 2 and 3. **Moving Aplat:** copy the folder, start it there; the screens search. **Giving away:** "Remove" empties the screen; without Aplat, both white buttons for ten seconds. Seeed's software comes back [by cable](https://sensecraft.seeed.cc/hmi/tools/firmware) (r).
+- **TRMNL and Kindle** enter or open an address. Neither was tried for real.
 
 ## What to build, in order
 
 | # | What | Size | Needs |
 |---|---|---|---|
-| 1 | Try WebUSB on a Mac without the driver | small | a person, a screen |
-| 2 | Installer in the app: find, copy, write, settings | medium | `app/` |
-| 3 | Firmware talks by cable: networks, joined or why not, address. New words on the screen, also for an empty battery | medium | - |
-| 4 | Pages Today, Month, Photo, with choices and no account | medium | `app/`, kit |
-| 5 | Calendar by its secret link ([r](https://support.google.com/calendar/answer/37648)) | small | 4 |
-| 6 | Stored pages, clock without server (INK-64, 65) | medium | being built |
-| 7 | Program for Mac and Windows: starts by itself, updates itself, signed | large | 2, certificates |
-| 8 | **A stranger tries it, with a clock** | small | 1 to 7 |
-| 9 | Wi-Fi and password on the glass | medium | 3 |
-| 10 | New address, new Wi-Fi and "empty yourself" by Wi-Fi | medium | protocol |
-| 11 | The app from a phone, with a code from the screen | medium | `app/` |
-| 12 | Home Assistant app; measure it on a Green first | large | 11 |
-| 13 | Moving Aplat; extension for the Claude app; short address for Kindle; a real TRMNL and Kindle | small each | 7, 10 to 12 |
+| 1 | The image for Intel and ARM, one folder (INK-82) | large | being built |
+| 2 | Opening Aplat from another computer or a phone (INK-83) | medium | without it 1 is of no use |
+| 3 | "Add a screen": name, key, address, link | small | app, installer |
+| 4 | Our page: the installer, and the Wi-Fi out of the old settings (INK-44, 76) | medium | an address of ours |
+| 5 | The first page: time, date, month (INK-78) | small | - |
+| 6 | The screen searches for Aplat by its key | medium | firmware |
+| 7 | App for Home Assistant; measure it on a Green | medium | 1, 2 |
+| 8 | New words on the screen; networks and results by cable (INK-77) | medium | firmware |
+| 9 | **A stranger tries it, with a clock** (INK-81) | small | 1 to 8 |
+| 10 | Several dashboards; weather and calendar by link (INK-90, 79) | medium | app |
+| 11 | Public key in the link, the number, the screen first with its own clock page | large | 6 |
+| 12 | Sharing (INK-91); Wi-Fi on the glass (INK-84); a program for Mac and Windows, if at all (INK-80) | - | |
 
-**Only the owner can decide:** whether to publish it, with which name and licence. Whether to pay for signing (r): without it [Macs](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) and [Windows](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) warn or refuse; the cheap way for Windows is not open to single persons in Europe. Whether "needs the cable" is good enough for strangers.
+**Only the owner can decide:** the name, address and licence under which this is public; whether "buy a Green" is an answer we want to give; whether the first browser may own Aplat, or has to prove more.
