@@ -205,7 +205,7 @@ test('after a screen was alone only what it drew comes again, or all of it witho
   assert.equal(settled(foundAgain(newInk(PANEL), blank(PANEL), [])).sent.length, 0)
   const lost = foundAgain(newInk(PANEL), null, [clock])
   const first = plan(lost, blank(PANEL))
-  assert.equal(first.ink.round?.look, 'refresh')
+  assert.equal(first.ink.round?.look, 'plain')
   assert.equal(first.ink.round?.areas.length, wholePage(PANEL).length)
 })
 
