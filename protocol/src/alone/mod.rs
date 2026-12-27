@@ -415,11 +415,7 @@ impl<F: Flash> Alone<F> {
                 Doing::Showing => {
                     self.doing = Doing::Nothing;
                     let must_clean = core::mem::take(&mut self.must_clean);
-                    let look = if must_clean {
-                        Look::Flash
-                    } else {
-                        Look::Refresh
-                    };
+                    let look = if must_clean { Look::Flash } else { Look::Plain };
                     return Some(Order {
                         action: Action::Show(look),
                         area: WHOLE,
@@ -839,7 +835,7 @@ mod tests {
         assert_eq!(alone.sure(Some(NOW - 1)), None);
         let mut panel = Panel::new();
         panel.settle(&mut alone, later);
-        assert_eq!(panel.looks(), [Action::Show(Look::Refresh)], "all at once");
+        assert_eq!(panel.looks(), [Action::Show(Look::Plain)], "all at once");
         assert_eq!(panel.glass[..ROW], [0xF0; ROW]);
         assert_eq!(
             (panel.clock(), panel.line()),
@@ -1007,7 +1003,7 @@ mod tests {
             panel.settle(alone, at(5));
             (panel.glass[0], panel.looks())
         };
-        let turned = vec![Action::Show(Look::Refresh)];
+        let turned = vec![Action::Show(Look::Plain)];
         let shown = [1, 1, 1, 0, 0].map(|button| press(&mut alone, button));
         assert_eq!(shown, [2, 3, 1, 3, 2].map(|fill| (fill, turned.clone())));
         assert_eq!(press(&mut alone, 2), (2, vec![Action::Show(Look::Flash)]));

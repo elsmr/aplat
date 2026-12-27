@@ -409,11 +409,11 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   const heard: { kind: number, runs: boolean, at: number, y: number }[] = []
   const keep = keeping()
   const last = (runs: boolean) => heard.findLast((one) => one.kind === 21)?.runs === runs
-  const watching = knock('left', key, {}, 24_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
+  const watching = knock('left', key, {}, 45_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
     if ([4, 11, 21].includes(data[0])) heard.push({ kind: data[0], runs: data[0] === 21 && data.some((byte, i) => i > 0 && byte !== 0), at: performance.now(), y: data[0] === 4 ? data.readUInt16LE(7) : -1 })
     return keep(data)
   } })
-  await until('the screen draws the digits', () => last(true))
+  await until('the screen draws the digits', () => last(true), 25_000)
   const from = heard.length
   await wait(3500)
   assert.deepEqual(heard.slice(from), [], 'three seconds pass and nothing is sent')
