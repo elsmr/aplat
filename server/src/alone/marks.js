@@ -30,6 +30,25 @@ export const findMarks = () => {
   return [...all('live').flatMap(live), ...all('until').flatMap(until)].filter(({ moment }) => Number.isFinite(moment))
 }
 
+/** Finds what can be touched, and what to say when it does nothing because the server is away: `data-fails`, or made from its name. Only in letters that a screen has. */
+export const findTouches = () => {
+  const [MOST, MOST_LETTERS] = [24, 40]
+  const plain = (text) => text.normalize('NFD').replace(/\s+/g, ' ').replace(/[^ -z]/g, '').trim()
+  const nameOf = (element) => [element.getAttribute('aria-label'), element.querySelector('b')?.textContent, element.textContent].map((text) => plain(text ?? '')).find(Boolean)
+  const saysOf = (element) => {
+    if (element.dataset.fails) return plain(element.dataset.fails).slice(0, MOST_LETTERS).trim()
+    const [name, end] = [nameOf(element), ' did not work']
+    return name ? name.slice(0, MOST_LETTERS - end.length).trim() + end : ''
+  }
+  return [...document.querySelectorAll('button, a, [role=slider], [data-fails]')].filter((element) => element.checkVisibility()).flatMap((element) => {
+    const { left, top, right, bottom } = element.getBoundingClientRect()
+    const [x, y] = [Math.max(0, Math.round(left)), Math.max(0, Math.round(top))]
+    const [width, height] = [Math.min(innerWidth, Math.round(right)) - x, Math.min(innerHeight, Math.round(bottom)) - y]
+    const says = saysOf(element)
+    return width > 0 && height > 0 && says ? [{ x, y, width, height, says }] : []
+  }).slice(-MOST)
+}
+
 /** Shows one sign alone, black on white, `apart` pixels from the edges, over everything else. Gives where it is. */
 export const showSign = (font, sign, apart) => {
   const sheet = document.querySelector('#only-sign') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'only-sign' }))

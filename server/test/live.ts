@@ -393,7 +393,7 @@ const strangers = async (command: Command, key: Buffer) => {
 const alone = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   await command('dashboards/clock', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Clock', alone: ['', '?page=more', '?page=more'] }),
-    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock"></b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock"></b><h1 style="position:absolute;left:300px;top:900px">Page</h1><button style="position:absolute;left:300px;top:1100px;width:200px;height:90px">Café ☃</button>
       <script>const tick = () => { document.querySelector('b').textContent = new Date().toTimeString().slice(0, 5) }; tick(); setInterval(tick, 200)
       if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
   } })
@@ -438,6 +438,7 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   assert.deepEqual([isOf(0), isOf(1), isOf(2), pages.get(3)!.bytes.length], [true, true, true, 0], 'the same page twice is kept once')
   assert.ok(shown.at(-1)!.equals(pages.get(0)!.name), 'the clock on the glass goes on too')
   assert.ok(pages.get(0)!.bytes.length < pages.get(1)!.bytes.length)
+  for (const place of [0, 1]) assert.ok(pages.get(place)!.bytes.toString('latin1').endsWith('Cafe did not work'), 'what to say when the button does nothing')
 
   const clock = [272, 192, 640, 256]
   assert.deepEqual((await back(session, [glass(0, undefined, clock)])).pictures, [[4, ...clock, 0]], 'only what the screen drew itself')

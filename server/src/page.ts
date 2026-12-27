@@ -104,6 +104,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   let isHeld = isAgain
   let heldFor: NodeJS.Timeout | undefined
   let isWaiting = () => false
+  let showsStatus = false
   let pages = ONE_PAGE
 
   const letGo = () => {
@@ -127,6 +128,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = async () => {
     window?.destroy()
+    showsStatus = false
     pages = ONE_PAGE
     await sealed
     const gets = await getsOf()
@@ -260,6 +262,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     page.ipc.on('status:listen', ({ senderFrame }) => {
       if (!isOurs(senderFrame)) return
       stopStatus()
+      showsStatus = true
       stopStatus = status.listen((newest) => tell('status', newest))
     })
     page.ipc.on('screen:clean', ({ senderFrame }) => { if (isOurs(senderFrame)) status.clean() })
@@ -325,6 +328,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     },
     /** For the first answers of apps. */
     isWaiting: () => isWaiting(),
+    /** It says itself how the battery is. */
+    showsStatus: () => showsStatus,
     /** It may still miss pictures or things. */
     isFresh: () => performance.now() - leftAt < TOO_LONG,
     close: () => {
