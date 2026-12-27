@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod canvas;
+pub mod care;
 pub mod charger;
 pub mod digits;
 pub mod display;

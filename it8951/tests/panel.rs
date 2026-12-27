@@ -4,6 +4,10 @@
 #[allow(dead_code)]
 mod panel;
 
+#[path = "../../firmware/src/care.rs"]
+mod care;
+
+use care::{Care, rule};
 use it8951::{
     Gray, Push, Pushes, REFRESHED, plain, plain_or_refresh, quick_step, refresh, step, still,
 };
@@ -97,6 +101,38 @@ fn every_change_gets_all_its_pushes_before_the_engine_stops() {
             })
         }));
     }
+}
+
+#[test]
+fn every_care_is_balanced_and_done_in_time() {
+    for pushes in all_pushes() {
+        let full = i32::from(pushes.full);
+        for (from, to) in Care::ALL.iter().flat_map(|a| Care::ALL.map(|b| (*a, b))) {
+            let (old, new) = (from.levels(), to.levels());
+            for (i, j, expected) in [(0, 0, 0), (0, 1, full), (1, 0, -full), (1, 1, 0)] {
+                let pair = (old[i], new[j]);
+                assert_eq!(
+                    net(rule(pushes), pair),
+                    expected,
+                    "{from:?} {to:?} {pushes:?}"
+                );
+                assert!(
+                    (to.length(pushes).into()..LONGEST)
+                        .all(|scan| rule(pushes)(pair.0, pair.1, scan) == Push::Nothing)
+                );
+            }
+        }
+    }
+}
+
+/// That mode pushes 96 times at 22 °C.
+#[test]
+fn no_care_pushes_more_often_than_the_clearing_mode_of_the_chip() {
+    let pushes = PANEL.pushes(None, None);
+    assert!(pairs().all(|(old, new)| {
+        let is_push = |&scan: &usize| rule(pushes)(old, new, scan) != Push::Nothing;
+        (0..LONGEST).filter(is_push).count() <= 96
+    }));
 }
 
 fn full(celsius: Option<f32>, in_use: Option<Pushes>) -> u8 {
