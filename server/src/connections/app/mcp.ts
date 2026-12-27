@@ -127,10 +127,10 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
 
   return {
     name: async () => (await (talking ?? start())).name,
-    actions: async () => (await tools()).map(({ name, title, description, inputSchema, annotations }) => {
+    actions: async () => (await tools()).map(({ name, title, description, inputSchema, outputSchema, annotations }) => {
       const { readOnlyHint } = Object(annotations)
       return {
-        name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true,
+        name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true, ...(outputSchema && { output: outputSchema }),
         effect: () => (readOnlyHint === true ? 'looks' : readOnlyHint === false ? 'changes' : 'unknown'),
       }
     }),
