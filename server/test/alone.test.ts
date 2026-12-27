@@ -140,7 +140,7 @@ const settled = (ink: Ink, looks: string[] = []) => ({ looks, sent: plan(ink, bl
 
 test('after a screen was alone only what it drew comes again, or all of it without a flash', () => {
   const clock = { x: 80, y: 96, width: 96, height: 48 }
-  const known = { ...newInk(PANEL), unknown: newInk(PANEL).traces, isNew: false }
+  const known = { ...newInk(PANEL), unknown: new Uint8Array(newInk(PANEL).unknown.length), isNew: false }
   const same = settled(foundAgain(known, 'same', [clock]))
   assert.deepEqual(same.sent.map(({ kind, x, y, width, height }) => [kind, x, y, width, height]), [['area', 80, 96, 96, 48]])
   assert.equal(settled(foundAgain(newInk(PANEL), blank(PANEL), [])).sent.length, 0)
