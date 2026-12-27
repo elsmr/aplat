@@ -6,37 +6,34 @@
 <link rel="stylesheet" href="/kit/kit.css">
 <style>
 main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: calc(4 * var(--mm)) }
-header { display: flex; align-items: center; gap: .6em } header .icon { width: 2.4em; height: 2.4em }
+main > header { justify-content: start; align-items: center; gap: .6em } header .icon { width: 2.4em; height: 2.4em }
 </style>
 <main></main>
 <script type="module">
-import { clockOf, dateOf, dayOf, days, html, icon, momentOf, page } from '/kit/blocks.js'
+import { clockOf, dateOf, dayOf, days, html, icon, page } from '/kit/blocks.js'
 
-/** Work has a calendar of its own, so leaving it out here is all it takes. */
-const PEOPLE = { Noor: 'calendar.noor', Sam: 'calendar.sam', You: 'calendar.you' }
-const [BIRTHDAYS, COOKS] = ['calendar.birthdays', 'calendar.who_cooks']
 const DAYS = 7
 
 const weekday = (at) => dateOf(at).split(' ')[0]
-const itemsOf = (events = []) => events.map(({ summary, start }) => ({ day: dayOf(start), text: summary, about: start.length > 10 && clockOf(start) }))
-const titleOf = (birthdays = [], now) => {
-  const [first] = birthdays.toSorted((a, b) => momentOf(a.start) - momentOf(b.start))
-  if (!first) return 'Our week'
-  return `${first.summary} ${dayOf(first.start) === dayOf(now) ? 'today' : `on ${weekday(first.start)}`}`
+const itemsOf = (events) => events.map(({ title, start, isAllDay }) => ({ day: dayOf(start), text: title, about: !isAllDay && clockOf(start) }))
+const titleOf = (birthday, now) => {
+  if (!birthday) return 'Our week'
+  return `${birthday.title} ${dayOf(birthday.start) === dayOf(now) ? 'today' : `on ${weekday(birthday.start)}`}`
 }
 
 page({
   asks: ({ now }) => ({
-    calendars: ['ha', 'calendar', { ids: [...Object.values(PEOPLE), BIRTHDAYS, COOKS], start: dayOf(now), end: dayOf(now, DAYS) }, 300],
+    calendars: ['calendar', 'list_events', { start: dayOf(now), end: dayOf(now, DAYS) }, 600],
     meals: ['norish', 'get_planned_recipes', { from: dayOf(now), to: dayOf(now, DAYS - 1) }, 900],
   }),
-  draw: ({ calendars, meals, now }) => {
-    const all = calendars.answer ?? {}
-    const dish = (day) => meals.answer?.find(({ date, slot }) => date === day && slot.toLowerCase() === 'dinner')
-    const cooks = itemsOf(all[COOKS]).map((one) => ({ ...one, about: dish(one.day)?.recipeName ?? dish(one.day)?.title }))
+  draw: ({ calendars, meals, choices, now }) => {
+    const of = (name) => (calendars.answer?.events ?? []).filter(({ who }) => who === name)
+    const [birthday] = of(choices.birthdays)
+    const dish = (day) => meals.answer?.find(({ date, slot }) => date === day && slot?.toLowerCase() === 'dinner')
+    const cooks = itemsOf(of(choices.cooks)).map((one) => ({ ...one, about: dish(one.day)?.recipeName ?? dish(one.day)?.title }))
     return html`
-      <header>${all[BIRTHDAYS]?.length > 0 && icon('cake')}<h1>${titleOf(all[BIRTHDAYS], now)}</h1></header>
-      ${days({ from: calendars, first: now, most: DAYS, rows: [...Object.entries(PEOPLE).map(([name, id]) => ({ name, items: itemsOf(all[id]) })), { name: 'Cooks', items: cooks }] })}`
+      <header>${birthday && icon('cake')}<h1>${titleOf(birthday, now)}</h1></header>
+      ${days({ from: calendars, first: now, most: DAYS, rows: [...choices.people.split(',').map((name) => name.trim()).map((name) => ({ name, items: itemsOf(of(name)) })), { name: 'Cooks', items: cooks }] })}`
   },
 })
 </script>

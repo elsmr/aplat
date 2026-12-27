@@ -15,7 +15,7 @@ pnpm start
 | Setting | What it is |
 |---|---|
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
-| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard` or `url` for what it shows. With both it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
+| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
@@ -95,8 +95,8 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
-| `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
+| `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -105,11 +105,23 @@ These commands work only on the computer that runs the server. They answer with 
 
 What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
 
+### Several dashboards
+
+```json
+{ "id": "kitchen", "dashboards": ["home", "week", "cook"], "turns": { "every": 10 } }
+```
+
+- The left and right button and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
+- `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, but not from 23:00 to 06:00, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
+- A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
+- `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.
+- The one that is shown and those next to it are open, so at most three. The others open when they come next to it.
+
 ## When the server is away
 
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
-- It keeps up to three pages in its flash, also without power. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
 - What one can touch may have `data-fails="Cooking did not start"`: what the screen has to say there when someone touches it without the server. The screen does not use it yet.
 - The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
 - After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
@@ -174,7 +186,7 @@ These commands do the same without a restart, under the same rules as those for 
 
 | Command | What it does |
 |---|---|
-| `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number` or `address`), `isSecret` |
+| `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number`, `address` or `addresses`), `isSecret` |
 | `POST /api/connections/<name>` | adds: `{ "kind": "home-assistant", "fields": { "url": "...", "token": "..." } }`. Without `kind` it changes the one that is there, and what you leave out or empty stays. Another address needs the secret again. It is tried first, for up to 30 seconds, and only saved when it works |
 | `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something |
 | `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`) and `names`, the short names that it has already |
@@ -231,13 +243,15 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 
 - `follow` calls at once, and again when the answer or the problem is another one. It asks at least every `every` seconds: 300 when you leave it out, never less than 5. All pages share one answer. With a `problem`, `answer` is the last right one, from the moment `at`. After a `call` that may change something, everything from that app is asked again. An action that changes something cannot be followed.
 - `call` ends when it is done, and fails with the reason in words. Those of one action are done one by one.
+- `choices` in `dashboard.json` is what differs in each home, see `kit/rules.md`. What someone chose is in `choices.json` next to it, saved like any other file. The page gets it at `choices.json`, with the usual for what nobody chose or what does not fit any more.
 - `sample.json` next to `dashboard.json` has example answers: `{ "at": "2026-12-26T09:00:00Z", "norish": { "get_planned_recipes": [] } }`. A page gets them, with `isSample`, while the app is not connected. A key like `"request /api/memories"` is for an input with `/api/memories` in it.
 - Does an answer of an MCP server name a picture by its address, like `/images/posters/1`? The action `get_picture` with `{ address }` loads it. It takes only what an answer of that app named, from the app itself, and at most 5 MB.
 - A picture in an answer is text for the `src` of an `img`. A key never reaches a page, also not when the app repeats it.
 
 | App | Its actions |
 |---|---|
-| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `history` |
+| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `list_events`, `history` |
+| `calendar` | `list_events`, with the same answer as that of `ha` |
 | `norish` | `get_planned_recipes`, `get_recipe`, `search_recipes`, `list_groceries`, `list_stores`, `get_picture`, `set_grocery_done`, `add_grocery` |
 | an MCP server | its tools. One that does not say that it only looks counts as one that may change something |
 | an API | `request` with `method`, `path`, `query` and `body`. Only `GET` changes nothing. `path` cannot leave the address that you gave |
@@ -253,6 +267,18 @@ Connect them with these commands, under the same rules as those for dashboards:
 
 The address of an app is kept as secret as its key, because some addresses have a key in them.
 
+**Calendars** of Google, Apple, Outlook, Nextcloud and others come by their secret address (iCalendar, it may start with `webcal://`). It only reads and needs no account. `where` of `calendar` in the catalog says how to find the address:
+
+```
+POST /api/connections   { "app": "calendar", "fields": { "calendars": { "Noor": "https://...", "Sam": "webcal://..." } } }
+```
+
+- The names say who a calendar is for. The same command again adds one, or replaces the one with that name. `null` instead of the address takes it away. Only the names come back.
+- `list_events` with `start` and `end` gives `{ events: [{ title, who, start, end, isAllDay, place }], late: [{ who, problem, since }] }`, all calendars together, in the time zone of this server. `end` of whole days is the day after.
+- A calendar is fetched when a page asks, and then not again for 10 minutes, or 1 minute when it did not work. While it does not answer, what it said last stays, and it is in `late`. This is only in memory. How soon Google, Apple or Outlook put a change into the file is up to them.
+- A redirect is followed only to https or to the same server. A file can have up to 20 MB.
+- `node-ical` reads the files: repeated appointments with exceptions, time zones, also those with the names of Windows. It leaves out extra dates that are written one by one (`RDATE`), which these calendars hardly use.
+
 **Apps that want a sign-in** (OAuth): when an MCP server refuses us without a key, `POST /api/connections` answers `{ "signIn": "https://..." }` and saves nothing yet. Open that address in a browser on the computer of the server, within 10 minutes. After you said yes, the browser comes back to `/signed-in` and the app is connected.
 
 - The server finds out where to sign in, makes itself known there and gets new tokens by itself, as the MCP specification says. It does not work with an app that only lets in apps that its maker knows.
@@ -260,7 +286,7 @@ The address of an app is kept as secret as its key, because some addresses have 
 - The tokens are in the same file as a key would be. Disconnecting deletes them here. To end them in the app too, take Aplat off its list of connected apps.
 - **An app of a stranger cannot send the server around in your home.** Everything about a sign-in is loaded only from the app itself, at the address that you gave, or with https from a public address. An app whose sign-in is on another computer at home does not work for that reason. A device at home that has a public address (IPv6) counts as public.
 
-**Google Calendar**: connect it to Home Assistant and use `calendar` of `ha`, which gives the events of all calendars there. Google has an MCP server of its own, but no app can make itself known there: you would have to register one at Google Cloud, with a consent screen and a client secret, and Aplat has no place to fill that in. Home Assistant asks for the same registration, once, and explains it. Publish the app there, or Google ends the sign-in every 7 days.
+**Google Calendar** needs no sign-in here: take its secret address, see above. Google has an MCP server of its own, but it only lets in apps that someone registered at Google Cloud, and Aplat has no place to fill that in.
 
 `catalog.json` has the catalog. `src/connections/app/` speaks to the apps, `src/actions/` shares the answers.
 

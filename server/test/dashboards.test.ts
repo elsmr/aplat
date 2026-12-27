@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { readChanges, readDashboard } from '../src/dashboards/dashboard.ts'
+import { choicesFor, readChanges, readChosen, readDashboard, usualOf } from '../src/dashboards/dashboard.ts'
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
@@ -107,7 +107,7 @@ test('nothing outside the folder is read or written, and the repository around i
 
 test('a dashboard says what it needs', () => {
   assert.deepEqual(readDashboard(json({ needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } })),
-    { name: 'Clock', about: '', alone: [''], uses: {}, needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
+    { name: 'Clock', about: '', alone: [''], choices: {}, uses: {}, needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
   assert.deepEqual(readDashboard(json({ messages: ['read', 'seen'] })).messages, ['read', 'seen'])
   assert.deepEqual(readDashboard(json({ alone: ['', '?page=week&x=1', 'more.html'] })).alone, ['', '?page=week&x=1', 'more.html'])
   for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] }), json({ uses: ['ha'] }), json({ uses: { ha: 'states' } }), json({ about: 5 }), ...['week', ['', '', '', ''], ['//elsewhere'], ['http://elsewhere'], [1]].map((alone) => json({ alone }))]) {
@@ -142,11 +142,11 @@ test('commands change the file in one step and only the screens concerned, and n
   writeFileSync(file, JSON.stringify({ port: 1, mine: 'stays', screens: ['a', 'b'].map((id) => ({ id, name: id, key: id === 'a' ? key : 'cd'.repeat(32), url: 'http://127.0.0.1/' })) }), { mode: 0o600 })
   const done: unknown[] = []
   const screen = (id: string) => {
-    let dashboard: string | null = null
+    let [dashboard, dashboards] = [null as string | null, [] as readonly string[]]
     return {
       id,
-      state: () => ({ id, name: id, model: 'trmnl', dashboard, isOnline: false, lastSeen: null, lastStatus: null }),
-      become: (next: { dashboard: string | null }) => { dashboard = next.dashboard; done.push([id, dashboard]) },
+      state: () => ({ id, name: id, model: 'trmnl', dashboard, dashboards, isOnline: false, lastSeen: null, lastStatus: null }),
+      become: (next: { dashboard: string | null, dashboards: readonly string[] }) => { ({ dashboard, dashboards } = next); done.push([id, dashboard]) },
       reload: () => { done.push([id, 'reload']) },
     }
   }
@@ -169,12 +169,37 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.equal((await post('dashboards/clock', { version, files: { 'index.html': 'three' } })).code, 409)
   assert.equal((await post('dashboards/clock/back', { version: next.body.version, to: version })).code, 200)
   assert.equal(done.length, 4)
+  assert.equal((await post('dashboards/week', { version: null, files: content })).code, 200)
+  assert.deepEqual((await post('screens/a', { dashboards: ['week', 'clock'], turns: { every: 10 } })).body.dashboards, ['week', 'clock'])
+  assert.equal((await post('screens/a', { dashboards: ['week', 'nope'] })).code, 400)
   const settings = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual([settings.screens[0].dashboards, settings.screens[0].turns], [['week', 'clock'], { every: 10 }])
   assert.deepEqual([settings.mine, settings.screens[0].dashboard, settings.screens[1].name, statSync(file).mode & 0o777, existsSync(`${file}.new`)], ['stays', 'clock', 'Bed', 0o600, false])
   const lists = await Promise.all(['screens', 'dashboards', 'dashboards/clock/versions'].map((path) => manage('GET', `/api/${path}`, '')))
-  assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 1], [200, 3]])
+  assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 2], [200, 3]])
   assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
   for (const [method, path] of [['GET', 'nope'], ['DELETE', 'screens/a'], ['POST', 'dashboards'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
   rmSync(root, { recursive: true })
+})
+
+test('a dashboard says what someone chooses, and only that can be chosen', () => {
+  const ada = { id: 'calendar.ada', name: 'Ada' }
+  const given = {
+    hours: { ask: 'Time', of: ['24 hours', '12 hours'] }, photos: { ask: 'Your pictures', files: 'image' }, stop: { ask: 'Your bus stop', example: 'Harbour' },
+    people: { ask: 'Who lives here', from: ['ha', 'states', { kind: 'calendar' }], many: true, example: [ada] }, bins: { ask: 'The bins', from: ['ha', 'states'], example: ada },
+  }
+  const { choices } = readDashboard(json({ choices: given }))
+  assert.deepEqual(Object.values(choices).map(usualOf), ['24 hours', [], 'Harbour', [ada], ada])
+  const chosen = { hours: '12 hours', photos: ['photos/a.jpg'], stop: 'Mill', people: [ada, ada], bins: ada }
+  assert.deepEqual(readChosen(choices, chosen), chosen)
+  for (const wrong of [{ hours: 'noon' }, { photos: ['../a.jpg'] }, { stop: '' }, { people: ada }, { people: [] }, { bins: [ada] }, { bins: 'x' }, { toString: 'x' }, []]) assert.throws(() => readChosen(choices, wrong), JSON.stringify(wrong))
+  for (const wrong of [{ ask: 'x' }, { of: ['a', 'b'] }, { ask: 'x', of: ['a'] }, { ask: 'x', files: 'any' }, { ask: 'x', from: ['ha', 'states'] }, { ask: 'x', of: ['a', 'b'], files: 'image' }]) assert.throws(() => readDashboard(json({ choices: { wrong } })), JSON.stringify(wrong))
+})
+
+test('a page gets what was chosen, and the usual for what was not or does not fit any more', () => {
+  const { choices } = readDashboard(JSON.stringify({ name: 'Time', choices: { hours: { ask: 'Time', of: ['24 hours', '12 hours'] }, photos: { ask: 'Pictures', files: 'image' } } }))
+  assert.deepEqual(choicesFor(choices, null), { hours: '24 hours', photos: [] })
+  assert.deepEqual(choicesFor(choices, '{ "hours": "12 hours", "photos": "../x", "old": 1 }'), { hours: '12 hours', photos: [] })
+  assert.deepEqual(choicesFor(choices, 'not json'), { hours: '24 hours', photos: [] })
 })

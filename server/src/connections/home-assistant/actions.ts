@@ -1,4 +1,5 @@
 import type { Connection } from 'home-assistant-js-websocket'
+import { LIST_EVENTS, answerOf, momentIn, spanOf, today } from '../../things/appointments.ts'
 import type { KnownAction, Offer } from '../../things/kinds.ts'
 import { afterService } from './after.ts'
 import { readEntities } from './data.ts'
@@ -41,6 +42,7 @@ export const OFFERS: readonly KnownAction[] = [
     name: 'calendar', changes: false, input: { type: 'object', properties: { ids: IDS, start: MOMENT, end: MOMENT } },
     what: 'What is in calendars: { "<entity_id>": [{ summary, start, end, description, location }] }. Without ids all calendars, without start and end today and the 6 days after it. A whole day has dates without a time.',
   },
+  LIST_EVENTS,
   {
     name: 'history', changes: false, input: { type: 'object', properties: { ids: IDS, start: MOMENT, end: MOMENT }, required: ['ids'] },
     what: 'What something was before: { "<entity_id>": [{ state, last_changed }] }. Without start the last 24 hours.',
@@ -52,17 +54,7 @@ const idsIn = (input: Json): string[] | null => {
   if (!ids.every((id) => typeof id === 'string')) throw new Error('"ids" must be a list of ids, like ["light.counter"].')
   return ids.length ? ids : null
 }
-/** A day without a time starts here, not in Greenwich. */
-const momentOf = (value: unknown, usual: Date) => {
-  if (value === undefined || value === null) return usual.toISOString()
-  const moment = new Date(/^\d{4}-\d\d-\d\d$/.test(String(value)) ? `${value}T00:00:00` : String(value))
-  if (Number.isNaN(moment.getTime())) throw new Error(`"${value}" is not a day or a moment.`)
-  return moment.toISOString()
-}
-const today = (days = 0) => {
-  const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
-}
+const momentOf = (value: unknown, usual: Date) => momentIn(value, usual).toISOString()
 const dateOf = (seconds: unknown) => (typeof seconds === 'number' ? new Date(seconds * 1000).toISOString() : null)
 
 const namesOf = (services: Services, isWanted: (one: Services[string][string]) => boolean) => Object.entries(services).flatMap(([domain, all]) => {
@@ -147,6 +139,14 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
         data: { start_date_time: momentOf(input.start, today()), end_date_time: momentOf(input.end, today(7)) },
       }, true)
       return Object.fromEntries(Object.entries(Object(answer)).map(([id, one]) => [id, Object(one).events ?? []]))
+    },
+    list_events: async (input) => {
+      const span = spanOf(input)
+      const { entities } = await homeNow()
+      const all = Object(await answers.calendar({ start: span.from.toISOString(), end: span.to.toISOString() })) as Readonly<Record<string, readonly Json[]>>
+      return answerOf(Object.entries(all).flatMap(([id, events]) => events.map(({ summary, location, start, end }) => ({
+        who: String(entities[id]?.attributes.friendly_name ?? id), title: summary, place: location, isAllDay: String(start).length === 10, start: momentIn(start, span.from), end: momentIn(end, span.from),
+      }))), span)
     },
     history: async (input) => {
       const ids = idsIn(input)

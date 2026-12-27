@@ -15,7 +15,7 @@ import type { Content, Tool } from './mcp.ts'
 
 type Parts = {
   store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack' | 'isBehind'>
-  screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, isOnline: boolean } })[]
+  screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, dashboards: readonly string[], isOnline: boolean } })[]
   actions: Pick<Actions, 'list'>
   rehearse: (how: Omit<How, 'way'> & { way: SafeWay }) => Trial
   look: Look
@@ -121,7 +121,7 @@ const missingIn = async (uses: Record<string, unknown>, samples: Record<string, 
 
 /** What an agent can do here, in plain words, because an agent reads them. */
 export const openTools = ({ store, screens, actions, rehearse, look, show }: Parts): readonly Tool[] => {
-  const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id)
+  const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboards.includes(dashboard)).map(({ id }) => id)
   const behindOn = (dashboard: string) => shownOn(dashboard).filter((screen) => store.isBehind(dashboard, screen))
   const why = (dashboard: string, asked: string | undefined, by: string | null) =>
     ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, keepFor: shownOn(dashboard) })
@@ -156,10 +156,10 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
     },
     {
       name: 'screens', isReadOnly: true, fields: {},
-      description: 'The screens in this home: their size, and which dashboard they show.',
+      description: 'The screens in this home: their size, which dashboards they have, and which of those they show now (dashboard).',
       run: async () => say(...(screens.length ? screens.map(({ id, panel, every, state }) => {
-        const { name, dashboard, isOnline } = state()
-        return json({ id, name, dashboard, isOnline, ...sizeOf(panel), changes: panel.listens === 'always' ? 'at once' : `fetches a picture every ${every} minutes, so no clock` })
+        const { name, dashboard, dashboards, isOnline } = state()
+        return json({ id, name, dashboard, dashboards, isOnline, ...sizeOf(panel), changes: panel.listens === 'always' ? 'at once' : `fetches a picture every ${every} minutes, so no clock` })
       }) : ['There are no screens yet. You can still make a dashboard and look at it in any size.'])),
     },
     {
@@ -265,7 +265,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
     },
     {
       name: 'show', isReadOnly: false, required: ['dashboard', 'screen'],
-      description: 'Puts the newest version of a dashboard on one screen in the home, now. Other screens keep theirs. People see it, so do this only when they asked for it.',
+      description: 'Puts the newest version of a dashboard on one screen in the home, now. The dashboards that it has already stay, and people turn between them. Other screens keep theirs. People see it, so do this only when they asked for it.',
       fields: { dashboard: DASHBOARD, screen: { type: 'string', description: 'The id of the screen.' } },
       run: async ({ dashboard, screen }) => {
         await show(screen, dashboard)

@@ -207,7 +207,7 @@ export const letGo = (hand: Hand, at: number): Next =>
 
 /** Another page takes the place of this one. Fingers that are on the screen do nothing on either, and new ones only after `COVERED`. */
 export const cut = (hand: Hand, at: number): Next =>
-  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : { hand: { ...hand, is: 'over', became: 'cut off by another page', isTold: false }, acts: stop(hand) })
+  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : { hand: { ...hand, is: 'over', became: hand.is === 'over' ? hand.became : 'cut off by another page', isTold: false }, acts: stop(hand) })
 
 /** Reads a list like [{"fingers": [{"id": 0, "x": 10, "y": 20, "size": 20}], "ms": 0}]. `ms` is the pause before each one. */
 export const readTouches = ({ width, height }: Size, json: string): { fingers: Finger[], ms: number }[] => {

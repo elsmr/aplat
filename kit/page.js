@@ -50,6 +50,9 @@ const nowOf = (answers) => {
 /** Of a question that has no answer yet, or that nobody asked. */
 const NONE = { answer: null, problem: null, at: null, isSample: false, age: null, source: null }
 
+/** What someone chose for this page. The server fills in what is usual. */
+const choicesHere = () => fetch('choices.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}))
+
 /** What is being done now, as "name value". A button stays black meanwhile. */
 export let busy = []
 const busyKey = (name, value) => `${name} ${value ?? ''}`
@@ -58,7 +61,7 @@ const busyKey = (name, value) => `${name} ${value ?? ''}`
  * Runs the page. Call it once.
  * - `asks` says what to follow, each with a name of your own: `{ plan: ['norish', 'get_planned_recipes', { from, to }, 300] }`, the last is every how many seconds at least.
  *   It is a function that gets `now` and the answers so far, so that a day changes at midnight and one question can use the answer of another. Leave out with `false`.
- * - `draw` gets the same names, each `{ answer, problem, at, isSample, age, source }`, and `now`. It gives `html` for `<main>`. `answer` is null until there is one. `age` says since when it is old, null when it is right.
+ * - `draw` gets the same names, each `{ answer, problem, at, isSample, age, source }`, and `now`. Both also get `choices`: what someone chose, by the names in `choices` of dashboard.json. It gives `html` for `<main>`. `answer` is null until there is one. `age` says since when it is old, null when it is right.
  *   It runs when an answer changes and at every new minute, so it can not count seconds.
  * - `does` has what the buttons do, by name: `{ play: async (id, answers) => call(...) }`. When it fails, the reason stands at the bottom for ten seconds.
  *
@@ -78,6 +81,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   let soon
   /** For each list that was turned, by its number on the page: where every part up to this one began. */
   let turned = {}
+  const choices = await choicesHere()
 
   const wanted = () => {
     try {
@@ -111,7 +115,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   const given = () => {
     const now = nowOf(answers)
     const known = Object.entries(answers).map(([name, one]) => [name, { ...NONE, ...one, answer: one.answer ?? null, age: one.problem && one.answer != null ? ageOf(one.at, now) : null }])
-    return new Proxy({ ...Object.fromEntries(known), now }, { get: (all, name) => all[name] ?? NONE })
+    return new Proxy({ ...Object.fromEntries(known), choices, now }, { get: (all, name) => all[name] ?? NONE })
   }
 
   /** Draws only what differs, all at once at the start, and never while a finger is on a button: a button that is replaced is not clicked. */
@@ -123,6 +127,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
     main.innerHTML = next
     shown = next
     for (const kind of ['.old', '.lost']) sayOnce([...main.querySelectorAll(kind)])
+    main.querySelectorAll(TEXTS).forEach((element) => shorten(element))
     main.querySelectorAll('[data-fit]').forEach((list) => { if (!canTurn(list)) fit(list) })
     turning().forEach((list, i) => {
       list.dataset.turns = i
@@ -193,10 +198,35 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
 /** One app that is away is one thing to know, also when five blocks use it. */
 const sayOnce = (marks) => marks.filter(({ dataset }, i) => marks.findIndex((other) => other.dataset.source === dataset.source) < i).forEach((mark) => mark.remove())
 
+const TEXTS = 'h1, h2, p, small, strong, b, .text'
+const linesOf = (element) => {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return Math.round(range.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight))
+}
+/** The first letters of a text, up to the end of a word. */
+const startOf = (text, count) => `${text.slice(0, count).replace(/(?<=\S)\s+\S*$/, '').replace(/[\s,.;:–-]+$/, '')}…`
+/** Ends a text with … when it has more lines than `--lines` of its style. Its longest parts give way, so a time next to a name stays. */
+const shorten = (element, most = Number(getComputedStyle(element).getPropertyValue('--lines'))) => {
+  if (linesOf(element) <= most) return
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const parts = []
+  while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data })
+  const cutTo = (count) => parts.forEach(({ node, text }) => { node.data = text.length > count ? startOf(text, count) : text })
+  let [fits, over] = [1, Math.max(...parts.map(({ text }) => text.length))]
+  while (over - fits > 1) {
+    const half = Math.floor((fits + over) / 2)
+    cutTo(half)
+    if (linesOf(element) > most) over = half
+    else fits = half
+  }
+  cutTo(fits)
+}
+
 /** On a screen that one can touch, a long list turns. A cell of a table is too small for that. */
 const canTurn = (list) => screen.touch && list.dataset.fit !== 'counted' && list.closest('.list, .timeline') !== null
 
-/** Begins with item `from`, takes away from the end what does not fit, and says how many those were. */
+/** Begins with item `from`, takes away from the end what does not fit, and says how many those were. The last one that stays gets shorter instead. */
 const fit = (list, from = 0) => {
   const isOver = () => list.scrollHeight > list.clientHeight + 1
   const items = [...list.children]
@@ -217,4 +247,7 @@ const fit = (list, from = 0) => {
     list.dataset.next = left
     tell(items.length - left)
   }
+  if (!start && !list.dataset.next) more.remove()
+  for (let lines = 2; lines > 0 && isOver(); lines--) items[start].querySelectorAll(TEXTS).forEach((element) => shorten(element, lines))
+  if (isOver()) items[start].querySelector('small')?.remove()
 }

@@ -7,29 +7,29 @@
 <style>
 main { grid-template: minmax(0, 1fr) auto / minmax(0, 36%) minmax(0, 1fr); gap: var(--gap) calc(8 * var(--mm)) } .notice { grid-column: 1 / -1 }
 .black { display: grid; min-height: 0 } .black .number { text-align: left } .black .value { place-content: center start } .black .giant strong { margin-left: -.07em } .black .old { justify-content: start }
-.who { display: grid; grid-auto-rows: minmax(0, 1fr); min-height: 0 } .who li { display: flex; flex-direction: column; justify-content: center; min-height: 0 } .who li + li { border-top: var(--line) solid } .who h1 { font-size: 1.6em }
-[data-shape=tall] main { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: calc(4 * var(--mm)) } [data-shape=tall] .black { padding: calc(3.5 * var(--mm)) calc(5 * var(--mm)) } [data-shape=tall] .number strong { font-size: 2.6em } [data-shape=tall] .who h1 { font-size: 1.4em } 
+.who { --lines: 2; display: grid; grid-auto-rows: minmax(0, 1fr); min-height: 0 } .who li { display: flex; flex-direction: column; justify-content: center; min-height: 0 } .who li + li { border-top: var(--line) solid } .who h1 { font-size: 1.6em }
+[data-shape=tall] main { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: calc(4 * var(--mm)) } [data-shape=tall] .black { padding: calc(3.5 * var(--mm)) calc(5 * var(--mm)) } [data-shape=tall] .number strong { font-size: 2.6em } [data-shape=tall] .who { --lines: 1 } [data-shape=tall] .who h1 { font-size: 1.4em }
+/* As good as square, like a 6 inch screen on its side. */
+@media (max-aspect-ratio: 3/2) { [data-shape=low] main { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: calc(3 * var(--mm)) calc(5 * var(--mm)) } [data-shape=low] .who { --lines: 1 } [data-shape=low] .giant > p { font-size: 1em } }
 </style>
 <main></main>
 <script type="module">
 import { clockOf, countdown, dayOf, html, momentOf, notice, number, page, screen } from '/kit/blocks.js'
 
-/** Who lives here, and their calendars. */
-const PEOPLE = { Noor: 'calendar.noor', Sam: 'calendar.sam', You: 'calendar.you' }
-const BUS = { stop: '900012103', line: '12', walk: 5 }
-const HERE = { latitude: 52.52, longitude: 13.41 }
+/** To the stop. */
+const WALK = 5
 const SCHOOL = { starts: 8, ends: 15 }
 const MORNING_ENDS = 9
 const [WET, COLD] = [0.2, 4]
 const MINUTE = 60_000
 
-const [INSIDE, OUTSIDE] = ['sensor.living_room_temperature', 'sensor.outside_temperature']
 /** What Home Assistant calls something that can stand open. */
 const OPENINGS = ['door', 'window', 'opening', 'garage_door']
 
+const placeOf = (text) => { const [latitude, longitude] = text.split(',').map(Number); return { latitude, longitude } }
 /** The first bus that one can still walk to, and how many minutes are left before that walk. */
-const nextBus = (answer, now) => (answer?.departures ?? []).filter(({ line, when }) => line.name === BUS.line && when)
-  .map(({ when, delay }) => ({ when, delay, left: Math.floor((momentOf(when) - now) / MINUTE) - BUS.walk })).find(({ left }) => left >= 0)
+const nextBus = (answer, line, now) => (answer?.departures ?? []).filter((one) => one.line.name === line && one.when)
+  .map(({ when, delay }) => ({ when, delay, left: Math.floor((momentOf(when) - now) / MINUTE) - WALK })).find(({ left }) => left >= 0)
 const toWear = (answer, now) => {
   const at = (hour) => {
     const i = answer.hourly.time.indexOf(`${dayOf(now)}T${String(hour).padStart(2, '0')}:00`)
@@ -47,39 +47,38 @@ const toWear = (answer, now) => {
 const lead = ({ end, now, ...words }) => html`<div class="black">${end ? countdown({ ...words, end, now, isGiant: screen.shape !== 'tall' }) : number({ ...words, isGiant: screen.shape !== 'tall' })}</div>`
 const people = (lines) => html`<ul class="who">${lines.map(([name, text]) => html`<li><h1>${name}</h1><p>${text}</p></li>`)}</ul>`
 
-const beforeSchool = ({ days, bus, sky, now }) => {
-  const next = nextBus(bus.answer, now)
-  const leave = next && new Date(momentOf(next.when) - BUS.walk * MINUTE)
+const beforeSchool = ({ days, bus, sky, choices, now }) => {
+  const next = nextBus(bus.answer, choices.line, now)
+  const leave = next && new Date(momentOf(next.when) - WALK * MINUTE)
   const words = next && (screen.isLive
     ? { before: 'Leave in', end: leave, now, after: `minutes, for the bus of ${clockOf(next.when)}` }
     : { before: 'Leave at', value: clockOf(leave), after: `for the bus of ${clockOf(next.when)}` })
-  const today = (id) => (days.answer?.[id] ?? []).filter(({ start }) => dayOf(start) === dayOf(now))
-  const say = ({ summary, start, description }) => [start.length > 10 ? `${summary} at ${clockOf(start)}` : summary, description].filter(Boolean).join('. ')
+  const today = (name) => days.answer.events.filter(({ who }) => who === name).map(({ title, start, isAllDay }) => (isAllDay ? title : `${clockOf(start)} ${title}`)).join('. ')
   return html`
     ${bus.answer && !next ? html`<div class="black"><h1>No bus soon</h1></div>` : lead({ from: bus, ...words })}
-    ${!days.answer ? html`<div>${notice({ from: days })}</div>` : people(Object.entries(PEOPLE).map(([name, id]) => [name, today(id).map(say).join('. ') || 'Nothing special']))}
+    ${!days.answer ? html`<div>${notice({ from: days })}</div>` : people(choices.people.split(',').map((name) => name.trim()).map((name) => [name, today(name) || 'Nothing special']))}
     ${notice({ from: sky, isQuiet: true, ...(sky.answer && toWear(sky.answer, now)) })}`
 }
 
-const afterSchool = ({ warmth, openings, lights, now }) => {
-  const degrees = (id) => { const { state } = warmth.answer?.find(({ entity_id }) => entity_id === id) ?? {}; return Number.isFinite(parseFloat(state)) ? `${Math.round(state)}°` : null }
+const afterSchool = ({ warmth, openings, lights, choices, now }) => {
+  const degrees = ({ id }) => { const { state } = warmth.answer?.find(({ entity_id }) => entity_id === id) ?? {}; return Number.isFinite(parseFloat(state)) ? `${Math.round(state)}°` : null }
   const on = (things) => (things ?? []).filter(({ state }) => state === 'on').map(({ attributes }) => attributes.friendly_name)
   const open = on(openings.answer?.filter(({ attributes }) => OPENINGS.includes(attributes.device_class)))
   const lamps = on(lights.answer)
   return html`
-    ${lead({ from: warmth, before: 'Inside', value: degrees(INSIDE), after: `${degrees(OUTSIDE) ?? '–'}\u00a0outside` })}
+    ${lead({ from: warmth, before: 'Inside', value: degrees(choices.inside), after: `${degrees(choices.outside) ?? '–'}\u00a0outside` })}
     ${people([['Doors and windows', open.length ? `Open: ${open.join(', ')}` : 'All closed'], ['Lamps', lamps.length ? `On: ${lamps.join(', ')}` : 'All off']])}
     ${notice({ isQuiet: true, sign: 'clock', title: clockOf(now) })}`
 }
 
 const isMorning = (now) => now.getHours() < MORNING_ENDS
 page({
-  asks: ({ now }) => (isMorning(now) ? {
-    days: ['ha', 'calendar', { ids: Object.values(PEOPLE) }, 300],
-    bus: ['bvg', 'request', { method: 'GET', path: `/stops/${BUS.stop}/departures`, query: { duration: 60, remarks: false } }, 60],
-    sky: ['open-meteo', 'request', { method: 'GET', path: '/v1/forecast', query: { ...HERE, hourly: 'temperature_2m,precipitation', timezone: 'auto', forecast_days: 1 } }, 1800],
+  asks: ({ choices, now }) => (isMorning(now) ? {
+    days: ['calendar', 'list_events', { start: dayOf(now), end: dayOf(now, 1) }, 600],
+    bus: ['bvg', 'request', { method: 'GET', path: `/stops/${choices.stop}/departures`, query: { duration: 60, remarks: false } }, 60],
+    sky: ['open-meteo', 'request', { method: 'GET', path: '/v1/forecast', query: { ...placeOf(choices.place), hourly: 'temperature_2m,precipitation', timezone: 'auto', forecast_days: 1 } }, 1800],
   } : {
-    warmth: ['ha', 'states', { ids: [INSIDE, OUTSIDE] }, 60],
+    warmth: ['ha', 'states', { ids: [choices.inside.id, choices.outside.id] }, 60],
     openings: ['ha', 'states', { kind: 'binary_sensor' }, 60],
     lights: ['ha', 'states', { kind: 'light' }, 60],
   }),

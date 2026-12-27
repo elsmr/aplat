@@ -9,6 +9,8 @@ import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
+import { ONE_PAGE } from './screens/round.ts'
+import type { Pages } from './screens/round.ts'
 import type { Screen } from './settings.ts'
 import type { State, Status } from './status.ts'
 import type { View } from './things/allowed.ts'
@@ -19,6 +21,8 @@ const TOO_LONG = 30_000
 const STEADY = 60_000
 /** For the things of a page to arrive and be drawn. */
 const MOST_FOR_DRAWING = 1000
+/** Dots for more would not fit. */
+const MOST_PAGES = 12
 const KEYS = { left: 'Left', right: 'Right' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
@@ -99,6 +103,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   let isHeld = isAgain
   let heldFor: NodeJS.Timeout | undefined
   let isWaiting = () => false
+  let pages = ONE_PAGE
 
   const letGo = () => {
     clearTimeout(heldFor)
@@ -121,6 +126,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = async () => {
     window?.destroy()
+    pages = ONE_PAGE
     await sealed
     const gets = await getsOf()
     if (isClosed) return
@@ -256,7 +262,18 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
       if (isHeld && apps?.isWhole()) drawn(page).then(letGo, () => {})
     })
     isWaiting = () => apps?.isWhole() === false
-    page.ipc.on('aplat:start', ({ senderFrame }) => { if (isOurs(senderFrame)) apps?.close() })
+    /** The dots go with the picture of that page, because a small change on its way holds up a large one. */
+    const has = (next: Pages) => {
+      if (next.count === pages.count && next.at === pages.at) return
+      pages = next
+      drawn(page).then(() => { if (isWhole && !isHeld && !isClosed) show(picture) }, () => {})
+    }
+    page.ipc.on('aplat:start', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      apps?.close()
+      has(ONE_PAGE)
+    })
+    page.ipc.on('aplat:pages', ({ senderFrame }, count, at) => { if (isOurs(senderFrame) && count >= 1 && count <= MOST_PAGES && (at === null || (at >= 0 && at < count))) has({ count, at }) })
     page.ipc.on('aplat:follow', ({ senderFrame }, number, connection, action, input, every) => { if (isOurs(senderFrame)) apps?.follow(number, connection, action, input, every) })
     page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
     page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
@@ -282,8 +299,23 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     if (page) runIn(page, `dispatchEvent(new CustomEvent('${event}', { detail: ${JSON.stringify(detail)} })); 0`)
   }
 
+  const turnTo = (to: number) => contents()?.send('aplat:turn', to)
+
   return {
     contents,
+    pages: () => pages,
+    /** Shows another page of its own. */
+    turnTo,
+    /** The same for a page that nobody sees yet. Its next picture comes when that is drawn. */
+    startAt: (to: number) => {
+      const page = contents()
+      if (!page) return
+      isHeld = true
+      clearTimeout(heldFor)
+      heldFor = setTimeout(letGo, MOST_FOR_DRAWING)
+      turnTo(to)
+      drawn(page).then(letGo, () => {})
+    },
     /** For the first answers of apps. */
     isWaiting: () => isWaiting(),
     /** It may still miss pictures or things. */
