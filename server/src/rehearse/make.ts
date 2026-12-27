@@ -152,6 +152,9 @@ export const make = (shape: Shape, how: Making): unknown => {
   return one(shape, { path: '', field: '', around: '', index: 0, place: 0.5, line: 1, start: null })
 }
 
+/** Pages look for things by these, so `who` an appointment is for stays as it is. */
+const isKey = (field: string) => field === 'who' || isIdField(field)
+
 /**
  * The same answer in another state. It works on any answer, also an example of the agent, because a page can need the very names that are in it.
  * With a shape only what is sometimes missing goes away, without one about a third of all that is no id and no date.
@@ -163,11 +166,11 @@ export const vary = (answer: unknown, { input, seed, state }: Pick<Making, 'inpu
     : Object.fromEntries(Object.entries(item).map(([name, value]) => [name, name === 'id' || name === 'uid' ? (typeof value === 'number' ? value + round * 1000 : `${value}-${round}`) : value])))
   const isKept = (name: string, value: unknown, all: Shape['fields'], path: string) => {
     if (all) return !all.all[name] || all.all[name].seen >= all.seen
-    return isIdField(name) || isMomentField(name) || momentIn(value) !== null || typeof value === 'object' || chance(seed, path, name) > 1 / 3
+    return isKey(name) || isMomentField(name) || momentIn(value) !== null || typeof value === 'object' || chance(seed, path, name) > 1 / 3
   }
   const walk = (value: unknown, shape: Shape | undefined, field: string, path: string, isInList: boolean): unknown => {
     if (typeof value === 'string') {
-      const isText = sortOfText(field, value) === 'words' && !isWord(field, value) && !shape?.words?.includes(value) && momentIn(value) === null && Number.isNaN(Number(value))
+      const isText = !isKey(field) && sortOfText(field, value) === 'words' && !isWord(field, value) && !shape?.words?.includes(value) && momentIn(value) === null && Number.isNaN(Number(value))
       return state === 'long' && isText ? lengthen(value) : value
     }
     if (Array.isArray(value)) {

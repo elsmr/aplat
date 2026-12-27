@@ -47,7 +47,9 @@ export const textsIn = (value: unknown): string[] => (typeof value === 'string' 
 
 /** What an app of ours is reached with. The address of one that everybody uses says nothing. */
 export const secretsIn = (access: unknown, isPublic: (host: string) => boolean): string[] => Object.entries(Object(access)).flatMap(([name, value]) => (name === 'send' ? [] : textsOf(value)))
-  .flatMap((text) => (URL.canParse(text) && /^https?:/.test(text) ? [new URL(text).hostname].filter((host) => !isPublic(host)) : [text])).filter((text) => text.length > 7)
+  .flatMap((text) => (URL.canParse(text) && /^(https?|webcal):/.test(text) ? addressIn(new URL(text), isPublic) : [text])).filter((text) => text.length > 7)
+/** An address with a path of its own can be as good as a key, like that of a calendar. */
+const addressIn = ({ href, hostname, pathname }: URL, isPublic: (host: string) => boolean) => [...(isPublic(hostname) ? [] : [hostname]), ...(pathname.length > 20 ? [href, pathname] : [])]
 const textsOf = (value: unknown): string[] => (typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsOf) : typeof value === 'string' ? [value] : [])
 
 /** Puts other words in the place of these, all at once, so that none is replaced twice. */

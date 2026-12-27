@@ -17,8 +17,8 @@
         "assets": [{"id":"aurora","type":"IMAGE","originalFileName":"aurora.jpg","localDateTime":"2016-12-25T11:32","fileCreatedAt":"2016-12-25T11:32"}]
       }
     ],
-    "request /assets/reine/thumbnail": "photos/reine.jpg",
-    "request /assets/aurora/thumbnail": "photos/aurora.jpg",
+    "request /assets/reine/thumbnail": "/kit/photos/reine.jpg",
+    "request /assets/aurora/thumbnail": "/kit/photos/aurora.jpg",
     "request /assets/reine": {
       "id": "reine",
       "type": "IMAGE",

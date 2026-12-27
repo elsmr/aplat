@@ -124,6 +124,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
     main.innerHTML = next
     shown = next
     for (const kind of ['.old', '.lost']) sayOnce([...main.querySelectorAll(kind)])
+    main.querySelectorAll(TEXTS).forEach((element) => shorten(element))
     main.querySelectorAll('[data-fit]').forEach(fit)
     main.querySelectorAll('canvas[data-picture]').forEach((canvas) => paint(canvas, screen.shades))
   }
@@ -175,7 +176,32 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
 /** One app that is away is one thing to know, also when five blocks use it. */
 const sayOnce = (marks) => marks.filter(({ dataset }, i) => marks.findIndex((other) => other.dataset.source === dataset.source) < i).forEach((mark) => mark.remove())
 
-/** Takes away from the end what does not fit, and says how many those were. */
+const TEXTS = 'h1, h2, p, small, strong, b, .text'
+const linesOf = (element) => {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return Math.round(range.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight))
+}
+/** The first letters of a text, up to the end of a word. */
+const startOf = (text, count) => `${text.slice(0, count).replace(/(?<=\S)\s+\S*$/, '').replace(/[\s,.;:–-]+$/, '')}…`
+/** Ends a text with … when it has more lines than `--lines` of its style. Its longest parts give way, so a time next to a name stays. */
+const shorten = (element, most = Number(getComputedStyle(element).getPropertyValue('--lines'))) => {
+  if (linesOf(element) <= most) return
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  const parts = []
+  while (walker.nextNode()) parts.push({ node: walker.currentNode, text: walker.currentNode.data })
+  const cutTo = (count) => parts.forEach(({ node, text }) => { node.data = text.length > count ? startOf(text, count) : text })
+  let [fits, over] = [1, Math.max(...parts.map(({ text }) => text.length))]
+  while (over - fits > 1) {
+    const half = Math.floor((fits + over) / 2)
+    cutTo(half)
+    if (linesOf(element) > most) over = half
+    else fits = half
+  }
+  cutTo(fits)
+}
+
+/** Takes away from the end what does not fit, and says how many those were. The last one that stays gets shorter instead. */
 const fit = (list) => {
   const isOver = () => list.scrollHeight > list.clientHeight + 1
   const items = [...list.children]
@@ -187,4 +213,7 @@ const fit = (list) => {
     items[left].remove()
     more.textContent = `${items.length - left} more`
   }
+  if (!more.textContent) more.remove()
+  for (let lines = 2; lines > 0 && isOver(); lines--) items[0].querySelectorAll(TEXTS).forEach((element) => shorten(element, lines))
+  if (isOver()) items[0].querySelector('small')?.remove()
 }

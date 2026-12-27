@@ -38,7 +38,7 @@ const home = (all: readonly Listed[] = [HA]) => {
   const file = `${root}/granted`
   const grants = openGrants(file, async (granted) => writeFileSync(file, JSON.stringify(granted)))
   const sharing = openSharing({
-    store, grants, folder: `${root}/shared`, actions: { list: async () => [...all] }, secrets: () => [TOKEN], hasRights: (name) => name === 'known', shownOn: () => ['hall'],
+    store, grants, folder: `${root}/shared`, actions: { list: async () => [...all] }, secrets: () => [TOKEN], people: () => ['Kees'], hasRights: (name) => name === 'known', shownOn: () => ['hall'],
     look: async (id, _, wish) => { looks.push([id.startsWith('shared-'), wish]); return { picture: Buffer.from('png'), problems: [], pretended: [], madeUp: [] } },
     ask: async (connection, action) => { asked.push(`${connection} ${action}`); return action === 'states' ? STATES : { 'calendar.noor': [{ summary: 'Dentist at noon' }] } },
   })
@@ -93,15 +93,16 @@ test('what is private is found, and a key or an address never goes', async () =>
   assert.equal(findPrivate(new Map([['a.png', photo], ['Noor.png', Buffer.of(1)], ['index.html', Buffer.from(`<img src="data:image/png;base64,${photo.toString('base64')}">`)]]), dashboard, known, []).length, 3)
   assert.deepEqual(secretsIn({ url: 'http://casa.example.org:8123/', key: 'a-long-key', send: 'X-Api-Key: {key}', signIn: { access: 'another-key' } }, () => false), ['casa.example.org', 'a-long-key', 'another-key'])
   assert.deepEqual(secretsIn({ url: 'https://api.open-meteo.com' }, () => true), [])
+  assert.deepEqual(secretsIn({ url: 'https://calendar.example/ical/private-0123456789/basic.ics' }, () => true), ['https://calendar.example/ical/private-0123456789/basic.ics', '/ical/private-0123456789/basic.ics'])
 
   const { store, sharing } = home()
-  await store.save('morning', null, bytesOf({ ...FILES, 'index.html': 'Noor and Jo' }))
+  await store.save('morning', null, bytesOf({ ...FILES, 'index.html': 'Noor and Jo and Kees' }))
   const first = await sharing.share('morning')
-  assert.deepEqual([first.file, first.found!.map(({ text }) => text)], [null, ['Noor', 'Jo']])
+  assert.deepEqual([first.file, first.found!.map(({ text }) => text)], [null, ['Noor', 'Jo', 'Kees']])
   await assert.rejects(sharing.share('morning', { Noor: "'); alert(1)" }), /only have letters/)
-  const { file } = await sharing.share('morning', { Noor: 'Ada' }, ['Jo'])
-  assert.equal(readPackage(readFileSync(file!)).files.get('index.html')!.toString(), 'Ada and Jo')
-  assert.equal((await store.file('morning', 'index.html'))!.bytes.toString(), 'Noor and Jo')
+  const { file } = await sharing.share('morning', { Noor: 'Ada', Kees: 'Bo' }, ['Jo'])
+  assert.equal(readPackage(readFileSync(file!)).files.get('index.html')!.toString(), 'Ada and Jo and Bo')
+  assert.equal((await store.file('morning', 'index.html'))!.bytes.toString(), 'Noor and Jo and Kees')
   await store.save('empty', null, bytesOf({ ...FILES, 'sample.json': '{}' }))
   assert.deepEqual((await sharing.share('empty')).missing, ['"calendar" of "ha"'])
 

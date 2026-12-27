@@ -33,6 +33,8 @@ type Parts = {
   ask: (connection: string, action: string) => Promise<unknown>
   /** Keys and addresses of the apps. */
   secrets: () => readonly string[]
+  /** Who the owner gave a calendar. */
+  people: () => readonly string[]
   grants: Grants
   /** The screens that show this dashboard. They keep what they have until someone shows them the newest. */
   shownOn: (dashboard: string) => readonly string[]
@@ -59,7 +61,7 @@ const without = (files: Files, isGone: (path: string) => boolean): Files => new 
 const aboutFor = (dashboard: Dashboard) => `${JSON.stringify(Object.fromEntries(Object.entries(dashboard).filter(([, value]) => value && Object.keys(value).length)), null, 2)}\n`
 
 /** Dashboards that go to others and come from others. */
-export const openSharing = ({ store, folder, look, actions, ask, secrets, grants, shownOn, hasRights }: Parts) => {
+export const openSharing = ({ store, folder, look, actions, ask, secrets, people: known, grants, shownOn, hasRights }: Parts) => {
   let waiting: ReadonlyMap<string, Waiting> = new Map()
 
   /** Looks at it with made-up data in each size, and keeps it until the server stops or others came after it. */
@@ -92,7 +94,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
     const unchecked = [...new Set(examples.filter((one) => !isAsked(...one)).map(([id, name]) => `${name} of ${id}`))]
     const things = answers.flatMap((answer) => (Array.isArray(answer) ? answer : [])).filter((one) => typeof one?.entity_id === 'string')
     const people = things.filter(({ entity_id: id }) => PEOPLE.test(id)).map(({ attributes }) => attributes?.friendly_name).filter((name) => typeof name === 'string')
-    return { unchecked, secrets: secrets(), ids: things.map((one) => one.entity_id), names: [...new Set(people.flatMap((name) => [name, ...name.split(' ')]))].filter((name) => /^\p{Lu}./u.test(name)), answers: new Set(textsIn(answers)) }
+    return { unchecked, secrets: secrets(), ids: things.map((one) => one.entity_id), names: [...new Set([...people, ...known()].flatMap((name) => [name, ...name.split(' ')]))].filter((name) => /^\p{Lu}./u.test(name)), answers: new Set(textsIn(answers)) }
   }
   /** Each reading action needs an answer in the file, because the next home does not have one yet. */
   const missingIn = async ({ uses }: Dashboard, samples: Record<string, unknown>) => {

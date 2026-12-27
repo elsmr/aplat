@@ -2,5 +2,13 @@
   "name": "Out the door",
   "about": "Everyone's morning, counting down to the bus. After nine it shows the house.",
   "ask": "Before school: who has to be where, what to wear for the rain, and how long until we leave. After nine, show the house instead.",
-  "uses": { "ha": ["calendar", "states"], "bvg": ["request"], "open-meteo": ["request"] }
+  "choices": {
+    "people": { "ask": "Whose calendars", "example": "Noor, Sam, You" },
+    "stop": { "ask": "The number of your bus stop", "example": "900012103" },
+    "line": { "ask": "The bus", "example": "12" },
+    "place": { "ask": "Where you live, as latitude and longitude", "example": "52.52, 13.41" },
+    "inside": { "ask": "The warmth inside", "from": ["ha", "states", { "kind": "sensor" }], "example": { "id": "sensor.living_room_temperature", "name": "Living room" } },
+    "outside": { "ask": "The warmth outside", "from": ["ha", "states", { "kind": "sensor" }], "example": { "id": "sensor.outside_temperature", "name": "Outside" } }
+  },
+  "uses": { "calendar": ["list_events"], "ha": ["states"], "bvg": ["request"], "open-meteo": ["request"] }
 }

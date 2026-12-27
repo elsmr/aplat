@@ -12,6 +12,16 @@
     "docs": "https://docs.norish.dev/reference/api/", "sure": "high", "why": "Built in, on its documented API. It has no MCP server of its own. The new actions are only tried with a pretend kitchen."
   },
   {
+    "id": "calendar", "name": "Calendar", "what": "Appointments from Google, Apple, Outlook, Nextcloud and others, by the secret address of a calendar", "isPopular": true,
+    "connect": "calendar", "address": "{address}", "key": null,
+    "where": [
+      { "name": "Google", "steps": ["Open calendar.google.com on a computer, then Settings.", "On the left, under \"Settings for my calendars\", choose the calendar, then \"Integrate calendar\".", "Copy the \"Secret address in iCal format\"."], "help": "https://support.google.com/calendar/answer/37648" },
+      { "name": "Apple", "steps": ["Open icloud.com/calendar on a computer and hold the pointer over the calendar at the left.", "Click the sign next to its name and turn on \"Public Calendar\". Whoever has the address can then read it.", "Click \"Copy\"."], "help": "https://support.apple.com/guide/icloud/share-a-calendar-mm6b1a9479/icloud" },
+      { "name": "Outlook", "steps": ["Open outlook.com, then Settings, Calendar, Shared calendars.", "Under \"Publish a calendar\" choose the calendar and that all details can be seen, then \"Publish\". Whoever has the address can then read it.", "Copy the ICS link, not the HTML link."], "help": "https://support.microsoft.com/en-us/office/share-your-calendar-in-outlook-com-0fc1cb48-569d-4d1e-ac20-5a9b3f5e6ff2" }
+    ],
+    "docs": "https://www.rfc-editor.org/rfc/rfc5545", "sure": "medium", "why": "Tried with files that Google, Apple and Exchange made, not yet with the address of a real person."
+  },
+  {
     "id": "open-meteo", "name": "Open-Meteo", "what": "Weather and forecasts for any place, without an account", "isPopular": true,
     "connect": "api", "address": "https://api.open-meteo.com", "key": null, "check": "/v1/forecast?latitude=52.5&longitude=13.4&current=temperature_2m",
     "docs": "https://open-meteo.com/en/docs", "sure": "high", "why": "In its documentation, and this server uses the same address already."

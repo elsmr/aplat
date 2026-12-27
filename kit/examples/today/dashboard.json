@@ -1,0 +1,7 @@
+{
+  "name": "Today",
+  "about": "What is still to come today and tomorrow, with the month next to it.",
+  "ask": "The time, our appointments of today and tomorrow, and the month next to it.",
+  "choices": { "start": { "ask": "A week starts on", "of": ["Monday", "Sunday"] } },
+  "uses": { "calendar": ["list_events"] }
+}
