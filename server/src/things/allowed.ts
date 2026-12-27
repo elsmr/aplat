@@ -68,7 +68,8 @@ export const viewOf = (allowed: Allowed, news: ReadonlyMap<string, News>, mayCha
     const { isAway, at, things } = news.get(from) ?? { isAway: true, at: null, things: {} }
     const thing = things[id]
     if (thing?.kind !== kind) return []
-    const named = thing.kind === 'light' && thing.members && { members: thing.members.flatMap((member) => all.find(([, one]) => one.from === from && one.id === member)?.[0] ?? []) }
+    const members = thing.kind === 'light' && thing.members?.flatMap((member) => all.find(([, one]) => one.from === from && one.id === member)?.[0] ?? [])
+    const named = members && { members, others: thing.members!.length - members.length }
     const awaySince = isAway ? (at ?? new Date(0)).toISOString() : null
     return [[name, { ...thing, ...named, label: thing.label ?? name, can: can.filter((what) => mayChange || !ACTIONS[kind][what]), oldSince: earliest(awaySince, thing.oldSince) }]]
   })),

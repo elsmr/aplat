@@ -7,7 +7,7 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 
 1. **One thing leads**, large enough to see from the door. Two or three things follow. The rest does not go on the page.
 2. **At most one black area**: what leads, or what needs someone now. Buttons do not count.
-3. **Never scroll.** What does not fit is left out, and the page says how much: "3 more". `list`, `timeline` and `days` do this.
+3. **Nothing glides.** What does not fit is left out, and the page says how much: "3 more". `list`, `timeline` and `days` do this. On a screen that one can touch, that is a button and `list` and `timeline` turn by whole parts, also with one finger up or down. For a list of your own: `/kit/turn.js`.
 4. A page stands on any screen. Set the layout for `[data-shape=wide]`, `low` (7.5 inch) and `tall`, and look at all three.
 
 ## Text

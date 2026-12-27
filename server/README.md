@@ -70,6 +70,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
 - In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
+- A dashboard can say how things are, as a phone does in its corner: `aplat.status.listen(({ since, wifi, apps }) => ...)`. `since` is when the screen connected, `wifi` is `{ bars, name }` with 1 to 4 bars and the name when the screen tells it, or null, and `apps` are those that this dashboard uses: `[{ name, isAway, awaySince, things }]`, with the names of their things on this page. `aplat.clean()` lets the whole screen flash once, against traces, at most every ten seconds.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
@@ -98,7 +99,7 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself. Also `click` and `tooWarm`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
@@ -125,6 +126,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
 - It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- What one can touch may have `data-fails="Cooking did not start"`: what the screen has to say there when someone touches it without the server. The screen does not use it yet.
 - The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
 - After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
 - In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. `clock`, `countdown` and `until` of the kit do this.
@@ -210,7 +212,7 @@ Nothing outside the list reaches a page, and the server refuses everything else 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members, others }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
@@ -220,6 +222,8 @@ img.src = await home.picture('dinners', recipe.picture)
 `listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `src/things/kinds.ts` has the fields, units and words of every kind.
 
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
+
+A light is where Home Assistant says: `area` is a name and `floor` is `{ name, level }`, 0 on the ground floor, both null when nobody filled it in. One with `isDimmable` false is always at 0 or 100. `members` is null for one lamp; for a group it has the names of its lamps on this page, and `others` is how many more there are.
 
 `ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
 

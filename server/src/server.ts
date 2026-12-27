@@ -61,7 +61,9 @@ import type { Sharing } from './share/share.ts'
 import { shareTools } from './share/tools.ts'
 import { answerShared } from './share/web.ts'
 import { openSpeaker } from './speaker.ts'
+import { noStatus, openStatus } from './status.ts'
 import { connect } from './things/allowed.ts'
+import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
 import type { Home } from './things/things.ts'
@@ -80,6 +82,8 @@ const MOST_FOR_STILL = 10_000
 const MINUTE = 60_000
 /** In percent. Then the screen says so on every page, some hours before it stops. */
 const LOW = 20
+/** Between two cleanings that a page asks for. */
+const CLEAN_EVERY = 10_000
 const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
 /** Between two looks at what is worth keeping for a screen that is alone, and the first one after something new. */
@@ -171,6 +175,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   /** Someone asked for it while the screen was busy or away. */
   let mustFlash = false
   let lastSeen: Date | null = null
+  /** When it connected. A short dropout does not count. */
+  let since: Date | null = null
   let lastTouched: Date | null = null
   let lastFlash: Date | null = null
   let lastStatus: Status | null = null
@@ -451,7 +457,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, isOnline: socket !== null, since, lastSeen, lastStatus, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -459,6 +465,12 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     },
     sent: () => (picture ? boxesOnly(ink.standing, picture) : ink.standing),
     flash,
+    /** As the green button does: now, or as soon as the screen can. */
+    clean: () => {
+      if (lastFlash && Date.now() - lastFlash.getTime() < CLEAN_EVERY) return
+      mustFlash = true
+      update()
+    },
     look,
     touch,
     /** What the page looks like when it is asked, not when it last told us. */
@@ -490,6 +502,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       ink = isKnown ? resume(ink) : newInk(screen.panel)
       socket = newest
       lastSeen = new Date()
+      if (!isKnown || !since) since = lastSeen
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
       updates.connect(hello)
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
@@ -676,11 +689,24 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       return {}
     }
   }
+  /** What a page may know of its screen, and of the connections that it uses. */
+  const statusOf = (id: string, uses: readonly string[], allowedNow: () => Allowed) => {
+    const screen = () => all.find((one) => one.id === id)
+    return openStatus(
+      () => { const { since = null, lastStatus = null } = screen()?.state() ?? {}; return { since, wifi: lastStatus?.wifi ?? null } },
+      () => {
+        const things = [...allowedNow()]
+        return withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ id, name, title }) => ({ id, name, title, things: things.filter(([, { from }]) => from === name).map(([thing]) => thing) }))
+          .filter(({ id, things }) => things.length || uses.includes(id))
+      },
+      home.stateOf, () => screen()?.clean(),
+    )
+  }
   const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!
-    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, air, aplat: null } : null
+    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, air, status: noStatus, aplat: null } : null
     try {
       const shown = store.on(screen.id)
       const { needs, messages, uses, choices } = await shown.read(screen.dashboard)
@@ -689,17 +715,17 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
     } catch (error) {
       say((error as Error).message)
-      return { home: home.only(() => new Map()), mail: noMail, battery, air, aplat: null }
+      return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
     }
   }, isAgain)
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
     openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
   /** What a screen would show, where nothing that the page does has an effect. Messages and the battery would soon be wrong there. */
   const drawer = openDrawer((screen, address, changed) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
-    const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer() }
+    const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
     const shown = store.on(screen.id)
@@ -743,7 +769,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         const samples = answers ?? await samplesOf(id, hear, from)
         const aplat = await aplatFor(id, from, isStranger ? null : await store.versionOn(id, null), { uses, choices }, { ...how, way: isStranger ? 'made-up' : how.way ?? 'look', samples }, hear)
         trial = aplat.actions
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), aplat }
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat }
       } catch (error) {
         hear((error as Error).message)
         return null

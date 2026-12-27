@@ -123,6 +123,18 @@ if (facts) {
       ipcRenderer.send('aplat:follow', number, connection, action, copy, every)
       return () => { if (hearers.delete(number)) ipcRenderer.send('aplat:end', number) }
     },
+    status: {
+      /**
+       * Calls `fn` with how the screen and the apps of this page are now, and again at every change:
+       * { since, wifi: { bars, name }, apps: [{ name, isAway, awaySince, things }] }. `since` is when the screen connected.
+       */
+      listen: follow('status'),
+    },
+    /** Lets the whole screen flash once, against traces. */
+    clean: () => {
+      check(true)
+      ipcRenderer.send('screen:clean')
+    },
     /**
      * Says that this page has `count` pages of its own and shows the one at `at`, from 0. Again at every change. The buttons and a swipe turn those before
      * the next dashboard: `turn` is called with the page to show. While `at` is null they come to the page itself, as `gesture` and arrow keys.
