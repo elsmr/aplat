@@ -15,7 +15,7 @@ const weather = (more) => thing('weather', { state: 'cloudy', temperature: 3.6, 
 const dinner = (day, title, more) => ({ day, moment: 'dinner', title, people: 2, recipe: null, picture: null, ...more })
 
 test('nothing connected gives nothing but a greeting', () => {
-  const { focus, part, isDark, today, rooms, lamps, ground, moods, tvs, ...rest } = homeOf({}, now)
+  const { focus, part, isDark, today, rooms, lamps, ground, groups, lightNamed, moods, tvs, ...rest } = homeOf({}, now)
   assert.deepEqual([rooms, lamps, ground, moods, tvs, today], [[], [], [], [], [], []])
   assert.deepEqual(rest, { mood: null, outside: null, rain: null, calendar: null, days: null, meals: null, groceries: null, energy: null, next: null })
   assert.equal(focus.what, 'Good afternoon')
@@ -37,13 +37,13 @@ test('rooms come from the names, and lose their own name in the labels', () => {
     'living.ceiling': light(40, { label: 'Living room ceiling' }), 'living.sofa': light(0, { label: 'living.sofa' }), 'living.tv': thing('media', { state: 'off', title: null, volume: null }),
     'living.heating': thing('climate', { state: 'heat', target: 21, current: 20.5 }), 'hallway.ceiling': light(0, { label: 'Hallway' }),
   }, now)
-  assert.deepEqual(rooms.map(({ name, status, lights }) => [name, status, lights.map(({ label }) => label)]), [['Living', '1 lamp on, 20.5°', ['Ceiling', 'Sofa']], ['Hallway', 'Lights off', ['Hallway']]])
+  assert.deepEqual(rooms.map(({ name, status, rows }) => [name, status, rows.map(({ label }) => label)]), [['Living', '1 lamp on, 20.5°', ['Ceiling', 'Sofa']], ['Hallway', 'Lights off', ['Hallway']]])
   assert.equal(rooms[0].devices[0].text, '21.0°, now 20.5°')
 })
 
 test('a lamp that is gone is shown and cannot be changed, one of an app that is away can be tried', () => {
   const { rooms, lamps, moods } = homeOf({ 'kitchen.ceiling': light(50, { oldSince: local('2026-12-24T14:20') }), 'kitchen.counter': light(0, { isThere: false }) }, now)
-  assert.equal(rooms[0].lights.length, 2)
+  assert.equal(rooms[0].rows.length, 2)
   assert.deepEqual([lamps.map(({ name }) => name), moods.map(({ name }) => name)], [['kitchen.ceiling'], ['Cooking', 'Off']])
 })
 
@@ -67,14 +67,21 @@ test('a mood and Off are for the ground floor, and for all lamps of a home witho
   assert.equal(homeOf({ ...things, 'dining.table': light(0, floor(0)) }, now).mood, 'Off')
 })
 
+test('a group that does not answer gives its place to its lamps', () => {
+  const group = (more) => light(40, { members: ['living.sofa', 'living.shelf'], ...more })
+  const rows = (more) => homeOf({ 'living.sofa': light(40), 'living.shelf': light(0), 'living.bar': light(0), 'living.all': group(more) }, now).rooms[0].rows.map(({ name }) => name)
+  assert.deepEqual([rows({}), rows({ isThere: false }), rows({ can: [] })], [['living.all', 'living.bar'], ['living.sofa', 'living.shelf', 'living.bar'], ['living.sofa', 'living.shelf', 'living.bar']])
+  assert.equal(homeOf({ 'living.sofa': light(40), 'living.shelf': light(0), 'living.bar': light(0), 'living.all': group() }, now).rooms[0].status, '1 lamp on')
+})
+
 test('the ends of a slider are wide, and the middle is where it looks', () => {
   const line = { left: 100, width: 1000 }
   assert.deepEqual([0, 100, 140, 600, 1060, 1100, 1300].map((x) => levelAt(x, line)), [0, 0, 0, 50, 100, 100, 100])
 })
 
-test('one level for a room: what cannot be dimmed stays between 0 and 100, and a group is only turned off', () => {
-  const lamps = [{ name: 'a', level: 40, isDimmable: true }, { name: 'b', level: 0, isDimmable: true }, { name: 'tree', level: 100, isDimmable: false }, { name: 'all', level: 40, isDimmable: true, members: ['a', 'b'] }]
-  assert.deepEqual([levelsFor(lamps, 30), levelsFor(lamps, 100), levelsFor(lamps, 0)], [{ a: 30, b: 30 }, { a: 100, b: 100, tree: 100 }, { a: 0, b: 0, tree: 0, all: 0 }])
+test('one level for a room: what cannot be dimmed stays between 0 and 100', () => {
+  const lamps = [{ name: 'a', level: 40, isDimmable: true }, { name: 'b', level: 0, isDimmable: true }, { name: 'tree', level: 100, isDimmable: false }]
+  assert.deepEqual([levelsFor(lamps, 30), levelsFor(lamps, 100), levelsFor(lamps, 0)], [{ a: 30, b: 30 }, { a: 100, b: 100, tree: 100 }, { a: 0, b: 0, tree: 0 }])
   assert.deepEqual([levelOfAll(lamps), levelOfAll(lamps.slice(2, 3)), levelOfAll(lamps.slice(1, 2)), levelOfAll([])], [40, 100, 0, 0])
 })
 
@@ -194,7 +201,7 @@ test('steps of a recipe fit on the screen', () => {
 
 test('what this page may not change has no control', () => {
   const { rooms, lamps, moods, groceries } = homeOf({ 'dining.table': light(41, { can: [] }), groceries: thing('list', { items: [], can: [] }) }, now)
-  assert.deepEqual([rooms[0].lights[0].canChange, lamps, moods, groceries.canChange], [false, [], [], false])
+  assert.deepEqual([rooms[0].rows[0].canChange, lamps, moods, groceries.canChange], [false, [], [], false])
 })
 
 test('from nine in the evening Bed takes the place of Cooking: stairs and bedroom on, the rest off, the bathroom as it is', () => {

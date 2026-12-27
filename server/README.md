@@ -196,7 +196,7 @@ Nothing outside the list reaches a page, and the server refuses everything else 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members, others }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
@@ -207,7 +207,7 @@ img.src = await home.picture('dinners', recipe.picture)
 
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 
-A light is where Home Assistant says: `area` is a name and `floor` is `{ name, level }`, 0 on the ground floor, both null when nobody filled it in. One with `isDimmable` false is always at 0 or 100. `members` is null for one lamp; for a group it has the names of its lamps as far as this page has them.
+A light is where Home Assistant says: `area` is a name and `floor` is `{ name, level }`, 0 on the ground floor, both null when nobody filled it in. One with `isDimmable` false is always at 0 or 100. `members` is null for one lamp; for a group it has the names of its lamps on this page, and `others` is how many more there are.
 
 `ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
 

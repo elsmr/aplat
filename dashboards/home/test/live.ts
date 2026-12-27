@@ -14,7 +14,9 @@ import { readSettings } from '../../../server/src/settings.ts'
 import { TOKEN, pretendHome } from '../../../server/test/pretend-home.ts'
 
 const MANY = Array.from({ length: 15 }, (_, i) => `living.lamp${i + 1}`)
-const LAMPS = [...MANY, 'living.tree', 'kitchen.counter', 'kitchen.table', 'kitchen.ceiling', 'bedroom.bedside']
+const LAMPS = [...MANY, 'living.tree', 'kitchen.counter', 'kitchen.table', 'kitchen.ceiling', 'bedroom.bedside', 'bedroom.ceiling']
+const GROUPS: Record<string, string[]> = { 'living.corner': ['living.lamp1', 'living.lamp2'], 'bedroom.all': ['bedroom.bedside', 'bedroom.ceiling'] }
+const ALL = [...LAMPS, ...Object.keys(GROUPS)]
 const idOf = (name: string) => `light.${name.replace('.', '_')}`
 const freePort = () => new Promise<number>((resolve) => {
   const server = createServer().listen(0, () => { const { port } = server.address() as AddressInfo; server.close(() => resolve(port)) })
@@ -32,12 +34,21 @@ const start = async () => {
     areas: [{ area_id: 'living', name: 'Living', floor_id: 'ground' }, { area_id: 'bedroom', name: 'Bedroom', floor_id: 'up' }],
     places: Object.fromEntries(LAMPS.map((name) => [idOf(name), name.split('.')[0]])),
   })
-  const show = (name: string, level: number) => home.set(idOf(name), level ? 'on' : 'off', { brightness: name === 'living.tree' || !level ? null : Math.round(level * 2.55) })
+  const now: Record<string, number> = {}
+  const tell = (name: string, level: number) => home.set(idOf(name), level ? 'on' : 'off', { brightness: name === 'living.tree' || !level ? null : Math.round(level * 2.55) })
+  const show = (name: string, level: number) => {
+    for (const lamp of GROUPS[name] ?? [name]) { now[lamp] = level; tell(lamp, level) }
+    for (const [group, members] of Object.entries(GROUPS)) {
+      const on = members.map((one) => now[one] ?? 0).filter((one) => one > 0)
+      tell(group, on.length ? on.reduce((sum, one) => sum + one, 0) / on.length : 0)
+    }
+  }
   for (const name of LAMPS) home.set(idOf(name), 'off', { friendly_name: name, supported_color_modes: [name === 'living.tree' ? 'onoff' : 'brightness'] })
+  for (const [name, members] of Object.entries(GROUPS)) home.set(idOf(name), 'off', { friendly_name: name, supported_color_modes: ['brightness'], entity_id: members.map(idOf) })
   const [folder, port] = [mkdtempSync(`${tmpdir()}/home-live-`), await freePort()]
   cpSync(fileURLToPath(new URL('..', import.meta.url)), `${folder}/dashboards/home`, { recursive: true })
   const board = JSON.parse(readFileSync(`${folder}/dashboards/home/dashboard.json`, 'utf8'))
-  const each = (of: (name: string) => object) => Object.fromEntries(LAMPS.map((name) => [name, of(name)]))
+  const each = (of: (name: string) => object) => Object.fromEntries(ALL.map((name) => [name, of(name)]))
   writeFileSync(`${folder}/dashboards/home/dashboard.json`, JSON.stringify({ ...board, needs: each(() => ({ kind: 'light', can: ['dim'], optional: true })) }))
   writeFileSync(`${folder}/ha.json`, JSON.stringify({ url: home.url, token: TOKEN }))
   const settings = JSON.stringify({
@@ -53,7 +64,7 @@ const start = async () => {
   setInterval(() => {
     for (const { service, service_data: data, target } of orders().slice(done)) {
       done++
-      const name = LAMPS.find((one) => idOf(one) === (target as { entity_id: string }).entity_id)!
+      const name = ALL.find((one) => idOf(one) === (target as { entity_id: string }).entity_id)!
       show(name, service === 'turn_off' ? 0 : (data as { brightness_pct: number }).brightness_pct)
     }
   }, 5)
@@ -142,6 +153,24 @@ const run = async () => {
   assert.deepEqual(await levels(...LAMPS), LAMPS.map((name) => lamp[name]))
   console.log('ok: a slider under the first finger of a gesture changes nothing')
 
+  await set({ 'bedroom.bedside': 30, 'bedroom.ceiling': 0 })
+  const alone = orders().length
+  await tap('[data-lamp=bedroom]')
+  assert.deepEqual(await levels('bedroom.bedside', 'bedroom.ceiling'), [0, 0])
+  assert.deepEqual(orders().slice(alone).map(({ target }) => target), [{ entity_id: 'light.bedroom_all' }])
+  await tap('[data-open="Room:living"]')
+  const sofa = await middle('[data-slide="living.corner"] .track')
+  const together = orders().length
+  await tapAt(sofa.right, sofa.y)
+  assert.deepEqual(await levels('living.lamp1', 'living.lamp2'), [100, 100])
+  assert.deepEqual(orders().slice(together).map(({ target }) => target), [{ entity_id: 'light.living_corner' }])
+  assert.equal(await inPage(`document.querySelector('[data-lamp="living.lamp1"]')`), null)
+  await tap('[data-open="Group:living.corner"]')
+  assert.equal(await inPage(`[...document.querySelectorAll('[data-lamp]')].map(({ dataset }) => dataset.lamp).join()`), 'living.lamp1,living.lamp2')
+  await tap('[data-back]')
+  await tap('[data-back]')
+  console.log('ok: a group stands for its lamps and takes one order, also when it is a whole room, and its name opens it')
+
   const heard = orders().length
   const many = await middle('[data-hold="Room:living"]')
   touch(at(many.x, many.y))
@@ -160,7 +189,7 @@ const run = async () => {
   await swipe(-200)
   const second = await names()
   assert.notEqual(second, first)
-  assert.equal(await inPage(`document.querySelector('.turner .next').textContent.trim()`), '2more')
+  assert.equal(await inPage(`document.querySelector('.turner .next').textContent.trim()`), '1more')
   await swipe(200)
   assert.equal(await names(), first)
   await tap('.turner .next')

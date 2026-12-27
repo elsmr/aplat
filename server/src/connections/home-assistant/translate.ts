@@ -65,7 +65,7 @@ const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data
   switch (kind) {
     case 'light': return {
       kind, ...common, isOn: state === 'on', level: state === 'on' ? percent(attributes.brightness, 255) ?? 100 : 0, isDimmable: isDimmable(attributes),
-      area: data.places.get(id)?.area || null, floor: data.places.get(id)?.floor ?? null, members: membersOf(attributes),
+      area: data.places.get(id)?.area || null, floor: data.places.get(id)?.floor ?? null, members: membersOf(attributes), others: 0,
     }
     case 'cover': return { kind, ...common, state: wordOf(WORDS.cover, state), position: numberOf(attributes.current_position) }
     case 'climate': return { kind, ...common, state: wordOf(WORDS.climate, state), target: numberOf(attributes.temperature), current: numberOf(attributes.current_temperature) }

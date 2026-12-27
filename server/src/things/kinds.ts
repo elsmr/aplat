@@ -40,9 +40,9 @@ export type Floor = { name: string, level: number | null }
 type Fields = {
   /**
    * `level` from 0 to 100, 0 when it is off. One that is not `isDimmable` can only be 0 or 100. `area` and `floor` are where it is, null when the source does not say.
-   * `members` is null for one lamp. For a group it has what is in it: the ids of the source, and for a page the names of those that the page has.
+   * `members` is null for one lamp. For a group it has what is in it: the ids of the source, and for a page the names of those that the page has. `others` is how many more there are.
    */
-  light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null }
+  light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null, others: number }
   /** `position` from 0, closed, to 100, open. */
   cover: { state: Word<'cover'>, position: number | null }
   /** Temperatures in the unit of the home. */

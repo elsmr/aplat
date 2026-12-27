@@ -1,5 +1,5 @@
 import { meaningOf, turnOf, watchTurns } from '/kit/turn.js'
-import { ageOf, batteryOf, clockOf, conditionOf, dateOf, homeOf, isClose, isGroup, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, withWishes } from './things.js'
+import { ageOf, batteryOf, clockOf, conditionOf, dateOf, homeOf, isClose, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, withWishes } from './things.js'
 import { icon as drawIcon } from './icons.js'
 import './cat/cat.js'
 
@@ -75,7 +75,7 @@ const old = (oldSince, text = '') => { const age = ageOf(oldSince, new Date()); 
 /** A text, and since when it is old if it is. */
 const aged = (text, oldSince) => html`${text}${old(oldSince, text)}`
 
-const lampsOn = (lamps = home.lamps) => lamps.filter((lamp) => lamp.level > 0 && !isGroup(lamp)).length
+const lampsOn = (lamps = home.lamps) => lamps.filter(({ level }) => level > 0).length
 const lampsStatus = () => (lampsOn() ? `${plural(lampsOn(), 'lamp')} on` : 'Lights off')
 const isGone = () => state.leaving?.before != null
 const isTimeUp = () => state.timerEnd !== null && state.timerEnd <= Date.now()
@@ -102,7 +102,7 @@ const apps = () => [
 const slides = () => ['Home', ...(apps().length ? ['Apps'] : [])]
 const isOpenable = (page) => {
   const [name, about] = page.split(':')
-  if (name === 'Group') return home.rooms.some(({ lights }) => lights.some((one) => one.name === about && isGroup(one)))
+  if (name === 'Group') return home.groups.isGroup(about)
   if (name === 'Messages') return mail.length > 0
   if (name === 'Status') return condition.rows.length > 0
   if (name === QUICK) return home.lamps.length > 0
@@ -115,13 +115,15 @@ const GROUND = '@ground'
 /** In the stack under a page that was opened from quick settings, so that Back goes there. */
 const QUICK = 'Quick'
 const groundName = () => home.ground[0]?.floor?.name ?? 'All lamps'
-const everyLight = () => home.rooms.flatMap(({ name: where, lights }) => lights.map((light) => ({ ...light, where })))
+const roomName = (id) => home.rooms.find((one) => one.id === id)?.name
+/** The room of each lamp is only worth a word where they are from several. */
+const withRooms = (rows) => (new Set(rows.map(({ room }) => room)).size > 1 ? rows.map((one) => ({ ...one, where: roomName(one.room) })) : rows)
 const roomNamed = (id) => (id !== GROUND ? home.rooms.find((one) => one.id === id)
-  : home.ground.length ? { id, name: groundName(), devices: [], lights: everyLight().filter(({ name }) => home.ground.some((one) => one.name === name)) } : undefined)
+  : home.ground.length ? { id, name: groundName(), devices: [], lamps: home.ground, rows: withRooms(home.groups.among(home.ground.map(({ name }) => name)).map(home.lightNamed)) } : undefined)
 const group = () => {
-  const all = everyLight()
-  const { label, members } = all.find(({ name }) => name === about())
-  return { name: label, devices: [], lights: all.filter(({ name }) => members.includes(name)) }
+  const { label, others } = home.lightNamed(about())
+  const rest = others > 0 ? [{ sign: 'lamp', label: `${others} more`, text: 'Not on this page' }] : []
+  return { name: label, devices: rest, rows: withRooms(home.groups.inGroup(about()).map(home.lightNamed)) }
 }
 
 /** The part of a list that shows, and the buttons beside it that turn it. */
@@ -305,28 +307,30 @@ const onlyRead = () => {
 }
 
 /**
- * One lamp, or several under one name. With `opens` a held finger shows what is in it, and the small line under the name says so.
+ * One lamp, or several under one name. With `opens` its name shows what is in it, and a finger that stays on the switch does that too.
  * Without a level that can be chosen it has only the switch.
  */
-const lamp = ({ target, label, level, isDimmable, about: small, opens }) => html`<button class="lamp" role="switch" aria-checked="${level > 0}" data-lamp="${target}" data-fails="${label} did not change"${opens && html` data-hold="${opens}"`}><i class="switch"><i></i></i><span><b>${label}</b>${small && html`<small>${small}</small>`}</span></button>
-  ${isDimmable ? html`<div class="slide" data-slide="${target}" data-fails="${label} did not change" role="slider" tabindex="0" aria-label="${label} brightness" aria-valuenow="${level}" aria-valuemin="0" aria-valuemax="100" style="--level:${level}%"><div class="track"><i></i></div></div>` : ''}<output>${!level ? 'Off' : isDimmable ? `${level}%` : 'On'}</output>`
+const lamp = ({ target, label, level, isDimmable, about: small, opens }) => {
+  const words = html`<b>${label}</b>${small && html`<small>${small}</small>`}`
+  const toggle = html`role="switch" aria-checked="${level > 0}" data-lamp="${target}" data-fails="${label} did not change"`
+  return html`${opens ? html`<button class="lamp only" aria-label="${label}" ${toggle} data-hold="${opens}"><i class="switch"><i></i></i></button><button class="into" data-open="${opens}" data-hold="${opens}" data-fails="${label} did not open"><span>${words}</span>${icon('chevron-right', 40)}</button>`
+    : html`<button class="lamp" ${toggle}><i class="switch"><i></i></i><span>${words}</span></button>`}
+  ${isDimmable && html`<div class="slide" data-slide="${target}" data-fails="${label} did not change" role="slider" tabindex="0" aria-label="${label} brightness" aria-valuenow="${level}" aria-valuemin="0" aria-valuemax="100" style="--level:${level}%"><div class="track"><i></i></div></div>`}<output>${!level ? 'Off' : isDimmable ? `${level}%` : 'On'}</output>`
+}
 const reading = (sign, label, text) => html`${icon(sign, 64)}<b>${label}</b><p>${text}</p>`
-/** Not for a single lamp: that is all there is to see. */
-const holdFor = (count) => count > 1 && `Hold for ${count} lamps`
-
-/** Everything in a room or group, each with its own switch. */
-const lights = ({ lights: all, devices }) => {
+/** What is in a room or group: its groups and the lamps that are in none of them. */
+const lights = ({ rows: all, devices }) => {
   const rows = [
     ...all.map((light) => (!light.canChange ? reading('lamp', light.label, !light.isThere ? 'Does not answer' : light.level ? `${light.level}%` : 'Off')
-      : lamp({ target: light.name, ...light, about: isGroup(light) ? holdFor(light.members.length) : light.where, opens: isGroup(light) && `Group:${light.name}` }))),
+      : lamp({ target: light.name, ...light, about: light.isGroup ? plural(light.count, 'lamp') : light.where, opens: light.isGroup && `Group:${light.name}` }))),
     ...devices.map(({ sign, label, text }) => reading(sign, label, text)),
   ]
   return html`<div class="long" data-turns="${page()}">${listed(page(), rows, 7, (shown) => html`<ul class="devices">${shown.map((row) => html`<li>${row}</li>`)}</ul>`)}</div>`
 }
 /** A room with lamps, or only what else there is to know of it. */
-const roomRow = ({ id, name, lights: all, status: text }) => {
-  const own = all.filter(({ canChange }) => canChange)
-  return html`<li>${own.length > 0 && html`<button class="lamp only" role="switch" aria-checked="${levelOfAll(own) > 0}" aria-label="${name}" data-lamp="${id}" data-fails="${name} did not change" data-hold="Room:${id}"><i class="switch"><i></i></i></button>`}
+const roomRow = ({ id, name, lamps, status: text }) => {
+  const own = lamps.filter(({ canChange }) => canChange)
+  return html`<li>${own.length > 0 && html`<button class="lamp only" role="switch" aria-checked="${levelOf(id) > 0}" aria-label="${name}" data-lamp="${id}" data-fails="${name} did not change" data-hold="Room:${id}"><i class="switch"><i></i></i></button>`}
     <button class="room" data-open="Room:${id}" data-fails="${name} did not open" data-hold="Room:${id}"><b>${name}</b><span>${text}</span>${icon('chevron-right')}</button></li>`
 }
 
@@ -335,12 +339,12 @@ const TILE = html`data-open="Status"`
 /** Covers the page whole: a page cut in two looks broken on e-ink. */
 const quick = () => {
   const { wifi, power: now, apps: all } = condition
-  const isOnGround = ({ lights: own }) => own.some(({ name }) => home.ground.some((one) => one.name === name))
-  const row = ({ id, name, lights: own }) => {
-    const lamps = own.filter(({ canChange }) => canChange)
-    return lamp({ target: id, label: name, level: levelOfAll(lamps), isDimmable: lamps.some((one) => one.isDimmable && !isGroup(one)), about: holdFor(lamps.filter((one) => !isGroup(one)).length), opens: `Room:${id}` })
+  const isOnGround = ({ lamps }) => lamps.some(({ name }) => home.ground.some((one) => one.name === name))
+  const row = ({ id, name, lamps }) => {
+    const own = lamps.filter(({ canChange }) => canChange)
+    return lamp({ target: id, label: name, level: levelOf(id), isDimmable: own.some(({ isDimmable }) => isDimmable), about: plural(own.length, 'lamp'), opens: `Room:${id}` })
   }
-  const rooms = home.rooms.filter(({ lights: own }) => own.some(({ canChange }) => canChange)).toSorted((a, b) => isOnGround(b) - isOnGround(a))
+  const rooms = home.rooms.filter(({ lamps }) => lamps.some(({ canChange }) => canChange)).toSorted((a, b) => isOnGround(b) - isOnGround(a))
   const rows = [rooms.length > 1 && roomNamed(GROUND), ...rooms].filter(Boolean)
   return html`<section class="quick" role="dialog" aria-label="Quick settings"><div class="tiles">${wifi && tile(wifi.sign, wifi.name, wifi.text, TILE)}${now && tile(now.sign, now.level || 'Power', now.words, TILE)}${all && tile(all.sign, all.name, all.text, TILE)}
     ${aplat?.clean && tile('brush-cleaning', 'Clean', 'Flashes once', html`data-clean="now"`)}</div>
@@ -429,7 +433,7 @@ const wish = async (key, value, ask, settle = SETTLE) => {
 /** Takes levels by the name of the lamp. `isSure` asks also for what the lamp has already, as far as we know. So does one that nobody heard of for a while. `who` is for the words when it fails. */
 const dim = async (levels, isSure = false, who = null) => {
   const spot = touched
-  const changed = home.lamps.filter(({ name, level, oldSince }) => name in levels && (isSure || oldSince || levels[name] !== level))
+  const changed = Object.keys(levels).map(home.lightNamed).filter(({ name, level, oldSince }) => (isSure || oldSince || levels[name] !== level))
   const asked = changed.map(({ name }) => wish(name, levels[name], () => source.act(name, 'dim', levels[name]), LAMP_SETTLES))
   draw()
   const refused = (await Promise.all(asked)).flatMap((error, i) => (error === null ? [] : [{ ...changed[i], error }]))
@@ -443,16 +447,20 @@ const tick = async (id) => {
   const error = await asked
   if (error !== null) failed(`${text} did not change`, error, 'groceries', spot)
 }
-/** `target` is the name of a lamp, or a room for all its lamps. */
-const lampsOf = (target) => (target === GROUND ? home.ground : home.lamps.filter(({ name }) => name === target || name.split('.')[0] === target))
-const isOneLamp = (target) => home.lamps.some(({ name }) => name === target)
-const levelsAt = (target, level) => (isOneLamp(target) ? { [target]: level } : levelsFor(lampsOf(target), level))
-/** Of a group only when it is asked for by name: its level is the middle of its lamps, and would make them all the same. */
-const levelsNow = (target) => Object.fromEntries(home.lamps.filter((lamp) => (target && isOneLamp(target) ? lamp.name === target : !isGroup(lamp) && (!target || lampsOf(target).includes(lamp)))).map(({ name, level }) => [name, level]))
-const levelOf = (target) => (isOneLamp(target) ? lampsOf(target)[0].level : levelOfAll(lampsOf(target)))
+/** What gets one order for this `target`: the lamp or group with that name, or the group that is a whole room. Null for a room or floor with several. */
+const oneFor = (target) => (home.lightNamed(target) ? target : home.rooms.find(({ id }) => id === target)?.group ?? null)
+/** Every single lamp of a lamp, group, room or floor, once. */
+const lampsOf = (target) => {
+  const one = oneFor(target)
+  const names = one && home.groups.lampsIn(one)
+  return target === GROUND ? home.ground : home.lamps.filter(({ name, room }) => (names ? names.includes(name) : room === target))
+}
+const levelsAt = (target, level) => (oneFor(target) ? { [oneFor(target)]: level } : levelsFor(lampsOf(target), level))
+const levelsNow = (lamps) => Object.fromEntries(lamps.map(({ name, level }) => [name, level]))
+const levelOf = (target) => (oneFor(target) ? home.lightNamed(oneFor(target)).level : levelOfAll(lampsOf(target)))
 /** All off, or each as it was when it was last on. */
 const nameOf = (target) => roomNamed(target)?.name ?? null
-const turnOver = (target) => dim(levelOf(target) ? levelsAt(target, 0) : Object.fromEntries(Object.keys(levelsAt(target, 100)).map((name) => [name, lastLevels[name] ?? (lampsOf(name)[0].isDimmable ? USUAL_LEVEL : 100)])), false, nameOf(target))
+const turnOver = (target) => dim(levelOf(target) ? levelsAt(target, 0) : Object.fromEntries(Object.keys(levelsAt(target, 100)).map((name) => [name, lastLevels[name] ?? (home.lightNamed(name).isDimmable ? USUAL_LEVEL : 100)])), false, nameOf(target))
 const setMood = async (name) => {
   const mood = home.moods.find((one) => one.name === name)
   if (!mood?.scene) return dim(mood?.levels ?? {})
@@ -466,8 +474,8 @@ const setMood = async (name) => {
 const leave = (what) => {
   if (what === 'start') return set({ stack: [], slide: 0, isQuick: false, leaving: { end: Date.now() + LEAVING, before: null } })
   if (what === 'now') {
-    set({ leaving: { ...state.leaving, before: levelsNow() } })
-    return dim(levelsFor(home.lamps, 0))
+    set({ leaving: { ...state.leaving, before: levelsNow(home.lamps) } })
+    return dim({ ...levelsFor(home.lamps, 0), ...Object.fromEntries(home.groups.withOthers.map((name) => [name, 0])) })
   }
   const before = state.leaving?.before
   set({ leaving: null })
@@ -559,7 +567,7 @@ document.addEventListener('pointerdown', (event) => {
   if (!slide) return
   event.preventDefault()
   held = { target: slide.dataset.slide, level: null, isSure: false, x: event.clientX, y: event.clientY }
-  undo = { at: performance.now(), levels: levelsNow(held.target), wishes, isSent: false }
+  undo = { at: performance.now(), levels: levelsNow(lampsOf(held.target)), wishes, isSent: false }
 })
 document.addEventListener('pointermove', (event) => {
   stopHolding()
