@@ -11,6 +11,7 @@ Status: a server draws dashboards as web pages, and the screen shows them live, 
 | `manager/` | the page to choose what screens show |
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
 | [`installer/`](installer/README.md) | puts the firmware on a screen over USB, from a web page |
+| [`docker/`](docker/README.md) | runs the server on a NAS or another computer that is always on |
 | `devices/`, [`emulator/`](emulator/README.md) | what e-ink devices are like, and how a page looks on them |
 | `drive/`, `media/` | experiments: driving the panel directly, video |
 
