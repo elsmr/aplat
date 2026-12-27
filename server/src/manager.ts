@@ -19,6 +19,8 @@ import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
 import type { openRehearsals } from './rehearse/rehearsals.ts'
+import { withBack } from './screens/round.ts'
+import type { Lost } from './screens/round.ts'
 import { STATES, WAYS, readState, readWay } from './rehearse/ways.ts'
 import { APPS, SOURCES, addScreen, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
 import type { Owned, Screen } from './settings.ts'
@@ -162,6 +164,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const settings = read(text)
     return [...settings.screens, settings.pretend].find((one) => one?.id === id)
   }
+  const inSettings = async (id: string) => nextIn(await readFile(file, 'utf8'), id)
   /** `shape` changes what the page has to fit on, so then the screen starts again. */
   const reshape = (id: string, shape: Record<string, unknown>) => inTurn(async () => {
     const text = changeScreen(await readFile(file, 'utf8'), id, shape)
@@ -272,10 +275,32 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** First off the screens, so that none of them has a page that is gone. */
   const removeDashboard = async (id: string) => {
     await store.read(id).catch(async (error) => { if (!(await store.list()).some((one) => one.id === id)) throw error })
-    const on = screens.filter((one) => one.state().dashboards.includes(id))
-    for (const screen of on) await change(screen.id, { dashboards: screen.state().dashboards.filter((one) => one !== id) })
-    await store.remove(id)
-    return { id, screens: on.map((screen) => screen.id) }
+    const deleted = await store.deleted()
+    const lost: Lost[] = []
+    for (const { id: screen, state } of screens.filter((one) => one.state().dashboards.includes(id))) {
+      const [before, { dashboard: shown }] = [(await inSettings(screen))!, state()]
+      await change(screen, { dashboards: before.dashboards.filter((one) => one !== id) })
+      const { dashboard: next, dashboards: left } = (await inSettings(screen))!
+      const order = deleted.reduce((all, one) => {
+        const same = one.on.find((other) => other.screen === screen)
+        return (same && withBack(one.id, same, { ...before, dashboards: all })) ?? all
+      }, before.dashboards)
+      lost.push({ screen, order, left, next, wasShown: shown === id, ...(before.turns && 'from' in before.turns && { from: before.turns.from[id] }) })
+    }
+    await store.remove(id, lost)
+    return { id, screens: lost.map(({ screen }) => screen) }
+  }
+  const putBack = async (id: string) => {
+    const on: string[] = []
+    for (const one of await store.putBack(id)) {
+      const [screen, now] = [screens.find((other) => other.id === one.screen), await inSettings(one.screen)]
+      const dashboards = screen && now && withBack(id, one, now)
+      if (!dashboards) continue
+      const times = !now.turns ? {} : 'from' in now.turns ? now.turns.from : null
+      await change(one.screen, { dashboards, ...(one.wasShown && screen.state().dashboard === one.next && { dashboard: id }), ...(one.from && times && { turns: { from: { ...times, [id]: one.from } } }) })
+      on.push(one.screen)
+    }
+    return { id, screens: on }
   }
   /** With `keep`, screens go on with what they have until someone shows them the newest. */
   const goBack = async (id: string, { version, to, keep }: Record<string, unknown>) =>
@@ -540,7 +565,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'GET previews/id') return { pretended: previews.pretended(id) }
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'DELETE dashboards/id') return removeDashboard(id)
-    if (route === 'POST dashboards/id/put-back') return store.putBack(id).then(() => ({ id }))
+    if (route === 'POST dashboards/id/put-back') return putBack(id)
     if (route === 'GET deleted') return store.deleted()
     if (route === 'POST dashboards') return startFrom(String(parse(body).example))
     if (route === 'GET dashboards/id/choices') return choicesOf(id)

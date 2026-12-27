@@ -126,7 +126,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version. With `"keep": true`, here and when saving, screens go on with what they have until someone shows them the newest |
-| `DELETE /api/dashboards/<id>` | takes it off its screens and out of sight. Its versions stay, and so does its name: `GET /api/deleted` lists those, and `POST /api/dashboards/<id>/put-back` brings one back |
+| `DELETE /api/dashboards/<id>` | takes it off its screens and out of sight. Its versions stay, and so does its name: `GET /api/deleted` lists those, and `POST /api/dashboards/<id>/put-back` brings one back, also to its place on each screen for which nobody chose something else since |
 | `GET /api/examples`, `POST /api/dashboards` | the examples of the kit, and `{ "example": "month" }` to start a dashboard from one |
 | `GET /api/dashboards/<id>/choices` | what there is to choose for it, what is chosen, and what the apps have for it |
 | `POST /api/dashboards/<id>/way` | how its preview is, see Try a dashboard |

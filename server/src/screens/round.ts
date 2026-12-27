@@ -41,6 +41,21 @@ export const dueNow = <T extends string | null>(turns: Turns | null, all: readon
   return last && last.at > turnedAt ? all.find((one) => one === last.dashboard) ?? null : null
 }
 
+/**
+ * What a screen lost when one of its dashboards was deleted. `order` is how they stood, with those that were deleted before it and
+ * can still come back. `left` is what stayed, and `next` the one of them that the settings went on with. `from` is its time of day.
+ */
+export type Lost = { screen: string, order: readonly string[], left: readonly string[], next: string | null, wasShown: boolean, from?: string }
+type Listed = { dashboard: string | null, dashboards: readonly string[] }
+/** The dashboards of this screen with that one in its place again. Null when someone chose something else for the screen since. */
+export const withBack = (id: string, { order, left, next }: Lost, { dashboard, dashboards }: Listed): readonly string[] | null => {
+  const isOtherShown = dashboard !== next && left.includes(dashboard!) && dashboards.includes(next!)
+  if (isOtherShown || dashboards.some((one) => one === id || !order.includes(one))) return null
+  const behind = order.slice(order.indexOf(id) + 1)
+  const at = dashboards.findIndex((one) => behind.includes(one))
+  return dashboards.toSpliced(at < 0 ? dashboards.length : at, 0, id)
+}
+
 /** What a screen keeps for when it is alone, in the order in which it turns: the first page of each, and more of them while there is room. */
 export const keptOf = <T>(lists: readonly (readonly T[])[], most: number): T[] => {
   const all = lists.flatMap((pages, i) => pages.map((page, rank) => ({ page, i, rank })))

@@ -152,12 +152,18 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
   useEffect(() => { void versions.refetch() }, [job?.steps.length, job?.isOver])
   if (!versions.data || !screens) return <Loading query={kept(versions)} what="dashboard" />
   const on = screens.filter((screen) => screen.dashboards.includes(id)).map((screen) => screen.name)
+  /** The kit leaves a message with an action open, so this closes it. */
+  const undo = (event?: MouseEvent) => {
+    const message = (event?.currentTarget as Element | undefined)?.closest('[data-slot=toast]')
+    message?.querySelector<HTMLElement>('[data-slot=toast-close]')?.click()
+    change(`dashboards/${id}/put-back`).catch(({ message }: Error) => notify(`${name} is not back`, { body: message }))
+  }
   const remove = async () => {
     await ask(`dashboards/${id}`, {}, 'DELETE')
     // Away first, because here there is nothing left to ask for.
     await go('/dashboards', true)
     void refresh()
-    void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: () => { void change(`dashboards/${id}/put-back`) } } })
+    void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: undo } })
   }
   const turns = turnsOf(versions.data, job)
   if (!turns.length) return <Loading query={{ ...versions, data: true }} what="dashboard" />
@@ -174,7 +180,7 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         onStop={job ? () => change(`work/${job.id}`, {}, 'DELETE') : undefined}
       >
         {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} />}
-        {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/shared/${id}` }} />}
+        {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/dashboards/shared/${id}` }} />}
         <Missing uses={uses} />
         <Waits dashboard={dashboard} />
         {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} />}
