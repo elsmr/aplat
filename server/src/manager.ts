@@ -122,12 +122,12 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const read = (text: string) => readSettings(text, dirname(file))
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
-    if (name === undefined && dashboard === undefined) throw new Error('Give a "name", a "dashboard" or both.')
+  const change = (id: string, { name, dashboard, click, tooWarm }: Record<string, unknown>) => inTurn(async () => {
+    if ([name, dashboard, click, tooWarm].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", a "click" or "tooWarm".')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
     if (dashboard) await store.read(dashboard)
-    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard })
+    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, click, tooWarm })
     const settings = read(text)
     const next = [...settings.screens, settings.pretend].find((one) => one?.id === id)
     const screen = screens.find((one) => one.id === id)

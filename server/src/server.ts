@@ -11,6 +11,8 @@ import { openActions } from './actions/actions.ts'
 import { catalog, withIds } from './actions/catalog.ts'
 import { readSamples } from './actions/visit.ts'
 import type { Samples } from './actions/visit.ts'
+import { openSniffer } from './air.ts'
+import type { Sniffer } from './air.ts'
 import { marksOf, openDrawer } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
@@ -37,15 +39,16 @@ import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
 import { png } from './png.ts'
-import { TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
+import { SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { Trial } from './rehearse/rehearse.ts'
 import { holds, openPictures } from './screens/picture.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
+import { openSpeaker } from './speaker.ts'
 import { connect } from './things/allowed.ts'
-import type { Post } from './things/kinds.ts'
+import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
 import type { Home } from './things/things.ts'
 import { HOLD, cut, follow, hold, letGo, noHand, readTouches } from './touch.ts'
@@ -126,7 +129,7 @@ type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>) => {
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>) => {
   let screen = first
   const say = (text: string) => log(screen.id, text)
   /** What the screen has to show: `below`, the newest of the page, or that of the cover. */
@@ -153,6 +156,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let lastStatus: Status | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
   const updates = openUpdates(say)
+  const speaker = openSpeaker(first.click)
+  setInterval(() => speaker.tell(), MINUTE).unref()
   /** The screen went on with the session that we know. */
   let isKnown = false
   /** It has not said yet what is on its glass. */
@@ -362,16 +367,19 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     turn: screen.turn,
     mac: screen.mac,
     battery,
+    ring: (sound: Sound, isUrgent: boolean) => speaker.ring(sound, isUrgent),
     page: () => page.contents(),
     reload,
-    /** Takes another name or page. With only another name the page stays as it is. */
-    become: ({ name, dashboard, url, home }: Screen) => {
+    /** Takes other settings. Without another page the page stays as it is. */
+    become: ({ name, dashboard, url, home, click, tooWarm }: Screen) => {
       const isOther = dashboard !== screen.dashboard || url !== screen.url || home !== screen.home
-      screen = { ...screen, name, dashboard, url, home }
+      screen = { ...screen, name, dashboard, url, home, click, tooWarm }
+      speaker.become(click)
+      air.correct(tooWarm)
       if (isOther) reload()
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state() }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -412,12 +420,15 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
       updates.connect(hello)
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
+      if (speaks >= SKIPS_UNKNOWN) speaker.start((message) => newest.send(message))
+      else speaker.stop()
       update()
     },
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
       updates.disconnect()
+      speaker.stop()
       keeper.stop()
       stopWaiting()
       answer(null)
@@ -465,6 +476,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
         lastStatus = status
         say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
       }
+      if (said.kind === 'air') air.hear(said)
       if (said.kind === 'battery') {
         battery.hear({ power: said.power, volts: said.volts })
         say(`Power: ${said.power}${said.volts === null ? '' : `, ${said.volts.toFixed(3)} V`}`)
@@ -507,14 +519,17 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, screens, pretend, messages, things, rights, mail }: Settings, file: string) => {
+export const serve = async ({ port, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
-  const desk = openDesk(everyScreen.map(({ id, panel, every }) => ({ id, extra: panel.listens === 'always' ? 0 : every * 60_000 })), (text) => log('messages', text))
+  const desk = openDesk(everyScreen.map(({ id, panel, every }) => ({ id, extra: panel.listens === 'always' ? 0 : every * 60_000 })), (text) => log('messages', text), ({ sound, level, screens }) => {
+    for (const screen of all) if (sound && screens.includes(screen.id)) screen.ring(sound, level === 'now')
+  })
   const batteries = new Map(everyScreen.map(({ id }) => [id, openMeter()]))
+  const airs = new Map(everyScreen.map(({ id, tooWarm }) => [id, openSniffer(tooWarm)]))
   const senders = messages.apps.map(({ name, key, answer }) => ({ key, sender: webSender(name, answer) }))
-  for (const name of messages.from) if (!things.connections.has(name)) log('messages', `There is no connection "${name}".`)
+  for (const name of new Set([...messages.from, ...sensors])) if (!things.connections.has(name)) log('server', `There is no connection "${name}".`)
   const keepInTurn = oneAtATime()
   const keptIn = (path: string) => {
     try {
@@ -524,14 +539,28 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     }
   }
   const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
-  const postFor = (name: string): Post | undefined => (!messages.from.includes(name) ? undefined : {
+  const signInFor = (name: string): SignIn => ({
     screens: everyScreen.map(({ id, name }) => ({ id, name })),
     kept: keptIn(keptFileOf(file, name)),
     keep: (value) => keep(keptFileOf(file, name), value),
+  })
+  const postFor = (name: string): Post => ({
+    ...signInFor(name),
     send: (input, sender) => { desk.send({ name, ...sender }, input) },
     withdraw: (tag, phone) => desk.withdraw({ name, phone }, tag),
   })
-  const home = openThings(things, log, postFor)
+  const startedAt = new Date()
+  /** One that is away for a moment is not away for a home. */
+  const sensed: Senses['read'] = (id) => {
+    const { isOnline, lastSeen, battery, air } = stateOf(all.find((one) => one.id === id)!)
+    const isBriefly = !isOnline && Date.now() - +(lastSeen ?? startedAt) < MINUTE
+    return isBriefly ? null : { isOnline, air, percent: battery?.percent ?? null }
+  }
+  const screensFor = (name: string): Screens => ({
+    ...(messages.from.includes(name) && { post: postFor(name) }),
+    ...(sensors.includes(name) && { senses: { ...signInFor(name), screens: screens.map(({ id, name }) => ({ id, name })), read: sensed } }),
+  })
+  const home = openThings(things, log, screensFor)
   const apps = () => withIds(home.offers())
   const rehearsals = openRehearsals({
     live: () => actions, kept: keptIn(triesFileOf(file)), keep: (kept) => keep(triesFileOf(file), kept), nameOf: (id) => apps().find((one) => one.id === id)?.name,
@@ -558,7 +587,8 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
-    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, aplat: null } : null
+    const air = airs.get(screen.id)!
+    if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, air, aplat: null } : null
     try {
       const shown = store.on(screen.id)
       const { needs, messages, uses } = await shown.read(screen.dashboard)
@@ -567,17 +597,17 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
     } catch (error) {
       say((error as Error).message)
-      return { home: home.only(() => new Map()), mail: noMail, battery, aplat: null }
+      return { home: home.only(() => new Map()), mail: noMail, battery, air, aplat: null }
     }
   }, isAgain)
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
     openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
   /** What a screen would show, where nothing that the page does has an effect. Messages and the battery would soon be wrong there. */
   const drawer = openDrawer((screen, address, changed) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
-    const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter() }
+    const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer() }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
     const shown = store.on(screen.id)
@@ -586,7 +616,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { uses, actions: rehearsals.open({ way: 'look', samples }) } }
   }))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
-  const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, openCover, drawer, aloneOf)
+  const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, openCover, drawer, aloneOf)
   const real = screens.map(start)
   const pretended = pretend && start(pretend)
   const all = pretended ? [...real, pretended] : real
@@ -616,7 +646,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
         const { needs, uses } = await store.read(id)
         const samples = answers ?? await samplesOf(id, hear)
         trial = rehearsals.open({ ...how, way: how.way ?? 'look', samples })
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses, actions: trial } }
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), aplat: { uses, actions: trial } }
       } catch (error) {
         hear((error as Error).message)
         return null

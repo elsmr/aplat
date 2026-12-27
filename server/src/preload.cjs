@@ -74,6 +74,10 @@ contextBridge.exposeInMainWorld('home', {
     /** Calls `fn` with what this screen runs on, once that is known, and again at every change: { power, percent }. */
     listen: follow('battery'),
   },
+  air: {
+    /** Calls `fn` with the air around this screen, once that is known, and again at every change: { celsius, humidity }. */
+    listen: follow('air'),
+  },
   messages: {
     /** Calls `fn` with the messages for this screen, the newest first, and again at every change: { id, title, text, at, hasMore }. */
     listen: follow('messages'),

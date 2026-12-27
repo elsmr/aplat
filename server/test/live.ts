@@ -18,6 +18,7 @@ import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
+import { isNight } from '../src/speaker.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
@@ -220,7 +221,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
 
 const battery = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const stateOf = async () => { const { volts, battery } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'right'); return { volts, battery } }
-  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; home.battery.listen((one) => heard.push(one))</script>' } })
+  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; air = []; home.battery.listen((one) => heard.push(one)); home.air.listen((one) => air.push(one))</script>' } })
   await command('screens/right', { dashboard: 'power' })
   await until('the page is there', () => pageOf('right')?.getURL().includes('power'))
   const inPage = (code: string) => pageOf('right').mainFrame.executeJavaScript(code)
@@ -232,7 +233,27 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   assert.deepEqual(await inPage('heard'), [{ power: 'charging', percent: 85 }], 'only a change reaches the page')
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
-  console.log('ok: a screen tells how its battery does, and its page hears only what changes')
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
+  const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
+  assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49 }, 1.5, 0])
+  assert.deepEqual(await inPage('air'), [{ celsius: 21.5, humidity: 45 }, { celsius: 20, humidity: 49 }], 'a correction reaches the page at once')
+  console.log('ok: a screen tells how its battery does and the air around it, and its page hears only what changes')
+}
+
+/** The screen stays for as long as the server needs to tell the home. */
+const senses = async (home: Awaited<ReturnType<typeof pretendHome>>, key: Buffer) => {
+  const kinds: number[] = []
+  const staying = knock('away', key, {}, 15_000, 0, kinds, { speaks: 4, says: [[12, 3, 172, 15], [20, 102, 8, 148, 17]] })
+  await until('the screen is there', () => kinds.includes(3))
+  const message = { title: 'Eggs', sound: 'timer', screens: ['away'] }
+  const answer = await fetch(`http://127.0.0.1:${PORT}/api/messages`, { method: 'POST', body: JSON.stringify(message), headers: { authorization: `Bearer ${APP}` } })
+  assert.equal(answer.status, 200)
+  await until('the timer rings by day', () => kinds.includes(24) || isNight(new Date()))
+  const sensors = () => home.sensors.get('screen-away') ?? {}
+  await until('Home Assistant has the sensors', () => sensors().connection, 14_000)
+  assert.deepEqual(['temperature', 'humidity', 'battery', 'connection'].map((name) => sensors()[name]?.state), [21.5, 45, 85, true])
+  await staying
+  console.log('ok: a message can ring on a screen, and Home Assistant gets what the screen measures')
 }
 
 /** A page that is white until its things are there. */
@@ -619,7 +640,7 @@ const run = async () => {
   const file = `${folder}/screens.json`
   writeFileSync(file, JSON.stringify({
     port: PORT, screens: [touched, down, escape, away, small, slow, left, right].map((one) => ({ ...one, key: one.key.toString('hex') })),
-    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
+    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, sensors: ['house'], connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
   }))
   const started = performance.now()
   const { screens, seen } = await serve(readSettings(readFileSync(file, 'utf8')), file)
@@ -698,6 +719,7 @@ const run = async () => {
   console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
 
   await messages(command, home, APP, slow.key.toString('hex'), pageOf, window)
+  await senses(home, away.key)
 
   for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
     let worst = 0

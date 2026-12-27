@@ -17,10 +17,13 @@ pnpm start
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
 | `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard` or `url` for what it shows. With both it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
+| `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
+| `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. We do not know the right number, so it is `0` until you say so |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
+| `sensors` | which connections to Home Assistant hear what the screens measure, like `["house"]`. None when you leave it out, see Sensors |
 
 To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer.
 
@@ -66,6 +69,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
+- In the same way, `home.air.listen(({ celsius, humidity }) => ...)` gives the air around the screen, corrected with `tooWarm`: °C with one digit, humidity in whole percent. The screen measures every minute and tells what changed.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
@@ -94,8 +98,8 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
-| `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius` and `humidity`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings. Also `click` and `tooWarm`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -313,7 +317,7 @@ Home Assistant and other apps can send a message to all screens or to some. You 
     data: { level: now, tag: door, camera: camera.door, actions: [{ action: SEEN, title: Seen }] }
 ```
 
-What someone pressed comes back as the event `mobile_app_notification_action` with `action` and `tag`, as from a phone. Without a button of yours, `action` is `SEEN`. The message `clear_notification` with a `tag` removes one that was sent to the same phone. While the server is away, Home Assistant does not keep messages for it.
+With `sound: bell` in `data` it is heard too, see Sounds. What someone pressed comes back as the event `mobile_app_notification_action` with `action` and `tag`, as from a phone. Without a button of yours, `action` is `SEEN`. The message `clear_notification` with a `tag` removes one that was sent to the same phone. While the server is away, Home Assistant does not keep messages for it.
 
 **From another app**: `POST http://<this computer>:4180/api/messages` with the header `Authorization: Bearer <key>` and
 
@@ -322,7 +326,7 @@ What someone pressed comes back as the event `mobile_app_notification_action` wi
   "picture": "http://192.168.0.5/photo.jpg", "buttons": [{ "id": "again", "title": "Remind me" }] }
 ```
 
-Only `title` has to be there. The server loads the picture itself, at most 5 MB. It answers with the `id`, or with `{ "problem": "..." }`. When someone closes the message, it posts `{ id, tag, title, button }` to the `answer` in your settings, with `button` null for only seen. The key travels over your network unencrypted.
+`"sound": "bell"` or `"timer"` makes it heard too, see Sounds. Only `title` has to be there. The server loads the picture itself, at most 5 MB. It answers with the `id`, or with `{ "problem": "..." }`. When someone closes the message, it posts `{ id, tag, title, button }` to the `answer` in your settings, with `button` null for only seen. The key travels over your network unencrypted.
 
 A dashboard that may read them shows the lines itself:
 
@@ -333,6 +337,31 @@ home.messages.open(id) // shows it over the whole screen, with the picture and b
 ```
 
 Without the right to `read`, and on a page at a `url`, the list is empty and `open` does nothing. Without `seen`, `seen` does nothing. A page never gets the buttons or the address of the picture: only a finger on our own page can press them. Show `title` and `text` as text, never as HTML.
+
+## Sounds
+
+The screen has a buzzer, so it can beep and click but not talk.
+
+- **A click for a tap.** The screen makes it itself, at the moment the finger lifts, so it does not wait for the server. Not for a drag, a hold that becomes one, two fingers or a palm. It does not know what is under the finger, so a tap on an empty place clicks too. Only while the screen has a cable and the server is there, and never between 22:00 and 7:00.
+- **A sound with a message**: `bell` or `timer`, each under a second. At most one in ten seconds for each screen. Between 22:00 and 7:00 only with the `level` `now`. A message that is older than a minute makes none. On a battery it works too.
+
+It needs firmware from 27 December 2026 or later. A page cannot make a sound.
+
+## Sensors
+
+With `"sensors": ["house"]` in the settings, each screen gets a device in Home Assistant, like "Kitchen screen", with **temperature**, **humidity**, **battery** (only when it has one) and **connection**. They are real sensors, with units, history and long-term statistics. Restart the server after you change it.
+
+- It is the same device that messages use, so there are not two. The server signs in to Home Assistant as a phone, which needs only the token that you gave. Home Assistant also makes a `device_tracker` for it, which stays "unknown".
+- A change arrives within ten seconds. When a screen is away for more than a minute, `connection` is off and the others are "unavailable". When the *server* is away nothing says so: the last values stay.
+- After a restart Home Assistant has the last values by itself. If you delete the device there, it comes back after about ten minutes. Take the connection out of `sensors` first.
+
+Why this way, read in the code of Home Assistant 2026.12.3:
+
+| | Needs | After a restart of Home Assistant | Units, history, a device |
+|---|---|---|---|
+| **As a phone (`mobile_app`)** | the token | the last value is back | yes |
+| MQTT discovery | a broker with its own password, and knows by itself when we are away | back, when messages are kept by the broker | yes |
+| `POST /api/states` | the token | gone, until we send again | units and history, but no device, no area, and no settings of its own |
 
 ## Test
 

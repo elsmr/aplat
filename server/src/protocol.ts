@@ -1,9 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import lz4 from 'lz4-napi'
 import type { Area, Sending, Showing } from './areas.ts'
+import type { Air } from './air.ts'
 import { POWERS } from './battery.ts'
 import type { Reading } from './battery.ts'
 import type { Size } from './panels/panel.ts'
+import { SOUNDS } from './things/kinds.ts'
+import type { Sound } from './things/kinds.ts'
 import type { Finger } from './touch.ts'
 
 /** The first version that skips a message it does not know. An older screen closes the connection, so it never gets a new one. */
@@ -16,6 +19,9 @@ export const DRAWS_DIGITS = 6
 const OLDEST = 3
 const MOST_FINGERS = 5
 const LOOKS = { plain: 0, flash: 2 }
+
+/** How many different clicks there are. */
+export const CLICKS = 6
 
 /** All fingers that are on the screen now. */
 export type Touch = { kind: 'touch', fingers: Finger[] }
@@ -44,6 +50,7 @@ export type FromScreen =
   | Glass
   | { kind: 'wantsPage', at: number, count: number }
   | ClockReading
+  | Air & { kind: 'air' }
 
 export const newNonce = () => randomBytes(32)
 
@@ -133,6 +140,10 @@ export const showsMessage = (name: Buffer) => Buffer.concat([Buffer.of(20), name
 /** From now on the screen draws the digits of the parts with this name, and what we send has their place empty. All zeros ends that. */
 export const runsMessage = (name: Buffer) => Buffer.concat([Buffer.of(21), name])
 
+/** From now on a tap sounds like this, 0 for nothing. */
+export const clickMessage = (number: number) => Buffer.of(23, number)
+export const soundMessage = (sound: Sound) => Buffer.of(24, SOUNDS.indexOf(sound) + 1)
+
 /** Its layout is the same in every version. */
 const readHello = (data: Buffer): FromScreen | null => {
   if (data.length < 7 || data[1] < OLDEST) return null
@@ -216,6 +227,7 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
     case 17: return data.length < 12 ? null : readGlass(data)
     case 18: return data.length === 7 ? { kind: 'wantsPage', at: data.readUInt32LE(1), count: data.readUInt16LE(5) } : null
     case 19: return readClock(data)
+    case 20: return data.length === 5 ? { kind: 'air', celsius: data.readInt16LE(1) / 100, humidity: data.readUInt16LE(3) / 100 } : null
     default: return { kind: 'unknown' }
   }
 }

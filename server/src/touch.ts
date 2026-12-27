@@ -7,7 +7,7 @@ export const HOLD = 300
 const UNEVEN = 60
 /** A second finger that lands this soon still makes a gesture of what looked like a drag. */
 const LATE = 250
-/** All distances are in millimetres. On the reTerminal E1003 they are 27, 90, 45 and 135 pixels. */
+/** `protocol/src/tap.rs` has the same `DRAG`, `PALM_SIZE` and `QUIET`, so that a screen clicks for what is a tap here. All distances are in millimetres. On the reTerminal E1003 they are 27, 90, 45 and 135 pixels. */
 const DRAG = 3
 const SURE = 10.1
 const FLICK = 5

@@ -10,7 +10,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, home: false, deepClean: true, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, home: false, deepClean: true, click: 0, tooWarm: 0, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)
@@ -28,6 +28,21 @@ test('a screen may be another model', () => {
     assert.throws(() => readSettings(text([{ ...good, model }])), /reterminal-e1003, trmnl/)
     assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model } })), /reterminal-e1003, trmnl/)
   }
+})
+
+test('a screen has a click and a correction of its thermometer, which can change without the rest', () => {
+  const [{ click, tooWarm }] = readSettings(text([{ ...good, click: 3, tooWarm: 1.5 }])).screens
+  assert.deepEqual([click, tooWarm], [3, 1.5])
+  for (const wrong of [{ click: 7 }, { click: -1 }, { click: '3' }, { tooWarm: '1' }, { tooWarm: 11 }]) assert.throws(() => readSettings(text([{ ...good, ...wrong }])), new RegExp(`"${Object.keys(wrong)[0]}" of screen "kitchen"`))
+  assert.throws(() => readSettings(text([{ ...good, model: 'trmnl', click: 1 }])), /no buzzer/)
+  const changed = changeScreen(text([good]), 'kitchen', { click: 2, tooWarm: 1 })
+  assert.deepEqual(JSON.parse(changed).screens, [{ ...good, click: 2, tooWarm: 1 }])
+  assert.deepEqual(JSON.parse(changeScreen(changed, 'kitchen', { click: null })).screens, [{ ...good, tooWarm: 1 }])
+})
+
+test('nobody hears what the screens measure until the settings say so', () => {
+  assert.deepEqual([readSettings(text([])).sensors, readSettings(text([], { sensors: ['house'] })).sensors], [[], ['house']])
+  assert.throws(() => readSettings(text([], { sensors: 'house' })), /"sensors"/)
 })
 
 test('a screen that fetches a picture says how often, how it hangs and which device it is', () => {
