@@ -77,6 +77,18 @@ export const readChosen = (choices: Dashboard['choices'], given: unknown): Chose
   }))
 }
 
+/** For the page itself: each choice with what was chosen, or the usual when there is nothing or it does not fit any more. */
+export const choicesFor = (choices: Dashboard['choices'], text: string | null): Chosen => {
+  const chosen = (() => {
+    try {
+      return Object(JSON.parse(text ?? '{}'))
+    } catch {
+      return {}
+    }
+  })()
+  return Object.fromEntries(Object.entries(choices).map(([name, choice]) => [name, wrongIn(choice, chosen[name]) ? usualOf(choice) : chosen[name]]))
+}
+
 export const readDashboard = (text: string): Dashboard => {
   const { name, about = '', choices = {}, needs = {}, uses = {}, messages = [], alone = [''] } = (() => {
     try {

@@ -49,6 +49,9 @@ const nowOf = (answers) => {
 /** Of a question that has no answer yet, or that nobody asked. */
 const NONE = { answer: null, problem: null, at: null, isSample: false, age: null, source: null }
 
+/** What someone chose for this page. The server fills in what is usual. */
+const choicesHere = () => fetch('choices.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}))
+
 /** What is being done now, as "name value". A button stays black meanwhile. */
 export let busy = []
 const busyKey = (name, value) => `${name} ${value ?? ''}`
@@ -57,7 +60,7 @@ const busyKey = (name, value) => `${name} ${value ?? ''}`
  * Runs the page. Call it once.
  * - `asks` says what to follow, each with a name of your own: `{ plan: ['norish', 'get_planned_recipes', { from, to }, 300] }`, the last is every how many seconds at least.
  *   It is a function that gets `now` and the answers so far, so that a day changes at midnight and one question can use the answer of another. Leave out with `false`.
- * - `draw` gets the same names, each `{ answer, problem, at, isSample, age, source }`, and `now`. It gives `html` for `<main>`. `answer` is null until there is one. `age` says since when it is old, null when it is right.
+ * - `draw` gets the same names, each `{ answer, problem, at, isSample, age, source }`, and `now`. Both also get `choices`: what someone chose, by the names in `choices` of dashboard.json. It gives `html` for `<main>`. `answer` is null until there is one. `age` says since when it is old, null when it is right.
  *   It runs when an answer changes and at every new minute, so it can not count seconds.
  * - `does` has what the buttons do, by name: `{ play: async (id, answers) => call(...) }`. When it fails, the reason stands at the bottom for ten seconds.
  *
@@ -75,6 +78,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   let failed = ''
   let isPressed = false
   let soon
+  const choices = await choicesHere()
 
   const wanted = () => {
     try {
@@ -108,7 +112,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   const given = () => {
     const now = nowOf(answers)
     const known = Object.entries(answers).map(([name, one]) => [name, { ...NONE, ...one, answer: one.answer ?? null, age: one.problem && one.answer != null ? ageOf(one.at, now) : null }])
-    return new Proxy({ ...Object.fromEntries(known), now }, { get: (all, name) => all[name] ?? NONE })
+    return new Proxy({ ...Object.fromEntries(known), choices, now }, { get: (all, name) => all[name] ?? NONE })
   }
 
   /** Draws only what differs, all at once at the start, and never while a finger is on a button: a button that is replaced is not clicked. */

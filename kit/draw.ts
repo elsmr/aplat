@@ -1,7 +1,7 @@
 /**
  * Draws the examples as screens show them, into `pictures/`, and says what is wrong with them.
  * Start it in the root: `server/node_modules/.bin/electron kit/draw.ts`, or only some: `... kit/draw.ts cook week`.
- * `--state=late` (or `broken`, `empty`, `waiting`) draws them with other answers, `--at=2026-12-15T22:30` at another moment, `--out=<folder>` to somewhere else.
+ * `--state=late` (or `broken`, `empty`, `waiting`) draws them with other answers, `--at=2026-12-15T22:30` at another moment, `--choices={"clock":"12 hours"}` as someone chose, `--out=<folder>` to somewhere else.
  */
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net'
 import { extname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
+import { choicesFor, readDashboard } from '../server/src/dashboards/dashboard.ts'
 import { TYPES } from '../server/src/dashboards/store.ts'
 import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
 import { measure } from '../server/src/mcp/measure.js'
@@ -24,11 +25,14 @@ const option = (name: string) => options.find((one) => one.startsWith(`--${name}
 const chosen = options.filter((one) => !one.startsWith('-'))
 const out = resolve(option('out') ?? `${KIT}/pictures`)
 
+const choicesIn = (dashboard: Buffer | null) => dashboard && Buffer.from(JSON.stringify(choicesFor(readDashboard(dashboard.toString()).choices, option('choices') ?? null)))
+
 const server = createServer(async ({ url, headers }, response) => {
   const { pathname } = new URL(url!, 'http://kit')
   const [, id, path] = pathname.match(/^\/([\w-]+)\/([\w./-]*)$/) ?? []
   const file = id === 'kit' ? path : `examples/${id}/${path || 'index.html'}`
-  const bytes = await readFile(resolve(KIT, file)).catch(() => null)
+  const read = (path: string) => readFile(resolve(KIT, path)).catch(() => null)
+  const bytes = file.endsWith('/choices.json') ? choicesIn(await read(file.replace('choices', 'dashboard'))) : await read(file)
   response.writeHead(bytes ? 200 : 404, { 'content-type': TYPES[extname(file)] ?? 'text/plain' }).end(bytes ?? `${headers.host} has no ${pathname}`)
 })
 
