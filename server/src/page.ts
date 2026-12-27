@@ -9,6 +9,8 @@ import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
+import type { Turn } from './screens/picture.ts'
+import { actOnPage, areaOnGlass, coloursOnGlass } from './screens/turned.ts'
 import type { Screen } from './settings.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
@@ -48,7 +50,7 @@ app.setMaxListeners(0)
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 
 /** What a page knows of its screen from the start. */
-const factsOf = (name: string, { width, height, dpi, shades, touch }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none' }))}`
+const factsOf = (name: string, { width, height, dpi, shades, touch, listens }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' }))}`
 
 const openWindow = (partition: string, { width, height }: Size, isSealed: boolean, preload?: string, facts: readonly string[] = []) => {
   const window = new BrowserWindow({
@@ -80,15 +82,18 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. `panel` is as the page sees it, and the pictures are turned by `turn`. */
+export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, turn?: Turn }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
   let window: BrowserWindow | undefined
   let state: 'loading' | 'open' | 'waiting' = 'waiting'
   let isClosed = false
-  let picture = blank(panel)
+  const glass = turn % 180 ? { width: panel.height, height: panel.width } : panel
+  /** Eight pixels in a row on the glass share a byte, and those of a page that stands upright are above each other. */
+  const [across, down] = turn % 180 ? [15, 15] : [15, 0]
+  let picture = blank(glass)
   let isWhole = false
   let isLeaving = false
   let failures = 0
@@ -142,13 +147,13 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     page.on('paint', (_, dirty, image) => {
       const size = image.getSize()
       if (state !== 'open' || isLeaving || size.width !== panel.width || size.height !== panel.height) return
-      const x = isWhole ? dirty.x & ~15 : 0
+      const [x, y] = isWhole ? [dirty.x & ~across, dirty.y & ~down] : [0, 0]
       const area = isWhole
-        ? { x, y: dirty.y, width: Math.min(panel.width, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(panel.height, dirty.y + dirty.height) - dirty.y }
+        ? { x, y, width: Math.min(panel.width, (dirty.x + dirty.width + across) & ~across) - x, height: Math.min(panel.height, (dirty.y + dirty.height + down) & ~down) - y }
         : { x, y: 0, width: panel.width, height: panel.height }
       if (area.width <= 0 || area.height <= 0) return
       isWhole = true
-      picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
+      picture = pasteColours(glass, picture, areaOnGlass(panel, turn, area), coloursOnGlass(area, turn, image.crop(area).toBitmap()))
       if (!isHeld) show(picture)
     })
     page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
@@ -285,7 +290,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
       app.off('before-quit', stop)
       window?.destroy()
     },
-    act: (act: Act | Press) => {
+    act: (given: Act | Press) => {
+      const act = given.kind === 'press' ? given : actOnPage(panel, turn, given)
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.
       if (act.kind === 'cancel') mouse('up', -1, -1)

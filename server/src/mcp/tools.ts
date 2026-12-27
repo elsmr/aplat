@@ -23,6 +23,7 @@ type Parts = {
 const MOST_LETTERS = 60_000
 const MOST_VERSIONS = 10
 const LONGEST_ASKED = 500
+const LONGEST_REPLY = 300
 
 export const INSTRUCTIONS = 'Aplat shows pages on the e-ink screens in a home. You make those pages. Call the tool "start" first: it says how.'
 
@@ -108,8 +109,8 @@ const missingIn = async (uses: Record<string, unknown>, samples: Record<string, 
 export const openTools = ({ store, screens, actions, look, show }: Parts): readonly Tool[] => {
   const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id)
   const behindOn = (dashboard: string) => shownOn(dashboard).filter((screen) => store.isBehind(dashboard, screen))
-  const why = (dashboard: string, asked: string | undefined, by: string | null) =>
-    ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, keepFor: shownOn(dashboard) })
+  const why = (dashboard: string, asked: string | undefined, by: string | null, reply?: string) =>
+    ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, reply: reply?.trim().slice(0, LONGEST_REPLY) || null, keepFor: shownOn(dashboard) })
   const DASHBOARD = { type: 'string', description: 'The id of the dashboard: small letters, digits and dashes, like washing-clock.' } as const
   const ASKED = { type: 'string', description: 'What the person asked for, in one sentence and in their words. It is kept with this version.' } as const
   const VERSION = { type: 'string', description: 'The newest version, that you started from. Leave it out only for a new dashboard.' } as const
@@ -201,9 +202,10 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
         files: { type: 'object', description: 'The files to write, each with its whole text: { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null }. null deletes. What you leave out stays. A new dashboard needs index.html, dashboard.json and sample.json.' },
         version: VERSION,
         asked: ASKED,
+        reply: { type: 'string', description: 'What you made or changed, for the person: one or two short sentences without words about code. They read it next to the page.' },
       },
-      run: async ({ dashboard, files, version = null, asked }, client) => {
-        const saved = await store.save(dashboard, version, readChanges(files), why(dashboard, asked, client))
+      run: async ({ dashboard, files, version = null, asked, reply }, client) => {
+        const saved = await store.save(dashboard, version, readChanges(files), why(dashboard, asked, client, reply))
         return say(`Saved as version ${saved}. Now look at it.`)
       },
     },

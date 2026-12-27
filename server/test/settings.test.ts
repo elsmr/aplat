@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { panels } from '../src/panels/panel.ts'
-import { changeHome, changeScreen, readSettings, withoutThings } from '../src/settings.ts'
+import { addScreen, changeHome, changeScreen, readSettings, removeScreen, withoutThings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
 const good = { id: 'kitchen', name: 'Kitchen', key, url: 'http://127.0.0.1/' }
@@ -37,11 +37,28 @@ test('a screen that fetches a picture says how often, how it hangs and which dev
   for (const wrong of [{ every: 0 }, { every: 1.5 }, { every: '5' }, { every: 1441 }, { turn: 45 }, { turn: '90' }, { mac: '94a990000001' }, { mac: 5 }]) {
     assert.throws(() => readSettings(text([{ ...small, ...wrong }])), new RegExp(`"${Object.keys(wrong)[0]}" of screen "kitchen"`))
   }
-  for (const more of [{ every: 5 }, { turn: 0 }, { mac: '94:A9:90:00:00:01' }]) assert.throws(() => readSettings(text([{ ...good, ...more }])), /changes at once/)
+  for (const more of [{ every: 5 }, { mac: '94:A9:90:00:00:01' }]) assert.throws(() => readSettings(text([{ ...good, ...more }])), /changes at once/)
   const other = { ...small, id: 'hall', key: 'cd'.repeat(32), mac: '94:A9:90:00:00:01' }
   assert.throws(() => readSettings(text([{ ...small, mac: '94:a9:90:00:00:01' }, other])), /same "mac"/)
   assert.throws(() => readSettings(text([good, { ...good, id: 'hall' }])), /same key/)
   for (const one of Object.values(panels)) assert.ok(one.width % 8 === 0 && (one.listens === 'always' || one.height % 8 === 0))
+})
+
+test('any screen can hang upright, one with touch can go without, and one that we do not know says its size', () => {
+  const [screen] = readSettings(text([{ ...good, turn: 90, touch: false }])).screens
+  assert.deepEqual([screen.turn, screen.panel], [90, { ...panels['reterminal-e1003'], width: 1404, height: 1872, touch: 'none' }])
+  const size = { width: 825, height: 1200, inches: 9.7, shades: 4 }
+  const [other] = readSettings(text([{ ...good, model: 'other', size }])).screens
+  assert.deepEqual([other.panel.width, other.panel.height, other.panel.dpi, other.panel.shades, other.panel.listens], [824, 1200, 150, 4, 'sometimes'])
+  for (const wrong of [{ width: 100 }, { inches: 0 }, { shades: 3 }]) assert.throws(() => readSettings(text([{ ...good, model: 'other', size: { ...size, ...wrong } }])), /"size" of a screen/)
+  assert.throws(() => readSettings(text([{ ...good, model: 'trmnl', touch: false }])), /"touch" of screen "kitchen"/)
+})
+
+test('a new screen has nothing on it, and leaves the others as they are', () => {
+  const before = text([good], { mine: 1 })
+  const after = addScreen(before, { id: 'hall', name: 'Hall', key: 'cd'.repeat(32), model: 'trmnl' })
+  assert.deepEqual(readSettings(after).screens.map(({ id, dashboard, url }) => [id, dashboard, url]), [['kitchen', null, good.url], ['hall', null, null]])
+  assert.deepEqual(JSON.parse(removeScreen(after, 'hall')), JSON.parse(before))
 })
 
 test('a screen shows a dashboard or a url, and only what was asked is changed in the file', () => {

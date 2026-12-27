@@ -11,9 +11,9 @@ const shapeOf = ({ width, height, dpi }) => (height > width ? 'tall' : height / 
 
 /**
  * `aplat.screen` with its `shape` and its size in millimetres: { name, width, height, dpi, shades, touch, isLive, shape, across, down }.
- * One that is not `isLive` fetches a picture every 15 minutes or so, and then a clock is wrong. Today those are the ones without touch.
+ * One that is not `isLive` fetches a picture every 15 minutes or so, and then a clock is wrong.
  */
-export const screen = { ...aplat.screen, isLive: aplat.screen.touch, shape: shapeOf(aplat.screen), across: aplat.screen.width / aplat.screen.dpi * 25.4, down: aplat.screen.height / aplat.screen.dpi * 25.4 }
+export const screen = { ...aplat.screen, isLive: aplat.screen.isLive ?? aplat.screen.touch, shape: shapeOf(aplat.screen), across: aplat.screen.width / aplat.screen.dpi * 25.4, down: aplat.screen.height / aplat.screen.dpi * 25.4 }
 /** Does something once: `await call('ha', 'call_service', { ... })`. Fails with the reason in words. */
 export const call = (...what) => aplat.call(...what)
 

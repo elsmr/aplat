@@ -15,7 +15,6 @@ export type Mail = ReturnType<Desk['of']>
 
 /** All open messages, in memory. `extra` is how much longer than usual one covers a screen, because that only looks now and then. */
 export const openDesk = (screens: readonly { id: string, extra: number }[], say: (text: string) => void) => {
-  const ids = screens.map(({ id }) => id)
   const stays = new Map(screens.map(({ id, extra }) => [id, STAYS + extra]))
   const listeners = new Set<() => void>()
   const sent = new Map<string, readonly number[]>()
@@ -55,13 +54,16 @@ export const openDesk = (screens: readonly { id: string, extra: number }[], say:
   }
 
   return {
+    /** For a screen that comes or goes while the server runs. */
+    meet: ({ id, extra }: { id: string, extra: number }) => { stays.set(id, STAYS + extra) },
+    forget: (id: string) => { stays.delete(id) },
     /** Fails with the reason when the message is refused. What is wrong counts too. */
     send: (sender: Sender, input: unknown) => {
       const now = Date.now()
       const moments = count(sent.get(sender.name) ?? [], now)
       if (!moments) throw new TooMany('Too many messages in this minute.')
       sent.set(sender.name, moments)
-      const draft = readDraft(input, ids, now)
+      const draft = readDraft(input, [...stays.keys()], now)
       const id = randomUUID()
       parts.set(id, { sender, picture: load(sender, draft.picture) })
       become(add(open, draft, { id, from: fromOf(sender), now, stays: (screen) => stays.get(screen)! }))

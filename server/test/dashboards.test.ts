@@ -8,6 +8,8 @@ import { readChanges, readDashboard } from '../src/dashboards/dashboard.ts'
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
+import type { Panel } from '../src/panels/panel.ts'
+import type { Screen } from '../src/settings.ts'
 import type { Allowed } from '../src/things/allowed.ts'
 import { openThings } from '../src/things/things.ts'
 
@@ -174,6 +176,62 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 1], [200, 3]])
   assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
-  for (const [method, path] of [['GET', 'nope'], ['DELETE', 'screens/a'], ['POST', 'dashboards'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
+  for (const [method, path] of [['GET', 'nope'], ['PUT', 'screens/a'], ['DELETE', 'dashboards/clock'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
+  rmSync(root, { recursive: true })
+})
+
+test('a screen comes, changes its shape and goes while the server runs', async () => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  writeFileSync(file, JSON.stringify({ port: 1, screens: [] }), { mode: 0o600 })
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const screens: { id: string, panel: Panel, state: () => object }[] = []
+  const take = (id: string) => { screens.splice(0, screens.length, ...screens.filter((one) => one.id !== id)) }
+  const store = openStore(join(root, 'dashboards'))
+  const manage = openManager({
+    file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
+    put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
+    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), invite: (id: string) => `http://192.168.0.5:4180/${id}`,
+  } as unknown as Parameters<typeof openManager>[0])
+  const post = async (path: string, body = {}, method = 'POST') => {
+    const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
+    return { code: answer.code, body: Object(answer.body) }
+  }
+  assert.deepEqual((await post('screens', { name: 'Küche', model: 'reterminal-e1003' })).body, { id: 'kuche', dashboard: null })
+  assert.equal((await post('screens', { name: 'Küche', model: 'trmnl' })).body.id, 'kuche-2')
+  assert.equal((await post('screens', { name: 'Bed', model: 'toaster' })).code, 400)
+  assert.equal((await post('screens/kuche', { turn: 90, touch: false })).code, 200)
+  assert.deepEqual(screens.map(({ id, panel }) => [id, panel.width, panel.touch]), [['kuche-2', 800, 'none'], ['kuche', 1404, 'none']])
+
+  const { command } = (await post('screens/kuche/cable', { wifi: 'Home', password: 'a secret of 1' })).body
+  const written = `${file}.kuche.cable`
+  assert.ok(command.includes(written) && !command.includes('a secret'))
+  assert.match(readFileSync(written, 'utf8'), /^wifi=Home\npassword=a secret of 1\nserver=192\.168\.0\.5:4180\nid=kuche\nkey=[0-9a-f]{64}\n$/)
+  assert.equal(statSync(written).mode & 0o777, 0o600)
+  for (const wrong of [{ wifi: 'Home\nkey=1', password: 'a secret of 1' }, { wifi: 'Home', password: 'short' }]) assert.equal((await post('screens/kuche/cable', wrong)).code, 400)
+  assert.equal((await post('screens/kuche-2/cable', { wifi: 'Home', password: 'a secret of 1' })).code, 400)
+
+  assert.equal((await post('screens/kuche', {}, 'DELETE')).code, 200)
+  assert.deepEqual([existsSync(written), JSON.parse(readFileSync(file, 'utf8')).screens.map(({ id }: { id: string }) => id)], [false, ['kuche-2']])
+  await store.ready
+  rmSync(root, { recursive: true })
+})
+
+test('an example becomes a dashboard, and going back leaves the screens alone', async () => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  writeFileSync(file, '{ "port": 1, "screens": [] }')
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const store = openStore(join(root, 'dashboards'))
+  const hall = { id: 'hall', state: () => ({ id: 'hall', dashboard: 'photo' }), reload: () => assert.fail('nothing on the wall changes') }
+  const manage = openManager({ file, store, screens: [hall], owned: () => ({ things, rights: new Map(), mail: new Map() }) } as unknown as Parameters<typeof openManager>[0])
+  const { body } = await manage('POST', '/api/dashboards', '{ "example": "photo" }')
+  const { id, version } = body as { id: string, version: string }
+  const [first] = await store.versions('photo')
+  assert.deepEqual([id, first.by, first.asked?.slice(0, 9), (await store.file('photo', 'photos/reine.jpg'))?.type], ['photo', 'Aplat', 'One photo', 'image/jpeg'])
+  assert.equal(Object((await manage('POST', '/api/dashboards', '{ "example": "photo" }')).body).id, 'photo-2')
+  const second = await store.save('photo', version, new Map([['index.html', Buffer.from('two')]]), { keepFor: ['hall'] })
+  assert.equal((await manage('POST', '/api/dashboards/photo/back', JSON.stringify({ version: second, to: version, keep: true }))).code, 200)
+  assert.equal(store.keptOn('photo', 'hall'), version)
   rmSync(root, { recursive: true })
 })

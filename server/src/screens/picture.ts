@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { text } from 'node:stream/consumers'
 import type { Meter } from '../battery.ts'
@@ -8,6 +8,11 @@ import { png } from '../png.ts'
 const MOST_FOR_LOG = 100_000
 /** In seconds. A page needs a few to open. */
 const AGAIN = 5
+/** How long a short address works after someone last looked at it, and how long a device that nobody knows is remembered. */
+const FEW_MINUTES = 10 * 60_000
+/** Short addresses are typed by hand, so without letters that look like others. */
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'
+const LENGTH = 6
 
 /** How far the picture is turned clockwise, for a screen that hangs upright or upside down. */
 export type Turn = 0 | 90 | 180 | 270
@@ -28,6 +33,8 @@ export type FetchingScreen = {
 /** Which keys a device has used, also before a restart. */
 export type UsedKeys = { all: readonly string[], keep: (all: readonly string[]) => Promise<void> }
 export type Seen = { at: Date, volts: number | null }
+/** A TRMNL device that asked for a key and is not in the settings. */
+export type Stranger = { mac: string, at: number }
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string | number> }
 
 /** The pixels of a turned page, packed from the high bits down. Rounded and not dithered, because that breaks up text. */
@@ -95,8 +102,11 @@ const notYet: Answer = { code: 503, type: 'text/plain', body: 'The page is still
 
 /** For screens that wake now and then and fetch a picture: a TRMNL device, or anything that can show an address. */
 export const openPictures = (screens: readonly FetchingScreen[], log: (who: string, text: string) => void, { all, keep }: UsedKeys) => {
-  const pictures = screens.map(openPicture)
+  let pictures: readonly ReturnType<typeof openPicture>[] = screens.map(openPicture)
   let used = all
+  let strangers: readonly Stranger[] = []
+  let addresses: readonly { screen: string, code: string, until: number }[] = []
+  const soon = () => Date.now() + FEW_MINUTES
 
   const use = async (picture: ReturnType<typeof openPicture>, headers: IncomingHttpHeaders) => {
     picture.hear(headers)
@@ -113,11 +123,24 @@ export const openPictures = (screens: readonly FetchingScreen[], log: (who: stri
       return json({ status: 200, api_key: picture.key.toString('hex'), friendly_id: picture.id, is_paired: true })
     }
     if (picture) log(picture.id, 'The device asks for its key again. To allow that, give its screen a new key')
-    else if (/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) log('server', `A device wants to be set up. If it is yours, add "mac": "${mac}" to its screen`)
+    else if (/^([0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) {
+      if (!strangers.some((one) => one.mac === mac)) log('server', `A device wants to be set up. If it is yours, add "mac": "${mac}" to its screen`)
+      strangers = [...strangers.filter((one) => one.mac !== mac), { mac, at: Date.now() }].slice(-5)
+    }
     return null
   }
 
   return {
+    put: (screen: FetchingScreen) => { pictures = [...pictures.filter(({ id }) => id !== screen.id), openPicture(screen)] },
+    take: (id: string) => { pictures = pictures.filter((one) => one.id !== id) },
+    strangers: () => strangers.filter(({ mac, at }) => at > Date.now() - FEW_MINUTES && !pictures.some((one) => one.mac === mac)).map(({ mac }) => mac),
+    /** The path of a short address that leads a browser to the picture of this screen, for a few minutes. */
+    invite: (screen: string) => {
+      const known = addresses.find((one) => one.screen === screen && one.until > Date.now())
+      const code = known?.code ?? Array.from({ length: LENGTH }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+      addresses = [...addresses.filter((one) => one.screen !== screen && one.until > Date.now()), { screen, code, until: soon() }]
+      return `/${code}`
+    },
     /** When a device last asked for something, and its battery. Null when it never did. */
     seen: (id: string) => pictures.find((one) => one.id === id)?.seen() ?? null,
     /** Null when the request is not for us, or has no right to an answer. */
@@ -126,6 +149,10 @@ export const openPictures = (screens: readonly FetchingScreen[], log: (who: stri
       const url = URL.parse(request.url ?? '', 'http://screen')
       const route = `${method} ${url?.pathname}`
       if (route === 'GET /api/setup') return setUp(String(headers.id).toUpperCase())
+
+      const invited = method === 'GET' && addresses.find(({ code, until }) => url?.pathname.toLowerCase() === `/${code}` && until > Date.now())
+      const guest = invited && pictures.find(({ id }) => id === invited.screen)
+      if (guest) return { code: 302, type: 'text/plain', body: '', more: { location: `/screens/${guest.id}/picture.png?key=${guest.key.toString('hex')}` } }
 
       const token = headers['access-token'] ?? url?.searchParams.get('key')
       const picture = pictures.find(({ key }) => holds(key, token))

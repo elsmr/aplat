@@ -1,16 +1,22 @@
+import { randomBytes } from 'node:crypto'
 import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Actions } from './actions/actions.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
+import { filesOf, listExamples } from './app/examples.ts'
+import { panelIn } from './app/preview.ts'
+import type { openPreviews } from './app/preview.ts'
+import type { openWork } from './app/work.ts'
 import { findOut } from './connections/app/find.ts'
 import { doorOf } from './connections/app/web.ts'
 import { readChanges } from './dashboards/dashboard.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
-import { APPS, SOURCES, changeHome, changeScreen, isWebPage, readSettings, withoutThings } from './settings.ts'
-import type { Owned } from './settings.ts'
+import { APPS, SOURCES, addScreen, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
+import type { Owned, Screen } from './settings.ts'
 import { suggestionFor } from './things/allowed.ts'
 import type { connect } from './things/allowed.ts'
 import { rightsOf } from './things/kinds.ts'
@@ -30,6 +36,15 @@ type Parts = {
   owned: () => Owned
   /** Uses this from now on. `changed` is the connection that got another secret. */
   own: (next: Owned, changed?: string) => void
+  /** Opens a new screen, or one again whose shape changed. */
+  put: (screen: Screen) => void
+  take: (id: string) => void
+  /** Where devices at home reach this server, and those that asked for a key and are not in the settings. */
+  near: () => { address: string, strangers: readonly string[] }
+  /** A short address that a browser can open for this screen, for a few minutes. */
+  invite: (id: string) => string
+  work: ReturnType<typeof openWork>
+  previews: ReturnType<typeof openPreviews>
 }
 
 /** Whoever reads the file sees the old text or the new one, never a part. A new file needs a `mode`. */
@@ -46,6 +61,9 @@ export const keptFileOf = (file: string, name: string) => `${file}.${name}.messa
 export const usedFileOf = (file: string) => `${file}.used-keys`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
+/** What a screen has to know before it connects, for the cable. With the password of the Wi-Fi, so it has to go afterwards. */
+const cableFileOf = (file: string, id: string) => `${file}.${id}.cable`
+const FIRMWARE = fileURLToPath(new URL('../../firmware', import.meta.url))
 
 export const parse = (body: string): Record<string, unknown> => {
   try {
@@ -58,6 +76,9 @@ export const parse = (body: string): Record<string, unknown> => {
 const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)
 }
+
+/** "Küche, links" becomes "kuche-links". Empty when nothing is left of it. */
+const idFrom = (text: string) => text.toLowerCase().replaceAll('ß', 'ss').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '')
 
 type Values = Readonly<Record<string, unknown>>
 const hasSecret = (fields: readonly Field[]) => fields.some(({ isSecret }) => isSecret)
@@ -115,11 +136,67 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, near, invite, work, previews }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
   const read = (text: string) => readSettings(text, dirname(file))
+
+  const nextIn = (text: string, id: string) => {
+    const settings = read(text)
+    return [...settings.screens, settings.pretend].find((one) => one?.id === id)
+  }
+  /** `shape` changes what the page has to fit on, so then the screen starts again. */
+  const reshape = (id: string, shape: Record<string, unknown>) => inTurn(async () => {
+    const text = changeScreen(await readFile(file, 'utf8'), id, shape)
+    const next = nextIn(text, id)
+    need(next && screens.some((one) => one.id === id), `The screen "${id}" is new in the settings. Restart the server first.`)
+    await replace(file, text)
+    put(next!)
+  })
+  const changeAll = async (id: string, { turn, touch, mac, ...more }: Record<string, unknown>) => {
+    const shape = Object.fromEntries(Object.entries({ turn, touch, mac }).filter(([, value]) => value !== undefined))
+    if (Object.keys(shape).length) await reshape(id, shape)
+    return Object.keys(more).length || !Object.keys(shape).length ? change(id, more) : stateOf(id)
+  }
+  const stateOf = (id: string) => {
+    const screen = screens.find((one) => one.id === id)
+    if (!screen) throw new Error(`There is no screen "${id}".`)
+    return screen.state()
+  }
+  /** It has a key and nothing on it yet. */
+  const add = ({ name, model, size, turn, mac }: Record<string, unknown>) => inTurn(async () => {
+    need(typeof name === 'string' && name.trim(), '"name" must be a text.')
+    const text = await readFile(file, 'utf8')
+    const taken = [...read(text).screens.map((one) => one.id), 'pretend']
+    const start = idFrom(String(name)) || 'screen'
+    const id = [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))!
+    const next = addScreen(text, { id, name: String(name).trim(), key: randomBytes(32).toString('hex'), model, size, turn, mac })
+    const screen = nextIn(next, id)!
+    await replace(file, next)
+    put(screen)
+    return stateOf(id)
+  })
+  const removeOne = (id: string) => inTurn(async () => {
+    const text = await readFile(file, 'utf8')
+    need(read(text).screens.some((one) => one.id === id), `There is no screen "${id}" in the settings.`)
+    await replace(file, removeScreen(text, id))
+    await rm(cableFileOf(file, id), { force: true })
+    take(id)
+    return { id }
+  })
+  /** Writes down what a reTerminal has to know, and says how to put that and our firmware on it. */
+  const prepareCable = async (id: string, { wifi, password }: Record<string, unknown>) => {
+    const screen = read(await readFile(file, 'utf8')).screens.find((one) => one.id === id)
+    need(screen?.model === 'reterminal-e1003', 'Only a reTerminal E1003 gets our firmware.')
+    const isLine = (value: unknown, least: number, most: number) => typeof value === 'string' && !/[\r\n]/.test(value) && Buffer.byteLength(value) >= least && Buffer.byteLength(value) <= most
+    need(isLine(wifi, 1, 32), 'The name of a Wi-Fi has 1 to 32 letters.')
+    need(isLine(password, 8, 63), 'The password of a Wi-Fi has 8 to 63 letters.')
+    const path = cableFileOf(file, id)
+    await replace(path, [`wifi=${wifi}`, `password=${password}`, `server=${near().address}`, `id=${id}`, `key=${screen!.key.toString('hex')}`, ''].join('\n'), 0o600)
+    const quoted = [FIRMWARE, path].map((one) => `'${one.replaceAll("'", `'\\''`)}'`)
+    return { command: `cd ${quoted[0]} && ./settings ${quoted[1]} && rm ${quoted[1]} && BOOTLOADER=bootloader.bin ./run screen` }
+  }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
   const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
@@ -128,8 +205,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
     if (dashboard) await store.read(dashboard)
     const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard })
-    const settings = read(text)
-    const next = [...settings.screens, settings.pretend].find((one) => one?.id === id)
+    const next = nextIn(text, id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
     await replace(file, text)
@@ -154,6 +230,29 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (version !== base) for (const screen of screens) if (screen.state().dashboard === id) screen.reload()
     return { version }
   }
+
+  /** The newest version that a person can give to a screen. */
+  const newestFirmware = async () => {
+    try {
+      const { version } = readRelease(await readFile(releaseFileOf(file)))
+      return version
+    } catch {
+      return null
+    }
+  }
+
+  /** Every screen that shows this dashboard keeps the version that it has. */
+  const keepFor = (id: string) => screens.filter((one) => one.state().dashboard === id).map((one) => one.id)
+  const startFrom = async (example: string) => {
+    const known = (await listExamples()).find((one) => one.id === example)
+    if (!known) throw new Error(`There is no example "${example}".`)
+    const taken = (await store.list()).map(({ id }) => id)
+    const id = [example, ...taken.map((_, i) => `${example}-${i + 2}`)].find((one) => !taken.includes(one))!
+    return { id, version: await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about }) }
+  }
+  /** With `keep`, screens go on with what they have until someone shows them the newest. */
+  const goBack = async (id: string, { version, to, keep }: Record<string, unknown>) =>
+    (keep ? { version: await store.goBack(id, version, to, { keepFor: keepFor(id) }) } : saved(id, version, store.goBack(id, version, to)))
 
   const changeOwned = (change: Parameters<typeof changeHome>[1], changed?: string) => inTurn(async () => {
     const text = changeHome(await readFile(file, 'utf8'), change)
@@ -213,7 +312,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   /** Never the id of an app in the catalog that is not connected: a dashboard would take it for that app. */
   const freeName = (wish: string, app?: App | null) => {
-    const start = wish.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 28) || 'app'
+    const start = idFrom(wish) || 'app'
     const taken = [...apps().flatMap(({ id, name }) => [id, name]), ...catalog.map(({ id }) => id).filter((id) => id !== app?.id)]
     return [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))!
   }
@@ -303,6 +402,40 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return needsOf(id, needs)
   }
 
+  /** What each need of a dashboard could get, from everything that is connected. */
+  const offersFor = async (id: string) => {
+    const { needs } = await store.read(id)
+    const names = [...owned().things.connections].filter(([, { source }]) => SOURCES.includes(source)).map(([name]) => name)
+    const all = (await Promise.all(names.map((from) => home.offer(from).then((offers) => offers.map((one) => ({ ...one, from })), () => [])))).flat()
+    return Object.fromEntries(Object.entries(needs).map(([name, { kind }]) => [name, all.filter((one) => one.kind === kind).map(({ id, from, label }) => ({ id, from, label }))]))
+  }
+  /** Gives a need what the person chose, with all that it asks for. The key of the app says what is allowed. */
+  const giveNeed = async (id: string, { need: name, from, thing }: Record<string, unknown>) => {
+    const { needs } = await store.read(id)
+    const wish = typeof name === 'string' && Object.hasOwn(needs, name) ? needs[name] : null
+    if (!wish) throw new Error(`"${id}" has no need "${name}".`)
+    const offer = (await offered(String(from))).find((one) => one.id === thing)
+    if (offer?.kind !== wish.kind) throw new Error(`"${from}" does not offer this.`)
+    await changeOwned((settings) => {
+      const known = Object.keys(settings.things).find((one) => settings.things[one].from === from && settings.things[one].id === thing)
+      const taken = Object.keys(settings.things)
+      const own = known ?? [name as string, ...taken.map((_, i) => `${name}-${i + 2}`)].find((one) => !taken.includes(one))!
+      const can = [...new Set([...(settings.things[own]?.can ?? []), ...wish.can])]
+      return {
+        things: { ...settings.things, [own]: { from, id: thing, can } },
+        dashboards: { ...settings.dashboards, [id]: { ...settings.dashboards[id], [name as string]: { thing: own, can: wish.can } } },
+        ...(wish.can.length ? { mayChange: true } : {}),
+      }
+    })
+    return needsOf(id, needs)
+  }
+
+  const startPreview = ({ dashboard, example, version, ...size }: Record<string, unknown>) => {
+    const what = example ? `_example.${example}` : version ? `${version}.${dashboard}` : String(dashboard)
+    need(/^([a-z0-9_-]+\.)?[a-z0-9-]+$/.test(what), 'Say which "dashboard" or "example" to open.')
+    return { id: previews.start(what, panelIn(new URLSearchParams(size as Record<string, string>))) }
+  }
+
   const messagesOf = (id: string, can: readonly string[]) => {
     const waiting = can.filter((what) => !owned().mail.get(id)?.includes(what))
     return { can, problem: waiting.length ? `Waits for you to allow: ${waiting.join(', ')}.` : null }
@@ -319,10 +452,25 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/cable|\/offers|\/need)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
-    if (route === 'POST screens/id') return change(id, parse(body))
+    if (route === 'POST screens') return add(parse(body))
+    if (route === 'POST screens/id') return changeAll(id, parse(body))
+    if (route === 'DELETE screens/id') return removeOne(id)
+    if (route === 'POST screens/id/invite') return { address: invite(stateOf(id).id) }
+    if (route === 'POST screens/id/cable') return prepareCable(id, parse(body))
+    if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware }))
+    if (route === 'GET examples') return listExamples()
+    if (route === 'GET work') return work.state()
+    if (route === 'POST work') return work.ask(parse(body))
+    if (route === 'DELETE work/id') return { stopped: work.stop(id) ?? id }
+    if (route === 'POST previews') return startPreview(parse(body))
+    if (route === 'POST previews/id') return { touched: previews.touch(id, parse(body)) ?? id }
+    if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
+    if (route === 'POST dashboards') return startFrom(String(parse(body).example))
+    if (route === 'GET dashboards/id/offers') return offersFor(id)
+    if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
     if (route === 'POST screens/id/update') return startUpdate(id)
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
@@ -339,9 +487,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'POST things') return allow(parse(body))
     if (route === 'POST things/id') return saveThing(id, parse(body))
     if (route === 'DELETE things/id') return removeThing(id)
-    const { version, files, to } = method === 'POST' ? parse(body) : {}
+    if (route === 'POST dashboards/id/back') return goBack(id, parse(body))
+    const { version, files } = method === 'POST' ? parse(body) : {}
     if (route === 'POST dashboards/id') return saved(id, version, store.save(id, version, readChanges(files)))
-    if (route === 'POST dashboards/id/back') return saved(id, version, store.goBack(id, version, to))
     return undefined
   }
 

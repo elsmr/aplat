@@ -141,3 +141,17 @@ test('a turned page is turned clockwise', () => {
     assert.equal(pixels.reduce((sum, byte) => sum + [6, 4, 2, 0].filter((by) => (byte >> by & 3) !== 3).length, 0), 2)
   }
 })
+
+test('a browser gets to its picture with a short address, and a device that nobody knows is remembered', async (t) => {
+  const { pictures, get } = await open(t, { mac: null })
+  const path = pictures.invite('hall')
+  assert.equal(pictures.invite('hall'), path)
+  const answer = await get(path.toUpperCase())
+  assert.deepEqual([answer.status, answer.headers.get('content-type'), new URL(answer.url).pathname], [200, 'image/png', '/screens/hall/picture.png'])
+  assert.equal((await get('/aaaaaa')).status, 404)
+  await get('/api/setup', { ID: MAC })
+  await get('/api/setup', { ID: 'nonsense' })
+  assert.deepEqual(pictures.strangers(), [MAC])
+  pictures.take('hall')
+  assert.equal((await get(path)).status, 404)
+})
