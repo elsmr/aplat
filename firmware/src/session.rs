@@ -35,6 +35,7 @@ use protocol::{
 use crate::{
     alone::{Keeper, Time},
     page::{Frame, Order, Ticket},
+    speaker::SPEAKER,
     update::{self, Updates},
     wifi,
 };
@@ -467,6 +468,10 @@ async fn receive(
             FromServer::Part { at, data } => updates.borrow_mut().take(at, data),
             message @ (FromServer::Area(_) | FromServer::Show { .. } | FromServer::ReadBack(_)) => {
                 pass_on(message, *keeper.lock().await, connection).await?;
+                None
+            }
+            message @ (FromServer::Click(_) | FromServer::Sound(_)) => {
+                SPEAKER.hear(message);
                 None
             }
             message => {

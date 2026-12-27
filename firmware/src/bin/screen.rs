@@ -11,16 +11,18 @@ use core::{
 use e1003::{
     alone::{Keeper, Left, Time},
     board::{self, Board, COMMAND_CLOCK, Clock, Controls, Result, Thermometer, bus, still_alive},
+    buzzer::Buzzer,
     charger::{self, Meter},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
+    speaker::SPEAKER,
     touch::Touch,
     trial::Trial,
     update::{self, Updates},
     wifi,
 };
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either3, select, select_array, select3};
+use embassy_futures::select::{Either, Either3, select, select_array, select3};
 use embassy_sync::{
     blocking_mutex::Mutex,
     blocking_mutex::raw::CriticalSectionRawMutex,
@@ -43,8 +45,8 @@ use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
 use protocol::{
-    Battery, Gauge, Hand, Level, MAX_SETTINGS, Power, Settings, ToServer, Trouble, may_start,
-    notice, pause_after,
+    Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, Power, Settings, Taps, ToServer, Trouble,
+    may_start, notice, pause_after,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -83,6 +85,7 @@ static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
 static TIME: Time = Time::new();
 static LEFT: Left = Mutex::new(Cell::new(Level::Fine));
+static HAS_SERVER: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static IS_EMPTY: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// The panel has no voltage any more.
 static IS_OFF: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -157,7 +160,8 @@ async fn main(spawner: Spawner) -> ! {
         touch,
     } = controls;
     spawner.spawn(watch_buttons([left, right, green], timers.wdt).expect("started once"));
-    spawner.spawn(watch_temperature(radio.thermometer).expect("started once"));
+    spawner.spawn(watch_air(radio.thermometer).expect("started once"));
+    spawner.spawn(play(radio.buzzer).expect("started once"));
     if let Some(touch) = touch {
         spawner.spawn(watch_touch(touch).expect("started once"));
     }
@@ -234,9 +238,11 @@ async fn stay_connected(
         }
         .run(buffers, async || {
             failures = 0;
+            HAS_SERVER.signal(());
             NEWS.send(News::Connected).await;
         })
         .await;
+        SPEAKER.lose_server();
         warn!("no connection: {lost:?}");
         if lost == Lost::Replaced {
             start_new_version();
@@ -354,6 +360,13 @@ async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
 #[embassy_executor::task]
 async fn watch_touch(mut touch: Touch) {
     let (mut count, mut reported) = (0, Instant::now());
+    let mut taps = Taps::default();
+    let mut push = |hand| {
+        if taps.hear(hand, Instant::now().as_millis()) {
+            SPEAKER.tap();
+        }
+        FINGERS.push(hand);
+    };
     loop {
         let quiet = if count == 0 {
             SIGN_OF_LIFE
@@ -366,11 +379,11 @@ async fn watch_touch(mut touch: Touch) {
                 NEWS.try_send(News::Touched).unwrap_or(());
             }
             (count, reported) = (hand.count(), Instant::now());
-            FINGERS.push(hand);
+            push(hand);
         } else if count > 0 && reported.elapsed() >= LONGEST_TOUCH_SILENCE {
             warn!("touch: no report, so {count} fingers count as lifted");
             count = 0;
-            FINGERS.push(Hand::NONE);
+            push(Hand::NONE);
         }
     }
 }
@@ -407,15 +420,30 @@ async fn watch_buttons(mut buttons: [Input<'static>; 3], mut watchdog: Wdt<TIMG0
 }
 
 #[embassy_executor::task]
-async fn watch_temperature(thermometer: Thermometer) {
+async fn watch_air(thermometer: Thermometer) {
+    let mut told = None;
     loop {
-        Timer::after(TEMPERATURE_EVERY).await;
+        let pause = Timer::after(TEMPERATURE_EVERY);
+        if let Either::First(()) = select(HAS_SERVER.wait(), pause).await {
+            told = None;
+        }
         thermometer.ask();
         Timer::after_millis(Thermometer::TAKES_MS.into()).await;
-        let celsius = thermometer.answer();
+        let air = thermometer.answer();
+        let celsius = air.map(Air::celsius);
         TIME.set_celsius(celsius);
         NEWS.send(News::Temperature(celsius)).await;
+        if let Some(air) = air.filter(|air| air.is_news(told))
+            && report(ToServer::Air(air))
+        {
+            told = Some(air);
+        }
     }
+}
+
+#[embassy_executor::task]
+async fn play(buzzer: Buzzer) {
+    SPEAKER.play(buzzer).await
 }
 
 #[embassy_executor::task]
@@ -445,6 +473,7 @@ async fn watch_battery(mut meter: Option<Meter>) {
         let Some(power) = power.filter(|_| is_sure) else {
             continue;
         };
+        SPEAKER.set_cable(power != Power::Battery);
         if told.is_some_and(|(last, at): (Power, Instant)| {
             last == power && at.elapsed() < BATTERY_EVERY
         }) {

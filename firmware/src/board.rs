@@ -25,9 +25,13 @@ use it8951::{Controller, SpiLink};
 use log::LevelFilter;
 use static_cell::StaticCell;
 
-use protocol::alone::{Moment, from_chip, to_chip};
+use protocol::{
+    Air,
+    alone::{Moment, from_chip, to_chip},
+};
 
 use crate::{
+    buzzer::Buzzer,
     charger::Meter,
     touch::{self, Touch},
     trace::Recorder,
@@ -89,10 +93,11 @@ pub struct Radio {
     pub meter: Option<Meter>,
     pub thermometer: Thermometer,
     pub clock: Clock,
+    pub buzzer: Buzzer,
     pub bus: &'static Bus,
 }
 
-/// The SHT40 in the case, so it can be warmer than the glass.
+/// The SHT40 in the case, for temperature and humidity. It can be warmer than the glass.
 ///
 /// It is at the place where the example of Seeed for this device reads it:
 /// <https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D/blob/8c8cd7ed3df6bc451c52f62aae5ced0b46cdf4a8/examples/base/SHT4x_Sensor/SHT4x_Sensor.ino>.
@@ -109,8 +114,8 @@ pub struct Power {
     controller: Output<'static>,
     reset: Output<'static>,
     _sd_card_cs: Output<'static>,
-    /// The switches of the microphone, the SD card and the buzzer, all off.
-    _unused: [Output<'static>; 3],
+    /// The switches of the microphone and the SD card, both off.
+    _unused: [Output<'static>; 2],
 }
 
 impl Board {
@@ -169,10 +174,9 @@ impl Board {
                 _unused: [
                     output(peripherals.GPIO38, Level::Low),
                     output(peripherals.GPIO39, Level::Low),
-                    output(peripherals.GPIO45, Level::Low),
                 ],
             },
-            celsius: thermometer.measure(),
+            celsius: thermometer.measure().map(Air::celsius),
         };
         let radio = Radio {
             wifi: peripherals.WIFI,
@@ -189,6 +193,7 @@ impl Board {
             .ok(),
             thermometer,
             clock: Clock(i2c),
+            buzzer: Buzzer::new(peripherals.RMT, peripherals.RMT_CH0, peripherals.GPIO45),
             bus: i2c,
         };
         (board, controls, radio)
@@ -238,34 +243,19 @@ impl Thermometer {
         let _ = self.0.borrow_mut().write(THERMOMETER, &[MEASURE]);
     }
 
-    /// Returns °C, once and `TAKES_MS` after it was asked, or nothing if the thermometer fails.
-    pub fn answer(&self) -> Option<f32> {
-        let mut answer = [0; 3];
+    /// Returns the air, once and `TAKES_MS` after it was asked, or nothing if the thermometer fails.
+    pub fn answer(&self) -> Option<Air> {
+        let mut answer = [0; 6];
         self.0.borrow_mut().read(THERMOMETER, &mut answer).ok()?;
-        let [high, low, check] = answer;
-        (checksum([high, low]) == check)
-            .then(|| f32::from(u16::from_be_bytes([high, low])) * 175.0 / 65535.0 - 45.0)
+        Air::of_sensor(answer)
     }
 
-    fn measure(&self) -> Option<f32> {
+    fn measure(&self) -> Option<Air> {
         self.ask();
         Delay::new().delay_millis(Self::TAKES_MS);
         self.answer()
     }
 }
-
-const fn checksum([high, low]: [u8; 2]) -> u8 {
-    let mut rest = u16::from_be_bytes([high ^ 0xFF, low]);
-    let mut bit = 0;
-    while bit < u16::BITS {
-        rest = rest << 1 ^ if rest >> 15 == 1 { 0x3100 } else { 0 };
-        bit += 1;
-    }
-    (rest >> 8) as u8
-}
-
-/// The example in the datasheet of the SHT40.
-const _: () = assert!(checksum([0xBE, 0xEF]) == 0x92);
 
 /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
 pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
