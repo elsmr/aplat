@@ -20,7 +20,7 @@ import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
-import { isDashboard } from './dashboards/dashboard.ts'
+import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
@@ -656,7 +656,12 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       if (isDashboard(dashboard) && !rest.length && isLocal(request, port, [hostOf(name)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
-        const found = isRefused ? null : await readKit(path) ?? await (on ? store.on(on) : sharing.has(dashboard) ? sharing : store).file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
+        const from = on ? store.on(on) : sharing.has(dashboard) ? sharing : store
+        const choices = async () => {
+          const chosen = await from.file(dashboard, path)
+          return { type: 'application/json', bytes: Buffer.from(JSON.stringify(choicesFor((await from.read(dashboard)).choices, chosen?.bytes.toString() ?? null))) }
+        }
+        const found = isRefused ? null : path === 'choices.json' ? await choices() : await readKit(path) ?? await from.file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
       }
       if (isLocal(request, port, [hostOf(COVER)])) {

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { readChanges, readChosen, readDashboard, usualOf } from '../src/dashboards/dashboard.ts'
+import { choicesFor, readChanges, readChosen, readDashboard, usualOf } from '../src/dashboards/dashboard.ts'
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
@@ -191,4 +191,11 @@ test('a dashboard says what someone chooses, and only that can be chosen', () =>
   assert.deepEqual(readChosen(choices, chosen), chosen)
   for (const wrong of [{ hours: 'noon' }, { photos: ['../a.jpg'] }, { stop: '' }, { people: ada }, { people: [] }, { bins: [ada] }, { bins: 'x' }, { toString: 'x' }, []]) assert.throws(() => readChosen(choices, wrong), JSON.stringify(wrong))
   for (const wrong of [{ ask: 'x' }, { of: ['a', 'b'] }, { ask: 'x', of: ['a'] }, { ask: 'x', files: 'any' }, { ask: 'x', from: ['ha', 'states'] }, { ask: 'x', of: ['a', 'b'], files: 'image' }]) assert.throws(() => readDashboard(json({ choices: { wrong } })), JSON.stringify(wrong))
+})
+
+test('a page gets what was chosen, and the usual for what was not or does not fit any more', () => {
+  const { choices } = readDashboard(JSON.stringify({ name: 'Time', choices: { hours: { ask: 'Time', of: ['24 hours', '12 hours'] }, photos: { ask: 'Pictures', files: 'image' } } }))
+  assert.deepEqual(choicesFor(choices, null), { hours: '24 hours', photos: [] })
+  assert.deepEqual(choicesFor(choices, '{ "hours": "12 hours", "photos": "../x", "old": 1 }'), { hours: '12 hours', photos: [] })
+  assert.deepEqual(choicesFor(choices, 'not json'), { hours: '24 hours', photos: [] })
 })
