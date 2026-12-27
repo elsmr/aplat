@@ -236,8 +236,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   /** Pages to keep that were drawn, the newest last. */
   let kept: readonly { dashboard: string | null, address: string, page: Packed | null, at: number }[] = []
   let drift: Drift | null = null
-  const boxesOnly = (picture: Picture, from: Picture) => (keeper.running()?.boxes ?? []).reduce((result, box) => paste(glass, result, box, cutOut(glass, from, box)), picture)
-  /** Where the screen drew digits until now. They may be in a page that is only half there, so this waits until that is shown. */
+  const boxesOnly = (picture: Picture, from: Picture) => [...keeper.running()?.boxes ?? [], ...left].reduce((result, box) => paste(glass, result, box, cutOut(glass, from, box)), picture)
+  /** Where the screen drew digits until now, and still has them. They may be in a page that is only half there, so this waits until that is shown, or until a look at the chip is over. */
   let left: readonly Area[] = []
   /** While the screen draws the digits, their places count as empty. */
   const keeper = openKeeper(say, () => isStill(ink) && hand.is === 'up', (own) => {

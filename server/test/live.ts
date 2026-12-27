@@ -234,6 +234,17 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   assert.deepEqual(await inPage('heard'), [{ power: 'charging', percent: 85 }], 'only a change reaches the page')
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
+  const isTopWhite = async () => {
+    const sent = nativeImage.createFromBuffer(Buffer.from(await (await fetch(`http://127.0.0.1:${PORT}/screens/right/sent.png`)).arrayBuffer()))
+    return pasteColours(PANEL, blank(PANEL), WHOLE, sent.toBitmap()).subarray(0, WIDTH / 8 * 90).every((byte) => byte === 0xff)
+  }
+  await inPage(`document.body.style.padding = '200px'; 0`)
+  await knock('right', key, {}, 1500, 0, [], { speaks: 4, says: [[12, 1, 122, 13]] })
+  assert.equal(await isTopWhite(), false, 'a low battery is said at the top')
+  await inPage(`aplat.status.listen(() => document.body.append(' and how it is')); 0`)
+  await knock('right', key, {}, 1500, 0, [], { speaks: 4, says: [[12, 1, 122, 13]] })
+  assert.equal(await isTopWhite(), true, 'but not over a page that shows how the screen is')
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
   const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
   assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49, isRoom: true }, 1.5, 0])

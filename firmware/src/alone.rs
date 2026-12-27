@@ -35,6 +35,7 @@ const LOOK_AT_CLOCK: Duration = Duration::from_secs(3600);
 /// Between looks for the moment at which the clock chip turns to another second.
 const LOOK_FOR_TURN: Duration = Duration::from_millis(5);
 const LONGEST_SECOND: Duration = Duration::from_millis(1100);
+const MOST_LOOKS: usize = 5;
 
 /// The time that the screen shows. The clock chip leads: the ESP32 only counts on between two looks
 /// at it, and the server only sets it when it is wrong.
@@ -70,10 +71,13 @@ impl Time {
     pub async fn follow(&self, chip: Clock, report: impl Fn(ToServer<'static>)) -> ! {
         loop {
             let look = async {
-                let turn = with_timeout(LONGEST_SECOND, next_turn(&chip)).await;
-                if let Ok(Some((turned, moment))) = turn {
-                    self.ticking
-                        .lock(|ticking| ticking.turn(moment, turned.as_millis()));
+                for _ in 0..MOST_LOOKS {
+                    let turn = with_timeout(LONGEST_SECOND, next_turn(&chip)).await;
+                    if let Ok(Some((looks, moment))) = turn
+                        && self.ticking.lock(|ticking| ticking.turn(moment, looks))
+                    {
+                        break;
+                    }
                 }
                 if let Some(told) = self.tell() {
                     info!("{told:?}");
@@ -106,16 +110,19 @@ impl Default for Time {
     }
 }
 
-/// Waits until the chip turns to another second. Returns when that was, and to which.
-async fn next_turn(chip: &Clock) -> Option<(Instant, Moment)> {
+/// Waits until the chip turns to another second. Returns when it was looked at just before and
+/// after that, in milliseconds since the start, and to which it turned.
+async fn next_turn(chip: &Clock) -> Option<([u64; 2], Moment)> {
+    let mut looked = Instant::now().as_millis();
     let before = chip.read()?;
     loop {
         Timer::after(LOOK_FOR_TURN).await;
-        let now = Instant::now();
+        let now = Instant::now().as_millis();
         let moment = chip.read()?;
         if moment != before {
-            return Some((now, moment));
+            return Some(([looked, now], moment));
         }
+        looked = now;
     }
 }
 
