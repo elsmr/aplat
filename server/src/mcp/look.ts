@@ -7,7 +7,7 @@ import type { Panel } from '../panels/panel.ts'
 import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
 import type { Way } from '../rehearse/ways.ts'
 import { png } from '../png.ts'
-import { inShades } from '../screens/picture.ts'
+import { EMPTY, inShades, isEmpty } from '../screens/picture.ts'
 import { measure } from './measure.js'
 
 /** Never live: whoever only looks changes nothing. */
@@ -63,7 +63,7 @@ export const openLook = (open: Open): Look => {
         madeUp: page.trial()?.madeUp() ?? [],
         problems: [
           ...[...errors].map((error) => `Error in the page: ${error}`),
-          ...(pixels.every((byte) => byte === pixels[0]) ? ['The page is empty.'] : []),
+          ...(isEmpty(pixels) ? [EMPTY] : []),
           ...wordsFor(panel, found),
           ...(isRestless ? ['The page never comes to rest. No movement and no seconds: change something only when it is different.'] : []),
         ],

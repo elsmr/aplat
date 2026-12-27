@@ -83,7 +83,9 @@ Open `http://<this computer>:4180` there and ask for a code. It is in the log an
 - In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
 - A dashboard can say how things are, as a phone does in its corner: `aplat.status.listen(({ since, wifi, apps }) => ...)`. `since` is when the screen connected, `wifi` is `{ bars, name }` with 1 to 4 bars and the name when the screen tells it, or null, and `apps` are those that this dashboard uses: `[{ name, isAway, awaySince, things }]`, with the names of their things on this page. `aplat.clean()` lets the whole screen flash once, against traces, at most every ten seconds.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
-- After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
+- When a screen gets another dashboard, the old picture stays until the new page has drawn its first things. After a save the old page itself goes on until then.
+- **A new version that does not work never takes the place of one that does.** It does not work when it has an error that nobody caught before it is shown (about a second), or when it is still empty (one colour) after ten seconds. Then the last version that drew something stays, also after a restart of the server, with "The new version does not work" at the top of a large screen. `troubles` of the screen and `trouble` of the dashboard say what is wrong with file and line, and so does the log. The new version is tried again as soon as a file changes, also by hand, and every five minutes.
+- An empty page that waits for an app or a thing is not broken: the old page stays until it draws. An error later on is only in the log, unless it leaves the page empty: then the last picture stays and the page opens again. When there is no older version, one with an error is shown all the same if it draws something.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 
 ## Dashboards
@@ -110,15 +112,15 @@ These commands work on the computer that runs the server, and in a browser that 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself. Also `click` and `tooWarm`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, and `trouble` when a screen shows it and it does not work |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
 
-What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
+What you change in the folder yourself is kept as a version of its own at the next save, when the versions are listed or when a screen opens it. A screen opens it after a save, when you choose the dashboard for it again after a problem, and by itself only while the version before does not work.
 
 ### Several dashboards
 
@@ -136,7 +138,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
-- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
 - What one can touch may have `data-fails="Cooking did not start"`: what the screen has to say there when someone touches it without the server. The screen does not use it yet.
 - The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
 - After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
