@@ -108,7 +108,32 @@ const run = async () => {
   await use('show', { dashboard: 'washing', screen: 'hall' })
   for (let i = 0; i < 100 && !machine.machine.starts; i++) await wait(50)
   assert.equal(machine.machine.starts, 1)
+
+  const api = (path: string, body?: object) => fetch(`http://127.0.0.1:${port}/api/${path}`, body && { method: 'POST', body: JSON.stringify(body) })
+  const starts = async () => { await wait(1500); return machine.machine.starts }
+  const sent = (await use('share', { dashboard: 'washing' })).text
+  assert.match(sent, /no example answer for: "fail"/)
+  const washes = (await use('dashboards', { dashboard: 'washing' })).text.match(/[0-9a-f]{40}/)![0]
+  await use('write_dashboard', { dashboard: 'washing', version: washes, files: { 'dashboard.json': JSON.stringify({ name: 'Washing', uses: { [id]: ['get_washing', 'start_washing'] } }) } })
+  const shared = await use('share', { dashboard: 'washing' })
+  const asks = () => machine.heard.filter(({ method }) => method === 'tools/call').length
+  const before = asks()
+  const taken = await use('take_over', { file: shared.text.match(/is in (.*\.aplat)/)![1] })
+  assert.ok(!isBlack(taken) && taken.text.includes('Can change in'), taken.text)
+  assert.deepEqual([asks(), (await fetch(`http://127.0.0.1:${port}/shared/washing`)).status], [before, 400])
+  const waits = taken.text.match(/shared-[0-9a-f]+/)![0]
+  assert.match(await (await fetch(`http://127.0.0.1:${port}/shared/${waits}`)).text(), /If you say yes/)
+  assert.equal((await api(`shared/${waits}`, { name: 'theirs' })).status, 200)
+  assert.equal(await starts(), 0)
+  await use('show', { dashboard: 'theirs', screen: 'hall' })
+  assert.equal(await starts(), 1)
+  const [{ version: yes }] = await (await api('dashboards/theirs/versions')).json()
+  await api('dashboards/theirs', { version: yes, files: { 'dashboard.json': JSON.stringify({ name: 'Theirs', uses: { [id]: ['get_washing', 'start_washing', 'get_note'] } }), 'index.html': `<body><script>aplat.call('${id}', 'get_note', {}).catch(({ message }) => { document.body.textContent = message })</script>` } })
+  await isShown('may not use "get_note"')
+  assert.equal(machine.machine.note, null)
+  assert.match(await (await fetch(`http://127.0.0.1:${port}/shared/theirs`)).text(), /asks for more than before/)
   await machine.stop()
+  console.log('ok: a file from someone else asks nothing before a yes, and after it only what the yes was for')
   console.log('ok: a real screen is live')
 
   for (const screen of ['hall', 'bed']) await use('show', { dashboard: 'good', screen })

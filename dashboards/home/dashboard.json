@@ -1,5 +1,6 @@
 {
   "name": "Home",
+  "demo": "?demo",
   "alone": ["", "?page=Days", "?page=Food"],
   "messages": ["read", "seen"],
   "needs": {

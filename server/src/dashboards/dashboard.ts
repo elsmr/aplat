@@ -15,8 +15,8 @@ export type Choice = { ask: string } & (
 /** What was chosen, by the name of the choice. It is in choices.json. */
 export type Chosen = Readonly<Record<string, string | readonly string[] | Picked | readonly Picked[]>>
 
-/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses, `alone` the addresses of its pages that a screen keeps for when the server is away. */
-export type Dashboard = { name: string, about: string, choices: Readonly<Record<string, Choice>>, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[] }
+/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses, `alone` the addresses of its pages that a screen keeps for when the server is away. `block` is the file with the one part that other dashboards can use, then the page is only its example. `demo` is the address where a page that has `needs` shows a home that is made up. */
+export type Dashboard = { name: string, about: string, choices: Readonly<Record<string, Choice>>, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[], block: string | null, demo: string }
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
 
@@ -30,6 +30,7 @@ export const isDashboard = (name: unknown): name is string => typeof name === 's
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200
 const isPicked = (value: unknown): value is Picked => isObject(value) && isText(Object(value).id) && isText(Object(value).name)
+/** Never with a dot in front, or out of the folder. */
 const FILE = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/
 
 /** Why this cannot be chosen, null when it can. */
@@ -77,8 +78,10 @@ export const readChosen = (choices: Dashboard['choices'], given: unknown): Chose
   }))
 }
 
+const isPlace = (address: unknown) => typeof address === 'string' && /^(?!\/\/)[\w./?=&%+-]{0,200}$/.test(address)
+
 export const readDashboard = (text: string): Dashboard => {
-  const { name, about = '', choices = {}, needs = {}, uses = {}, messages = [], alone = [''] } = (() => {
+  const { name, about = '', choices = {}, needs = {}, uses = {}, messages = [], alone = [''], block = null, demo = '' } = (() => {
     try {
       return Object(JSON.parse(text))
     } catch {
@@ -91,11 +94,15 @@ export const readDashboard = (text: string): Dashboard => {
   need(isObject(choices), '"choices" in dashboard.json must be a list of names, each with an "ask".')
   need(isObject(needs), '"needs" in dashboard.json must be a list of names, each with a "kind".')
   need(Array.isArray(messages) && messages.every((what) => MAIL.includes(what)), `"messages" in dashboard.json must be a list with some of: ${MAIL.join(', ')}.`)
-  need(Array.isArray(alone) && alone.length <= 3 && alone.every((one) => typeof one === 'string' && /^(?!\/\/)[\w./?=&%+-]{0,200}$/.test(one)), '"alone" in dashboard.json must be a list of at most 3 addresses in this dashboard, like ["", "?page=week"].')
+  need(Array.isArray(alone) && alone.length <= 3 && alone.every(isPlace), '"alone" in dashboard.json must be a list of at most 3 addresses in this dashboard, like ["", "?page=week"].')
+  need(block === null || (isText(block) && FILE.test(block) && block.endsWith('.js')), '"block" in dashboard.json must be the name of a file of this dashboard, like "bus.js".')
+  need(isPlace(demo), '"demo" in dashboard.json must be an address in this dashboard, like "?demo".')
   return {
     name,
     about,
     alone: [...alone],
+    block,
+    demo,
     choices: Object.fromEntries(Object.entries(choices).map(([one, choice]) => [one, readChoice(one, choice)])),
     uses: uses as Dashboard['uses'],
     messages: [...messages],
