@@ -3,13 +3,14 @@
 
 use core::{
     array,
-    cell::RefCell,
+    cell::{Cell, RefCell},
+    future::pending,
     sync::atomic::{AtomicBool, Ordering},
 };
 
 use e1003::{
-    alone::Keeper,
-    board::{Board, COMMAND_CLOCK, Controls, Result, Thermometer, bus, still_alive},
+    alone::{Keeper, Left},
+    board::{self, Board, COMMAND_CLOCK, Controls, Result, Thermometer, bus, still_alive},
     charger::{self, Meter},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
@@ -21,8 +22,10 @@ use e1003::{
 use embassy_executor::Spawner;
 use embassy_futures::select::{Either3, select, select_array, select3};
 use embassy_sync::{
+    blocking_mutex::Mutex,
     blocking_mutex::raw::CriticalSectionRawMutex,
     channel,
+    signal::Signal,
     zerocopy_channel::{Channel, Receiver},
 };
 use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
@@ -40,7 +43,8 @@ use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
 use protocol::{
-    Battery, Hand, MAX_SETTINGS, Power, Settings, ToServer, Trouble, notice, pause_after,
+    Battery, Gauge, Hand, Level, MAX_SETTINGS, Power, Settings, ToServer, Trouble, may_start,
+    notice, pause_after,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -77,6 +81,10 @@ static IS_CHANGING: AtomicBool = AtomicBool::new(true);
 static EVENTS: Events = Events::new();
 static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
+static LEFT: Left = Mutex::new(Cell::new(Level::Fine));
+static IS_EMPTY: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+/// The panel has no voltage any more.
+static IS_OFF: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static NEWS: channel::Channel<CriticalSectionRawMutex, News, 4> = channel::Channel::new();
 
 /// What the display has to know apart from pictures.
@@ -88,6 +96,8 @@ enum News {
     Lost(Trouble),
     /// Of the room in °C, missing if it cannot be measured.
     Temperature(Option<f32>),
+    /// The device sleeps once the ink rests.
+    Sleep,
 }
 
 #[esp_hal::main]
@@ -104,8 +114,18 @@ async fn main(spawner: Spawner) -> ! {
                 peripherals.GPIO20.reborrow(),
             ))
         });
-    let (board, controls, radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
+    let has_battery = settings.map_or(true, |settings| settings.has_battery);
+    let (board, controls, mut radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
     info!("BOOT screen, version {}", update::VERSION);
+    let battery = radio
+        .meter
+        .as_mut()
+        .filter(|_| has_battery)
+        .and_then(Meter::battery);
+    if let Some(battery) = battery.filter(|&battery| !may_start(battery, board::has_slept())) {
+        warn!("{battery:?} is empty");
+        board::sleep(radio.bus);
+    }
     match charger {
         None => {}
         Some(Ok(state)) if state.is_right() => info!("charger off, 1000 mA from USB: {state:02x?}"),
@@ -141,23 +161,32 @@ async fn main(spawner: Spawner) -> ! {
         spawner.spawn(watch_touch(touch).expect("started once"));
     }
 
-    match settings {
-        Ok(settings) => {
-            let meter = radio.meter.filter(|_| settings.has_battery);
-            if meter.is_some() || !settings.has_battery {
-                spawner.spawn(watch_battery(meter).expect("started once"));
-            }
-            let stack = wifi::join(spawner, radio.wifi, &settings);
-            let updates = Updates::new(trial, radio.flash);
-            let keeper = Keeper::new(frames, radio.clock, &EVENTS, &FINGERS);
-            stay_connected(stack, &settings, keeper, updates).await
-        }
-        Err(name) => {
-            warn!("setting {name} is missing or wrong");
-            NEWS.send(News::Lost(Trouble::NoSettings)).await;
-            forget_events().await
-        }
+    let meter = radio.meter.filter(|_| has_battery);
+    if meter.is_some() || !has_battery {
+        spawner.spawn(watch_battery(meter).expect("started once"));
     }
+    let mut keeper = Keeper::new(frames, radio.clock, &EVENTS, &FINGERS, &LEFT);
+    let work = async {
+        match settings {
+            Ok(settings) => {
+                let stack = wifi::join(spawner, radio.wifi, &settings);
+                let updates = Updates::new(trial, radio.flash);
+                stay_connected(stack, &settings, &mut keeper, updates).await
+            }
+            Err(name) => {
+                warn!("setting {name} is missing or wrong");
+                NEWS.send(News::Lost(Trouble::NoSettings)).await;
+                forget_events().await
+            }
+        }
+    };
+    select(work, IS_EMPTY.wait()).await;
+    warn!("the battery is empty");
+    keeper.lose();
+    keeper.draw().await;
+    NEWS.send(News::Sleep).await;
+    IS_OFF.wait().await;
+    board::sleep(radio.bus)
 }
 
 fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
@@ -173,7 +202,7 @@ fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
 async fn stay_connected(
     stack: embassy_net::Stack<'static>,
     settings: &Settings<'_>,
-    mut keeper: Keeper,
+    keeper: &mut Keeper,
     updates: Updates,
 ) -> ! {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
@@ -186,7 +215,7 @@ async fn stay_connected(
             session: &mut session,
             stack,
             settings,
-            keeper: &mut keeper,
+            keeper,
             events: &EVENTS,
             fingers: &FINGERS,
             copied: &COPIED,
@@ -239,8 +268,14 @@ async fn try_to_show(
         _ => Trouble::NoServer,
     });
     let mut since = Instant::now();
+    let mut must_sleep = false;
     loop {
         still_alive();
+        if must_sleep && !page.is_changing() {
+            page.stop()?;
+            IS_OFF.signal(());
+            return pending().await;
+        }
         for ticket in page.advance()?.into_iter().flatten() {
             EVENTS.send(Event::Done(ticket)).await;
         }
@@ -260,6 +295,7 @@ async fn try_to_show(
             Either3::First(_) => Timer::at(look).await,
             Either3::Second(News::Touched) => page.wake()?,
             Either3::Second(News::Temperature(celsius)) => page.set_temperature(celsius),
+            Either3::Second(News::Sleep) => must_sleep = true,
             Either3::Second(News::Connected) => trouble = None,
             Either3::Second(News::Lost(now)) => {
                 if trouble.is_none() {
@@ -374,6 +410,7 @@ async fn watch_temperature(thermometer: Thermometer) {
 async fn watch_battery(mut meter: Option<Meter>) {
     let mut looks = Ticker::every(POWER_PAUSE);
     let (mut seen, mut told, mut millivolts) = (None, None, None);
+    let mut gauge = Gauge::default();
     loop {
         looks.next().await;
         let registers = meter.as_ref().and_then(|meter| meter.charger().ok());
@@ -409,6 +446,11 @@ async fn watch_battery(mut meter: Option<Meter>) {
         if report(ToServer::Battery(battery)) {
             info!("{battery:?}, charger {registers:02x?}");
             told = Some((power, Instant::now()));
+            let left = gauge.hear(battery);
+            LEFT.lock(|level| level.set(left));
+            if left == Level::Empty {
+                IS_EMPTY.signal(());
+            }
         }
     }
 }

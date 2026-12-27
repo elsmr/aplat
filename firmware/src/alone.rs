@@ -1,9 +1,10 @@
 //! Lets the screen go on by itself while there is no connection. What it shows then is up to
 //! `protocol::alone`.
 
-use core::pin::pin;
+use core::{cell::Cell, pin::pin};
 
 use embassy_futures::select::{Either4, select4};
+use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 use embassy_time::{Duration, Instant, Timer};
 use esp_bootloader_esp_idf::partitions::{
     DataPartitionSubType, PARTITION_TABLE_MAX_LEN, PartitionEntry, PartitionType,
@@ -12,7 +13,7 @@ use esp_bootloader_esp_idf::partitions::{
 use esp_hal::{flash::Flash as Chip, peripherals::FLASH};
 use log::{info, warn};
 use protocol::{
-    FromServer, ToServer,
+    FromServer, Level, ToServer,
     alone::{Action, Alone, Flash, Glass, Moment, Now, Order as Next, SECTOR, Shelf},
 };
 use static_cell::StaticCell;
@@ -22,6 +23,9 @@ use crate::{
     page::Order,
     session::{Event, Events, Fingers, Frames},
 };
+
+/// How much is left of the battery.
+pub type Left = Mutex<CriticalSectionRawMutex, Cell<Level>>;
 
 /// The partition for pages.
 struct Pages {
@@ -50,7 +54,10 @@ impl Flash for Pages {
 
     fn read(&mut self, at: u32, bytes: &mut [u8]) -> Option<()> {
         let mut chip = Chip::new(self.flash.reborrow(), Default::default()).ok()?;
-        self.place.as_auto_flash_region(&mut chip).read(at, bytes).ok()
+        self.place
+            .as_auto_flash_region(&mut chip)
+            .read(at, bytes)
+            .ok()
     }
 
     fn erase(&mut self, at: u32) -> Option<()> {
@@ -61,7 +68,10 @@ impl Flash for Pages {
 
     fn write(&mut self, at: u32, bytes: &[u8]) -> Option<()> {
         let mut chip = Chip::new(self.flash.reborrow(), Default::default()).ok()?;
-        self.place.as_auto_flash_region(&mut chip).write(at, bytes).ok()
+        self.place
+            .as_auto_flash_region(&mut chip)
+            .write(at, bytes)
+            .ok()
     }
 }
 
@@ -74,6 +84,7 @@ pub struct Keeper {
     set: Option<(Instant, Moment)>,
     events: &'static Events,
     fingers: &'static Fingers,
+    left: &'static Left,
 }
 
 impl Keeper {
@@ -82,6 +93,7 @@ impl Keeper {
         chip: Clock,
         events: &'static Events,
         fingers: &'static Fingers,
+        left: &'static Left,
     ) -> Self {
         static ALONE: StaticCell<Alone<Pages>> = StaticCell::new();
         let started = Instant::now();
@@ -99,6 +111,7 @@ impl Keeper {
             set: moment.map(|moment| (Instant::now(), moment)),
             events,
             fingers,
+            left,
         }
     }
 
@@ -151,12 +164,12 @@ impl Keeper {
         answer
     }
 
-    async fn draw(&mut self) {
+    /// Gives the display all that is due.
+    pub async fn draw(&mut self) {
         loop {
             let mut frame = self.frames.send().await;
-            let up = Instant::now();
-            let Some(Next { action, area }) = self.alone.next(now(self.set, up), &mut frame.bits)
-            else {
+            let now = now(self.set, self.left);
+            let Some(Next { action, area }) = self.alone.next(now, &mut frame.bits) else {
                 return;
             };
             frame.order = match action {
@@ -171,7 +184,7 @@ impl Keeper {
     }
 
     fn now(&self) -> Now {
-        now(self.set, Instant::now())
+        now(self.set, self.left)
     }
 
     /// Returns when the next second begins that changes something.
@@ -183,8 +196,10 @@ impl Keeper {
     }
 }
 
-fn now(set: Option<(Instant, Moment)>, up: Instant) -> Now {
+fn now(set: Option<(Instant, Moment)>, left: &Left) -> Now {
+    let up = Instant::now();
     Now {
+        battery: left.lock(|level| level.get()),
         up: up.as_secs(),
         moment: set.map(|(since, moment)| moment + (up - since).as_secs() as u32),
     }

@@ -21,15 +21,15 @@ use shelf::Step;
 pub use shelf::{Flash, Name, PLACES, Record, SECTOR, Shelf};
 pub use time::{Moment, Zone, from_chip, to_chip};
 
-use crate::{FromServer, HEIGHT, Look, ToServer, WIDTH};
+use crate::{FromServer, HEIGHT, Level, Look, ToServer, WIDTH};
 
 /// Every part that goes on, and the text of the screen itself.
 const MOST_DRAWN: usize = MOST_PARTS + 1;
-/// Where the text of the screen itself is, over any page.
+/// Where the text of the screen itself is, over any page. Also in `server/src/alone/line.ts`.
 const LINE: Area = Area {
-    x: 704,
+    x: 608,
     y: 32,
-    width: 464,
+    width: 656,
     height: letters::HEIGHT,
 };
 const WHOLE: Area = Area {
@@ -42,9 +42,11 @@ const WHOLE: Area = Area {
 const UNNOTICED_S: u64 = 60;
 const NOTE_S: u64 = 5;
 const NOTE: &str = "Needs the server";
+const EMPTY: &str = "Battery empty";
+const LOW: &str = ", battery low";
 const LONGEST_REST_S: u32 = 60;
 
-type Line = String<24>;
+type Line = String<40>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
@@ -52,6 +54,7 @@ pub struct Now {
     pub up: u64,
     /// Nothing if it is not sure.
     pub moment: Option<Moment>,
+    pub battery: Level,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -502,6 +505,10 @@ impl<F: Flash> Alone<F> {
 
     fn line_now(&self, now: Now) -> Option<Line> {
         let mut line = Line::new();
+        if now.battery == Level::Empty {
+            line.push_str(EMPTY).ok()?;
+            return Some(line);
+        }
         if now.up < self.note_until {
             line.push_str(NOTE).ok()?;
             return Some(line);
@@ -525,7 +532,11 @@ impl<F: Flash> Alone<F> {
             }
             _ => line.write_str("No connection"),
         };
-        written.ok().map(|()| line)
+        written.ok()?;
+        if now.battery == Level::Low {
+            line.push_str(LOW).ok()?;
+        }
+        Some(line)
     }
 
     /// Adds an area to those that the server does not know. One right below another makes that longer.
@@ -722,6 +733,7 @@ mod tests {
         Now {
             up,
             moment: Some(NOW + up as u32),
+            battery: Level::Fine,
         }
     }
 
@@ -798,6 +810,7 @@ mod tests {
         let unsure = Now {
             up: 9,
             moment: None,
+            battery: Level::Fine,
         };
         panel.settle(&mut alone, unsure);
         assert!(cut(&panel.glass, CLOCK).iter().all(|&cell| cell == 0xFF));
@@ -912,6 +925,29 @@ mod tests {
             "there is no other page"
         );
         assert_eq!(alone.glass().base, Base::Same);
+    }
+
+    #[test]
+    fn an_empty_battery_has_the_last_word() {
+        let is_drawn = |panel: &Panel, line: &str| {
+            let mut bits = vec![0; usize::from(LINE.width / 8 * LINE.height)];
+            letters::draw(line, LINE.width, &mut bits);
+            cut(&panel.glass, LINE) == bits
+        };
+        let with = |battery, up| Now { battery, ..at(up) };
+        let (_, mut alone) = kept(&[page(1, &[])]);
+        let mut panel = Panel::new();
+        alone.server_draws();
+        alone.lose(at(0));
+        panel.settle(&mut alone, with(Level::Low, 70));
+        assert!(is_drawn(&panel, "Since 14:45, battery low"));
+        alone.touch(at(70));
+        panel.settle(&mut alone, with(Level::Empty, 71));
+        assert!(is_drawn(&panel, EMPTY));
+        let mut nothing = Alone::<Chip>::new(None);
+        let mut panel = Panel::new();
+        panel.settle(&mut nothing, with(Level::Empty, 0));
+        assert!(is_drawn(&panel, EMPTY), "also without a page");
     }
 
     #[test]

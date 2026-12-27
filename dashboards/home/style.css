@@ -5,7 +5,7 @@ button { font: inherit; color: inherit; background: none; border: 0; text-align:
 body { background: #fff; overflow: hidden }
 
 /* White, one thin line, one thing at a time. The cat sits on the line. */
-#screen { position: absolute; left: 0; top: 0; width: 1872px; height: 1404px; background: #fff; color: #000; overflow: hidden; user-select: none; filter: url(#ink); font: 450 48px/1.32 Inter; letter-spacing: -.012em; font-variant-numeric: tabular-nums }
+#screen { position: absolute; left: 0; top: 0; width: 1872px; height: 1404px; background: #fff; color: #000; overflow: hidden; user-select: none; font: 450 48px/1.32 Inter; letter-spacing: -.012em; font-variant-numeric: tabular-nums }
 #screen text { font: 450 40px Inter; text-anchor: middle }
 svg { display: block; flex: none } b { font-weight: 600 }
 h1 { font-size: 108px; font-weight: 600; line-height: 1.08; letter-spacing: -.04em; margin-left: -5px } h2 { font-size: 56px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em }

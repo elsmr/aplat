@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { withLine } from '../src/alone/line.ts'
 import { openKeeper } from '../src/alone/keeper.ts'
 import { nameOf, pack, signsOf, zoneAt } from '../src/alone/pack.ts'
 import type { Mark, Packed } from '../src/alone/pack.ts'
-import { blank, foundAgain, newInk, paste, plan, wholePage } from '../src/areas.ts'
+import { blank, cutOut, foundAgain, newInk, paste, plan, wholePage } from '../src/areas.ts'
 import type { Ink } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import { read, timeMessage } from '../src/protocol.ts'
@@ -152,4 +154,13 @@ test('a screen says what is on its glass', () => {
   const said = Buffer.from([17, 1, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 16, 0, 3, 0, 32, 0, 5, 0])
   assert.deepEqual(read(said), { kind: 'glass', canStore: true, below: 'page', name: Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]), drew: [{ x: 16, y: 3, width: 32, height: 5 }] })
   for (const broken of [said.subarray(0, -1), said.subarray(0, 11), Buffer.concat([said.subarray(0, 2), Buffer.of(9), said.subarray(3)])]) assert.equal(read(broken), null)
+})
+
+test('a line is written where the screen writes it, with the same letters', () => {
+  const picture = withLine(PANEL, black(1872, 1404), 'Battery low')
+  const line = { x: 608, y: 32, width: 656, height: 48 }
+  assert.equal(createHash('sha256').update(cutOut(PANEL, picture, line)).digest('hex').slice(0, 16), '08ee6396605cb762', 'the same as in protocol/src/alone/letters.rs')
+  assert.ok(paste(PANEL, picture, line, black(656, 48)).equals(black(1872, 1404)))
+  const small = panels.trmnl
+  assert.ok(withLine(small, blank(small), 'Battery low').equals(blank(small)))
 })

@@ -113,7 +113,7 @@ const notes = () => {
     dinner && home.part !== 'Night' && (home.focus.isDinner ? recipe() && ['utensils', 'Open the recipe', 'open', 'Recipe'] : ['utensils', dinner.title, 'open', recipe() ? 'Recipe' : 'Food', null, home.meals.oldSince]),
     home.groceries && home.part !== 'Night' && ['shopping-basket', toBuy(), 'open', 'Food', null, home.groceries.oldSince],
   ].filter(Boolean)
-  return html`<div class="notes">${[...messages().map(([, drawn]) => drawn), ...usual.map(note)].slice(0, 3)}</div>`
+  return html`<div class="notes" ${today()}>${[...messages().map(([, drawn]) => drawn), ...usual.map(note)].slice(0, 3)}</div>`
 }
 
 const moods = (more) => home.moods.length > 0 && html`<div class="segments moods">${home.moods.map(({ name, icon: sign }) => html`<button data-mood="${name}" aria-pressed="${home.mood === name}">${icon(sign)}${name}</button>`)}${more}</div>`

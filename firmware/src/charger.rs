@@ -7,6 +7,8 @@ use esp_hal::{
     peripherals::{ADC1, GPIO1},
 };
 
+use protocol::{Battery, Power};
+
 use crate::board::Bus;
 
 const ADDRESS: u8 = 0x6B;
@@ -69,6 +71,15 @@ impl Meter {
             adc: Adc::new(adc, config)?,
             pin,
             _switch: switch,
+        })
+    }
+
+    /// Returns what the device runs on, or nothing if that cannot be measured.
+    pub fn battery(&mut self) -> Option<Battery> {
+        let [status, faults] = self.charger().ok()?;
+        Some(Battery {
+            power: Power::of_charger(status, faults),
+            millivolts: self.millivolts().ok()?,
         })
     }
 

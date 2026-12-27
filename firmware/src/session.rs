@@ -28,7 +28,7 @@ use it8951::Area;
 use log::info;
 use protocol::{
     Bytes, FromServer, Hand, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touches,
-    Trouble, alone::Glass,
+    Trouble,
 };
 
 use crate::{
@@ -258,6 +258,7 @@ impl Session<'_> {
 
         let glass = keeper.glass();
         info!("on the glass: {glass:?}");
+        send_message(&mut writer, ToServer::Glass(&glass)).await?;
         let (Either4::First(end)
         | Either4::Second(end)
         | Either4::Third(end)
@@ -265,7 +266,6 @@ impl Session<'_> {
             receive(&mut reader, message, keeper, events, updates, connection),
             send(
                 &mut writer,
-                &glass,
                 events,
                 fingers,
                 copied,
@@ -490,7 +490,6 @@ async fn pass_on(
 
 async fn send(
     writer: &mut TcpWriter<'_>,
-    glass: &Glass,
     events: &Events,
     fingers: &Fingers,
     copied: &Copied,
@@ -498,7 +497,6 @@ async fn send(
     pong: &Signal<NoopRawMutex, Bytes>,
     connection: u32,
 ) -> Result<Infallible, Lost> {
-    send_message(writer, ToServer::Glass(glass)).await?;
     let mut status = Ticker::every(STATUS_EVERY);
     let mut next_move = Instant::MIN;
     let mut check = None;

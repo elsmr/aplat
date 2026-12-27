@@ -14,6 +14,7 @@ import type { Samples } from './actions/visit.ts'
 import { marksOf, openDrawer } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
+import { withLine } from './alone/line.ts'
 import { blank, clean, countDifferent, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
@@ -56,6 +57,8 @@ const QUIET = 2000
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
 const MINUTE = 60_000
+/** In percent. Then the screen says so on every page, some hours before it stops. */
+const LOW = 20
 const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
 /** Between two looks at what is worth keeping for a screen that is alone, and the first one after something new. */
@@ -125,6 +128,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   /** What the screen has to show: `below`, the newest of the page, or that of the cover. */
   let picture: Picture | null = null
   let below: Picture | null = null
+  /** What `picture` is without our own line. */
+  let bare: Picture | null = null
   let cover: Cover | null = null
   /** Takes over when it has something to show. */
   let coming: Cover | null = null
@@ -230,8 +235,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     say('The screen does not say that it is done')
     socket?.terminate()
   }
+  const isLow = () => { const now = battery.state().battery; return now?.power === 'battery' && now.percent !== null && now.percent < LOW }
   const show = (newest: Picture) => {
-    picture = newest
+    bare = newest
+    picture = isLow() ? withLine(screen.panel, newest, 'Battery low') : newest
     update()
     lookForMarks()
   }
@@ -240,6 +247,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     if (!cover) show(newest)
   }, say, below !== null)
   let page = openIt()
+  battery.listen(() => { if (bare) show(bare) })
   const reload = () => {
     page.close()
     page = openIt()

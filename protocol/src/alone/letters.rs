@@ -46,3 +46,27 @@ pub fn draw(line: &str, width: u16, bits: &mut [u8]) {
         left += wide;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+
+    #[test]
+    fn writes_like_the_server() {
+        let mut bits = [0; 656 / 8 * HEIGHT as usize];
+        draw("Battery low", 656, &mut bits);
+        let hash = Sha256::digest(bits);
+        assert_eq!(
+            hash[..8],
+            0x08ee_6396_605c_b762_u64.to_be_bytes(),
+            "the same as in server/test/alone.test.ts"
+        );
+        draw("\u{e9}", 656, &mut bits);
+        assert!(
+            bits.iter().all(|&cell| cell == 0xFF),
+            "a letter that is not there"
+        );
+    }
+}

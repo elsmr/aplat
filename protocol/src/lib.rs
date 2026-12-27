@@ -22,7 +22,7 @@ mod settings;
 mod to_server;
 mod touch;
 
-pub use battery::{Battery, Power};
+pub use battery::{Battery, Gauge, Level, Power, may_start};
 pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
 pub use notice::{Notice, Trouble, notice};

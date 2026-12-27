@@ -3,17 +3,22 @@ use core::cell::RefCell;
 use esp_hal::{
     Blocking,
     delay::Delay,
-    gpio::{Input, InputConfig, Level, Output, OutputConfig, OutputPin},
+    gpio::{Event, Input, InputConfig, Level, Output, OutputConfig, OutputPin, WakeupConfig},
     i2c::master::{Config as I2cConfig, I2c},
-    peripherals::{CPU_CTRL, FLASH, GPIO19, GPIO20, I2C0, Peripherals, RTC_TIMER, TIMG0, WIFI},
+    peripherals::{
+        CPU_CTRL, FLASH, GPIO19, GPIO20, I2C0, LPWR, Peripherals, RTC_TIMER, TIMG0, WIFI,
+    },
     ram,
-    rtc_cntl::{Rtc, RwdtStage, RwdtStageAction, reset_reason},
+    rtc_cntl::{
+        Rtc, RwdtStage, RwdtStageAction, SocResetReason, reset_reason,
+        sleep::{LowPower, RtcSleepConfig},
+    },
     spi::{
         Mode,
         master::{Config as SpiConfig, Spi},
     },
     system::{Cpu, software_reset},
-    time::{Duration, Rate},
+    time::{Duration, Instant, Rate},
     uart::{Config as UartConfig, UartTx},
 };
 use it8951::{Controller, SpiLink};
@@ -22,7 +27,11 @@ use static_cell::StaticCell;
 
 use protocol::alone::{Moment, from_chip, to_chip};
 
-use crate::{charger::Meter, touch::Touch, trace::Recorder};
+use crate::{
+    charger::Meter,
+    touch::{self, Touch},
+    trace::Recorder,
+};
 
 /// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
 pub const PIXEL_CLOCK: Rate = Rate::from_mhz(40);
@@ -39,6 +48,9 @@ const CLOCK_SECONDS: u8 = 2;
 const THERMOMETER: u8 = 0x44;
 /// With the highest precision.
 const MEASURE: u8 = 0xFD;
+/// Between looks for USB power while the device sleeps, because the charger cannot wake it. Each
+/// takes about as much as the sleep in between.
+const LOOK_FOR_POWER: Duration = Duration::from_secs(300);
 /// A crash after this long is not part of a series.
 const CALM_S: u32 = 600;
 const FIRST_PAUSE_S: u32 = 4;
@@ -77,6 +89,7 @@ pub struct Radio {
     pub meter: Option<Meter>,
     pub thermometer: Thermometer,
     pub clock: Clock,
+    pub bus: &'static Bus,
 }
 
 /// The SHT40 in the case, so it can be warmer than the glass.
@@ -168,6 +181,7 @@ impl Board {
             .ok(),
             thermometer,
             clock: Clock(i2c),
+            bus: i2c,
         };
         (board, controls, radio)
     }
@@ -316,11 +330,50 @@ fn rtc() -> Rtc<'static> {
     Rtc::new(unsafe { RTC_TIMER::steal() })
 }
 
+/// Returns whether this start is the end of a `sleep`.
+pub fn has_slept() -> bool {
+    reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreDeepSleep)
+}
+
+/// Sleeps until someone presses a button, or for a while, and then starts from the beginning. The
+/// panel has to be without voltage.
+pub fn sleep(bus: &Bus) -> ! {
+    let peripherals = unsafe { Peripherals::steal() };
+    output(peripherals.GPIO12, Level::Low);
+    output(peripherals.GPIO11, Level::Low);
+    output(peripherals.GPIO21, Level::Low);
+    output(peripherals.GPIO40, Level::Low);
+    output(peripherals.GPIO2, Level::Low);
+    touch::sleep(bus);
+    LPWR::regs()
+        .pad_hold()
+        .modify(|_, w| w.touch_pad2().set_bit());
+
+    let input = InputConfig::default();
+    let config = WakeupConfig::default().with_low_power_path(true);
+    let mut buttons = [
+        Input::new(peripherals.GPIO3, input),
+        Input::new(peripherals.GPIO4, input),
+        Input::new(peripherals.GPIO5, input),
+    ];
+    buttons.iter_mut().for_each(|button| {
+        button.listen(Event::LowLevel);
+        let _ = button.apply_wakeup_config(&config);
+    });
+    let mut power = LowPower::new(peripherals.LPWR);
+    power.set_wakeup_deadline(Instant::now() + LOOK_FOR_POWER);
+    power.sleep_deep_with_rejection(RtcSleepConfig::deep());
+    software_reset()
+}
+
 fn pause_between_crashes() {
     /// When the panel last got power, in seconds, and the pause before that.
     #[ram(unstable(rtc_fast, persistent))]
     static mut LAST_START: [u32; 2] = [0; 2];
 
+    if has_slept() {
+        return;
+    }
     let last_start = &raw mut LAST_START;
     let now = rtc().time_since_power_up().as_secs() as u32;
     let [started, last_pause] = unsafe { last_start.read() };

@@ -180,6 +180,11 @@ impl Page {
         store_tables(&mut self.display, self.pushes, self.table)
     }
 
+    /// Takes the voltage off the panel for good.
+    pub fn stop(self) -> Result<()> {
+        self.display.stop()
+    }
+
     /// Adapts how often pixels are pushed, as soon as nothing changes.
     ///
     /// * `celsius` - nothing if it cannot be measured
