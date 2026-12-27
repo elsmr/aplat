@@ -45,6 +45,8 @@
     "energy.sun.today": { "kind": "sensor", "optional": true },
     "energy.sun.week": { "kind": "sensor", "optional": true },
     "energy.sun.month": { "kind": "sensor", "optional": true },
+    "energy.grid.in": { "kind": "sensor", "optional": true },
+    "energy.grid.out": { "kind": "sensor", "optional": true },
     "energy.use.now": { "kind": "sensor", "optional": true },
     "energy.use.today": { "kind": "sensor", "optional": true },
     "energy.use.week": { "kind": "sensor", "optional": true },
