@@ -155,7 +155,7 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
   const remove = async () => {
     await ask(`dashboards/${id}`, {}, 'DELETE')
     // Away first, because here there is nothing left to ask for.
-    go('/dashboards', true)
+    await go('/dashboards', true)
     void refresh()
     void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: () => { void change(`dashboards/${id}/put-back`) } } })
   }
