@@ -20,6 +20,8 @@ use it8951::{Controller, SpiLink};
 use log::LevelFilter;
 use static_cell::StaticCell;
 
+use protocol::alone::{Moment, from_chip, to_chip};
+
 use crate::{charger::Meter, touch::Touch, trace::Recorder};
 
 /// The chip takes pixels faster than it can answer. It is rated for 24 MHz.
@@ -31,6 +33,9 @@ pub const READ_CLOCK: Rate = Rate::from_mhz(4);
 const LOG_BAUD: u32 = 460_800;
 /// Longer than the screen may take to answer and than any single update.
 const PATIENCE: Duration = Duration::from_secs(5);
+const CLOCK: u8 = 0x51;
+/// After two registers to control it.
+const CLOCK_SECONDS: u8 = 2;
 const THERMOMETER: u8 = 0x44;
 /// With the highest precision.
 const MEASURE: u8 = 0xFD;
@@ -41,7 +46,7 @@ const LONGEST_PAUSE_S: u32 = 3600;
 
 type Link = SpiLink<Spi<'static, Blocking>, Output<'static>, Input<'static>, Recorder>;
 pub type Screen = Controller<Link>;
-/// Has the touch controller, the charger and the thermometer on it.
+/// Has the touch controller, the charger, the thermometer and the clock on it.
 pub type Bus = RefCell<I2c<'static, Blocking>>;
 pub type Error = it8951::Error;
 pub type Result<T> = core::result::Result<T, Error>;
@@ -71,6 +76,7 @@ pub struct Radio {
     /// Missing if the chip was never calibrated.
     pub meter: Option<Meter>,
     pub thermometer: Thermometer,
+    pub clock: Clock,
 }
 
 /// The SHT40 in the case, so it can be warmer than the glass.
@@ -79,6 +85,10 @@ pub struct Radio {
 /// <https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D/blob/8c8cd7ed3df6bc451c52f62aae5ced0b46cdf4a8/examples/base/SHT4x_Sensor/SHT4x_Sensor.ino>.
 /// How to talk to it: <https://sensirion.com/resource/datasheet/sht4x>, chapter 4.
 pub struct Thermometer(&'static Bus);
+
+/// The PCF8563, which counts on while the ESP32 restarts, and without USB for as long as there is a
+/// battery. It says when it lost its power.
+pub struct Clock(&'static Bus);
 
 /// Switches the display off when dropped.
 pub struct Power {
@@ -157,6 +167,7 @@ impl Board {
             .inspect_err(|error| log::error!("no battery meter: {error:?}"))
             .ok(),
             thermometer,
+            clock: Clock(i2c),
         };
         (board, controls, radio)
     }
@@ -165,6 +176,26 @@ impl Board {
     pub fn power_on(mut self) -> Result<(Screen, Power)> {
         self.power.cycle();
         Controller::start(self.link).map(|screen| (screen, self.power))
+    }
+}
+
+impl Clock {
+    /// Returns nothing if the time is not sure.
+    pub fn read(&self) -> Option<Moment> {
+        let mut registers = [0; 7];
+        let mut bus = self.0.borrow_mut();
+        bus.write_read(CLOCK, &[CLOCK_SECONDS], &mut registers)
+            .ok()?;
+        from_chip(registers)
+    }
+
+    /// Sets it, and lets it run without alarms.
+    pub fn set(&self, moment: Moment) {
+        let mut bytes = [0; 10];
+        bytes[3..].copy_from_slice(&to_chip(moment));
+        if self.0.borrow_mut().write(CLOCK, &bytes).is_err() {
+            log::warn!("the clock chip does not answer");
+        }
     }
 }
 

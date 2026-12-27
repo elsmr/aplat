@@ -1,4 +1,4 @@
-//! What a screen and the server say to each other, version 4.
+//! What a screen and the server say to each other, version 5.
 //!
 //! So that old and new go together:
 //!
@@ -6,10 +6,13 @@
 //!   Both keep their layout in every version.
 //! - Both skip a message of a kind that they do not know. So a message that changes gets a new kind.
 //! - Version 3 does not skip but closes the connection. A server never sends it something new.
+//! - From version 5 on a screen says after the welcome what is on its glass, because it may have gone
+//!   on alone. The server draws nothing before that.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod alone;
 mod battery;
 mod from_server;
 mod key;
@@ -28,7 +31,7 @@ pub use settings::{MAX_SETTINGS, Settings};
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
 
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

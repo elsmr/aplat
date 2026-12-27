@@ -1,7 +1,7 @@
 use heapless::Vec;
 use it8951::Area;
 
-use crate::{Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict};
+use crate::{Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict, alone::Glass};
 
 /// A hello with two texts of 64 bytes.
 pub const MAX_TO_SERVER: usize = 200;
@@ -38,6 +38,14 @@ pub enum ToServer<'a> {
     /// whole, and starts now.
     Wants(u32),
     Update(Verdict),
+    /// The first message after the welcome.
+    Glass(&'a Glass),
+    /// So many bytes of the page that the server offered. No more after the last one, and
+    /// `u32::MAX` if it could not be stored.
+    WantsPage {
+        at: u32,
+        count: u16,
+    },
 }
 
 impl ToServer<'_> {
@@ -96,6 +104,24 @@ impl ToServer<'_> {
             }
             Self::Wants(at) => join(&[&[15], &at.to_le_bytes()]),
             Self::Update(verdict) => join(&[&[16, verdict as u8]]),
+            Self::Glass(glass) => {
+                let (base, name) = glass.base.to_bytes();
+                let mut bytes = join(&[
+                    &[17, glass.can_store.into(), base],
+                    &name,
+                    &[glass.drawn.len() as u8],
+                ])?;
+                glass
+                    .drawn
+                    .iter()
+                    .flat_map(|area| [area.x, area.y, area.width, area.height])
+                    .try_for_each(|number| bytes.extend_from_slice(&number.to_le_bytes()))
+                    .ok()?;
+                Some(bytes)
+            }
+            Self::WantsPage { at, count } => {
+                join(&[&[18], &at.to_le_bytes(), &count.to_le_bytes()])
+            }
         }
     }
 }
@@ -112,7 +138,7 @@ fn join(parts: &[&[u8]]) -> Option<Bytes> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Power;
+    use crate::{Power, alone::Base};
 
     #[test]
     fn hello_starts_with_the_version_and_the_texts() {
@@ -127,7 +153,7 @@ mod tests {
             .to_bytes()
         };
         let bytes = hello("hall").unwrap();
-        assert_eq!(bytes[..15], *b"\x02\x04\x07\0\0\0\x04hall\x030.1");
+        assert_eq!(bytes[..15], *b"\x02\x05\x07\0\0\0\x04hall\x030.1");
         assert_eq!(bytes[15..], [[7; 32], [8; 32]].concat());
         assert!(hello(&"x".repeat(64)).is_some());
         assert_eq!(hello(&"x".repeat(300)), None);
@@ -152,6 +178,37 @@ mod tests {
             }),
             [8, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 196]
         );
+    }
+
+    #[test]
+    fn tells_what_is_on_the_glass() {
+        let area = Area {
+            x: 16,
+            y: 3,
+            width: 32,
+            height: 5,
+        };
+        let bytes = |base, drawn: &[Area]| {
+            let glass = Glass {
+                can_store: true,
+                base,
+                drawn: drawn.iter().copied().collect(),
+            };
+            ToServer::Glass(&glass).to_bytes().unwrap().to_vec()
+        };
+        assert_eq!(
+            bytes(Base::Same, &[]),
+            [17, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            bytes(Base::Page([1, 2, 3, 4, 5, 6, 7, 8]), &[area]),
+            [
+                17, 1, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 16, 0, 3, 0, 32, 0, 5, 0
+            ]
+        );
+        assert!(bytes(Base::White, &[area; 7]).len() < MAX_TO_SERVER);
+        let wants = ToServer::WantsPage { at: 4048, count: 9 };
+        assert_eq!(wants.to_bytes().unwrap()[..], [18, 208, 15, 0, 0, 9, 0]);
     }
 
     #[test]

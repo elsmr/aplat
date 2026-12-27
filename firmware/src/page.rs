@@ -38,7 +38,8 @@ pub struct Frame {
     pub order: Order,
     /// With x and width in multiples of 16. `take` refuses one that is not `is_aligned`.
     pub area: Area,
-    pub ticket: Ticket,
+    /// Missing if nobody has to know when it is done.
+    pub ticket: Option<Ticket>,
     /// Rows of eight pixels per byte, the left one in the high bit, 1 for white.
     pub bits: [u8; MAX_BITS],
 }
@@ -52,10 +53,7 @@ impl Frame {
             width: 0,
             height: 0,
         },
-        ticket: Ticket {
-            connection: 0,
-            number: 0,
-        },
+        ticket: None,
         bits: [0; MAX_BITS],
     };
 }
@@ -134,7 +132,7 @@ impl Page {
         Ok(page)
     }
 
-    /// Returns whether something of the server was shown.
+    /// Returns whether a page was shown.
     pub fn has_picture(&self) -> bool {
         self.has_picture
     }
@@ -213,16 +211,14 @@ impl Page {
             Order::Wait | Order::ReadBack => (self.table, &[]),
         };
         self.has_picture |= !next.is_empty();
-        self.add(area, Some(frame.ticket), table, next)
+        self.add(area, frame.ticket, table, next)
     }
 
     /// Shows a picture of the screen itself, or the page again.
     ///
     /// Does nothing for now if its area is still changing.
     pub fn tell(&mut self, notice: Option<Notice>) -> Result<()> {
-        let Some(area) = notice.or(self.notice).map(notice::area) else {
-            return Ok(());
-        };
+        let area = notice::TEXT;
         if notice == self.notice || !self.has_room(area) {
             return Ok(());
         }

@@ -1,6 +1,9 @@
 use it8951::Area;
 
-use crate::{HEIGHT, Nonce, Proof, SEALED_BYTES, VERSION, WIDTH};
+use crate::{
+    HEIGHT, Nonce, Proof, SEALED_BYTES, VERSION, WIDTH,
+    alone::{Moment, Name, PLACES, Zone},
+};
 
 /// Most bytes in one area, before packing.
 pub const MAX_BITS: usize = 32768;
@@ -30,6 +33,25 @@ pub enum FromServer<'a> {
         at: u32,
         data: &'a [u8],
     },
+    /// A page for when the server is away, that this screen may ask for. See `alone`.
+    Keep {
+        /// 0 for the parts of what is on the glass now, else a page to turn to.
+        place: u8,
+        name: Name,
+        /// 0 to empty the place.
+        size: u32,
+    },
+    /// What the screen asked for with `ToServer::WantsPage`.
+    PagePart {
+        at: u32,
+        data: &'a [u8],
+    },
+    Time {
+        now: Moment,
+        zone: Zone,
+    },
+    /// The page at place 0 that belongs to what is on the glass from now on, all zeros for none.
+    Shows(Name),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,7 +126,26 @@ impl<'a> FromServer<'a> {
                 at: u32::from_le_bytes([*a0, *a1, *a2, *a3]),
                 data,
             }),
-            [] | [1 | 3 | 11 | 14, ..] => Err(Invalid::Message),
+            [17, place, s0, s1, s2, s3, name @ ..] if usize::from(*place) < PLACES => {
+                Ok(Self::Keep {
+                    place: *place,
+                    size: u32::from_le_bytes([*s0, *s1, *s2, *s3]),
+                    name: name.try_into().map_err(|_| Invalid::Message)?,
+                })
+            }
+            [18, a0, a1, a2, a3, data @ ..] => Ok(Self::PagePart {
+                at: u32::from_le_bytes([*a0, *a1, *a2, *a3]),
+                data,
+            }),
+            [19, n0, n1, n2, n3, zone @ ..] => Ok(Self::Time {
+                now: u32::from_le_bytes([*n0, *n1, *n2, *n3]),
+                zone: Zone::from_bytes(zone.try_into().map_err(|_| Invalid::Message)?),
+            }),
+            [20, name @ ..] => name
+                .try_into()
+                .map(Self::Shows)
+                .map_err(|_| Invalid::Message),
+            [] | [1 | 3 | 11 | 14 | 17..=19, ..] => Err(Invalid::Message),
             [kind, ..] => Err(Invalid::Unknown(*kind)),
         }
     }
@@ -140,18 +181,26 @@ impl<'a> Picture<'a> {
         let bits = room
             .get_mut(..bits_size(self.area))
             .ok_or(Invalid::Pixels)?;
-        let is_full = if self.is_packed {
-            lz4_flex::block::decompress_into(self.data, bits)
-                .is_ok_and(|unpacked| unpacked == bits.len())
-        } else {
-            let fits = self.data.len() == bits.len();
-            if fits {
-                bits.copy_from_slice(self.data);
-            }
-            fits
-        };
-        is_full.then_some(&*bits).ok_or(Invalid::Pixels)
+        unpack(self.data, self.is_packed, bits)
     }
+}
+
+/// Fails if the data does not fill all of `bits`.
+pub(crate) fn unpack<'r>(
+    data: &[u8],
+    is_packed: bool,
+    bits: &'r mut [u8],
+) -> Result<&'r [u8], Invalid> {
+    let is_full = if is_packed {
+        lz4_flex::block::decompress_into(data, bits).is_ok_and(|unpacked| unpacked == bits.len())
+    } else {
+        let fits = data.len() == bits.len();
+        if fits {
+            bits.copy_from_slice(data);
+        }
+        fits
+    };
+    is_full.then_some(&*bits).ok_or(Invalid::Pixels)
 }
 
 fn parse_area(bytes: &[u8; 8]) -> Result<Area, Invalid> {
@@ -364,6 +413,40 @@ mod tests {
             })
         );
         assert_eq!(FromServer::parse(&[14, 0, 16, 0]), Err(Invalid::Message));
+    }
+
+    #[test]
+    fn reads_what_a_screen_needs_to_go_on_alone() {
+        let messages: [&[u8]; 4] = [
+            &[17, 3, 0, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8],
+            &[18, 0, 16, 0, 0, 7, 8],
+            &[19, 1, 0, 0, 0, 60, 0, 2, 0, 0, 0, 120, 0],
+            &[20, 1, 2, 3, 4, 5, 6, 7, 8],
+        ];
+        let name = [1, 2, 3, 4, 5, 6, 7, 8];
+        let zone = Zone {
+            minutes: 60,
+            changes_at: 2,
+            minutes_after: 120,
+        };
+        let read = [
+            FromServer::Keep {
+                place: 3,
+                name,
+                size: 256,
+            },
+            FromServer::PagePart {
+                at: 4096,
+                data: &[7, 8],
+            },
+            FromServer::Time { now: 1, zone },
+            FromServer::Shows(name),
+        ];
+        assert_eq!(messages.map(FromServer::parse), read.map(Ok));
+        [0, 2, 3].into_iter().for_each(|which| {
+            let cut = &messages[which][..messages[which].len() - 1];
+            assert_eq!(FromServer::parse(cut), Err(Invalid::Message));
+        });
     }
 
     #[test]

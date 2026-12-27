@@ -1,5 +1,7 @@
 #![no_std]
 
+#[cfg(feature = "screen")]
+pub mod alone;
 pub mod board;
 pub mod canvas;
 pub mod charger;

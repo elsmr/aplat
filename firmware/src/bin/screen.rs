@@ -8,10 +8,11 @@ use core::{
 };
 
 use e1003::{
+    alone::Keeper,
     board::{Board, COMMAND_CLOCK, Controls, Result, Thermometer, bus, still_alive},
     charger::{self, Meter},
     page::{Frame, Order, Page},
-    session::{Buffers, Copied, Event, Events, Fingers, Frames, Lost, Session},
+    session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
     touch::Touch,
     trial::Trial,
     update::{self, Updates},
@@ -148,7 +149,8 @@ async fn main(spawner: Spawner) -> ! {
             }
             let stack = wifi::join(spawner, radio.wifi, &settings);
             let updates = Updates::new(trial, radio.flash);
-            stay_connected(stack, &settings, frames, updates).await
+            let keeper = Keeper::new(frames, radio.clock, &EVENTS, &FINGERS);
+            stay_connected(stack, &settings, keeper, updates).await
         }
         Err(name) => {
             warn!("setting {name} is missing or wrong");
@@ -171,7 +173,7 @@ fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
 async fn stay_connected(
     stack: embassy_net::Stack<'static>,
     settings: &Settings<'_>,
-    mut frames: Frames,
+    mut keeper: Keeper,
     updates: Updates,
 ) -> ! {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
@@ -184,7 +186,7 @@ async fn stay_connected(
             session: &mut session,
             stack,
             settings,
-            frames: &mut frames,
+            keeper: &mut keeper,
             events: &EVENTS,
             fingers: &FINGERS,
             copied: &COPIED,
@@ -201,7 +203,7 @@ async fn stay_connected(
         }
         NEWS.send(News::Lost(lost.trouble())).await;
         let pause = Timer::after_secs(pause_after(failures));
-        select(pause, forget_events()).await;
+        keeper.until(pause).await;
         failures += 1;
     }
     unreachable!()
@@ -212,7 +214,7 @@ fn start_new_version() -> ! {
     panic!("on purpose, to start the new version");
 }
 
-/// Nobody has to know what happens while there is no connection.
+/// Nobody has to know what happens on a screen without settings.
 async fn forget_events() -> ! {
     loop {
         EVENTS.receive().await;
@@ -272,7 +274,14 @@ async fn try_to_show(
 
 /// Reads an area from the display chip and passes it on row by row, to need no memory for it.
 async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
-    let Frame { area, ticket, .. } = *frame;
+    let Frame {
+        area,
+        ticket: Some(ticket),
+        ..
+    } = *frame
+    else {
+        return Ok(());
+    };
     COPIED.clear();
     let event = Event::Read {
         connection: ticket.connection,
