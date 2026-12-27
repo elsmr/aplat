@@ -97,7 +97,7 @@ const ONLY_ITSELF = {
 
 /** The blocks for pages, under `/kit/` of every dashboard. Null for anything else, and for what is not a plain name. */
 const readKit = async (path: string) => {
-  const name = path.match(/^kit\/((fonts\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = path.match(/^kit\/(((fonts|photos)\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
   const bytes = name && await readFile(new URL(`../../kit/${name}`, import.meta.url)).catch(() => null)
   return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
