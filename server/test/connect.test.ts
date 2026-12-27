@@ -181,7 +181,7 @@ test('Home Assistant and Norish follow more without a gap', async (t) => {
   const [house, kitchen] = await Promise.all([pretendHome(), pretendNorish()])
   t.after(() => Promise.all([house.stop(), kitchen.stop()]))
   for (const { source, secret, first, more, isWhole } of [
-    { source: homeAssistant, secret: { url: house.url, token: TOKEN }, first: ['weather.town'], more: ['weather.town', 'light.lamp', 'calendar.family'], isWhole: (one: any) => one?.daily.length === 1 && one.hourly.length === 1 },
+    { source: homeAssistant, secret: { url: house.url, token: TOKEN }, first: ['weather.town'], more: ['weather.town', 'light.lamp', 'calendar.family'], isWhole: (one: any) => one?.daily.length === 6 && one.hourly.length === 48 },
     { source: norish, secret: { url: kitchen.url, key: KEY }, first: ['groceries'], more: ['groceries', 'meals'], isWhole: (one: any) => one?.items.length === 3 },
   ]) {
     const all: News[] = []

@@ -1,9 +1,11 @@
 /** What a page can show and change, whatever it comes from. A connection translates its source to this. */
 
-/** The words that `state` can be, and `moment` of a meal. A source that says something else gives null. */
+/** The words that `state` can be, `mode` of heating and of a fan, and `moment` of a meal. A source that says something else gives null. */
 export const WORDS = {
   cover: ['open', 'opening', 'closed', 'closing'],
   climate: ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'],
+  heating: ['auto', 'comfort', 'eco'],
+  fan: ['auto', 'low', 'medium', 'high', 'away'],
   media: ['off', 'on', 'standby', 'idle', 'buffering', 'paused', 'playing'],
   weather: ['sunny', 'clear-night', 'partlycloudy', 'cloudy', 'fog', 'windy', 'windy-variant', 'rainy', 'pouring', 'snowy', 'snowy-rainy',
     'hail', 'lightning', 'lightning-rainy', 'exceptional'],
@@ -45,8 +47,13 @@ type Fields = {
   light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null, others: number }
   /** `position` from 0, closed, to 100, open. */
   cover: { state: Word<'cover'>, position: number | null }
-  /** Temperatures in the unit of the home. */
-  climate: { state: Word<'climate'>, target: number | null, current: number | null }
+  /**
+   * Temperatures in the unit of the home. `mode` is `auto` while it follows its own plan, also when that is at comfort or eco now, and null for what
+   * is none of these. `modes` are those that it has.
+   */
+  climate: { state: Word<'climate'>, target: number | null, current: number | null, mode: Word<'heating'>, modes: readonly NonNullable<Word<'heating'>>[] }
+  /** `isOn` is whether it turns now: one on `auto` can stand still. `modes` are those that it has. */
+  fan: { isOn: boolean, mode: Word<'fan'>, modes: readonly NonNullable<Word<'fan'>>[] }
   /** `volume` from 0 to 100. */
   media: { state: Word<'media'>, title: string | null, volume: number | null }
   /** A number where it is a number. */
@@ -68,7 +75,7 @@ export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 /** What a dashboard asks for under a name of its own. Without an optional one it is still whole. */
 export type Need = { kind: Kind, can: readonly string[], optional: boolean }
 
-export type Value = boolean | number | { item: string, done: boolean }
+export type Value = boolean | number | string | { item: string, done: boolean }
 type Change = {
   /** The value for the source, or null when it makes no sense. */
   read: (value: unknown) => Value | null
@@ -76,14 +83,21 @@ type Change = {
   canSkip: boolean
 }
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 100
+const LEVEL: Change = { read: (value) => (typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : null), canSkip: true }
+const GO: Change = { read: (value) => value === true || null, canSkip: false }
+const oneOf = (words: readonly string[]): Change => ({ read: (value) => words.find((word) => word === value) ?? null, canSkip: true })
 
 /** Everything a page can ever change. */
 export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Change>>>> = {
   light: {
     switch: { read: (value) => (typeof value === 'boolean' ? value : null), canSkip: false },
-    dim: { read: (value) => (typeof value === 'number' && value >= 0 && value <= 100 ? Math.round(value) : null), canSkip: true },
+    dim: LEVEL,
   },
-  scene: { start: { read: (value) => value === true || null, canSkip: false } },
+  scene: { start: GO },
+  /** The source knows how warm it may be, and refuses the rest. */
+  climate: { set: { read: (value) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 10) / 10 : null), canSkip: true }, mode: oneOf(WORDS.heating) },
+  fan: { mode: oneOf(WORDS.fan) },
+  media: { play: GO, pause: GO, next: GO, volume: LEVEL },
   list: {
     tick: {
       read: (value) => {
@@ -93,7 +107,7 @@ export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Change>>>> =
       canSkip: false,
     },
   },
-  cover: {}, climate: {}, media: {}, sensor: {}, weather: {}, calendar: {}, meals: {},
+  cover: {}, sensor: {}, weather: {}, calendar: {}, meals: {},
 }
 /** Everything a page can ever ask, with what checks the value, null when it makes no sense. */
 export const QUESTIONS: Readonly<Partial<Record<Kind, Readonly<Record<string, (value: unknown) => string | null>>>>> = {

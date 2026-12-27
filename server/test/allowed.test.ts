@@ -7,6 +7,7 @@ import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.
 import { norish } from '../src/connections/norish/source.ts'
 import { readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
 import type { News, Source } from '../src/things/kinds.ts'
+import { VENTILATION, ZONE } from './pretend-home.ts'
 
 const connections = new Map([['home', { source: homeAssistant }]])
 const read = (list: object) => readAllowed(Object.fromEntries(Object.entries(list).map(([name, one]) => [name, one && { from: 'home', ...one }])), connections)
@@ -91,6 +92,15 @@ test('a page sees what it can do now: no actions while nothing may change, but q
   assert.deepEqual([can(true), can(false)], [[['dim'], ['recipe']], [[], ['recipe']]])
 })
 
+test('heating and a fan say which of our words they are on', () => {
+  const one = (id: string, state: string, attributes: object) => { const { target, mode, modes, isOn } = Object(thingsOf([id], home({ [id]: { state, attributes: { ...attributes } } }))[id]); return [target ?? isOn, mode, modes] }
+  const all = ['auto', 'comfort', 'eco']
+  assert.deepEqual([
+    one('climate.a', 'auto', ZONE), one('climate.a', 'heat_cool', ZONE), one('climate.a', 'heat_cool', { ...ZONE, preset_mode: 'Building protection', temperature: null, target_temp_low: 7 }), one('climate.a', 'heat', { temperature: 21 }),
+    one('fan.a', 'on', VENTILATION), one('fan.a', 'off', { preset_mode: 'Turbo', preset_modes: ['Turbo', 'High'] }), one('fan.a', 'on', {}),
+  ], [[18, 'auto', all], [18, 'eco', all], [7, null, all], [21, null, []], [true, 'auto', ['auto', 'low', 'medium', 'high', 'away']], [false, null, ['high']], [true, null, []]])
+})
+
 test('a sensor gives a number where it is one', () => {
   const one = (state: string) => Object(thingsOf(['sensor.a'], home({ 'sensor.a': { state, attributes: {} } }))['sensor.a']).state
   assert.deepEqual(['21.5', '-3', 'on', '', 'unknown'].map(one), [21.5, -3, 'on', '', null])
@@ -106,13 +116,23 @@ test('a wish goes on only when it is allowed', () => {
   }
 })
 
-test('Home Assistant gets orders for lights and scenes and nothing else', () => {
+test('Home Assistant gets only orders that we know', () => {
   const order = { domain: 'light', service: 'turn_on', service_data: {}, target: { entity_id: 'light.lamp' } }
   assert.deepEqual(orderFor('light.lamp', 'dim', 40), { ...order, service_data: { brightness_pct: 40 } })
   assert.deepEqual(orderFor('light.lamp', 'dim', 0), { ...order, service: 'turn_off' })
   assert.deepEqual(orderFor('light.lamp', 'switch', true), order)
   assert.deepEqual(orderFor('scene.tv', 'start', true), { domain: 'scene', service: 'turn_on', service_data: {}, target: { entity_id: 'scene.tv' } })
-  for (const [id, action, value] of [['lock.front', 'switch', true], ['cover.garage', 'switch', true], ['script.leave', 'switch', true], ['script.leave', 'start', true], ['light.lamp', 'start', true], ['light.a,lock.front', 'switch', true], ['light.lamp', 'constructor', 1], ['light.lamp', 'switch', 'x']] as const) {
+  const said = (...what: Parameters<typeof orderFor>) => { const { domain, service, service_data: data } = orderFor(...what); return [`${domain}.${service}`, data] }
+  assert.deepEqual([
+    said('climate.a', 'set', 20.5, { temperature: 18 }), said('climate.a', 'set', 20, { temperature: null, target_temp_low: 18, target_temp_high: 26 }), said('climate.a', 'set', 27, { target_temp_low: 18, target_temp_high: 26 }),
+    said('climate.a', 'mode', 'auto', ZONE), said('climate.a', 'mode', 'comfort', ZONE), said('fan.a', 'mode', 'away', VENTILATION),
+    said('media_player.a', 'play', true), said('media_player.a', 'pause', true), said('media_player.a', 'next', true), said('media_player.a', 'volume', 35),
+  ], [
+    ['climate.set_temperature', { temperature: 20.5 }], ['climate.set_temperature', { target_temp_low: 20, target_temp_high: 26 }], ['climate.set_temperature', { target_temp_low: 27, target_temp_high: 27 }],
+    ['climate.set_hvac_mode', { hvac_mode: 'auto' }], ['climate.set_preset_mode', { preset_mode: 'Comfort temperature' }], ['fan.set_preset_mode', { preset_mode: 'Away' }],
+    ['media_player.media_play', {}], ['media_player.media_pause', {}], ['media_player.media_next_track', {}], ['media_player.volume_set', { volume_level: 0.35 }],
+  ])
+  for (const [id, action, value] of [['climate.a', 'mode', 'comfort'], ['climate.a', 'mode', 'Building protection'], ['climate.a', 'set', '20'], ['fan.a', 'mode', 'low'], ['fan.a', 'switch', true], ['media_player.a', 'start', true], ['lock.front', 'switch', true], ['cover.garage', 'switch', true], ['script.leave', 'switch', true], ['script.leave', 'start', true], ['light.lamp', 'start', true], ['light.a,lock.front', 'switch', true], ['light.lamp', 'constructor', 1], ['light.lamp', 'switch', 'x']] as const) {
     assert.throws(() => orderFor(id, action, value), id)
   }
 })

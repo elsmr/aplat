@@ -5,7 +5,7 @@ import { accessOf, connectTo, explain } from './follow.ts'
 import type { Access } from './follow.ts'
 
 /** Everything else stays out: people, trackers, locks, alarms, cameras and whatever comes later. */
-const KINDS = ['light', 'cover', 'climate', 'scene', 'script', 'media_player', 'weather', 'calendar',
+const KINDS = ['light', 'cover', 'climate', 'fan', 'scene', 'script', 'media_player', 'weather', 'calendar',
   'input_boolean', 'input_button', 'input_datetime', 'input_number', 'input_select', 'input_text', 'counter', 'schedule', 'timer']
 
 type Thing = { id: string, name: string, area: string, notes: string[] }

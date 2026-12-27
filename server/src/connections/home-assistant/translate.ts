@@ -10,7 +10,7 @@ type HomeKind = Exclude<Kind, 'list' | 'meals'>
  * The domains a page may see. Whatever is not here is refused: locks, alarms, cameras, people, scripts and every domain that is yet to come.
  */
 const KINDS: ReadonlyMap<string, HomeKind> = new Map([
-  ['light', 'light'], ['cover', 'cover'], ['climate', 'climate'], ['media_player', 'media'], ['sensor', 'sensor'], ['weather', 'weather'], ['calendar', 'calendar'],
+  ['light', 'light'], ['cover', 'cover'], ['climate', 'climate'], ['fan', 'fan'], ['media_player', 'media'], ['sensor', 'sensor'], ['weather', 'weather'], ['calendar', 'calendar'],
   ['scene', 'scene'],
 ])
 /** A garage door is a cover too, so a cover has to say that it is one of these. */
@@ -58,6 +58,25 @@ const oldSince = (...parts: (Part<unknown> | undefined)[]) =>
 const isDimmable = ({ supported_color_modes: modes }: Entity['attributes']) => !Array.isArray(modes) || modes.some((mode) => mode !== 'onoff')
 const membersOf = ({ entity_id: ids }: Entity['attributes']) => (Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && kindOf(id) === 'light') : null)
 
+/** What this one calls each of our words, like "Comfort temperature" for `comfort`. */
+const presetsOf = <T extends string>(words: readonly T[], { preset_modes: names }: Entity['attributes']): ReadonlyMap<T, string> => new Map(words.flatMap((word) => {
+  const name = Array.isArray(names) ? names.find((one) => typeof one === 'string' && one.toLowerCase().startsWith(word)) : undefined
+  return name === undefined ? [] : [[word, name] as const]
+}))
+const isOnPreset = ({ preset_mode: now }: Entity['attributes']) => ([, name]: readonly [string, string]) => name === now
+
+/** A thermostat that heats and cools has no `temperature` but two, and heats up to the lower one. */
+const hasRange = ({ temperature, target_temp_low: low }: Entity['attributes']) => typeof temperature !== 'number' && typeof low === 'number'
+const heatingOf = (state: string, attributes: Entity['attributes']) => {
+  const presets = presetsOf(['comfort', 'eco'], attributes)
+  const hasAuto = Array.isArray(attributes.hvac_modes) && attributes.hvac_modes.includes('auto')
+  return {
+    target: numberOf(hasRange(attributes) ? attributes.target_temp_low : attributes.temperature),
+    mode: state === 'auto' ? 'auto' as const : [...presets].find(isOnPreset(attributes))?.[0] ?? null,
+    modes: [...(hasAuto ? ['auto' as const] : []), ...presets.keys()],
+  }
+}
+
 /** Only the fields that a page needs. Other attributes can hold secrets, like the address of a picture. */
 const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data: HomeData): Thing => {
   const isThere = !['unavailable', 'unknown'].includes(state)
@@ -68,7 +87,11 @@ const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data
       area: data.places.get(id)?.area || null, floor: data.places.get(id)?.floor ?? null, members: membersOf(attributes), others: 0,
     }
     case 'cover': return { kind, ...common, state: wordOf(WORDS.cover, state), position: numberOf(attributes.current_position) }
-    case 'climate': return { kind, ...common, state: wordOf(WORDS.climate, state), target: numberOf(attributes.temperature), current: numberOf(attributes.current_temperature) }
+    case 'climate': return { kind, ...common, state: wordOf(WORDS.climate, state), current: numberOf(attributes.current_temperature), ...heatingOf(state, attributes) }
+    case 'fan': {
+      const presets = presetsOf(WORDS.fan, attributes)
+      return { kind, ...common, isOn: state === 'on', mode: [...presets].find(isOnPreset(attributes))?.[0] ?? null, modes: [...presets.keys()] }
+    }
     case 'media': return { kind, ...common, state: wordOf(WORDS.media, state), title: textOf(attributes.media_title), volume: percent(attributes.volume_level, 1) }
     case 'sensor': return { kind, ...common, state: !isThere ? null : state.trim() && Number.isFinite(Number(state)) ? Number(state) : state, unit: textOf(attributes.unit_of_measurement) }
     case 'weather': return {
@@ -89,13 +112,33 @@ export const thingsOf = (wanted: readonly string[], data: HomeData): Record<stri
     return entity && kind && isSafe(id, entity.attributes) ? [[id, thingOf(id, kind, entity, data)]] : []
   }))
 
-/** The only orders that Home Assistant ever gets from us. */
-export const orderFor = (id: string, action: string, value: unknown): Order => {
-  const target = { entity_id: id }
-  const domain = 'light'
-  if (kindOf(id) === 'light' && action === 'switch' && typeof value === 'boolean') return { domain, service: value ? 'turn_on' : 'turn_off', service_data: {}, target }
-  if (kindOf(id) === 'light' && action === 'dim' && value === 0) return { domain, service: 'turn_off', service_data: {}, target }
-  if (kindOf(id) === 'light' && action === 'dim' && typeof value === 'number') return { domain, service: 'turn_on', service_data: { brightness_pct: value }, target }
-  if (kindOf(id) === 'scene' && action === 'start') return { domain: 'scene', service: 'turn_on', service_data: {}, target }
-  throw new Error(`Home Assistant cannot do "${action}" with this.`)
+type Say = (value: unknown, now: Entity['attributes']) => readonly [service: string, data?: Record<string, unknown>] | null
+const setPreset = (name: string | undefined): ReturnType<Say> => (name === undefined ? null : ['set_preset_mode', { preset_mode: name }])
+
+/** The only orders that things ever give to Home Assistant, by kind and action. Null for a value that makes no sense. */
+const ORDERS: Readonly<Partial<Record<HomeKind, Readonly<Record<string, Say>>>>> = {
+  light: {
+    switch: (value) => (typeof value === 'boolean' ? [value ? 'turn_on' : 'turn_off'] : null),
+    dim: (value) => (typeof value !== 'number' ? null : value === 0 ? ['turn_off'] : ['turn_on', { brightness_pct: value }]),
+  },
+  scene: { start: () => ['turn_on'] },
+  climate: {
+    set: (value, now) => (typeof value !== 'number' ? null
+      : ['set_temperature', hasRange(now) ? { target_temp_low: value, target_temp_high: Math.max(value, numberOf(now.target_temp_high) ?? value) } : { temperature: value }]),
+    mode: (value, now) => (value === 'auto' ? ['set_hvac_mode', { hvac_mode: 'auto' }] : setPreset(presetsOf(['comfort', 'eco'], now).get(value as 'eco'))),
+  },
+  fan: { mode: (value, now) => setPreset(presetsOf(WORDS.fan, now).get(value as 'auto')) },
+  media: {
+    play: () => ['media_play'], pause: () => ['media_pause'], next: () => ['media_next_track'],
+    volume: (value) => (typeof value === 'number' ? ['volume_set', { volume_level: value / 100 }] : null),
+  },
+}
+
+/** `now` are the attributes that it has now. */
+export const orderFor = (id: string, action: string, value: unknown, now: Entity['attributes'] = {}): Order => {
+  const orders = ORDERS[kindOf(id) ?? 'sensor'] ?? {}
+  const order = Object.hasOwn(orders, action) ? orders[action](value, now) : null
+  if (!order) throw new Error(`Home Assistant cannot do "${action}" with this.`)
+  const [service, service_data = {}] = order
+  return { domain: domainOf(id), service, service_data, target: { entity_id: id } }
 }

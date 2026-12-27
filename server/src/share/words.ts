@@ -36,7 +36,7 @@ const wordsOf = (uses: Dashboard['uses'], all: readonly Listed[]): AppWords[] =>
 
 /** A right can also be a question, like that for a recipe. */
 const changes = ({ kind, can }: Need) => can.some((what) => Object.hasOwn(ACTIONS[kind], what))
-const KINDS: Readonly<Record<string, string>> = { light: 'lights', cover: 'blinds', climate: 'heating', media: 'music and TV', sensor: 'sensors', weather: 'the weather', calendar: 'calendars', scene: 'scenes', list: 'lists', meals: 'meals' }
+const KINDS: Readonly<Record<string, string>> = { light: 'lights', cover: 'blinds', climate: 'heating', fan: 'ventilation', media: 'music and TV', sensor: 'sensors', weather: 'the weather', calendar: 'calendars', scene: 'scenes', list: 'lists', meals: 'meals' }
 /** Everything someone has to know before they say yes. `isGiven` when things and messages were allowed before. */
 export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' | 'messages'>, all: readonly Listed[], starts: Readonly<Record<string, readonly Picked[]>> = {}, isGiven = false): string[] => {
   const apps = wordsOf(uses, all)

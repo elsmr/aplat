@@ -9,8 +9,10 @@ import { readEntities, readEvent } from '../src/connections/home-assistant/data.
 import type { HomeData } from '../src/connections/home-assistant/data.ts'
 import { followHome } from '../src/connections/home-assistant/follow.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
-import type { News } from '../src/things/kinds.ts'
-import { TOKEN, pretendHome } from './pretend-home.ts'
+import type { News, Thing } from '../src/things/kinds.ts'
+import { openThings } from '../src/things/things.ts'
+import { readAllowed } from '../src/things/allowed.ts'
+import { SPEAKER, TOKEN, VENTILATION, ZONE, pretendHome } from './pretend-home.ts'
 
 const until = async (isTrue: () => unknown, most = 8000) => {
   const end = performance.now() + most
@@ -169,6 +171,42 @@ test('does what it is asked, says when that fails, and stays closed', async () =
   await wait(2500)
   assert.equal(home.sockets(), 0)
   await home.stop()
+})
+
+test('a page sets the heating, the ventilation and the music, and knows the rain', async (t) => {
+  const house = await pretendHome()
+  house.set('climate.living', 'auto', ZONE)
+  house.set('fan.air', 'on', VENTILATION)
+  house.set('media_player.box', 'paused', SPEAKER)
+  const access = `${await mkdtemp(`${tmpdir()}/home-`)}/home.json`
+  await writeFile(access, JSON.stringify({ url: house.url, token: TOKEN }))
+  const connections = new Map([['house', { source: homeAssistant, settings: null, access }]])
+  const allowed = readAllowed({
+    heat: { from: 'house', id: 'climate.living', can: ['set', 'mode'] }, air: { from: 'house', id: 'fan.air', can: ['mode'] },
+    music: { from: 'house', id: 'media_player.box', can: ['play', 'pause', 'next', 'volume'] }, silent: { from: 'house', id: 'media_player.box' }, sky: { from: 'house', id: 'weather.town' },
+  }, connections)
+  const things = openThings({ connections, allowed, mayChange: true }, () => {})
+  t.after(() => { things.become({ connections: new Map(), allowed: new Map(), mayChange: false }); return house.stop() })
+  const now = <K extends Thing['kind']>(name: string) => things.now().things[name] as unknown as Extract<Thing, { kind: K }>
+  await until(() => now<'weather'>('sky')?.hourly.length)
+  assert.deepEqual([now<'climate'>('heat').mode, now<'fan'>('air').mode, now<'media'>('music').state], ['auto', 'auto', 'paused'])
+
+  for (const wish of [['heat', 'mode', 'comfort'], ['heat', 'set', 20.52], ['air', 'mode', 'high'], ['music', 'play', true], ['music', 'next', true], ['music', 'volume', 45]]) assert.equal(await things.act(wish[0], wish[1], wish[2]), null)
+  await until(() => now<'media'>('music').volume === 45)
+  const [{ target, mode }, air, { state, title }] = [now<'climate'>('heat'), now<'fan'>('air'), now<'media'>('music')]
+  assert.deepEqual([target, mode, air.mode, state, title], [20.5, 'comfort', 'high', 'playing', 'Next song'])
+  await things.act('heat', 'mode', 'auto')
+  await until(() => now<'climate'>('heat').mode === 'auto')
+
+  const count = house.heard.length
+  for (const wish of [['heat', 'mode', 'Building protection'], ['heat', 'set', NaN], ['heat', 'set', '20'], ['air', 'mode', 'turbo'], ['music', 'volume', 101], ['music', 'play', false]]) assert.match(String(await things.act(wish[0], wish[1], wish[2])), /does not know this value/)
+  assert.equal(await things.act('silent', 'play', true), 'This page may not do that.')
+  assert.equal(house.heard.length, count)
+
+  await until(() => now<'weather'>('sky').daily.length)
+  const { hourly, daily } = now<'weather'>('sky')
+  assert.deepEqual([hourly.length, daily.length, hourly.slice(0, 4).map(({ precipitation }) => precipitation), daily[1].precipitation, daily[1].templow], [48, 6, [0, 0.5, 1, 1.5], 0.5, -3])
+  assert.equal(house.heard.filter(({ type }) => type === 'weather/subscribe_forecast').length, 2, 'the home tells what is new, nobody asks again')
 })
 
 test('lists what can go on a page, and nothing about people or locks', async () => {
