@@ -17,7 +17,7 @@ import { PAGES, openKeeper } from './alone/keeper.ts'
 import { follow as followClock, wordsOf } from './alone/drift.ts'
 import type { Drift } from './alone/drift.ts'
 import { withLine } from './alone/line.ts'
-import { isRight, withoutDigits } from './alone/own.ts'
+import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
@@ -198,10 +198,16 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     clearTimeout(keepAt)
     if (keeper.isOn()) keepAt = setTimeout(keepPages, KEEP_SOON)
   }
-  const partsNow = async () => {
+  /** `isNewest` says whether nobody looked again since. */
+  const partsNow = async (isNewest: () => boolean) => {
     const [contents, seen] = [cover ? null : page.contents(), picture]
     const marks = contents && seen ? await marksOf(contents) : []
     const now = Date.now()
+    const own = keeper.running()
+    if (own && isNewest() && !isStillThere(own, marks)) {
+      keeper.release()
+      update()
+    }
     const parts = marks.length && seen ? await drawer.parts(screen, seen, marks) : null
     return parts?.own && !isRight(parts.own, now) ? { ...parts, own: undefined } : parts
   }
@@ -209,8 +215,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   const readMarks = async () => {
     marksAt = undefined
     const turn = ++looks
-    const parts = await partsNow().catch(() => null)
-    if (turn !== looks) return
+    const isNewest = () => turn === looks
+    const parts = await partsNow(isNewest).catch(() => null)
+    if (!isNewest()) return
     keeper.shows(parts)
     update()
   }
@@ -270,6 +277,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   const reload = () => {
     page.close()
     page = openIt()
+    keeper.shows(null)
+    update()
     keepSoon()
   }
   const move = (next: ReturnType<typeof follow>) => {

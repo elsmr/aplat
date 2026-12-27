@@ -63,6 +63,7 @@ export const openKeeper = (say: (text: string) => void, isCalm: () => boolean, m
   const tellTime = () => send?.((isOld ? oldTimeMessage : timeMessage)(new Date(), zoneAt(new Date())))
   const stop = () => {
     release()
+    onGlass = NOTHING
     send = null
     underWay = null
     clearInterval(clock)

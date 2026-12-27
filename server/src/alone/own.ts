@@ -2,11 +2,12 @@
  * Who draws the digits of clocks and countdowns while a screen is connected. The screen does, on everything that we send. For us
  * their place is empty, so a minute that passes is no change. As soon as anything there is not as the screen has it, we draw it all.
  */
+import { isDeepStrictEqual } from 'node:util'
 import { cutOut, overlap } from '../areas.ts'
 import type { Picture } from '../areas.ts'
 import type { Panel } from '../panels/panel.ts'
 import { empty } from './pack.ts'
-import type { Own } from './pack.ts'
+import type { Mark, Own } from './pack.ts'
 
 /** A page may count a moment later than the screen. */
 const LATE = [0, 500, 1000, 1500]
@@ -24,6 +25,9 @@ export const textAt = ({ kind, moment }: Pick<Own['marks'][number], 'kind' | 'mo
 export const isRight = ({ marks, places, boxes }: Own, now: number) =>
   marks.every((mark) => LATE.some((late) => textAt(mark, now - late) === mark.said))
   && boxes.every((box, i) => places.every((place, j) => i === j || !overlap(box, place)))
+
+/** Whether these are still on the page, apart from what they say. Another clock can stand in the same place, and then nothing around it changes. */
+export const isStillThere = ({ marks }: Own, now: readonly Mark[]) => marks.every((mark) => now.some((other) => isDeepStrictEqual({ ...other, said: mark.said }, mark)))
 
 /** The page with the places of the digits empty. Null when the screen cannot go on with them: the page changed around them, or the text gets longer or shorter. */
 export const withoutDigits = (panel: Panel, { marks, places, boxes, ground }: Own, picture: Picture, now: number): Picture | null => {

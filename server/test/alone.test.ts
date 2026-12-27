@@ -7,7 +7,7 @@ import { openKeeper } from '../src/alone/keeper.ts'
 import { nameOf, pack, signsOf, zoneAt } from '../src/alone/pack.ts'
 import type { Mark, Own, Packed } from '../src/alone/pack.ts'
 import { follow, wordsOf } from '../src/alone/drift.ts'
-import { isRight, textAt, withoutDigits } from '../src/alone/own.ts'
+import { isRight, isStillThere, textAt, withoutDigits } from '../src/alone/own.ts'
 import { blank, cutOut, foundAgain, newInk, paste, plan, wholePage } from '../src/areas.ts'
 import type { Ink } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
@@ -175,6 +175,7 @@ test('the server leaves the digits out, until something around them changes', ()
 
   assert.deepEqual([isRight(own, now), isRight(own, now + 62_000), isRight(own, later)], [true, false, true], 'the page may be a moment late')
   assert.ok(!isRight({ ...own, marks: [clock, clock], places: [own.places[0], { ...own.places[0], x: box.x + box.width - 8 }], boxes: [box, box] }, now), 'two in each other\'s way')
+  assert.deepEqual([[{ ...clock, said: '14:46' }], [{ ...clock, moment: 5 }], []].map((all) => isStillThere(own, all)), [true, false, false])
   const left = (kind: 'minutes' | 'seconds', seconds: number) => textAt({ kind, moment: now / 1000 + seconds }, now)
   assert.deepEqual([left('minutes', 61), left('minutes', 60), left('minutes', -5), left('seconds', 61), left('seconds', 600)], ['2', '1', '0', '1:01', '10:00'])
   const countdown = { ...own, marks: [{ ...clock, kind: 'seconds' as const, moment: now / 1000 + 600, said: '10:00' }] }
