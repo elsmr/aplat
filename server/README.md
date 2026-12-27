@@ -168,7 +168,7 @@ These commands do the same without a restart, under the same rules as those for 
 | `POST /api/dashboards/<id>/needs` | connects: `{ "lamp": { "thing": "kitchen.counter", "can": ["dim"] }, "sky": null }`. `null` lets go, what you leave out stays |
 | `POST /api/dashboards/<id>/messages` | what it may do with the messages of its screen: `{ "can": ["read", "seen"] }`, at most what it asks for. `[]` takes it away |
 
-- `state` is `works`, `away`, `starting`, or `unused` while no thing is chosen from it: then nothing is followed.
+- `state` is `works`, `away`, `starting`, `signed-out` (see Apps), or `unused` while no thing is chosen from it: then nothing is followed.
 - In `GET /api/dashboards`, `suggestion` of a need is the one thing of the same kind with the same words in its name, or `null`. Nothing is connected until you do it.
 - A secret goes to a file of its own next to the settings, like `screens.json.house.secret`, that only you can read. No command ever gives it back. A file that you made yourself stays where it is, but is not used any more after a change with a command.
 
@@ -213,6 +213,7 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 - `follow` calls at once, and again when the answer or the problem is another one. It asks at least every `every` seconds: 300 when you leave it out, never less than 5. All pages share one answer. With a `problem`, `answer` is the last right one, from the moment `at`. After a `call` that may change something, everything from that app is asked again. An action that changes something cannot be followed.
 - `call` ends when it is done, and fails with the reason in words. Those of one action are done one by one.
 - `sample.json` next to `dashboard.json` has example answers: `{ "at": "2026-12-26T09:00:00Z", "norish": { "get_planned_recipes": [] } }`. A page gets them, with `isSample`, while the app is not connected. A key like `"request /api/memories"` is for an input with `/api/memories` in it.
+- Does an answer of an MCP server name a picture by its address, like `/images/posters/1`? The action `get_picture` with `{ address }` loads it. It takes only what an answer of that app named, from the app itself, and at most 5 MB.
 - A picture in an answer is text for the `src` of an `img`. A key never reaches a page, also not when the app repeats it.
 
 | App | Its actions |
@@ -233,7 +234,14 @@ Connect them with these commands, under the same rules as those for dashboards:
 
 The address of an app is kept as secret as its key, because some addresses have a key in them.
 
-**Apps that want a sign-in** (OAuth) cannot be connected yet. That needs: finding out where to sign in from the answer 401 of the app, making ourselves known there, a page on this server that the browser comes back to with a code, PKCE, a place for the tokens next to the keys, and a new one each time that one runs out. The browser has to run on the computer of the server, or the server needs an address with https.
+**Apps that want a sign-in** (OAuth): when an MCP server refuses us without a key, `POST /api/connections` answers `{ "signIn": "https://..." }` and saves nothing yet. Open that address in a browser on the computer of the server, within 10 minutes. After you said yes, the browser comes back to `/signed-in` and the app is connected.
+
+- The server finds out where to sign in, makes itself known there and gets new tokens by itself, as the MCP specification says. It does not work with an app that only lets in apps that its maker knows.
+- When a sign-in is over, the connection has the `state` `signed-out`, pages keep their last answer with a `problem`, and the app is not asked any more. `POST /api/connections` with only `{ "app": "<its id>" }` starts a new one.
+- The tokens are in the same file as a key would be. Disconnecting deletes them here. To end them in the app too, take Aplat off its list of connected apps.
+- **An app of a stranger cannot send the server around in your home.** Everything about a sign-in is loaded only from the app itself, at the address that you gave, or with https from a public address. An app whose sign-in is on another computer at home does not work for that reason. A device at home that has a public address (IPv6) counts as public.
+
+**Google Calendar**: connect it to Home Assistant and use `calendar` of `ha`, which gives the events of all calendars there. Google has an MCP server of its own, but no app can make itself known there: you would have to register one at Google Cloud, with a consent screen and a client secret, and Aplat has no place to fill that in. Home Assistant asks for the same registration, once, and explains it. Publish the app there, or Google ends the sign-in every 7 days.
 
 `catalog.json` has the catalog. `src/connections/app/` speaks to the apps, `src/actions/` shares the answers.
 

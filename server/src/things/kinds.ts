@@ -137,7 +137,8 @@ export type Post = {
 export type Action = { name: string, what: string, input: object, changes: boolean }
 /** Whether an action only looks can depend on what it gets. Many apps do not tell, then it is unknown. */
 export type Effect = 'looks' | 'changes' | 'unknown'
-export type KnownAction = Action & { effect?: (input: unknown) => Effect }
+/** `output` is the JSON Schema of its answer, when the app tells it. */
+export type KnownAction = Action & { effect?: (input: unknown) => Effect, output?: object }
 
 /** The actions of one connection. Errors are for people, and never have a key in them. */
 export type Offer = {
@@ -164,6 +165,9 @@ export type Connection = {
   offer?: Offer
   close: () => void
 }
+
+/** The file with the secret of a connection, for one that gets a new secret while it is used. It is in the secret as `file`. */
+export type SecretFile = { name: string, read: () => unknown, write: (secret: object) => Promise<void> }
 
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }

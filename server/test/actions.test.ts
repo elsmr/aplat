@@ -36,7 +36,7 @@ test('an MCP server of the old and of the new kind is used, with JSON or as a st
     const { server, actions } = await washing(t, style, { asStream })
     assert.equal(await openMcp(door(server.url)).name(), 'Washing machine')
     const [{ actions: all, problem }] = await actions.list()
-    assert.deepEqual([problem, all.map(({ name, changes }) => [name, changes])], [null, [['get_washing', false], ['start_washing', true], ['get_note', true], ['leak', false], ['get_photo', false], ['fail', false]]])
+    assert.deepEqual([problem, all.map(({ name, changes }) => [name, changes])], [null, [['get_washing', false], ['start_washing', true], ['get_note', true], ['leak', false], ['get_photo', false], ['list_photos', false], ['fail', false], ['get_picture', false]]])
     assert.deepEqual(all[0], { name: 'get_washing', what: 'How long the washing still takes', input: { type: 'object' }, changes: false })
     assert.deepEqual([await actions.call('washing', 'get_washing', {}), await actions.call('washing', 'start_washing', { left: 5 }), await actions.call('washing', 'get_washing', {})], [{ left: 40 }, { left: 5 }, { left: 5 }])
     assert.equal(await actions.call('washing', 'get_photo', {}), 'data:image/png;base64,AAEC')
