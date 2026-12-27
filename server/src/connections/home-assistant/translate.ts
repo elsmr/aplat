@@ -54,12 +54,19 @@ const listOf = <T>(part?: Part<T>) => part?.list ?? []
 const oldSince = (...parts: (Part<unknown> | undefined)[]) =>
   parts.filter((part) => part?.isOld).map((part) => part!.at.toISOString()).toSorted()[0] ?? null
 
+/** Home Assistant says for every lamp how it can shine. One that does not say so may be dimmed: that does no harm. */
+const isDimmable = ({ supported_color_modes: modes }: Entity['attributes']) => !Array.isArray(modes) || modes.some((mode) => mode !== 'onoff')
+const membersOf = ({ entity_id: ids }: Entity['attributes']) => (Array.isArray(ids) ? ids.filter((id) => typeof id === 'string' && kindOf(id) === 'light') : null)
+
 /** Only the fields that a page needs. Other attributes can hold secrets, like the address of a picture. */
 const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data: HomeData): Thing => {
   const isThere = !['unavailable', 'unknown'].includes(state)
   const common = { label: textOf(attributes.friendly_name), isThere, oldSince: null }
   switch (kind) {
-    case 'light': return { kind, ...common, isOn: state === 'on', level: state === 'on' ? percent(attributes.brightness, 255) ?? 100 : 0 }
+    case 'light': return {
+      kind, ...common, isOn: state === 'on', level: state === 'on' ? percent(attributes.brightness, 255) ?? 100 : 0, isDimmable: isDimmable(attributes),
+      area: data.places.get(id)?.area || null, floor: data.places.get(id)?.floor ?? null, members: membersOf(attributes),
+    }
     case 'cover': return { kind, ...common, state: wordOf(WORDS.cover, state), position: numberOf(attributes.current_position) }
     case 'climate': return { kind, ...common, state: wordOf(WORDS.climate, state), target: numberOf(attributes.temperature), current: numberOf(attributes.current_temperature) }
     case 'media': return { kind, ...common, state: wordOf(WORDS.media, state), title: textOf(attributes.media_title), volume: percent(attributes.volume_level, 1) }

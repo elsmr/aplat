@@ -18,7 +18,7 @@ Names of things in a home are `choices`, with made-up ones until someone chose.
 | week | `calendar` list_events, `norish` | As today and cook. Calendars for birthdays and for who cooks are an idea, not something that is there |
 | energy | `ha` history | As above |
 | | `awattar` request `/v1/marketdata` | Asked for real at `https://api.awattar.de`, same fields. Germany |
-| film | `skoop` list_downloads, list_library | From its source code. It cannot be connected yet, and a page cannot get its posters: **guess** |
+| film | `skoop` list_downloads, get_picture | Asked of a real Skoop with made-up films, same fields. `get_picture` is of Aplat, for every MCP server |
 | | `ha` call_service with `skoop://play/<id>/<episode>` | `remote.turn_on` with an address is in the documentation of Home Assistant, the address in the source of Skoop. Together **never tried** |
 | photo | `immich` request | From its documentation. Not tried |
 | desk | `google-calendar` list_events | From the documentation of Google's own MCP server, which needs a sign-in. The title of an attachment is a **guess**. Not in the catalog |

@@ -10,7 +10,7 @@ main { grid-template: minmax(0, 1fr) auto / minmax(0, 36%) minmax(0, 1fr); gap: 
 .who { --lines: 2; display: grid; grid-auto-rows: minmax(0, 1fr); min-height: 0 } .who li { display: flex; flex-direction: column; justify-content: center; min-height: 0 } .who li + li { border-top: var(--line) solid } .who h1 { font-size: 1.6em }
 [data-shape=tall] main { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); gap: calc(4 * var(--mm)) } [data-shape=tall] .black { padding: calc(3.5 * var(--mm)) calc(5 * var(--mm)) } [data-shape=tall] .number strong { font-size: 2.6em } [data-shape=tall] .who { --lines: 1 } [data-shape=tall] .who h1 { font-size: 1.4em }
 /* As good as square, like a 6 inch screen on its side. */
-@media (max-aspect-ratio: 3/2) { [data-shape=low] main { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: calc(3 * var(--mm)) calc(5 * var(--mm)) } [data-shape=low] .who { --lines: 1 } }
+@media (max-aspect-ratio: 3/2) { [data-shape=low] main { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: calc(3 * var(--mm)) calc(5 * var(--mm)) } [data-shape=low] .who { --lines: 1 } [data-shape=low] .giant > p { font-size: 1em } }
 </style>
 <main></main>
 <script type="module">

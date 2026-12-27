@@ -6,5 +6,5 @@
     "tv": { "ask": "The television", "from": ["ha", "states", { "kind": "remote" }], "example": { "id": "remote.living_room_tv", "name": "Living room TV" } },
     "scene": { "ask": "What dims the lights", "from": ["ha", "states", { "kind": "scene" }], "example": { "id": "scene.tv", "name": "TV" } }
   },
-  "uses": { "skoop": ["list_downloads", "list_library"], "ha": ["call_service"] }
+  "uses": { "skoop": ["list_downloads", "get_picture"], "ha": ["call_service"] }
 }
