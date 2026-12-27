@@ -7,12 +7,17 @@
 //! - what it is, see `Part`;
 //! - its ground, again as areas: how the place looks without what changes there;
 //! - its signs, 0 to 9 and the colon, each cut into pieces with 1 for ink.
+//!
+//! At the end what can be touched, see `touched`. A screen skips a piece that it does not know.
 
 use heapless::{String, Vec};
 use it8951::Area;
 
-use super::time::{Moment, Zone};
-use crate::{FromServer, Picture, from_server::unpack};
+use super::{
+    say::{MOST_LETTERS, Words, is_on},
+    time::{Moment, Zone},
+};
+use crate::{FromServer, HEIGHT, Picture, WIDTH, from_server::unpack};
 
 /// Most bytes of a piece, unpacked, and with what is in front of them.
 const MAX_PIECE: usize = 8192 + 15;
@@ -23,8 +28,10 @@ const MOST_SIGNS: usize = 8;
 const AREA: u8 = 4;
 const PART: u8 = 1;
 const SIGN: u8 = 2;
+const TOUCH: u8 = 3;
 const PART_FIELDS: usize = 12;
 const SIGN_FIELDS: usize = 7;
+const TOUCH_FIELDS: usize = 10;
 const COLON: u8 = 10;
 
 /// Where the bytes of a page come from.
@@ -148,6 +155,39 @@ pub fn parts(source: &mut impl Source) -> Vec<Part, MOST_PARTS> {
     parts
 }
 
+/// Finds what a finger is on: where it is, and what to say when it does nothing. Of more the last,
+/// which lies on top.
+pub fn touched(source: &mut impl Source, x: u16, y: u16) -> Option<(Area, Words)> {
+    let mut found = None;
+    let mut at = 0;
+    while let Some(Head { size, kind, next }) = head(source, at) {
+        if kind == TOUCH {
+            found = touch(source, at, size)
+                .filter(|&(area, _)| is_on(area, x, y))
+                .or(found);
+        }
+        at = next;
+    }
+    found
+}
+
+fn touch(source: &mut impl Source, at: u32, size: usize) -> Option<(Area, Words)> {
+    let mut bytes = [0; TOUCH_FIELDS + MOST_LETTERS];
+    let bytes = bytes.get_mut(..size)?;
+    source.read(at + 2, bytes)?;
+    let (&[_, x0, x1, y0, y1, w0, w1, h0, h1, count], letters) = bytes.split_first_chunk()?;
+    let area = Area {
+        x: u16::from_le_bytes([x0, x1]),
+        y: u16::from_le_bytes([y0, y1]),
+        width: u16::from_le_bytes([w0, w1]),
+        height: u16::from_le_bytes([h0, h1]),
+    };
+    let is_on_page =
+        area.x.checked_add(area.width)? <= WIDTH && area.y.checked_add(area.height)? <= HEIGHT;
+    let words = core::str::from_utf8(letters.get(..count.into())?).ok()?;
+    is_on_page.then(|| Some((area, words.try_into().ok()?)))?
+}
+
 impl Part {
     fn read(source: &mut impl Source, at: u32, size: usize, next: u32) -> Option<Self> {
         let mut bytes = [0; PART_FIELDS + MOST_SIGNS * 4];
@@ -206,6 +246,18 @@ impl Part {
         }
     }
 
+    /// Whether it draws something there.
+    pub fn is_in(&self, area: Area) -> bool {
+        self.signs.iter().any(|&(x, y)| {
+            area.overlaps(Area {
+                x,
+                y,
+                width: self.width,
+                height: self.height,
+            })
+        })
+    }
+
     /// Whether it draws this text on the same places as the server drew the last one.
     pub fn is_as_long_as(&self, text: &str) -> bool {
         text.len() == self.signs.len()
@@ -254,13 +306,7 @@ impl Part {
         bits: &mut [u8],
     ) -> Option<()> {
         let first = self.signs.len().checked_sub(text.len())?;
-        let place_of = |&(x, y): &(u16, u16)| Area {
-            x,
-            y,
-            width: self.width,
-            height: self.height,
-        };
-        if text.is_empty() || !self.signs.iter().any(|at| place_of(at).overlaps(ground)) {
+        if text.is_empty() || !self.is_in(ground) {
             return Some(());
         }
         while let Some(Head { size, kind, next }) =

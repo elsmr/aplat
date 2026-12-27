@@ -23,15 +23,15 @@ export const barsOf = (before: number | null, dbm: number) => {
   return before === null ? bars(0) : Math.min(most, Math.max(least, before))
 }
 
-type Seen = { since: Date | null, wifi: number | null }
+type Seen = { since: Date | null, wifi: number | null, network: string | null }
 /** `seen` is what we know of the screen now, and `apps` those that the page uses, by their names in the settings. */
 export const openStatus = (seen: () => Seen, apps: () => readonly { name: string, title: string, things: readonly string[] }[], stateOf: Things['stateOf'], clean: () => void): Status => {
   let bars: number | null = null
   const now = (): State => {
-    const { since, wifi } = seen()
+    const { since, wifi, network } = seen()
     bars = wifi === null ? null : barsOf(bars, wifi)
     return {
-      since: since?.toISOString() ?? null, wifi: bars === null ? null : { bars, name: null },
+      since: since?.toISOString() ?? null, wifi: bars === null ? null : { bars, name: network },
       apps: apps().map(({ name, title, things }) => {
         const { state, awaySince } = stateOf(name)
         return { name: title, isAway: state === 'away', awaySince: awaySince?.toISOString() ?? null, things }

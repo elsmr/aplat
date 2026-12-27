@@ -264,7 +264,8 @@ impl Session<'_> {
 
         let glass = keeper.meet();
         info!("on the glass: {glass:?}");
-        for message in [Some(ToServer::Glass(&glass)), time.tell()]
+        let name = ToServer::Wifi(settings.wifi);
+        for message in [Some(ToServer::Glass(&glass)), time.tell(), Some(name)]
             .into_iter()
             .flatten()
         {

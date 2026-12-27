@@ -9,7 +9,7 @@ test('the bars of the Wi-Fi do not go up and down with every small change', () =
 
 test('a page hears of its screen and apps at once, and later only what is different', (t) => {
   t.mock.timers.enable({ apis: ['setInterval'] })
-  const seen = { since: new Date(1000), wifi: -76 as number | null }
+  const seen = { since: new Date(1000), wifi: -76 as number | null, network: null as string | null }
   let state: 'works' | 'away' = 'works'
   const status = openStatus(() => seen, () => [{ name: 'house', title: 'Home Assistant', things: ['kitchen.counter'] }], () => ({ state, awaySince: state === 'away' ? new Date(2000) : null, problem: null }), () => {})
   const heard: unknown[] = []
@@ -22,8 +22,11 @@ test('a page hears of its screen and apps at once, and later only what is differ
   state = 'away'
   t.mock.timers.tick(5000)
   assert.deepEqual(Object(heard[1]).apps, [{ ...app, isAway: true, awaySince: '1970-01-01T00:00:02.000Z' }])
+  seen.network = 'Attic'
+  t.mock.timers.tick(5000)
+  assert.deepEqual(Object(heard[2]).wifi, { bars: 2, name: 'Attic' })
   stop()
   state = 'works'
   t.mock.timers.tick(5000)
-  assert.equal(heard.length, 2)
+  assert.equal(heard.length, 3)
 })

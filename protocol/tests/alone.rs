@@ -2,12 +2,14 @@
 
 use it8951::Area;
 use protocol::{
-    FromServer, Level, MAX_BITS, ToServer,
+    Contact, FromServer, Hand, Level, MAX_BITS, ToServer,
     alone::{Action, Alone, Flash, Moment, Now, Order, SECTOR, Shelf, Zone},
 };
 use sha2::{Digest, Sha256};
 
 const PAGE: &[u8] = include_bytes!("page.bin");
+/// The same page for a screen that hangs upright, turned clockwise by 90 degrees.
+const UPRIGHT: &[u8] = include_bytes!("upright.bin");
 /// 2026-12-27 13:45:26 in UTC.
 const NOW: Moment = 1_798_379_126;
 const MIDNIGHT: Moment = 1_798_412_400;
@@ -88,11 +90,12 @@ fn at(moment: Moment) -> Now {
         up: u64::from(moment - NOW),
         moment: Some(moment),
         battery: Level::Fine,
+        has_wifi: true,
     }
 }
 
-#[test]
-fn a_page_of_the_server_goes_on_without_it() {
+/// A screen that got this page and then lost its server.
+fn alone_with(page: &[u8]) -> Alone<Memory> {
     let flash = Memory(vec![0; 40 * SECTOR as usize]);
     let mut alone = Alone::new(Some(Shelf::open(flash, [0; 4])));
     let zone = Zone {
@@ -110,8 +113,8 @@ fn a_page_of_the_server_goes_on_without_it() {
     );
     let keep = FromServer::Keep {
         place: 1,
-        name: Sha256::digest(PAGE)[..8].try_into().unwrap(),
-        size: PAGE.len() as u32,
+        name: Sha256::digest(page)[..8].try_into().unwrap(),
+        size: page.len() as u32,
     };
     let mut answer = alone.hear(keep, at(NOW));
     while let Some(ToServer::WantsPage {
@@ -119,11 +122,16 @@ fn a_page_of_the_server_goes_on_without_it() {
         count: count @ 1..,
     }) = answer
     {
-        let data = &PAGE[from as usize..][..count.into()];
+        let data = &page[from as usize..][..count.into()];
         answer = alone.hear(FromServer::PagePart { at: from, data }, at(NOW));
     }
     alone.lose(at(NOW));
+    alone
+}
 
+#[test]
+fn a_page_of_the_server_goes_on_without_it() {
+    let mut alone = alone_with(PAGE);
     let mut glass = Glass(vec![0xFF; ROW * 1404]);
     let words = Area {
         x: 656,
@@ -147,7 +155,35 @@ fn a_page_of_the_server_goes_on_without_it() {
     );
     glass.settle(&mut alone, NOW + 34);
     assert_eq!(glass.clock(), "14:46");
+    let finger = Contact {
+        id: 1,
+        x: 200,
+        y: 1200,
+        size: 20,
+    };
+    alone.touch(&Hand::new([finger]), at(NOW + 34));
+    glass.settle(&mut alone, NOW + 34);
+    let over: Vec<_> = alone.glass().drawn.into_iter().rev().take(2).collect();
+    let [tip, box_of_words] = over[..] else {
+        panic!("{over:?}")
+    };
+    assert_eq!((box_of_words.y, tip.y + tip.height), (900, 1084));
+    assert!(glass.is_black(200, 910), "at the button that lies on top");
     glass.settle(&mut alone, MIDNIGHT);
     assert_eq!((glass.clock(), glass.count(words)), ("00:00".into(), 0));
     assert!(glass.is_black(880, 880), "the rest of the page stays");
+}
+
+#[test]
+fn a_page_that_hangs_upright_is_the_same_one_turned() {
+    let (mut flat, mut upright) = (alone_with(PAGE), alone_with(UPRIGHT));
+    let [mut one, mut other] = [(); 2].map(|()| Glass(vec![0xFF; ROW * 1404]));
+    for moment in [NOW, NOW + 34, MIDNIGHT] {
+        one.settle(&mut flat, moment);
+        other.settle(&mut upright, moment);
+        // Above that the screen writes in its own direction, on both.
+        for (x, y) in (96..1000).flat_map(|y| (0..1300).map(move |x| (x, y))) {
+            assert_eq!(one.is_black(x, y), other.is_black(1871 - y, x), "{x} {y}");
+        }
+    }
 }

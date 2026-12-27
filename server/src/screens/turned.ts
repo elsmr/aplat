@@ -1,10 +1,20 @@
 import { blank } from '../areas.ts'
-import type { Picture } from '../areas.ts'
-import type { Size } from '../panels/panel.ts'
+import type { Area, Picture } from '../areas.ts'
+import { panels } from '../panels/panel.ts'
+import type { Panel, Size } from '../panels/panel.ts'
 import type { Act } from '../touch.ts'
 import type { Turn } from './picture.ts'
 
 /** For a live screen that hangs upright or upside down: its page is turned clockwise by `turn` before it goes on the glass. */
+
+/** What the device has, for a screen whose panel is as its page sees it. */
+export const glassOf = ({ model, panel }: { model: string, panel: Panel }): Panel => (panel.listens === 'always' ? { ...panels[model as keyof typeof panels], touch: panel.touch } : panel)
+
+/** Where a part of the page is on the glass. */
+export const areaOnGlass = (page: Size, turn: Turn, { x, y, width, height }: Area): Area => {
+  const [right, below] = [page.width - x - width, page.height - y - height]
+  return { 0: { x, y, width, height }, 90: { x: below, y: x, width: height, height: width }, 180: { x: right, y: below, width, height }, 270: { x: y, y: right, width: height, height: width } }[turn]
+}
 
 /** Bit `from` of a byte goes to bit 0 of the byte `7 - from`, four of them in each number, so that eight rows become eight columns at once. */
 const spread = (first: number) => Uint32Array.from({ length: 256 }, (_, byte) => [0, 1, 2, 3].reduce((all, i) => all | (byte >> (7 - first - i) & 1) << i * 8, 0))

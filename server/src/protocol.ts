@@ -51,6 +51,7 @@ export type FromScreen =
   | { kind: 'wantsPage', at: number, count: number }
   | ClockReading
   | Air & { kind: 'air' }
+  | { kind: 'wifi', name: string }
 
 export const newNonce = () => randomBytes(32)
 
@@ -228,6 +229,7 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
     case 18: return data.length === 7 ? { kind: 'wantsPage', at: data.readUInt32LE(1), count: data.readUInt16LE(5) } : null
     case 19: return readClock(data)
     case 20: return data.length === 5 ? { kind: 'air', celsius: data.readInt16LE(1) / 100, humidity: data.readUInt16LE(3) / 100 } : null
+    case 21: return data.length > 1 && data.length <= 33 ? { kind: 'wifi', name: data.toString('utf8', 1) } : null
     default: return { kind: 'unknown' }
   }
 }

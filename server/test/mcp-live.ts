@@ -141,8 +141,8 @@ const run = async () => {
   assert.equal(again.isNew, false)
   assert.equal((await api('shared/theirs', { mark: again.mark })).status, 200)
   assert.deepEqual(await asksForMore(), [])
-  for (let i = 0; i < 100 && !machine.heard.some(({ params }) => Object(params).name === 'get_note'); i++) await wait(50)
-  assert.ok(machine.heard.some(({ params }) => Object(params).name === 'get_note'), 'the screen has the page with its new rights at once')
+  for (let i = 0; i < 100 && !machine.machine.note; i++) await wait(50)
+  assert.equal(machine.machine.note, 'read', 'the screen has the page with its new rights at once')
   await machine.stop()
 
   const house = await pretendHome()

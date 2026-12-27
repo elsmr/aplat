@@ -4,6 +4,8 @@ import lz4 from 'lz4-napi'
 import { aligned, cutOut, paste, wholePage } from '../areas.ts'
 import type { Area, Picture } from '../areas.ts'
 import type { Panel, Size } from '../panels/panel.ts'
+import { areaOnGlass, pictureOnGlass } from '../screens/turned.ts'
+import type { Turn } from '../screens/picture.ts'
 import { areaMessage } from '../protocol.ts'
 import type { Zone } from '../protocol.ts'
 
@@ -18,6 +20,8 @@ export const SIGNS = [...'0123456789:']
 
 export type Place = { x: number, y: number, width: number, height: number }
 export type Font = Readonly<Record<string, string>>
+/** What `findTouches` gives. */
+export type Touch = Place & { says: string }
 /** What `findMarks` gives. `places` are those of the signs, or the one that is only true until a `moment` (in seconds since 1970). */
 /** `said` is the text on the page. */
 type Digits = { kind: 'clock' | 'minutes' | 'seconds', said: string, font: Font, size: number }
@@ -67,17 +71,34 @@ export const empty = (size: Size, picture: Picture, area: Area): Picture => {
   return result
 }
 
-const packSigns = ({ width, height, ink }: Signs) => ink.flatMap((bits, which) => strips({ x: 0, y: 0, width, height }, MOST_IN_SIGN).map((strip) => {
+const packSigns = ({ width, height, ink }: Size & Pick<Signs, 'ink'>) => ink.flatMap((bits, which) => strips({ x: 0, y: 0, width, height }, MOST_IN_SIGN).map((strip) => {
   const pixels = cutOut({ width, height }, bits, strip)
   const packed = lz4.compressSync(pixels).subarray(4)
   const isSmaller = packed.length < pixels.length
   return piece(Buffer.of(2, which), u16(strip.y, strip.height), Buffer.of(isSmaller ? 1 : 0), isSmaller ? packed : pixels)
 }))
 
-const packPart = (panel: Panel, ground: Picture, mark: Mark, area: Area, signs: Signs | null) => {
+/** How a page hangs on the glass. What `findMarks` and `findTouches` give is as the page sees it, all that a screen gets is as on its glass. */
+export type Hung = { page: Size, turn: Turn }
+
+/** The signs as they are on the glass. There a sign that lies on its side has rows of whole bytes too. */
+const signsOnGlass = ({ width, height, ink }: Signs, turn: Turn): Size & { ink: readonly Buffer[] } => {
+  if (!turn) return { width, height, ink }
+  const page = { width, height: Math.ceil(height / 8) * 8 }
+  const glass = turn === 180 ? page : { width: page.height, height: width }
+  return { ...glass, ink: ink.map((bits) => pictureOnGlass(page, turn, glass, Buffer.concat([bits, Buffer.alloc((page.height - height) * width / 8)]))) }
+}
+/** Where each sign of a mark begins. */
+const spotsOf = ({ places }: Mark, { apart, width, height }: Signs, { page, turn }: Hung) => places.map(({ x, y }) => {
+  const spot = areaOnGlass(page, turn, { x: Math.max(0, Math.round(x) - apart), y: Math.max(0, Math.round(y)), width, height: turn ? Math.ceil(height / 8) * 8 : height })
+  return { x: Math.max(0, spot.x), y: Math.max(0, spot.y) }
+})
+
+const packPart = (panel: Panel, ground: Picture, mark: Mark, area: Area, drawn: Signs | null, hung: Hung) => {
+  const signs = drawn && signsOnGlass(drawn, hung.turn)
   const moment = Buffer.alloc(4)
   moment.writeUInt32LE(Math.max(0, mark.moment))
-  const places = signs ? mark.places.map(({ x, y }) => ({ x: Math.max(0, Math.round(x) - signs.apart), y: Math.max(0, Math.round(y)) })) : []
+  const places = drawn ? spotsOf(mark, drawn, hung) : []
   const head = piece(
     Buffer.of(1, KINDS.indexOf(mark.kind)), moment, Buffer.of(isWhite(panel, ground, area.x, area.y) ? 0 : 1),
     u16(signs?.width ?? 0, signs?.height ?? 0), Buffer.of(places.length), ...places.map(({ x, y }) => u16(x, y)),
@@ -85,23 +106,25 @@ const packPart = (panel: Panel, ground: Picture, mark: Mark, area: Area, signs: 
   return Buffer.concat([head, ...areas(panel, ground, aligned(panel, area)), ...(signs ? packSigns(signs) : [])])
 }
 
+const packTouch = ({ x, y, width, height, says }: Touch) => piece(Buffer.of(3), u16(x, y, width, height), Buffer.of(says.length), Buffer.from(says, 'latin1'))
+
 export const nameOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest().subarray(0, 8)
 
 /**
  * With `isWhole` a page to turn to, else only the parts of one that is on the glass already. In `signs` are those of each mark, in
- * the same order. Null when there is nothing to keep.
+ * the same order. Null when there is nothing to keep. `panel` and `picture` are as on the glass.
  */
-export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], signs: readonly (Signs | null)[], isWhole: boolean): Packed | null => {
-  const used = marks.map((mark, i) => ({ mark, signs: signs[i], area: areaOf(panel, mark) }))
+export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], signs: readonly (Signs | null)[], touches: readonly Touch[], isWhole: boolean, hung: Hung = { page: panel, turn: 0 }): Packed | null => {
+  const used = marks.map((mark, i) => ({ mark, signs: signs[i], area: areaOnGlass(hung.page, hung.turn, areaOf(hung.page, mark)) }))
     .filter(({ mark, area }) => area.width > 0 && area.height > 0 && (mark.kind === 'until' || mark.places.length <= MOST_SIGNS)).slice(0, MOST_PARTS)
   const withoutSigns = used.filter(({ mark }) => mark.kind !== 'until').reduce((result, { area }) => empty(panel, result, area), picture)
-  const parts = used.map(({ mark, signs, area }) => packPart(panel, mark.kind === 'until' ? empty(panel, withoutSigns, area) : withoutSigns, mark, area, signs))
+  const parts = used.map(({ mark, signs, area }) => packPart(panel, mark.kind === 'until' ? empty(panel, withoutSigns, area) : withoutSigns, mark, area, signs, hung))
   const digits = used.flatMap(({ mark, area }) => (mark.kind === 'until' ? [] : [{ mark, area }]))
   const own = { marks: digits.map(({ mark }) => mark), places: digits.map(({ area }) => area), boxes: digits.map(({ area }) => aligned(panel, area)), ground: withoutSigns }
   const page = isWhole ? wholePage(panel).flatMap((strip) => areas(panel, withoutSigns, strip)) : []
-  if (!page.length && !parts.length) return null
-  const bytes = Buffer.concat([...page, ...parts])
-  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null, ...(!isWhole && digits.length && { own }) }
+  if (!page.length && !parts.length && !touches.length) return null
+  const bytes = Buffer.concat([...page, ...parts, ...touches.map((one) => packTouch({ ...one, ...areaOnGlass(hung.page, hung.turn, one) }))])
+  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null, ...(!isWhole && { own }) }
 }
 
 /** Puts a sign into the picture `ink` of its own, wide enough for the widest. */
