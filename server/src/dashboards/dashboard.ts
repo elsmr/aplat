@@ -2,8 +2,21 @@ import { MAIL } from '../messages/messages.ts'
 import { ACTIONS, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'
 
+/** Something of a home that an app knows, as a page needs it. */
+export type Picked = { id: string, name: string }
+/**
+ * What someone chooses for a dashboard, so that nothing of one home is in its page: one of a few words (`of`), pictures in its
+ * folder (`files`), things that an app gives as the answer to `from`, or else a text. Until then it is the first word, no
+ * picture, or the `example`, which is made up.
+ */
+export type Choice = { ask: string } & (
+  | { of: readonly string[] } | { files: 'image' } | { example: string }
+  | { from: readonly [connection: string, action: string, input: object], example: Picked | readonly Picked[], many: boolean })
+/** What was chosen, by the name of the choice. It is in choices.json. */
+export type Chosen = Readonly<Record<string, string | readonly string[] | Picked | readonly Picked[]>>
+
 /** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses, `alone` the addresses of its pages that a screen keeps for when the server is away. */
-export type Dashboard = { name: string, about: string, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[] }
+export type Dashboard = { name: string, about: string, choices: Readonly<Record<string, Choice>>, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[] }
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
 
@@ -15,8 +28,57 @@ const isObject = (json: unknown): json is object => typeof json === 'object' && 
 /** The name of its folder is also the start of its address, so it has to be right for both. */
 export const isDashboard = (name: unknown): name is string => typeof name === 'string' && /^(?!xn--)[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(name)
 
+const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 200
+const isPicked = (value: unknown): value is Picked => isObject(value) && isText(Object(value).id) && isText(Object(value).name)
+const FILE = /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/
+
+/** Why this cannot be chosen, null when it can. */
+const wrongIn = (choice: Choice, value: unknown): string | null => {
+  if ('of' in choice) return choice.of.includes(value as string) ? null : `must be one of: ${choice.of.join(', ')}`
+  if ('files' in choice) return Array.isArray(value) && value.every((one) => isText(one) && FILE.test(one)) ? null : 'must be a list of files of the dashboard, like ["photos/lake.jpg"]'
+  if (!('from' in choice)) return isText(value) ? null : 'must be a text of at most 200 letters'
+  if (choice.many) return Array.isArray(value) && value.length > 0 && value.every(isPicked) ? null : 'must be a list like [{ "id": "calendar.ada", "name": "Ada" }]'
+  return isPicked(value) ? null : 'must be like { "id": "calendar.ada", "name": "Ada" }'
+}
+
+const readChoice = (name: string, given: unknown): Choice => {
+  const { ask, of, files, from, many = false, example } = Object(given)
+  const say = `The choice "${name}" in dashboard.json`
+  need(/^[a-z][a-zA-Z0-9]{0,39}$/.test(name), `${say} may only have letters and digits in its name, the first a small one.`)
+  need(isText(ask), `${say} needs an "ask": what someone chooses, in a few words.`)
+  need([of, files, from].filter((one) => one !== undefined).length <= 1, `${say} can only have one of "of", "files" and "from".`)
+  if (of !== undefined) {
+    need(Array.isArray(of) && of.length > 1 && of.every(isText), `${say} needs in "of" at least two texts.`)
+    return { ask, of: [...of] }
+  }
+  if (files !== undefined) {
+    need(files === 'image', `${say} can only have "image" in "files".`)
+    return { ask, files }
+  }
+  need(from === undefined || (Array.isArray(from) && isText(from[0]) && isText(from[1]) && isObject(from[2] ?? {})), `${say} needs a "from" like ["ha", "states", { "kind": "calendar" }].`)
+  need(typeof many === 'boolean', `"many" of the choice "${name}" must be true or false.`)
+  const choice: Choice = from === undefined ? { ask, example } : { ask, from: [from[0], from[1], from[2] ?? {}], many, example }
+  const wrong = wrongIn(choice, example)
+  need(!wrong, `The "example" of the choice "${name}" ${wrong}.`)
+  return choice
+}
+
+/** What the page uses as long as nobody chose. */
+export const usualOf = (choice: Choice): Chosen[string] => ('of' in choice ? choice.of[0] : 'files' in choice ? [] : choice.example)
+
+/** Checks the text of choices.json, or answers that someone gives. Only what was chosen is in it. */
+export const readChosen = (choices: Dashboard['choices'], given: unknown): Chosen => {
+  need(isObject(given), 'The choices must be a list like { "hours": "12 hours" }.')
+  return Object.fromEntries(Object.entries(given as object).map(([name, value]) => {
+    if (!Object.hasOwn(choices, name)) throw new Error(`There is no choice "${name}", only: ${Object.keys(choices).join(', ') || 'none'}.`)
+    const wrong = wrongIn(choices[name], value)
+    need(!wrong, `"${name}" ${wrong}.`)
+    return [name, value]
+  }))
+}
+
 export const readDashboard = (text: string): Dashboard => {
-  const { name, about = '', needs = {}, uses = {}, messages = [], alone = [''] } = (() => {
+  const { name, about = '', choices = {}, needs = {}, uses = {}, messages = [], alone = [''] } = (() => {
     try {
       return Object(JSON.parse(text))
     } catch {
@@ -26,6 +88,7 @@ export const readDashboard = (text: string): Dashboard => {
   need(typeof name === 'string' && name && name.length <= 100, 'dashboard.json needs a "name" of at most 100 letters.')
   need(typeof about === 'string' && about.length <= 300, '"about" in dashboard.json must be a sentence of at most 300 letters.')
   need(isObject(uses) && Object.values(uses).every((all) => Array.isArray(all) && all.every((one) => typeof one === 'string')), '"uses" in dashboard.json must be a list like { "norish": ["list_groceries"] }.')
+  need(isObject(choices), '"choices" in dashboard.json must be a list of names, each with an "ask".')
   need(isObject(needs), '"needs" in dashboard.json must be a list of names, each with a "kind".')
   need(Array.isArray(messages) && messages.every((what) => MAIL.includes(what)), `"messages" in dashboard.json must be a list with some of: ${MAIL.join(', ')}.`)
   need(Array.isArray(alone) && alone.length <= 3 && alone.every((one) => typeof one === 'string' && /^(?!\/\/)[\w./?=&%+-]{0,200}$/.test(one)), '"alone" in dashboard.json must be a list of at most 3 addresses in this dashboard, like ["", "?page=week"].')
@@ -33,6 +96,7 @@ export const readDashboard = (text: string): Dashboard => {
     name,
     about,
     alone: [...alone],
+    choices: Object.fromEntries(Object.entries(choices).map(([one, choice]) => [one, readChoice(one, choice)])),
     uses: uses as Dashboard['uses'],
     messages: [...messages],
     needs: Object.fromEntries(Object.entries(needs).map(([one, wish]) => {
@@ -51,7 +115,7 @@ export const readDashboard = (text: string): Dashboard => {
 export const readChanges = (files: unknown): Changes => {
   need(isObject(files) && Object.keys(files).length, '"files" must be a list of file names, each with its text.')
   return new Map(Object.entries(files as object).map(([path, content]) => {
-    need(path.length <= 200 && /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(path), `The file name "${path}" may only have letters, digits, dots, dashes and underscores, and not start with a dot.`)
+    need(path.length <= 200 && FILE.test(path), `The file name "${path}" may only have letters, digits, dots, dashes and underscores, and not start with a dot.`)
     const { base64 } = Object(content)
     if (content === null) return [path, null]
     if (typeof content === 'string') return [path, Buffer.from(content)]
