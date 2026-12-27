@@ -3,6 +3,8 @@ import { icon as drawIcon } from './icons.js'
 import './cat/cat.js'
 
 const { home: source = window.home, samples: earlier = [] } = new URLSearchParams(location.search).has('demo') ? await import('./demo.js') : {}
+/** The one app to show and nothing else, for a screen that keeps it. */
+const asked = new URLSearchParams(location.search).get('page')
 
 const LEAVING = 60_000
 /** A lamp needs a moment to tell what it did. Until then the page shows what was asked. */
@@ -43,6 +45,9 @@ const icon = (name, size) => ({ [SAFE]: drawIcon(name, size) })
 
 const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
 const countdown = (end) => { const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }
+/** These tell a screen without its server how to go on: what counts, and what is over at the end of the day. */
+const ticking = (end, text) => html`<span data-live="countdown" data-end="${new Date(end).toISOString()}">${text}</span>`
+const today = () => { const now = new Date(); return html`data-until="${new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString()}"` }
 const between = (low, x, high) => Math.min(high, Math.max(low, x))
 const hourOf = (at) => at.getHours() + at.getMinutes() / 60
 const old = (oldSince, text = '') => { const age = ageOf(oldSince, new Date()); return age && html`<span class="old ${text && 'after'}">${icon('history', 40)}${age}</span>` }
@@ -53,7 +58,7 @@ const lampsOn = () => home.lamps.filter(({ level }) => level > 0).length
 const lampsStatus = () => (lampsOn() ? `${plural(lampsOn(), 'lamp')} on` : 'Lights off')
 const isGone = () => state.leaving?.before != null
 const isTimeUp = () => state.timerEnd !== null && state.timerEnd <= Date.now()
-const timerText = () => (isTimeUp() ? 'Time is up' : countdown(state.timerEnd))
+const timerText = () => (isTimeUp() ? 'Time is up' : ticking(state.timerEnd, countdown(state.timerEnd)))
 const recipe = () => recipes[home.meals?.tonight?.recipe] ?? null
 const isChristmas = () => { const now = new Date(); return now.getMonth() === 11 && [24, 25, 26].includes(now.getDate()) }
 
@@ -97,7 +102,7 @@ const messages = () => {
     state.problem && ['circle-alert', note(['circle-alert', state.problem.text, 'problem', 'off', 'check'])],
     isTimeUp() && ['time-up', note(['timer', 'Time is up', 'timer', 'off', 'check'])],
     newest && ['message', letter(newest)],
-    state.timerEnd !== null && !isTimeUp() && ['timer', note(['timer', `${Math.ceil((state.timerEnd - Date.now()) / 60_000)} min left`, 'open', 'Food'])],
+    state.timerEnd !== null && !isTimeUp() && ['timer', note(['timer', html`${ticking(state.timerEnd, Math.ceil((state.timerEnd - Date.now()) / 60_000))} min left`, 'open', 'Food'])],
   ].filter(Boolean)
 }
 const notes = () => {
@@ -127,7 +132,7 @@ const power = (inWords) => {
 const focus = () => {
   const { when, what, then } = home.focus
   if (isGone()) return { when: '', what: 'See you later', then: lampsOn() ? `${plural(lampsOn(), 'lamp')} still on` : 'All lamps are off', actions: [['I am back', 'leave', 'stop', true]] }
-  if (state.leaving) return { when: '', what: `Leaving in ${countdown(state.leaving.end)}`, then: lampsOn() ? `${plural(lampsOn(), 'lamp')} will go off` : 'All lamps are off', actions: [['Leave now', 'leave', 'now', true], ['Stay', 'leave', 'stop']] }
+  if (state.leaving) return { when: '', what: html`Leaving in ${ticking(state.leaving.end, countdown(state.leaving.end))}`, then: lampsOn() ? `${plural(lampsOn(), 'lamp')} will go off` : 'All lamps are off', actions: [['Leave now', 'leave', 'now', true], ['Stay', 'leave', 'stop']] }
   if (home.part === 'Night' && lampsOn() && home.mood !== 'Bed') {
     const toBed = home.moods.some(({ name }) => name === 'Bed') && ['To bed', 'mood', 'Bed', true]
     return { when, what, then: `${plural(lampsOn(), 'lamp')} still on`, actions: [toBed, ['All off', 'mood', 'Off', !toBed]].filter(Boolean) }
@@ -148,7 +153,7 @@ const sky = ({ sign, high, low }) => html`<p class="sky">${sign && icon(sign, 92
 const MOST_EVENTS = [4, 4, 4, 1]
 const daySection = ({ name, sky: forecast, events }, i) => {
   const shown = events.length > MOST_EVENTS[i] ? events.slice(0, Math.max(1, MOST_EVENTS[i] - 1)) : events
-  return html`<section><h2>${name}</h2>${forecast && sky(forecast)}
+  return html`<section><h2 ${i === 0 && today()}>${name}</h2>${forecast && sky(forecast)}
     <ol>${shown.map(([time, what]) => html`<li><time>${time}</time>${what}</li>`)}</ol>${shown.length < events.length && html`<p class="more">${events.length - shown.length} more</p>`}${i === 0 && old(home.calendar?.oldSince)}</section>`
 }
 
@@ -173,9 +178,9 @@ const tonight = () => {
 
 const views = {
   Home: () => { const { when, what, then, actions, oldSince } = focus(); const now = new Date(); return html`
-    <header><div><p class="time">${clockOf(now)}</p><p>${dateOf(now)}</p></div>
+    <header><div><p class="time" data-live="clock">${clockOf(now)}</p><p ${today()}>${dateOf(now)}</p></div>
       ${home.outside && html`<div class="outside"><p>${home.outside.sign && icon(home.outside.sign, 132)}${home.outside.degrees !== null && html`<b>${home.outside.degrees}°</b>`}</p><p>${home.outside.outlook}</p>${old(home.outside.oldSince)}</div>`}</header>
-    <section class="focus"><p>${when}</p><h1>${what}</h1><p>${aged(then, oldSince)}</p>${actions.length > 0 && html`<div>${actions.map(button)}</div>`}</section>
+    <section class="focus" ${today()}><p>${when}</p><h1>${what}</h1><p>${aged(then, oldSince)}</p>${actions.length > 0 && html`<div>${actions.map(button)}</div>`}</section>
     ${line(cat(mood()))}${notes()}${power()}` },
 
   Apps: () => html`<div class="apps">${apps().map(([name, sign, status, oldSince]) => html`<button data-open="${name}">${icon(sign, 112)}<b>${name}</b><span>${status}</span>${old(oldSince)}</button>`)}</div>`,
@@ -192,7 +197,7 @@ const views = {
   Days: () => html`<div class="calendar">${home.days.map(daySection)}</div>
     ${line(cat('rain-2'))}${home.rain && html`<section class="hourly"><div><h2>Rain</h2><p>${home.rain.text}</p>${old(home.rain.oldSince)}</div>${rainBars(home.rain.hours, 1180, 170)}</section>`}`,
 
-  Food: () => html`<header><div class="tonight">${tonight()}</div>
+  Food: () => html`<header><div class="tonight" ${today()}>${tonight()}</div>
       ${home.meals && html`<ol class="week">${home.meals.week.map(([day, dish]) => html`<li><time>${day}</time><span>${dish}</span></li>`)}</ol>`}</header>
     ${line(cat('cook'))}${home.groceries && groceries()}
     <div class="segments timers"><b>${icon('timer')}${state.timerEnd !== null && timerText()}</b>${state.timerEnd === null ? [5, 10, 20, 45].map((m) => html`<button data-timer="${m}">${m} min</button>`) : html`<button data-timer="off">Stop</button>`}</div>`,
@@ -281,7 +286,7 @@ let isPressed = false
 const draw = () => {
   if (isPressed && held === null) return
   home = homeOf(withWishes(things, wishes), new Date())
-  state = { ...state, stack: state.stack.filter(isOpenable), slide: Math.min(state.slide, slides().length - 1), isQuick: state.isQuick && home.lamps.length > 0, step: Math.min(state.step, (recipe()?.steps.length ?? Infinity) - 1) }
+  state = { ...state, stack: (asked ? [asked] : state.stack).filter(isOpenable), slide: Math.min(state.slide, slides().length - 1), isQuick: state.isQuick && home.lamps.length > 0, step: Math.min(state.step, (recipe()?.steps.length ?? Infinity) - 1) }
   const [name] = page().split(':')
   const message = messages().find(([about]) => !['timer', 'time-up'].includes(about) || !['Food', 'Recipe'].includes(name))?.[1]
   const frame = state.stack.length

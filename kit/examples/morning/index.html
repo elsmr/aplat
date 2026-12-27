@@ -12,7 +12,7 @@ main { grid-template: minmax(0, 1fr) auto / minmax(0, 36%) minmax(0, 1fr); gap: 
 </style>
 <main></main>
 <script type="module">
-import { clockOf, dayOf, html, momentOf, notice, number, page, screen } from '/kit/blocks.js'
+import { clockOf, countdown, dayOf, html, momentOf, notice, number, page, screen } from '/kit/blocks.js'
 
 /** Who lives here, and their calendars. */
 const PEOPLE = { Noor: 'calendar.noor', Sam: 'calendar.sam', You: 'calendar.you' }
@@ -44,14 +44,15 @@ const toWear = (answer, now) => {
   return { sign: there.isWet || back.isWet ? 'umbrella' : 'shirt', title: `${when}. ${wear.charAt(0).toUpperCase()}${wear.slice(1)}.` }
 }
 /** As large as there is room for. */
-const lead = ({ from, before, value, after }) => html`<div class="black">${number({ from, value, before, after, isGiant: screen.shape !== 'tall' })}</div>`
+const lead = ({ end, now, ...words }) => html`<div class="black">${end ? countdown({ ...words, end, now, isGiant: screen.shape !== 'tall' }) : number({ ...words, isGiant: screen.shape !== 'tall' })}</div>`
 const people = (lines) => html`<ul class="who">${lines.map(([name, text]) => html`<li><h1>${name}</h1><p>${text}</p></li>`)}</ul>`
 
 const beforeSchool = ({ days, bus, sky, now }) => {
   const next = nextBus(bus.answer, now)
+  const leave = next && new Date(momentOf(next.when) - BUS.walk * MINUTE)
   const words = next && (screen.isLive
-    ? { before: 'Leave in', value: next.left, after: `minutes, for the bus of ${clockOf(next.when)}` }
-    : { before: 'Leave at', value: clockOf(momentOf(next.when) - BUS.walk * MINUTE), after: `for the bus of ${clockOf(next.when)}` })
+    ? { before: 'Leave in', end: leave, now, after: `minutes, for the bus of ${clockOf(next.when)}` }
+    : { before: 'Leave at', value: clockOf(leave), after: `for the bus of ${clockOf(next.when)}` })
   const today = (id) => (days.answer?.[id] ?? []).filter(({ start }) => dayOf(start) === dayOf(now))
   const say = ({ summary, start, description }) => [start.length > 10 ? `${summary} at ${clockOf(start)}` : summary, description].filter(Boolean).join('. ')
   return html`

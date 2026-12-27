@@ -12,7 +12,7 @@ main { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; gap: 0 }
 </style>
 <main></main>
 <script type="module">
-import { clockOf, dateOf, dayOf, html, notice, number, page, screen } from '/kit/blocks.js'
+import { clock, clockOf, dateOf, dayOf, html, notice, number, page, screen, until } from '/kit/blocks.js'
 
 /** What they are called in this home. The washing machine says `complete` when it is done, its door is `on` while it is open. */
 const WASHER = 'sensor.washing_machine_state'
@@ -44,7 +44,7 @@ page({
     const [day, ...date] = dateOf(now).split(' ')
     const [first, ...others] = needs(states.answer, bins.answer, now)
     return html`
-      ${number(screen.isLive ? { value: clockOf(now), after: dateOf(now), isGiant: true } : { value: day, after: date.join(' '), isGiant: true })}
+      ${screen.isLive ? clock({ now, after: until(dayOf(now, 1), dateOf(now)), isGiant: true }) : number({ value: day, after: date.join(' '), isGiant: true })}
       ${notice({ from: states, ...first, text: others.length ? `Also: ${others.map(({ title }) => title.charAt(0).toLowerCase() + title.slice(1)).join(', ')}` : first?.text })}`
   },
 })

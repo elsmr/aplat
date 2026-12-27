@@ -8,6 +8,8 @@ import type { Finger } from './touch.ts'
 
 /** The first version that skips a message it does not know. An older screen closes the connection, so it never gets a new one. */
 export const SKIPS_UNKNOWN = 4
+/** From this version on a screen says after the welcome what is on its glass. Nothing is drawn before that. */
+export const TELLS_GLASS = 5
 /** The oldest version that a screen may speak. Any newer one is fine too: both sides skip what they do not know. */
 const OLDEST = 3
 const MOST_FINGERS = 5
@@ -20,6 +22,10 @@ export type ReadBack = Area & { kind: 'read', pixels: Buffer }
 /** What a screen says about a new version, in the order of `Verdict` in `protocol/src/release.rs`. */
 export const VERDICTS = ['on trial', 'passed', 'wrong signature', 'wrong size', 'not newer', 'cannot go back', 'damaged', 'not written'] as const
 export type Verdict = typeof VERDICTS[number]
+/** `below` is what is there under what the screen `drew` by itself. `name` is that of a kept page. */
+export type Glass = { kind: 'glass', canStore: boolean, below: 'same' | 'white' | 'page', name: Buffer, drew: Area[] }
+/** Minutes that the clocks here are ahead of UTC, and the next change of that, in seconds since 1970. */
+export type Zone = { minutes: number, changesAt: number, minutesAfter: number }
 export type FromScreen =
   | { kind: 'unknown' }
   | { kind: 'hello', speaks: number, session: number, id: string, firmware: string, nonce: Buffer, mac: Buffer }
@@ -31,6 +37,8 @@ export type FromScreen =
   | Reading & { kind: 'battery' }
   | { kind: 'wants', at: number }
   | { kind: 'update', verdict: Verdict }
+  | Glass
+  | { kind: 'wantsPage', at: number, count: number }
 
 export const newNonce = () => randomBytes(32)
 
@@ -84,6 +92,31 @@ export const partMessage = (at: number, data: Buffer) => {
   return Buffer.concat([head, data])
 }
 
+/** A `size` of 0 empties the place. */
+export const keepMessage = (place: number, name: Buffer, size: number) => {
+  const head = Buffer.of(17, place, 0, 0, 0, 0)
+  head.writeUInt32LE(size, 2)
+  return Buffer.concat([head, name])
+}
+
+export const pagePartMessage = (at: number, data: Buffer) => {
+  const head = Buffer.of(18, 0, 0, 0, 0)
+  head.writeUInt32LE(at, 1)
+  return Buffer.concat([head, data])
+}
+
+export const timeMessage = (now: Date, { minutes, changesAt, minutesAfter }: Zone) => {
+  const message = Buffer.alloc(13)
+  message.writeUInt8(19, 0)
+  message.writeUInt32LE(Math.round(now.getTime() / 1000), 1)
+  message.writeInt16LE(minutes, 5)
+  message.writeUInt32LE(changesAt, 7)
+  message.writeInt16LE(minutesAfter, 11)
+  return message
+}
+
+export const showsMessage = (name: Buffer) => Buffer.concat([Buffer.of(20), name])
+
 /** Its layout is the same in every version. */
 const readHello = (data: Buffer): FromScreen | null => {
   if (data.length < 7 || data[1] < OLDEST) return null
@@ -133,6 +166,16 @@ const readVerdict = (data: Buffer): FromScreen | null => {
   return verdict && data.length === 2 ? { kind: 'update', verdict } : null
 }
 
+const readGlass = (data: Buffer): FromScreen | null => {
+  const below = (['same', 'white', 'page'] as const)[data[2]]
+  if (!below || data.length !== 12 + data[11] * 8) return null
+  const drew = Array.from({ length: data[11] }, (_, i) => {
+    const [x, y, width, height] = [0, 2, 4, 6].map((at) => data.readUInt16LE(12 + i * 8 + at))
+    return { x, y, width, height }
+  })
+  return { kind: 'glass', canStore: data[1] === 1, below, name: data.subarray(3, 11), drew }
+}
+
 /** Null when the message is broken. Until the hello nobody knows the size, so nothing with a place is read. */
 export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromScreen | null => {
   switch (data[0]) {
@@ -148,6 +191,8 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
     case 12: return readBattery(data)
     case 15: return data.length === 5 ? { kind: 'wants', at: data.readUInt32LE(1) } : null
     case 16: return readVerdict(data)
+    case 17: return data.length < 12 ? null : readGlass(data)
+    case 18: return data.length === 7 ? { kind: 'wantsPage', at: data.readUInt32LE(1), count: data.readUInt16LE(5) } : null
     default: return { kind: 'unknown' }
   }
 }

@@ -1,5 +1,6 @@
 {
   "name": "Home",
+  "alone": ["", "?page=Days", "?page=Food"],
   "messages": ["read", "seen"],
   "needs": {
     "mood.cooking": { "kind": "scene", "can": ["start"], "optional": true },

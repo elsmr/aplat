@@ -30,7 +30,7 @@ test('a screen may speak the version before, this one or a newer one', () => {
 })
 
 test('an unknown message is not a broken one', () => {
-  for (const bytes of [[1], [9, 1, 2], [17], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
+  for (const bytes of [[1], [9, 1, 2], [19], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
   assert.equal(read(Buffer.alloc(0)), null)
 })
 

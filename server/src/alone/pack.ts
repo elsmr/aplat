@@ -1,0 +1,117 @@
+/** Packs a page so that a screen can go on with it alone. `protocol/src/alone/page.rs` reads it. */
+import { createHash } from 'node:crypto'
+import lz4 from 'lz4-napi'
+import { aligned, cutOut, paste, wholePage } from '../areas.ts'
+import type { Area, Picture } from '../areas.ts'
+import type { Panel, Size } from '../panels/panel.ts'
+import { areaMessage } from '../protocol.ts'
+import type { Zone } from '../protocol.ts'
+
+/** Most bytes of a piece before packing. */
+const MOST_IN_AREA = 8192
+const MOST_IN_SIGN = 4096
+const KINDS = ['clock', 'minutes', 'seconds', 'until'] as const
+/** The screen has room for so many. */
+const MOST_PARTS = 6
+const MOST_SIGNS = 8
+export const SIGNS = [...'0123456789:']
+
+export type Place = { x: number, y: number, width: number, height: number }
+export type Font = Readonly<Record<string, string>>
+/** What `findMarks` gives. `places` are those of the signs, or the one that is only true until a `moment` (in seconds since 1970). */
+export type Mark = { moment: number, places: Place[], spacing: number } & ({ kind: 'until' } | { kind: 'clock' | 'minutes' | 'seconds', font: Font, size: number })
+/** The eleven signs of a font, all the same size, 1 for ink. `apart` is what is left of each. */
+export type Signs = Size & { apart: number, ink: readonly Buffer[] }
+/** `picture` is what the screen has when all its parts are gone. */
+export type Packed = { name: Buffer, bytes: Buffer, picture: Picture | null }
+
+const u16 = (...values: number[]) => {
+  const bytes = Buffer.alloc(values.length * 2)
+  values.forEach((value, i) => bytes.writeUInt16LE(value, i * 2))
+  return bytes
+}
+const piece = (...parts: Buffer[]) => {
+  const bytes = Buffer.concat(parts)
+  return Buffer.concat([u16(bytes.length), bytes])
+}
+const strips = ({ x, y, width, height }: Area, most: number): Area[] => {
+  const rows = Math.floor(most / (width / 8))
+  return Array.from({ length: Math.ceil(height / rows) }, (_, i) => ({ x, y: y + i * rows, width, height: Math.min(rows, height - i * rows) }))
+}
+const areas = (panel: Panel, picture: Picture, area: Area) =>
+  strips(area, MOST_IN_AREA).map((strip) => piece(areaMessage({ ...strip, kind: 'area', number: 0, waits: true, pixels: cutOut(panel, picture, strip) })))
+
+const isWhite = ({ width }: Size, picture: Picture, x: number, y: number) => (picture[(y * width + x) >> 3] & 0x80 >> (x & 7)) !== 0
+
+/** The area around all places of a mark. Letters may lean over the edge of their places. */
+const areaOf = ({ width, height }: Size, mark: Mark): Area => {
+  const more = Math.ceil(Math.abs(mark.spacing)) + 2
+  const [left, top] = [Math.min(...mark.places.map(({ x }) => x)) - more, Math.min(...mark.places.map(({ y }) => y))]
+  const [right, bottom] = [Math.max(...mark.places.map(({ x, width }) => x + width)) + more, Math.max(...mark.places.map(({ y, height }) => y + height))]
+  const [x, y] = [Math.max(0, Math.floor(left)), Math.max(0, Math.floor(top))]
+  return { x, y, width: Math.min(width, Math.ceil(right)) - x, height: Math.min(height, Math.ceil(bottom)) - y }
+}
+
+/** Fills a place with the colour of its corner, where no letter reaches. */
+const empty = (size: Size, picture: Picture, area: Area): Picture => {
+  const fill = isWhite(size, picture, area.x, area.y)
+  const result = Buffer.from(picture)
+  for (let y = area.y; y < area.y + area.height; y++) for (let x = area.x; x < area.x + area.width; x++) {
+    const at = (y * size.width + x) >> 3
+    result[at] = fill ? result[at] | 0x80 >> (x & 7) : result[at] & ~(0x80 >> (x & 7))
+  }
+  return result
+}
+
+const packSigns = ({ width, height, ink }: Signs) => ink.flatMap((bits, which) => strips({ x: 0, y: 0, width, height }, MOST_IN_SIGN).map((strip) => {
+  const pixels = cutOut({ width, height }, bits, strip)
+  const packed = lz4.compressSync(pixels).subarray(4)
+  const isSmaller = packed.length < pixels.length
+  return piece(Buffer.of(2, which), u16(strip.y, strip.height), Buffer.of(isSmaller ? 1 : 0), isSmaller ? packed : pixels)
+}))
+
+const packPart = (panel: Panel, ground: Picture, mark: Mark, area: Area, signs: Signs | null) => {
+  const moment = Buffer.alloc(4)
+  moment.writeUInt32LE(Math.max(0, mark.moment))
+  const places = signs ? mark.places.map(({ x, y }) => ({ x: Math.max(0, Math.round(x) - signs.apart), y: Math.max(0, Math.round(y)) })) : []
+  const head = piece(
+    Buffer.of(1, KINDS.indexOf(mark.kind)), moment, Buffer.of(isWhite(panel, ground, area.x, area.y) ? 0 : 1),
+    u16(signs?.width ?? 0, signs?.height ?? 0), Buffer.of(places.length), ...places.map(({ x, y }) => u16(x, y)),
+  )
+  return Buffer.concat([head, ...areas(panel, ground, aligned(panel, area)), ...(signs ? packSigns(signs) : [])])
+}
+
+export const nameOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest().subarray(0, 8)
+
+/**
+ * With `isWhole` a page to turn to, else only the parts of one that is on the glass already. In `signs` are those of each mark, in
+ * the same order. Null when there is nothing to keep.
+ */
+export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], signs: readonly (Signs | null)[], isWhole: boolean): Packed | null => {
+  const used = marks.map((mark, i) => ({ mark, signs: signs[i], area: areaOf(panel, mark) }))
+    .filter(({ mark, area }) => area.width > 0 && area.height > 0 && (mark.kind === 'until' || mark.places.length <= MOST_SIGNS)).slice(0, MOST_PARTS)
+  const withoutSigns = used.filter(({ mark }) => mark.kind !== 'until').reduce((result, { area }) => empty(panel, result, area), picture)
+  const parts = used.map(({ mark, signs, area }) => packPart(panel, mark.kind === 'until' ? empty(panel, withoutSigns, area) : withoutSigns, mark, area, signs))
+  const page = isWhole ? wholePage(panel).flatMap((strip) => areas(panel, withoutSigns, strip)) : []
+  if (!page.length && !parts.length) return null
+  const bytes = Buffer.concat([...page, ...parts])
+  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null }
+}
+
+/** Puts a sign into the picture `ink` of its own, wide enough for the widest. */
+export const signsOf = (drawn: readonly (Size & { pixels: Buffer })[], apart: number): Signs => {
+  const [width, height] = [Math.max(...drawn.map(({ width }) => width)), Math.max(...drawn.map(({ height }) => height))]
+  const ink = drawn.map((one) => paste({ width, height }, Buffer.alloc(width / 8 * height), { x: 0, y: 0, width: one.width, height: one.height }, Buffer.from(one.pixels.map((byte) => byte ^ 0xff))))
+  return { width, height, apart, ink }
+}
+
+const HOUR = 3_600_000
+const YEAR = 366 * 24
+/** What the clocks of this computer are ahead of UTC, and the next change of that. 0 when there is none within a year. */
+export const zoneAt = (now: Date, minutesAt = (at: Date) => -at.getTimezoneOffset()): Zone => {
+  const start = Math.floor(now.getTime() / HOUR) * HOUR
+  const minutes = minutesAt(now)
+  const hours = Array.from({ length: YEAR }, (_, i) => new Date(start + (i + 1) * HOUR))
+  const change = hours.find((at) => minutesAt(at) !== minutes)
+  return { minutes, changesAt: change ? change.getTime() / 1000 : 0, minutesAfter: change ? minutesAt(change) : minutes }
+}

@@ -66,6 +66,12 @@ const toArea = (panel: Panel) => ({ left, top, right, bottom }: Box): Area => {
   return { x, y, width: edge(panel, right) - x, height: Math.min(bottom * panel.rows.step, panel.height) - y }
 }
 
+/** The smallest area around this one that the panel can change. */
+export const aligned = (panel: Panel, area: Area) => {
+  const right = Array.from({ length: columnsOf(panel) + 1 }, (_, column) => column).find((column) => edge(panel, column) >= area.x + area.width)!
+  return toArea(panel)({ ...toBox(panel)(area), right })
+}
+
 const meet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 /** Strips that fit in one message. */
@@ -156,7 +162,7 @@ const boxes = (panel: Panel, grid: Uint8Array, taken: readonly Box[] = [], aroun
   return halves.flatMap((half) => boxes(panel, grid, taken, half))
 }
 
-const cutOut = (size: Size, picture: Picture, { x, y, width, height }: Area) => {
+export const cutOut = (size: Size, picture: Picture, { x, y, width, height }: Area) => {
   const row = size.width / 8
   return Buffer.concat(Array.from({ length: height }, (_, i) => picture.subarray((y + i) * row + x / 8, (y + i) * row + (x + width) / 8)))
 }
@@ -182,6 +188,17 @@ export const resume = (ink: Ink): Ink => ({
   underWay: [],
   round: null,
 })
+
+/**
+ * The screen went on alone, and drew on these areas. `below` is the page that is there otherwise: what it had from us before
+ * (`same`), or null when nobody knows it. Then all of it is drawn again, but without a flash, because the chip still knows it.
+ */
+export const foundAgain = (ink: Ink, below: Picture | 'same' | null, drawn: readonly Area[]): Ink => {
+  const known = below === 'same' ? ink : { ...newInk(ink.panel), next: ink.next, isNew: false }
+  if (below === null) return known
+  const start = below === 'same' ? known : { ...known, standing: below, shown: below, unknown: known.traces }
+  return { ...start, unknown: fill(ink.panel, start.unknown, drawn.map(toBox(ink.panel)), 1) }
+}
 
 export const finish = (ink: Ink, number: number): Ink => {
   const done = ink.underWay.find((one) => one.number === number)

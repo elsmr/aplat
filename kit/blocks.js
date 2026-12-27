@@ -12,11 +12,11 @@ export { strengthOf } from './picture.js'
 
 const lost = ({ problem, source }) => html`<p class="lost" data-source="${source}">${icon('circle-alert')}<span>${problem}</span></p>`
 const old = ({ age, source }) => html`<p class="old" data-source="${source}">${icon('history')}<span>${age}</span></p>`
-/** `draw` runs only when all answers are there. */
-const block = (kind, from, draw) => {
+/** `draw` runs only when all answers are there. `more` is for the element itself. */
+const block = (kind, from, draw, more) => {
   const all = [from].flat().filter(Boolean)
   const missing = all.filter(({ answer }) => answer === null)
-  return html`<div class="${kind}">${missing.length ? missing.filter(({ problem }) => problem).slice(0, 1).map(lost) : [draw(), all.filter(({ age }) => age).map(old)]}</div>`
+  return html`<div class="${kind}"${more && html` ${more}`}>${missing.length ? missing.filter(({ problem }) => problem).slice(0, 1).map(lost) : [draw(), all.filter(({ age }) => age).map(old)]}</div>`
 }
 
 const WIDTHS = { ':': 0.3, '.': 0.3, ',': 0.3, ' ': 0.25, '-': 0.45, '°': 0.42, W: 0.95, M: 0.85, i: 0.28, r: 0.4, t: 0.38 }
@@ -25,11 +25,25 @@ const WIDTHS = { ':': 0.3, '.': 0.3, ',': 0.3, ' ': 0.25, '-': 0.45, '°': 0.42,
  * `{ value, unit, before, after, isGiant, from }`: `value` is short text or a number, `unit` stands small behind it, `before` and `after` are lines around it.
  * Without a value it draws a dash. `isGiant` makes it as large as its place in the grid, for a clock that is read from across the room.
  */
-export const number = ({ value, unit, before, after, isGiant, from }) => block(`number ${isGiant ? 'giant' : ''}`, from, () => {
+export const number = (fields) => drawNumber(fields)
+/** `live` marks the value for a screen that is without its server, and `ends` the whole. */
+const drawNumber = ({ value, unit, before, after, isGiant, from }, live, ends) => block(`number ${isGiant ? 'giant' : ''}`, from, () => {
   if (value == null) return html`${before && html`<p>${before}</p>`}<div class="value">–</div>${after && html`<p>${after}</p>`}`
   const ems = [...String(value)].reduce((sum, one) => sum + (WIDTHS[one] ?? 0.62), 0)
-  return html`${before && html`<p>${before}</p>`}<div class="value"><strong style="--ems:${ems.toFixed(2)}">${value}${unit && html`<small>${unit}</small>`}</strong></div>${after && html`<p>${after}</p>`}`
-})
+  return html`${before && html`<p>${before}</p>`}<div class="value"><strong style="--ems:${ems.toFixed(2)}">${live ? html`<span ${live}>${value}</span>` : value}${unit && html`<small>${unit}</small>`}</strong></div>${after && html`<p>${after}</p>`}`
+}, ends)
+
+const endOf = (moment) => html`data-until="${momentOf(moment).toISOString()}"`
+/** The time, as a `number`: `{ now, before, after, isGiant }`. It goes on while the server is away. */
+export const clock = ({ now, ...more }) => drawNumber({ ...more, value: clockOf(now) }, html`data-live="clock"`)
+/**
+ * How many minutes are left until `end`, as a `number`: `{ end, now, unit, before, after, isGiant, from }`. It goes on while the server
+ * is away, and then all of it goes away at the end.
+ */
+export const countdown = ({ end, now, ...more }) =>
+  drawNumber({ ...more, value: Math.max(0, Math.ceil((momentOf(end) - now) / 60_000)) }, html`data-live="countdown" data-end="${momentOf(end).toISOString()}"`, endOf(end))
+/** Words that are only right until a moment, like `until(dayOf(now, 1), dateOf(now))` for the date. While the server is away they go away then. */
+export const until = (moment, words) => html`<span ${endOf(moment)}>${words}</span>`
 
 const tick = (isDone) => html`<i class="tick">${isDone && icon('check')}</i>`
 /**

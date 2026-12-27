@@ -2,8 +2,8 @@ import { MAIL } from '../messages/messages.ts'
 import { ACTIONS, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'
 
-/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses. */
-export type Dashboard = { name: string, about: string, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[] }
+/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses, `alone` the addresses of its pages that a screen keeps for when the server is away. */
+export type Dashboard = { name: string, about: string, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[] }
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
 
@@ -16,7 +16,7 @@ const isObject = (json: unknown): json is object => typeof json === 'object' && 
 export const isDashboard = (name: unknown): name is string => typeof name === 'string' && /^(?!xn--)[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/.test(name)
 
 export const readDashboard = (text: string): Dashboard => {
-  const { name, about = '', needs = {}, uses = {}, messages = [] } = (() => {
+  const { name, about = '', needs = {}, uses = {}, messages = [], alone = [''] } = (() => {
     try {
       return Object(JSON.parse(text))
     } catch {
@@ -28,9 +28,11 @@ export const readDashboard = (text: string): Dashboard => {
   need(isObject(uses) && Object.values(uses).every((all) => Array.isArray(all) && all.every((one) => typeof one === 'string')), '"uses" in dashboard.json must be a list like { "norish": ["list_groceries"] }.')
   need(isObject(needs), '"needs" in dashboard.json must be a list of names, each with a "kind".')
   need(Array.isArray(messages) && messages.every((what) => MAIL.includes(what)), `"messages" in dashboard.json must be a list with some of: ${MAIL.join(', ')}.`)
+  need(Array.isArray(alone) && alone.length <= 3 && alone.every((one) => typeof one === 'string' && /^(?!\/\/)[\w./?=&%+-]{0,200}$/.test(one)), '"alone" in dashboard.json must be a list of at most 3 addresses in this dashboard, like ["", "?page=week"].')
   return {
     name,
     about,
+    alone: [...alone],
     uses: uses as Dashboard['uses'],
     messages: [...messages],
     needs: Object.fromEntries(Object.entries(needs).map(([one, wish]) => {

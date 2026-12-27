@@ -338,6 +338,62 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
   console.log('ok: a page follows and calls the actions of an MCP server that it lists, and nothing else')
 }
 
+/** The pages that a screen keeps, and what it gets when it comes back after it went on alone. */
+const alone = async (command: Command, key: Buffer) => {
+  await command('dashboards/clock', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Clock', alone: ['', '?page=more', '?page=more'] }),
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock">14:05</b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
+      <script>if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
+  } })
+  await command('screens/left', { dashboard: 'clock' })
+  await wait(1500)
+  const glass = (below: number, name = Buffer.alloc(8), drew: readonly number[] = []) => [...Buffer.from([17, 1, below]), ...name, drew.length / 4, ...Buffer.from(Uint16Array.from(drew).buffer)]
+  const [pages, shown] = [new Map<number, { name: Buffer, bytes: Buffer }>(), [] as Buffer[]]
+  /** Takes every page that is offered, 4 KB at a time. */
+  const keeping = () => {
+    let offer = { place: 0, size: 0, name: Buffer.alloc(8), parts: [] as Buffer[] }
+    return (data: Buffer) => {
+      if (data[0] === 20) shown.push(data.subarray(1))
+      if (data[0] !== 17 && data[0] !== 18) return []
+      if (data[0] === 17) offer = { place: data[1], size: data.readUInt32LE(2), name: data.subarray(6), parts: [] }
+      if (data[0] === 18) offer.parts.push(data.subarray(5))
+      const bytes = Buffer.concat(offer.parts)
+      if (bytes.length === offer.size) pages.set(offer.place, { name: offer.name, bytes })
+      const wants = Buffer.alloc(7)
+      wants.writeUInt8(18, 0)
+      wants.writeUInt32LE(bytes.length, 1)
+      wants.writeUInt16LE(Math.min(4096, offer.size - bytes.length), 5)
+      return [wants]
+    }
+  }
+  const back = async (last: number, says: number[][], after = 900) => {
+    const pictures: Buffer[] = []
+    const keep = keeping()
+    const { kinds, session, isOpen } = await knock('left', key, {}, after, last, [], { speaks: 5, says, hears: (data) => {
+      if (data[0] === 4 || data[0] === 11) pictures.push(data)
+      return keep(data)
+    } })
+    assert.ok(isOpen)
+    return { kinds, session, pictures: pictures.map((data) => [data[0], ...[5, 7, 9, 11].map((at) => data.readUInt16LE(at)), data[13]]) }
+  }
+  assert.deepEqual((await back(0, [])).kinds, [1, 3], 'nothing is drawn before the screen says what is there')
+  const { session, pictures } = await back(0, [glass(1)], 16_000)
+  assert.deepEqual(pictures.map(([kind]) => kind), [...Array(11).fill(4), 11])
+  const isOf = (place: number) => pages.get(place)!.name.equals(createHash('sha256').update(pages.get(place)!.bytes).digest().subarray(0, 8))
+  assert.deepEqual([...pages.keys()].toSorted(), [0, 1, 2, 3])
+  assert.deepEqual([isOf(0), isOf(1), isOf(2), pages.get(3)!.bytes.length], [true, true, true, 0], 'the same page twice is kept once')
+  assert.ok(shown.at(-1)!.equals(pages.get(0)!.name), 'the clock on the glass goes on too')
+  assert.ok(pages.get(0)!.bytes.length < pages.get(1)!.bytes.length)
+
+  const clock = [272, 192, 640, 256]
+  assert.deepEqual((await back(session, [glass(0, undefined, clock)])).pictures, [[4, ...clock, 0]], 'only what the screen drew itself')
+  const turned = await back(0, [glass(2, pages.get(1)!.name, clock)])
+  assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
+  const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
+  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 1]], 'one that nobody knows is replaced without a flash')
+  console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
+}
+
 type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
 
 const messages = async (command: Command, home: Awaited<ReturnType<typeof pretendHome>>, key: string, slowKey: string, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
@@ -753,6 +809,7 @@ const run = async () => {
 
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
+  await alone(command, left.key)
   await saves(command, pageOf, right.key)
   await apps(command, pageOf)
 

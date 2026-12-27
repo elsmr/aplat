@@ -53,5 +53,7 @@ In this order: leave out the second line, then the least important block, then s
 
 - Every block gets `from`, the answer it is made of. Then it says "from 10:40" when that is old, and why when there is none. A wrong time is worse than none.
 - Check `answer?.` before you use it, and what stands there when a list is empty: "Nothing planned", not a blank.
+- `"alone": ["", "?page=week"]` in `dashboard.json` names up to three addresses of the page that are useful without the server. The screen keeps them, and its left and right button turn them while the server is away. Leave it out for only the start.
+- The time goes in `clock` and `countdown`: they go on without the server. What is wrong later goes in `until`: the date, "today", "tonight".
 - `sample.json` has true-looking answers, with long names, and `at`, the moment they belong to.
 - Look at the pictures before you say that it is done. What do I see first? What would nobody miss?
