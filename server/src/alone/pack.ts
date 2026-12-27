@@ -18,6 +18,8 @@ export const SIGNS = [...'0123456789:']
 
 export type Place = { x: number, y: number, width: number, height: number }
 export type Font = Readonly<Record<string, string>>
+/** What `findTouches` gives. */
+export type Touch = Place & { says: string }
 /** What `findMarks` gives. `places` are those of the signs, or the one that is only true until a `moment` (in seconds since 1970). */
 /** `said` is the text on the page. */
 type Digits = { kind: 'clock' | 'minutes' | 'seconds', said: string, font: Font, size: number }
@@ -85,13 +87,15 @@ const packPart = (panel: Panel, ground: Picture, mark: Mark, area: Area, signs: 
   return Buffer.concat([head, ...areas(panel, ground, aligned(panel, area)), ...(signs ? packSigns(signs) : [])])
 }
 
+const packTouch = ({ x, y, width, height, says }: Touch) => piece(Buffer.of(3), u16(x, y, width, height), Buffer.of(says.length), Buffer.from(says, 'latin1'))
+
 export const nameOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest().subarray(0, 8)
 
 /**
  * With `isWhole` a page to turn to, else only the parts of one that is on the glass already. In `signs` are those of each mark, in
  * the same order. Null when there is nothing to keep.
  */
-export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], signs: readonly (Signs | null)[], isWhole: boolean): Packed | null => {
+export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], signs: readonly (Signs | null)[], touches: readonly Touch[], isWhole: boolean): Packed | null => {
   const used = marks.map((mark, i) => ({ mark, signs: signs[i], area: areaOf(panel, mark) }))
     .filter(({ mark, area }) => area.width > 0 && area.height > 0 && (mark.kind === 'until' || mark.places.length <= MOST_SIGNS)).slice(0, MOST_PARTS)
   const withoutSigns = used.filter(({ mark }) => mark.kind !== 'until').reduce((result, { area }) => empty(panel, result, area), picture)
@@ -99,9 +103,9 @@ export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], sig
   const digits = used.flatMap(({ mark, area }) => (mark.kind === 'until' ? [] : [{ mark, area }]))
   const own = { marks: digits.map(({ mark }) => mark), places: digits.map(({ area }) => area), boxes: digits.map(({ area }) => aligned(panel, area)), ground: withoutSigns }
   const page = isWhole ? wholePage(panel).flatMap((strip) => areas(panel, withoutSigns, strip)) : []
-  if (!page.length && !parts.length) return null
-  const bytes = Buffer.concat([...page, ...parts])
-  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null, ...(!isWhole && digits.length && { own }) }
+  if (!page.length && !parts.length && !touches.length) return null
+  const bytes = Buffer.concat([...page, ...parts, ...touches.map(packTouch)])
+  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null, ...(!isWhole && { own }) }
 }
 
 /** Puts a sign into the picture `ink` of its own, wide enough for the widest. */

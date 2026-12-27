@@ -2,7 +2,7 @@
 
 use it8951::Area;
 use protocol::{
-    FromServer, Level, MAX_BITS, ToServer,
+    Contact, FromServer, Hand, Level, MAX_BITS, ToServer,
     alone::{Action, Alone, Flash, Moment, Now, Order, SECTOR, Shelf, Zone},
 };
 use sha2::{Digest, Sha256};
@@ -88,6 +88,7 @@ fn at(moment: Moment) -> Now {
         up: u64::from(moment - NOW),
         moment: Some(moment),
         battery: Level::Fine,
+        has_wifi: true,
     }
 }
 
@@ -147,6 +148,20 @@ fn a_page_of_the_server_goes_on_without_it() {
     );
     glass.settle(&mut alone, NOW + 34);
     assert_eq!(glass.clock(), "14:46");
+    let finger = Contact {
+        id: 1,
+        x: 200,
+        y: 1200,
+        size: 20,
+    };
+    alone.touch(&Hand::new([finger]), at(NOW + 34));
+    glass.settle(&mut alone, NOW + 34);
+    let over: Vec<_> = alone.glass().drawn.into_iter().rev().take(2).collect();
+    let [tip, box_of_words] = over[..] else {
+        panic!("{over:?}")
+    };
+    assert_eq!((box_of_words.y, tip.y + tip.height), (900, 1084));
+    assert!(glass.is_black(200, 910), "at the button that lies on top");
     glass.settle(&mut alone, MIDNIGHT);
     assert_eq!((glass.clock(), glass.count(words)), ("00:00".into(), 0));
     assert!(glass.is_black(880, 880), "the rest of the page stays");

@@ -43,6 +43,8 @@ test('a new version is offered, sent in parts and judged', () => {
 })
 
 test('a screen tells the air, and hears how to click and what to play', () => {
+  assert.deepEqual(read(Buffer.from('\x15Home')), { kind: 'wifi', name: 'Home' })
+  assert.deepEqual([read(Buffer.of(21)), read(Buffer.alloc(34, 21))], [null, null])
   assert.deepEqual(read(Buffer.of(20, 106, 255, 198, 17)), { kind: 'air', celsius: -1.5, humidity: 45.5 })
   assert.equal(read(Buffer.of(20, 1)), null)
   assert.deepEqual([clickMessage(3), soundMessage('bell'), soundMessage('timer')].map((message) => [...message]), [[23, 3], [24, 1], [24, 2]])

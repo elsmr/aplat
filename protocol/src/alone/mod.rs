@@ -2,14 +2,15 @@
 //!
 //! While they are connected the server draws all but the digits of clocks and countdowns, and gives
 //! the screen some pages to keep. Without a connection the screen goes on by itself: the buttons
-//! turn the kept pages, and a small text says since when nothing is new. After that it tells the
-//! server what is on the glass, see `Glass`.
+//! turn the kept pages, small signs say since when nothing is new, and whatever is touched says that
+//! it did not work. After that it tells the server what is on the glass, see `Glass`.
 //!
 //! The digits belong to the screen from `FromServer::Runs` on. Their place is empty in all that the
 //! server sends then, and the screen writes them on it, see `Alone::write_digits`.
 
 mod letters;
 mod page;
+mod say;
 mod shelf;
 mod time;
 
@@ -19,22 +20,16 @@ use heapless::{String, Vec};
 use it8951::Area;
 
 pub use page::Room;
-use page::{Face, MOST_PARTS, Part, Source, parts, strip};
+use page::{Face, MOST_PARTS, Part, Source, parts, strip, touched};
+use say::{Line, Message, is_on};
 use shelf::Step;
 pub use shelf::{Flash, Name, Owner, PLACES, Record, SECTOR, Shelf};
 pub use time::{Moment, Ticking, Zone, from_chip, to_chip};
 
-use crate::{FromServer, HEIGHT, Level, Look, ToServer, WIDTH};
+use crate::{Contact, FromServer, HEIGHT, Hand, Level, Look, ToServer, WIDTH};
 
-/// Every part that goes on, and the text of the screen itself.
-const MOST_DRAWN: usize = MOST_PARTS + 1;
-/// Where the text of the screen itself is, over any page. Also in `server/src/alone/line.ts`.
-const LINE: Area = Area {
-    x: 608,
-    y: 32,
-    width: 656,
-    height: letters::HEIGHT,
-};
+/// Every part that goes on, the line of the screen itself, and a message with its tip.
+const MOST_DRAWN: usize = MOST_PARTS + 3;
 const WHOLE: Area = Area {
     x: 0,
     y: 0,
@@ -43,13 +38,12 @@ const WHOLE: Area = Area {
 };
 /// A short dropout is not worth a word.
 const UNNOTICED_S: u64 = 60;
-const NOTE_S: u64 = 5;
-const NOTE: &str = "Needs the server";
-const EMPTY: &str = "Battery empty";
-const LOW: &str = ", battery low";
+const MESSAGE_S: u64 = 8;
+const NO_WIFI: &str = "No Wi-Fi";
+const NO_SERVER: &str = "No connection to Aplat";
+const TRYING: &str = "Trying again by itself";
+const NO_OTHER_PAGE: &str = "No other page is kept";
 const LONGEST_REST_S: u32 = 60;
-
-type Line = String<40>;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
@@ -58,6 +52,7 @@ pub struct Now {
     /// Nothing if it is not sure.
     pub moment: Option<Moment>,
     pub battery: Level,
+    pub has_wifi: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +61,8 @@ pub enum Action {
     Change,
     /// Only load the pixels.
     Wait,
+    /// Show the pixels over the page, which stays whole below. `Show` brings it back.
+    Over,
     Show(Look),
 }
 
@@ -171,7 +168,11 @@ pub struct Alone<F> {
     doing: Doing,
     lost_at: u64,
     lost: Option<Moment>,
-    note_until: u64,
+    message: Option<Message>,
+    /// The message whose areas are over the page now, maybe not all of them yet.
+    covers: Option<Message>,
+    covered: Vec<Area, 2>,
+    is_touched: bool,
     /// When the server last said that a page is still right.
     checked: [Option<Moment>; PLACES],
 }
@@ -199,7 +200,10 @@ impl<F: Flash> Alone<F> {
             doing: Doing::Nothing,
             lost_at: 0,
             lost: None,
-            note_until: 0,
+            message: None,
+            covers: None,
+            covered: Vec::new(),
+            is_touched: false,
             checked: [None; PLACES],
         };
         alone.turn_to = alone.pages().first().copied();
@@ -215,7 +219,7 @@ impl<F: Flash> Alone<F> {
     /// Returns the number of the session to ask for. One that would leave our own drawing on the
     /// glass is not asked for.
     pub fn session(&self, last: u32) -> u32 {
-        let is_ours = !self.drawn.is_empty() || matches!(self.shown, Shown::Page(_));
+        let is_ours = !self.glass().drawn.is_empty() || matches!(self.shown, Shown::Page(_));
         if is_ours && !self.is_told { 0 } else { last }
     }
 
@@ -227,14 +231,16 @@ impl<F: Flash> Alone<F> {
                 Shown::Server => Base::Same,
                 Shown::Page(record) => Base::Page(record.name),
             },
-            drawn: self.drawn.clone(),
+            drawn: self.drawn.iter().chain(&self.covered).copied().collect(),
         }
     }
 
     /// Notes that the server is there. Returns what it has to know.
     pub fn meet(&mut self) -> Glass {
         self.drawer = Drawer::Server;
-        self.glass()
+        let glass = self.glass();
+        self.forget_message();
+        glass
     }
 
     /// Notes that the server draws something.
@@ -316,11 +322,34 @@ impl<F: Flash> Alone<F> {
         }
     }
 
-    /// Notes a finger, whose touch only the server understands.
-    pub fn touch(&mut self, now: Now) {
-        if self.shown != Shown::White {
-            self.note_until = now.up + NOTE_S;
+    /// Notes what fingers do. When one lands on something that only the server can do, or on our own
+    /// signs, the screen says what is wrong.
+    pub fn touch(&mut self, hand: &Hand, now: Now) {
+        let finger = hand.contacts().next();
+        let was_touched = core::mem::replace(&mut self.is_touched, finger.is_some());
+        let Some(&Contact { x, y, .. }) = finger.filter(|_| !was_touched) else {
+            return;
+        };
+        self.message = None;
+        let signs = self.line.as_ref().map(Line::area);
+        if let Some(signs) = signs.filter(|&signs| is_on(signs, x, y)) {
+            self.say([trouble(now), TRYING], signs, Some(x), now);
+        } else if let (Some(shelf), Some(from)) = (&mut self.shelf, self.from)
+            && let Some((button, words)) = touched(&mut Reader(shelf, from), x, y)
+        {
+            self.say([&words, trouble(now)], button, Some(x), now);
         }
+    }
+
+    fn say(&mut self, lines: [&str; 2], button: Area, finger: Option<u16>, now: Now) {
+        if now.battery != Level::Empty {
+            self.message = Some(Message::new(lines, button, finger, now.up + MESSAGE_S));
+        }
+    }
+
+    fn forget_message(&mut self) {
+        (self.message, self.covers) = (None, None);
+        self.covered.clear();
     }
 
     /// * `button` - counted from the left
@@ -343,8 +372,8 @@ impl<F: Flash> Alone<F> {
             _ => others.min_by_key(|&page| (Some(page) < current, page)),
         };
         match next {
-            Some(page) => (self.turn_to, self.note_until) = (Some(page), 0),
-            None => self.touch(now),
+            Some(page) => self.turn_to = Some(page),
+            None => self.say([NO_OTHER_PAGE, trouble(now)], say::CORNER, None, now),
         }
     }
 
@@ -368,7 +397,13 @@ impl<F: Flash> Alone<F> {
     pub fn next(&mut self, now: Now, bits: &mut [u8]) -> Option<Order> {
         loop {
             match self.doing {
-                Doing::Nothing => self.doing = self.decide(now)?,
+                Doing::Nothing => {
+                    let message = self.next_of_message(now, bits);
+                    if message.is_some() {
+                        return message;
+                    }
+                    self.doing = self.decide(now)?;
+                }
                 Doing::Page { at } => {
                     let (shelf, record) = (self.shelf.as_mut()?, self.from?);
                     let strip = strip(&mut Reader(shelf, record), at, &mut self.room, bits);
@@ -405,11 +440,12 @@ impl<F: Flash> Alone<F> {
                     };
                     self.line = self.line_now(now);
                     let Some(line) = &self.line else { continue };
-                    letters::draw(line, LINE.width, bits);
-                    self.remember(LINE);
+                    let area = line.area();
+                    line.draw(bits);
+                    self.remember(area);
                     return Some(Order {
                         action: if is_new { Action::Wait } else { Action::Change },
-                        area: LINE,
+                        area,
                     });
                 }
                 Doing::Showing => {
@@ -428,7 +464,8 @@ impl<F: Flash> Alone<F> {
     /// Returns after how many seconds `next` has something to do, if nobody does something.
     pub fn rest(&self, now: Now) -> u32 {
         let until = |end: u64| end.checked_sub(now.up).filter(|&left| left > 0);
-        let moments = [until(self.note_until), until(self.lost_at + UNNOTICED_S)];
+        let message = self.message.as_ref().map(|message| message.until);
+        let moments = [message.and_then(until), until(self.lost_at + UNNOTICED_S)];
         let parts = self
             .going
             .iter()
@@ -467,6 +504,32 @@ impl<F: Flash> Alone<F> {
         };
     }
 
+    /// Brings one more area of the message on the glass, or away from it.
+    fn next_of_message(&mut self, now: Now, bits: &mut [u8]) -> Option<Order> {
+        if self.drawer != Drawer::Screen || self.turn_to.is_some() || self.must_clean {
+            return None;
+        }
+        self.message.take_if(|message| message.until <= now.up);
+        if self.covers != self.message {
+            if let Some(area) = self.covered.pop() {
+                return Some(Order {
+                    action: Action::Show(Look::Plain),
+                    area,
+                });
+            }
+            self.covers.clone_from(&self.message);
+        }
+        let message = self.covers.as_ref()?;
+        let which = self.covered.len();
+        let &area = message.areas.get(which)?;
+        message.draw(which, bits);
+        let _ = self.covered.push(area);
+        Some(Order {
+            action: Action::Over,
+            area,
+        })
+    }
+
     fn decide(&mut self, now: Now) -> Option<Doing> {
         match self.drawer {
             Drawer::Screen => {}
@@ -480,15 +543,19 @@ impl<F: Flash> Alone<F> {
         if let Some(record) = page {
             self.shown = Shown::Page(record);
             self.drawn.clear();
+            self.forget_message();
             self.follow(page);
             return Some(Doing::Page { at: 0 });
         }
         if self.must_clean {
+            self.forget_message();
             return Some(Doing::Showing);
         }
         self.changed(now).or_else(|| {
             let line = self.line_now(now);
-            (line.is_some() && line != self.line).then_some(Doing::Line { is_new: false })
+            let is_free = |line: &Line| !self.is_covered(line.area());
+            (line.as_ref().is_some_and(is_free) && line != self.line)
+                .then_some(Doing::Line { is_new: false })
         })
     }
 
@@ -497,6 +564,7 @@ impl<F: Flash> Alone<F> {
     fn changed(&mut self, now: Now) -> Option<Doing> {
         let zone = self.zone.unwrap_or_default();
         let is_alone = self.drawer == Drawer::Screen;
+        let covered = &self.covered;
         let is_ours = |part: &Part, face: &Face| match face {
             Face::Text(text) => is_alone || part.is_as_long_as(text),
             Face::AsDrawn | Face::Gone => is_alone,
@@ -506,7 +574,8 @@ impl<F: Flash> Alone<F> {
             .enumerate()
             .find_map(|(index, going)| {
                 let face = going.part.face(now.moment, zone);
-                (face != going.face && is_ours(&going.part, &face)).then(|| {
+                let is_covered = || covered.iter().any(|&area| going.part.is_in(area));
+                (face != going.face && is_ours(&going.part, &face) && !is_covered()).then(|| {
                     going.face = face;
                     Doing::Part {
                         index,
@@ -546,15 +615,13 @@ impl<F: Flash> Alone<F> {
         part.draw(&mut reader, at, text, &mut self.room, bits)
     }
 
+    fn is_covered(&self, area: Area) -> bool {
+        self.covered.iter().any(|&other| other.overlaps(area))
+    }
+
     fn line_now(&self, now: Now) -> Option<Line> {
-        let mut line = Line::new();
         if now.battery == Level::Empty {
-            line.push_str(EMPTY).ok()?;
-            return Some(line);
-        }
-        if now.up < self.note_until {
-            line.push_str(NOTE).ok()?;
-            return Some(line);
+            return Some(Line::Empty);
         }
         let is_worth_it = self.line.is_some() || now.up >= self.lost_at + UNNOTICED_S;
         let since = match self.shown {
@@ -563,23 +630,12 @@ impl<F: Flash> Alone<F> {
             Shown::Server => self.lost,
             Shown::Page(record) => self.checked[usize::from(record.place)].max(Some(record.made)),
         };
-        let written = match (since, self.zone) {
-            (Some(since), Some(zone)) => {
-                let at = zone.local(since);
-                let is_today = now.moment.is_some_and(|now| zone.local(now).day == at.day);
-                let (hour, minute) = (at.hour, at.minute);
-                match is_today {
-                    true => write!(line, "Since {hour:02}:{minute:02}"),
-                    false => write!(line, "Since {} {} {hour:02}:{minute:02}", at.date, at.month),
-                }
-            }
-            _ => line.write_str("No connection"),
-        };
-        written.ok()?;
-        if now.battery == Level::Low {
-            line.push_str(LOW).ok()?;
-        }
-        Some(line)
+        let updated = since.zip(self.zone).zip(now.moment);
+        Some(Line::Corner {
+            updated: updated.and_then(|((since, zone), now)| words_for(since, zone, now)),
+            has_wifi: now.has_wifi,
+            is_low: now.battery == Level::Low,
+        })
     }
 
     /// Adds an area to those that the server does not know. One right below another makes that longer.
@@ -601,6 +657,20 @@ impl<F: Flash> Alone<F> {
             }
         }
     }
+}
+
+fn trouble(now: Now) -> &'static str {
+    if now.has_wifi { NO_SERVER } else { NO_WIFI }
+}
+
+fn words_for(since: Moment, zone: Zone, now: Moment) -> Option<String<16>> {
+    let at = zone.local(since);
+    let mut words = String::new();
+    let written = match zone.local(now).day == at.day {
+        true => write!(words, "Updated {:02}:{:02}", at.hour, at.minute),
+        false => write!(words, "Updated {} {}", at.date, at.month),
+    };
+    written.ok().map(|()| words)
 }
 
 #[cfg(test)]
@@ -651,10 +721,12 @@ mod tests {
             self.orders.clear();
             while let Some(order) = alone.next(now, &mut bits) {
                 let Order { action, area } = order;
-                if !matches!(action, Action::Show(_)) {
-                    paste(&mut self.memory, area, &bits);
+                match action {
+                    Action::Change | Action::Wait => paste(&mut self.memory, area, &bits),
+                    Action::Over => paste(&mut self.glass, area, &bits),
+                    Action::Show(_) => {}
                 }
-                if action != Action::Wait {
+                if matches!(action, Action::Change | Action::Show(_)) {
                     paste(&mut self.glass, area, &cut(&self.memory, area));
                 }
                 self.orders.push(order);
@@ -672,19 +744,31 @@ mod tests {
                 .collect()
         }
 
+        fn has(&self, line: &Line) -> bool {
+            let shown = cut(&self.glass, line.area());
+            let mut bits = vec![0; shown.len()];
+            line.draw(&mut bits);
+            bits == shown
+        }
+
+        /// Reads the words in the corner back, "" if there are only signs and "-" if nothing is there.
         fn line(&self) -> std::string::String {
-            let shown = cut(&self.glass, LINE);
-            let is_drawn = |line: &str| {
-                let mut bits = vec![0; shown.len()];
-                letters::draw(line, LINE.width, &mut bits);
-                bits == shown
-            };
-            let times = (0..24 * 60).map(|at| format!("{:02}:{:02}", at / 60, at % 60));
+            let times = (0..24 * 60).map(|at| format!("Updated {:02}:{:02}", at / 60, at % 60));
             times
-                .flat_map(|at| [format!("Since {at}"), format!("Since 27 Dec {at}")])
-                .chain([NOTE.to_string(), "No connection".to_string()])
-                .find(|line| is_drawn(line))
-                .unwrap_or_default()
+                .chain(["Updated 27 Dec".to_string(), "".to_string()])
+                .find(|words| self.has(&corner(words, true, false)))
+                .unwrap_or("-".to_string())
+        }
+
+        /// Whether this message is over the page, and nothing if there is none.
+        fn says(&self, alone: &Alone<Chip>) -> Option<Vec<Area>> {
+            let message = alone.covers.as_ref()?;
+            for (which, &area) in message.areas.iter().enumerate() {
+                let mut bits = vec![0; cut(&self.glass, area).len()];
+                message.draw(which, &mut bits);
+                assert_eq!(bits, cut(&self.glass, area));
+            }
+            Some(message.areas.to_vec())
         }
 
         /// Reads the signs of `page` back: each is as many black columns as it says, and one more.
@@ -704,6 +788,29 @@ mod tests {
                 .map(|sign| char::from(b"0123456789:"[sign]))
                 .collect()
         }
+    }
+
+    fn corner(words: &str, has_wifi: bool, is_low: bool) -> Line {
+        Line::Corner {
+            updated: (!words.is_empty()).then(|| words.try_into().unwrap()),
+            has_wifi,
+            is_low,
+        }
+    }
+
+    fn finger(x: u16, y: u16) -> Hand {
+        Hand::new([Contact {
+            id: 1,
+            x,
+            y,
+            size: 20,
+        }])
+    }
+
+    fn touchable(area: Area, words: &str) -> Vec<u8> {
+        let numbers = [area.x, area.y, area.width, area.height].map(u16::to_le_bytes);
+        let count = [words.len() as u8];
+        piece(&[&[3], numbers.as_flattened(), &count, words.as_bytes()])
     }
 
     fn rows(area: Area) -> impl Iterator<Item = core::ops::Range<usize>> {
@@ -780,6 +887,7 @@ mod tests {
             up,
             moment: Some(NOW + up as u32),
             battery: Level::Fine,
+            has_wifi: true,
         }
     }
 
@@ -839,14 +947,14 @@ mod tests {
         assert_eq!(panel.glass[..ROW], [0xF0; ROW]);
         assert_eq!(
             (panel.clock(), panel.line()),
-            ("15:45".into(), "Since 14:45".into())
+            ("15:45".into(), "Updated 14:45".into())
         );
         assert_eq!(alone.rest(later), 34);
         assert!(panel.settle(&mut alone, at(3633)).orders.is_empty());
         panel.settle(&mut alone, at(3634));
         assert_eq!(panel.clock(), "15:46");
         assert_eq!(panel.looks(), [Action::Change; 2], "only the clock");
-        assert_eq!(alone.glass().drawn, [CLOCK, LINE]);
+        assert_eq!(alone.glass().drawn, [CLOCK, say::CORNER]);
     }
 
     #[test]
@@ -858,10 +966,11 @@ mod tests {
             up: 9,
             moment: None,
             battery: Level::Fine,
+            has_wifi: true,
         };
         panel.settle(&mut alone, unsure);
         assert!(cut(&panel.glass, CLOCK).iter().all(|&cell| cell == 0xFF));
-        assert_eq!(panel.line(), "Since 27 Dec 14:45");
+        assert_eq!(panel.line(), "", "only the signs");
         assert_eq!(alone.rest(unsure), 51);
     }
 
@@ -887,7 +996,7 @@ mod tests {
         assert_eq!(panel.settle(&mut alone, at(0)).clock(), "14:45");
         assert_eq!(alone.rest(at(0)), 34);
         panel.settle(&mut alone, at(100));
-        assert_eq!((panel.clock(), panel.line()), ("14:47".into(), "".into()));
+        assert_eq!((panel.clock(), panel.line()), ("14:47".into(), "-".into()));
         assert_eq!(panel.looks(), [Action::Change; 2]);
         assert_eq!(alone.glass().drawn, [], "the server knows");
 
@@ -926,9 +1035,9 @@ mod tests {
         alone.lose(at(0));
         assert!(panel.settle(&mut alone, at(33)).orders.is_empty());
         assert_eq!(panel.settle(&mut alone, at(34)).clock(), "14:46");
-        assert_eq!(panel.line(), "");
+        assert_eq!(panel.line(), "-");
         assert_eq!(alone.glass().drawn, [CLOCK]);
-        assert_eq!(panel.settle(&mut alone, at(60)).line(), "Since 14:45");
+        assert_eq!(panel.settle(&mut alone, at(60)).line(), "Updated 14:45");
         assert_eq!(alone.meet().base, Base::Same);
         assert!(panel.settle(&mut alone, at(200)).orders.is_empty());
         alone.server_draws();
@@ -1007,49 +1116,190 @@ mod tests {
         let shown = [1, 1, 1, 0, 0].map(|button| press(&mut alone, button));
         assert_eq!(shown, [2, 3, 1, 3, 2].map(|fill| (fill, turned.clone())));
         assert_eq!(press(&mut alone, 2), (2, vec![Action::Show(Look::Flash)]));
-        assert_eq!(panel.line(), "Since 14:45");
+        assert_eq!(panel.line(), "Updated 14:45");
+    }
+
+    const BUTTON: Area = Area {
+        x: 112,
+        y: 1092,
+        width: 280,
+        height: 196,
+    };
+
+    /// A screen that comes back with this page after a power cut.
+    fn started(page: &[u8]) -> (Alone<Chip>, Panel) {
+        let (chip, _) = kept(&[page.to_vec()]);
+        let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
+        let mut panel = Panel::new();
+        panel.settle(&mut alone, at(0));
+        (alone, panel)
     }
 
     #[test]
-    fn what_needs_the_server_says_so_for_a_moment() {
+    fn a_touched_button_says_for_a_while_that_it_did_nothing() {
+        let above = Area {
+            x: 200,
+            width: 64,
+            ..BUTTON
+        };
+        let buttons = [
+            part(0, 0),
+            touchable(BUTTON, "Cooking did not start"),
+            touchable(above, "On top"),
+        ];
+        let (mut alone, mut panel) = started(&page(0xF0, &buttons));
+        let before = panel.glass.clone();
+
+        alone.touch(&finger(900, 700), at(10));
+        assert!(
+            panel.settle(&mut alone, at(10)).orders.is_empty(),
+            "nothing is there"
+        );
+        alone.touch(&Hand::NONE, at(10));
+        alone.touch(&finger(130, 1100), at(10));
+        panel.settle(&mut alone, at(10));
+        assert_eq!(panel.looks(), [Action::Over; 2]);
+        let areas = panel.says(&alone).unwrap();
+        let words = ["Cooking did not start", NO_SERVER];
+        assert_eq!(
+            alone.message,
+            Some(Message::new(words, BUTTON, Some(130), 18))
+        );
+        assert_eq!(alone.glass().drawn[2..], areas, "the server has to know");
+        alone.touch(&finger(140, 1100), at(11));
+        assert!(
+            panel.settle(&mut alone, at(11)).orders.is_empty(),
+            "the same finger"
+        );
+        assert_eq!(alone.rest(at(11)), 7);
+
+        panel.settle(&mut alone, at(18));
+        assert_eq!(panel.looks(), [Action::Show(Look::Plain); 2]);
+        assert!(panel.glass == before, "the page below stayed whole");
+        assert_eq!(alone.glass().drawn, [CLOCK, say::CORNER]);
+
+        alone.touch(&Hand::NONE, at(19));
+        let no_wifi = Now {
+            has_wifi: false,
+            ..at(19)
+        };
+        alone.touch(&finger(210, 1100), no_wifi);
+        let on_top = Message::new(["On top", NO_WIFI], above, Some(210), 27);
+        assert_eq!(alone.message, Some(on_top));
+        panel.settle(&mut alone, no_wifi);
+        alone.touch(&Hand::NONE, at(20));
+        alone.touch(&finger(900, 700), at(20));
+        panel.settle(&mut alone, at(20));
+        assert!(panel.glass == before, "the next finger takes it away");
+    }
+
+    #[test]
+    fn a_page_that_the_server_drew_knows_its_buttons_too() {
+        let (_, mut alone) = kept(&[page(0xF0, &[])]);
+        let buttons = touchable(BUTTON, "Cooking did not start");
+        keep(&mut alone, 0, &buttons, at(0));
+        let mut panel = Panel::new();
+        alone.meet();
+        alone.hear(FromServer::Runs(name_of(&buttons)), at(0));
+        assert!(
+            panel.settle(&mut alone, at(0)).orders.is_empty(),
+            "there are no digits"
+        );
+        alone.lose(at(1));
+        alone.touch(&finger(130, 1100), at(2));
+        panel.settle(&mut alone, at(2));
+        assert_eq!(panel.says(&alone).map(|areas| areas.len()), Some(2));
+        assert_eq!(alone.meet().drawn.len(), 2);
+        assert!(
+            panel.settle(&mut alone, at(60)).orders.is_empty(),
+            "now the server draws there"
+        );
+        assert_eq!(alone.glass().drawn, []);
+    }
+
+    #[test]
+    fn the_clock_waits_while_a_message_is_over_it() {
+        let button = Area {
+            y: 160,
+            height: 60,
+            ..CLOCK
+        };
+        let over = Area { y: 300, ..button };
+        for (button, waits) in [
+            (button, false),
+            (
+                Area {
+                    y: 0,
+                    height: 60,
+                    ..over
+                },
+                true,
+            ),
+        ] {
+            let parts = [part(0, 0), touchable(button, "Nothing")];
+            let (mut alone, mut panel) = started(&page(0xFF, &parts));
+            panel.settle(&mut alone, at(30));
+            alone.touch(&finger(button.x + 9, button.y + 9), at(30));
+            panel.settle(&mut alone, at(30));
+            panel.settle(&mut alone, at(34));
+            assert_eq!(panel.orders.is_empty(), waits);
+            assert!(panel.says(&alone).is_some());
+            assert_eq!(panel.settle(&mut alone, at(38)).clock(), "14:46");
+        }
+    }
+
+    #[test]
+    fn the_signs_say_what_is_wrong_and_more_when_touched() {
         let (_, mut alone) = kept(&[page(1, &[])]);
         let mut panel = Panel::new();
         alone.server_draws();
         alone.lose(at(0));
-        alone.touch(at(10));
-        assert_eq!(panel.settle(&mut alone, at(10)).line(), NOTE);
-        assert_eq!(alone.rest(at(10)), 5);
-        assert_eq!(panel.settle(&mut alone, at(15)).line(), "Since 14:45");
-        alone.press(1, at(20));
-        assert_eq!(
-            panel.settle(&mut alone, at(20)).line(),
-            NOTE,
-            "there is no other page"
+        alone.touch(&finger(1700, 60), at(10));
+        assert!(
+            panel.settle(&mut alone, at(10)).orders.is_empty(),
+            "they are not there yet"
         );
+        alone.touch(&Hand::NONE, at(60));
+        assert_eq!(panel.settle(&mut alone, at(60)).line(), "Updated 14:45");
+        let now = Now {
+            has_wifi: false,
+            battery: Level::Low,
+            ..at(70)
+        };
+        panel.settle(&mut alone, now);
+        assert!(panel.has(&corner("Updated 14:45", false, true)));
+        alone.touch(&finger(1700, 60), now);
+        let message = Message::new([NO_WIFI, TRYING], say::CORNER, Some(1700), 78);
+        assert_eq!(alone.message, Some(message));
+        alone.press(1, now);
+        panel.settle(&mut alone, now);
+        let lines = [NO_OTHER_PAGE, NO_WIFI];
+        assert_eq!(
+            alone.covers,
+            Some(Message::new(lines, say::CORNER, None, 78))
+        );
+        assert_eq!(panel.says(&alone).map(|areas| areas.len()), Some(1));
+        panel.settle(&mut alone, at(24 * 3600));
+        assert_eq!(panel.line(), "Updated 27 Dec");
         assert_eq!(alone.glass().base, Base::Same);
     }
 
     #[test]
     fn an_empty_battery_has_the_last_word() {
-        let is_drawn = |panel: &Panel, line: &str| {
-            let mut bits = vec![0; usize::from(LINE.width / 8 * LINE.height)];
-            letters::draw(line, LINE.width, &mut bits);
-            cut(&panel.glass, LINE) == bits
-        };
         let with = |battery, up| Now { battery, ..at(up) };
         let (_, mut alone) = kept(&[page(1, &[])]);
         let mut panel = Panel::new();
         alone.server_draws();
         alone.lose(at(0));
         panel.settle(&mut alone, with(Level::Low, 70));
-        assert!(is_drawn(&panel, "Since 14:45, battery low"));
-        alone.touch(at(70));
+        assert!(panel.has(&corner("Updated 14:45", true, true)));
+        alone.touch(&finger(1700, 60), with(Level::Empty, 71));
         panel.settle(&mut alone, with(Level::Empty, 71));
-        assert!(is_drawn(&panel, EMPTY));
+        assert!(panel.has(&Line::Empty) && alone.message.is_none());
         let mut nothing = Alone::<Chip>::new(None);
         let mut panel = Panel::new();
         panel.settle(&mut nothing, with(Level::Empty, 0));
-        assert!(is_drawn(&panel, EMPTY), "also without a page");
+        assert!(panel.has(&Line::Empty), "also without a page");
     }
 
     #[test]
@@ -1061,9 +1311,9 @@ mod tests {
         alone.lose(at(7300));
         let mut panel = Panel::new();
         alone.press(1, at(7300));
-        assert_eq!(panel.settle(&mut alone, at(7300)).line(), "Since 14:45");
+        assert_eq!(panel.settle(&mut alone, at(7300)).line(), "Updated 14:45");
         alone.press(1, at(7300));
-        assert_eq!(panel.settle(&mut alone, at(7300)).line(), "Since 16:45");
+        assert_eq!(panel.settle(&mut alone, at(7300)).line(), "Updated 16:45");
         assert_eq!(alone.glass().base, Base::Page(name_of(&pages[0])));
         let newer = page(9, &[]);
         keep(&mut alone, 1, &newer, at(7300));
@@ -1083,7 +1333,7 @@ mod tests {
         assert_eq!(alone.session(7), 7);
         alone.lose(at(0));
         let mut panel = Panel::new();
-        assert_eq!(panel.settle(&mut alone, at(60)).line(), "No connection");
+        assert_eq!(panel.settle(&mut alone, at(60)).line(), "");
         assert_eq!(alone.session(7), 0);
         time(&mut alone);
         assert_eq!(alone.session(7), 7);
@@ -1105,7 +1355,13 @@ mod tests {
         [0, 1]
             .into_iter()
             .for_each(|button| alone.press(button, at(100)));
-        assert_eq!(panel.settle(&mut alone, at(100)).line(), NOTE);
+        assert_eq!(
+            panel
+                .settle(&mut alone, at(100))
+                .says(&alone)
+                .map(|areas| areas.len()),
+            Some(1)
+        );
         assert!(!alone.glass().can_store);
     }
 
@@ -1115,7 +1371,7 @@ mod tests {
             *state = state.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
             Some((*state >> 24) as u8)
         });
-        let whole = page(1, &[part(0, 0)]);
+        let whole = page(1, &[part(0, 0), touchable(CLOCK, "Nothing")]);
         for _ in 0..300 {
             let mut broken = whole.clone();
             (0..4).for_each(|_| {
@@ -1126,7 +1382,10 @@ mod tests {
             let chip = Chip::new(20);
             store(&mut Shelf::open(chip.clone(), OWNER), 1, &broken, 0);
             let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
-            Panel::new().settle(&mut alone, at(0));
+            let mut panel = Panel::new();
+            panel.settle(&mut alone, at(0));
+            alone.touch(&finger(90, 110), at(0));
+            panel.settle(&mut alone, at(0));
         }
     }
 }

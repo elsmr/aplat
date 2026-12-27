@@ -4,9 +4,9 @@ import { blank, pasteColours } from '../areas.ts'
 import type { Picture } from '../areas.ts'
 import { oneAtATime } from '../dashboards/store.ts'
 import type { Screen } from '../settings.ts'
-import { findMarks, showSign } from './marks.js'
+import { findMarks, findTouches, showSign } from './marks.js'
 import { SIGNS, pack, signsOf } from './pack.ts'
-import type { Mark, Packed, Place, Signs } from './pack.ts'
+import type { Mark, Packed, Place, Signs, Touch } from './pack.ts'
 
 const CALM = 1200
 const MOST_FOR_CALM = 12_000
@@ -24,6 +24,7 @@ const run = <T>(page: WebContents, code: string): Promise<T> => inTime(page.main
 const NEXT_PICTURE = 'document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(0))))))'
 
 export const marksOf = (page: WebContents) => run<Mark[]>(page, `(${findMarks})()`)
+export const touchesOf = (page: WebContents) => run<Touch[]>(page, `(${findTouches})()`)
 
 export type Drawer = ReturnType<typeof openDrawer>
 
@@ -75,16 +76,16 @@ export const openDrawer = (open: Open) => {
   return {
     /** A page of the dashboard to turn to. */
     page: (screen: Screen, address: string): Promise<Packed | null> => inTurn(() => see(screen, address, async (page) => {
-      const marks = await marksOf(page)
+      const [marks, touches] = [await marksOf(page), await touchesOf(page)]
       const picture = await capture(page, { x: 0, y: 0, width: screen.panel.width, height: screen.panel.height })
       await learn(screen, page, marks)
-      return pack(screen.panel, picture, marks, signsFor(screen, marks), true)
+      return pack(screen.panel, picture, marks, signsFor(screen, marks), touches, true)
     })),
-    /** The parts that go on of a page that is on the glass already. */
-    parts: async (screen: Screen, picture: Picture, marks: readonly Mark[]): Promise<Packed | null> => {
+    /** The parts that go on of a page that is on the glass already, and what can be touched there. */
+    parts: async (screen: Screen, picture: Picture, marks: readonly Mark[], touches: readonly Touch[]): Promise<Packed | null> => {
       const isKnown = () => marks.every((mark) => { const key = keyOf(screen, mark); return key === null || known.has(key) })
       if (!isKnown()) await inTurn(async () => { if (!isKnown()) await see(screen, '', (page) => learn(screen, page, marks)) })
-      return pack(screen.panel, picture, marks, signsFor(screen, marks), false)
+      return pack(screen.panel, picture, marks, signsFor(screen, marks), touches, false)
     },
   }
 }

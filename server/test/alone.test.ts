@@ -32,19 +32,28 @@ const page = () => {
   ]
   const words = paste(PANEL, blank(PANEL), { x: 656, y: 330, width: 32, height: 8 }, black(32, 8))
   const picture = paste(PANEL, paste(PANEL, words, { x: 208, y: 110, width: 80, height: 20 }, black(80, 20)), { x: 800, y: 800, width: 160, height: 160 }, black(160, 160))
-  return { picture, marks, signs: [signs, null] }
+  const touches = [{ x: 112, y: 1092, width: 1400, height: 196, says: 'x'.repeat(40) }, { x: 112, y: 1092, width: 280, height: 196, says: 'Cooking did not start' }]
+  return { picture, marks, signs: [signs, null], touches }
 }
 
 test('a screen can read the page that the server packs', () => {
-  const { picture, marks, signs } = page()
-  const packed = pack(PANEL, picture, marks, signs, true)!
+  const { picture, marks, signs, touches } = page()
+  const packed = pack(PANEL, picture, marks, signs, touches, true)!
   assert.ok(packed.bytes.equals(readFileSync(new URL('../../protocol/tests/page.bin', import.meta.url))), 'the same as in protocol/tests/alone.rs')
   assert.ok(packed.name.equals(nameOf(packed.bytes)))
   const withoutClock = paste(PANEL, picture, { x: 208, y: 110, width: 80, height: 20 }, Buffer.alloc(200, 0xff))
   assert.ok(packed.picture!.equals(withoutClock), 'without a sure time there is no clock')
-  const parts = pack(PANEL, picture, marks, signs, false)!
+  const parts = pack(PANEL, picture, marks, signs, touches, false)!
   assert.ok(packed.bytes.subarray(-parts.bytes.length).equals(parts.bytes))
-  assert.equal(pack(PANEL, picture, [], [], false), null)
+  assert.equal(pack(PANEL, picture, [], [], [], false), null)
+})
+
+test('a page with buttons and without a clock is worth telling, and the screen draws nothing of it', () => {
+  const { picture, touches } = page()
+  const buttons = pack(PANEL, picture, [], [], touches.slice(1), false)!
+  assert.deepEqual([...buttons.bytes.subarray(0, 14)], [31, 0, 3, 112, 0, 0x44, 4, 24, 1, 196, 0, 21, 67, 111])
+  assert.ok(withoutDigits(PANEL, buttons.own!, picture, 0)!.equals(picture))
+  assert.ok(isRight(buttons.own!, 0) && isStillThere(buttons.own!, []))
 })
 
 test('the screen hears when the clocks change', () => {
@@ -160,8 +169,8 @@ test('a screen of version 5 only hears what goes on when we are away', async () 
 })
 
 test('the server leaves the digits out, until something around them changes', () => {
-  const { picture, marks, signs } = page()
-  const own = pack(PANEL, picture, marks, signs, false)!.own!
+  const { picture, marks, signs, touches } = page()
+  const own = pack(PANEL, picture, marks, signs, touches, false)!.own!
   const [clock] = own.marks
   const local = (hours: number, minutes: number, seconds = 0) => new Date(2026, 11, 27, hours, minutes, seconds).getTime()
   const [now, later] = [local(14, 45), local(14, 46)]

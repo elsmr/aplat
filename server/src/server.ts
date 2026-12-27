@@ -14,7 +14,7 @@ import { readSamples } from './actions/visit.ts'
 import type { Samples } from './actions/visit.ts'
 import { openSniffer } from './air.ts'
 import type { Sniffer } from './air.ts'
-import { marksOf, openDrawer } from './alone/draw.ts'
+import { marksOf, openDrawer, touchesOf } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
 import { follow as followClock, wordsOf } from './alone/drift.ts'
@@ -50,7 +50,7 @@ import type { Judge } from './page.ts'
 import { panels } from './panels/panel.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
-import { SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
+import { DRAWS_DIGITS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
@@ -221,6 +221,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let lastTouched: Date | null = null
   let lastFlash: Date | null = null
   let lastStatus: Status | null = null
+  let network: string | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
   const updates = openUpdates(say)
   const speaker = openSpeaker(first.click)
@@ -297,8 +298,12 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       keeper.release()
       update()
     }
-    const parts = marks.length && seen ? await drawer.parts(on(round.shown()), seen, marks) : null
-    return parts?.own && !isRight(parts.own, now) ? { ...parts, own: undefined } : parts
+    const touches = contents && seen ? await touchesOf(contents) : []
+    if (!seen || !(marks.length + touches.length)) return null
+    const partsWith = (some: typeof marks) => drawer.parts(on(round.shown()), seen, some, touches)
+    const parts = await partsWith(marks)
+    // An older screen only goes on with its clocks when we are away.
+    return !parts?.own || isRight(parts.own, now) || speaks < DRAWS_DIGITS ? parts : partsWith([])
   }
   /** Finds the clocks on the page that is on the glass now. A newer look counts more than one that took long. */
   const readMarks = async () => {
@@ -354,7 +359,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const show = (newest: Picture) => {
     bare = newest
     const dotted = cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
-    const line = isLow() ? 'Battery low' : cover ? null : round.page().sign?.()
+    const line = isLow() && (cover || !round.page().showsStatus()) ? 'Battery low' : cover ? null : round.page().sign?.()
     picture = pictureOnGlass(screen.panel, screen.turn, glass, line ? withLine(screen.panel, dotted, line) : dotted)
     update()
     lookForMarks()
@@ -509,7 +514,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -632,6 +637,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
         mustFlash = true
         update()
       }
+      if (said.kind === 'wifi') network = said.name
       if (said.kind === 'status') {
         const { kind, ...status } = said
         lastStatus = status
@@ -767,7 +773,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const statusOf = (id: string, uses: readonly string[], allowedNow: () => Allowed) => {
     const screen = () => all.find((one) => one.id === id)
     return openStatus(
-      () => { const { since = null, lastStatus = null } = screen()?.state() ?? {}; return { since, wifi: lastStatus?.wifi ?? null } },
+      () => { const { since = null, lastStatus = null, network = null } = screen()?.state() ?? {}; return { since, wifi: lastStatus?.wifi ?? null, network } },
       () => {
         const things = [...allowedNow()]
         return withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ id, name, title }) => ({ id, name, title, things: things.filter(([, { from }]) => from === name).map(([thing]) => thing) }))

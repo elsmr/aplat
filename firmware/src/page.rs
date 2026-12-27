@@ -27,6 +27,8 @@ pub enum Order {
     Change,
     /// Only load the pixels.
     Wait,
+    /// Load the pixels and show them, but keep the page below. `Show` brings it back.
+    Over,
     /// Show the pixels that were loaded before.
     Show(Look),
     /// Tell what the display chip has in its memory.
@@ -201,13 +203,19 @@ impl Page {
             error!("refused, because it starts between two multiples of 32: {area:?}");
             return Ok(());
         }
-        if matches!(frame.order, Order::Change | Order::Wait) {
+        let loads = match frame.order {
+            Order::Change | Order::Wait => Some(Layer::Picture),
+            Order::Over => Some(Layer::Notice),
+            Order::Show(_) | Order::ReadBack => None,
+        };
+        if let Some(layer) = loads {
             let bytes = usize::from(area.width / 8) * usize::from(area.height);
             let words = mirrored_bits(&frame.bits[..bytes], area.width);
-            self.load(Layer::Picture, area, words)?;
+            self.load(layer, area, words)?;
         }
         let next: &[Layer] = match frame.order {
             Order::Change | Order::Show(Look::Plain) => &[Layer::Picture],
+            Order::Over => &[Layer::Notice],
             Order::Show(Look::Flash) => &[Layer::Black, Layer::White, Layer::Picture],
             Order::Wait | Order::ReadBack => &[],
         };
