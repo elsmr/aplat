@@ -2,7 +2,7 @@ use heapless::Vec;
 use it8951::Area;
 
 use crate::{
-    Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict,
+    Air, Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict,
     alone::{Glass, Moment},
 };
 
@@ -58,6 +58,7 @@ pub enum ToServer<'a> {
         set_s: Option<u32>,
         centi_celsius: Option<i16>,
     },
+    Air(Air),
 }
 
 impl ToServer<'_> {
@@ -146,6 +147,14 @@ impl ToServer<'_> {
                 &set_s.unwrap_or(u32::MAX).to_le_bytes(),
                 &centi_celsius.unwrap_or(i16::MIN).to_le_bytes(),
             ]),
+            Self::Air(Air {
+                centi_celsius,
+                centi_percent,
+            }) => join(&[
+                &[20],
+                &centi_celsius.to_le_bytes(),
+                &centi_percent.to_le_bytes(),
+            ]),
         }
     }
 }
@@ -204,6 +213,11 @@ mod tests {
             [19, 1, 0, 0, 0, 244, 1, 16, 14, 0, 0, 106, 255]
         );
         assert_eq!(clock(None, None)[7..], [255, 255, 255, 255, 0, 128]);
+        let air = Air {
+            centi_celsius: -150,
+            centi_percent: 4550,
+        };
+        assert_eq!(bytes(ToServer::Air(air)), [20, 106, 255, 198, 17]);
         assert_eq!(bytes(ToServer::Wants(4096)), [15, 0, 16, 0, 0]);
         assert_eq!(bytes(ToServer::Update(Verdict::NotWritten)), [16, 7]);
         assert_eq!(

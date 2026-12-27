@@ -1,7 +1,7 @@
 use it8951::Area;
 
 use crate::{
-    HEIGHT, Nonce, Proof, SEALED_BYTES, VERSION, WIDTH,
+    HEIGHT, Nonce, Proof, SEALED_BYTES, Sound, VERSION, WIDTH,
     alone::{Moment, Name, PLACES, Zone},
 };
 
@@ -55,6 +55,9 @@ pub enum FromServer<'a> {
     /// The screen draws the digits of the page at place 0 from now on, and the server leaves their
     /// place empty. All zeros when the server draws them again.
     Runs(Name),
+    /// What every sure tap sounds like from now on, 0 for nothing. See `click`.
+    Click(u8),
+    Sound(Sound),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,7 +156,11 @@ impl<'a> FromServer<'a> {
                 ms: u16::from_le_bytes([*m0, *m1]),
                 zone: Zone::from_bytes(zone.try_into().map_err(|_| Invalid::Message)?),
             }),
-            [] | [1 | 3 | 11 | 14 | 17..=19 | 22, ..] => Err(Invalid::Message),
+            [23, number] => Ok(Self::Click(*number)),
+            [24, number] => Sound::from_number(*number)
+                .map(Self::Sound)
+                .ok_or(Invalid::Unknown(24)),
+            [] | [1 | 3 | 11 | 14 | 17..=19 | 22..=24, ..] => Err(Invalid::Message),
             [kind, ..] => Err(Invalid::Unknown(*kind)),
         }
     }
@@ -378,10 +385,7 @@ mod tests {
             }) => look,
             other => panic!("{other:?}"),
         });
-        assert_eq!(
-            looks,
-            [Look::Plain, Look::Plain, Look::Flash, Look::Plain]
-        );
+        assert_eq!(looks, [Look::Plain, Look::Plain, Look::Flash, Look::Plain]);
         assert_eq!(
             FromServer::parse(&[&[9][..], &AREA_BYTES].concat()),
             Ok(FromServer::ReadBack(AREA))
@@ -421,6 +425,22 @@ mod tests {
             })
         );
         assert_eq!(FromServer::parse(&[14, 0, 16, 0]), Err(Invalid::Message));
+    }
+
+    #[test]
+    fn a_sound_of_a_newer_server_is_skipped() {
+        assert_eq!(FromServer::parse(&[23, 4]), Ok(FromServer::Click(4)));
+        assert_eq!(
+            [[24, 1], [24, 2], [24, 3]]
+                .each_ref()
+                .map(|message| FromServer::parse(message)),
+            [
+                Ok(FromServer::Sound(Sound::Bell)),
+                Ok(FromServer::Sound(Sound::Timer)),
+                Err(Invalid::Unknown(24))
+            ]
+        );
+        assert_eq!(FromServer::parse(&[23]), Err(Invalid::Message));
     }
 
     #[test]
