@@ -27,6 +27,7 @@ use crate::{
     board::Clock,
     page::Order,
     session::{Event, Events, Fingers, Frames},
+    wifi,
 };
 
 /// Between looks at how well the clock chip counts.
@@ -226,7 +227,7 @@ impl Keeper {
                 Either4::Second(Event::Input(ToServer::Button(which))) => {
                     self.alone.press(which, self.now());
                 }
-                Either4::Third(hand) if hand.count() > 0 => self.alone.touch(self.now()),
+                Either4::Third(hand) => self.alone.touch(&hand, self.now()),
                 _ => {}
             }
         }
@@ -272,6 +273,7 @@ impl Keeper {
             frame.order = match action {
                 Action::Change => Order::Change,
                 Action::Wait => Order::Wait,
+                Action::Over => Order::Over,
                 Action::Show(look) => Order::Show(look),
             };
             frame.area = area;
@@ -296,6 +298,7 @@ impl Keeper {
 fn now_at(up: Instant, time: &Time, left: &Left) -> Now {
     Now {
         battery: left.lock(|level| level.get()),
+        has_wifi: wifi::is_joined(),
         up: up.as_secs(),
         moment: time.get().now(up.as_millis()).map(|(moment, _)| moment),
     }

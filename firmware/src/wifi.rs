@@ -1,4 +1,4 @@
-use core::sync::atomic::{AtomicI8, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicI8, Ordering};
 
 use embassy_executor::Spawner;
 use embassy_futures::select::select;
@@ -19,6 +19,11 @@ const RETRY_AFTER: Duration = Duration::from_secs(2);
 const MEASURE_EVERY: Duration = Duration::from_secs(10);
 
 static STRENGTH_DBM: AtomicI8 = AtomicI8::new(0);
+static IS_JOINED: AtomicBool = AtomicBool::new(false);
+
+pub fn is_joined() -> bool {
+    IS_JOINED.load(Ordering::Relaxed)
+}
 
 /// Returns how strong the Wi-Fi was a moment ago, or 0 if there was none.
 pub fn strength_dbm() -> i8 {
@@ -60,7 +65,9 @@ async fn stay_connected(mut controller: WifiController<'static>) {
         match controller.connect_async().await {
             Ok(_) => {
                 info!("Wi-Fi joined");
+                IS_JOINED.store(true, Ordering::Relaxed);
                 measure_until_lost(&controller).await;
+                IS_JOINED.store(false, Ordering::Relaxed);
                 STRENGTH_DBM.store(0, Ordering::Relaxed);
                 warn!("Wi-Fi lost");
             }

@@ -49,6 +49,8 @@ pub enum ToServer<'a> {
         at: u32,
         count: u16,
     },
+    /// The name of the network that it is in.
+    Wifi(&'a str),
     /// What time the clock chip makes it.
     Clock {
         now: Moment,
@@ -135,6 +137,7 @@ impl ToServer<'_> {
             Self::WantsPage { at, count } => {
                 join(&[&[18], &at.to_le_bytes(), &count.to_le_bytes()])
             }
+            Self::Wifi(name) => join(&[&[21], name.as_bytes()]),
             Self::Clock {
                 now,
                 ms,
@@ -200,6 +203,7 @@ mod tests {
         let battery = |power, millivolts| bytes(ToServer::Battery(Battery { power, millivolts }));
         assert_eq!(battery(Power::Charging, 4012), [12, 3, 172, 15]);
         assert_eq!(battery(Power::NoBattery, 0), [12, 0, 0, 0]);
+        assert_eq!(bytes(ToServer::Wifi("Home")), *b"\x15Home");
         let clock = |set_s, centi_celsius| {
             bytes(ToServer::Clock {
                 now: 1,
