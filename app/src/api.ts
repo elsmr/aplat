@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { App, Connection, Dashboard, Example, Job, Screen, Shape, Version } from './words.ts'
+import type { App, Connection, Dashboard, Deleted, Example, Job, Screen, Shape, Version } from './words.ts'
 
 const OFTEN = 3000
 const SOMETIMES = 15_000
@@ -22,8 +22,11 @@ export type Choice = { ask: string, of?: string[], files?: 'image', from?: unkno
 export type Picked = { id: string, name: string }
 type Choices = { choices: Record<string, Choice>, chosen: Record<string, unknown>, offers: Record<string, Picked[] | null> }
 
-export const useScreens = () => useQuery({ queryKey: ['screens'], queryFn: () => ask<Screen[]>('screens'), refetchInterval: OFTEN, ...always })
+/** The pretend screen counts only while someone has it open. */
+const isThere = ({ id, isOnline }: Screen) => id !== 'pretend' || isOnline
+export const useScreens = () => useQuery({ queryKey: ['screens'], queryFn: () => ask<Screen[]>('screens').then((all) => all.filter(isThere)), refetchInterval: OFTEN, ...always })
 export const useDashboards = () => useQuery({ queryKey: ['dashboards'], queryFn: () => ask<Dashboard[]>('dashboards'), refetchInterval: SOMETIMES, ...always })
+export const useDeleted = () => useQuery({ queryKey: ['deleted'], queryFn: () => ask<Deleted[]>('deleted'), ...always })
 export const useVersions = (id: string | null) => useQuery({ queryKey: ['versions', id], queryFn: () => ask<Version[]>(`dashboards/${id}/versions`), enabled: id !== null, refetchInterval: SOMETIMES, ...always })
 export const useExamples = () => useQuery({ queryKey: ['examples'], queryFn: () => ask<Example[]>('examples'), staleTime: Infinity, ...always })
 export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () => ask<App[]>('catalog'), staleTime: SOMETIMES, ...always })
@@ -39,7 +42,7 @@ export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey:
 export const useChange = () => {
   const client = useQueryClient()
   return <T>(path: string, body: object = {}, method = 'POST') => ask<T>(path, body, method)
-    .finally(() => Promise.all(['screens', 'dashboards', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] }))))
+    .finally(() => Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] }))))
 }
 
 const asText = (blob: Blob) => new Promise<string>((resolve, reject) => {
