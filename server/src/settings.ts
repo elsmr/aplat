@@ -9,6 +9,7 @@ import { isDashboard } from './dashboards/dashboard.ts'
 import { MAIL } from './messages/messages.ts'
 import { panels } from './panels/panel.ts'
 import type { Panel } from './panels/panel.ts'
+import { CLICKS } from './protocol.ts'
 import type { Turn } from './screens/picture.ts'
 import type { Turns } from './screens/round.ts'
 import { readAllowed } from './things/allowed.ts'
@@ -21,6 +22,8 @@ export type Screen = {
   id: string, name: string, key: Buffer, dashboard: string | null, url: string | null, home: boolean, model: string
   /** Only for live screens: may the whole page flash once a night, against traces? */
   deepClean: boolean
+  /** Only for live screens: the number of the click for a tap, 0 for none, and by how many °C the device warms its own sensor, null while nobody compared it. */
+  click: number, tooWarm: number | null
   dashboards: readonly string[]
   /** When it goes to the next one by itself. */
   turns: Turns | null
@@ -35,12 +38,14 @@ export type Rights = ReadonlyMap<string, ReadonlyMap<string, Right>>
 export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<string, readonly string[]> }
 /** Who may send messages: these connections, and other apps, each with a key. `answer` is the address that hears what was seen. */
 export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
-export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders } & Owned
+/** `sensors` are the connections that hear what the screens measure. */
+export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders, sensors: readonly string[] } & Owned
 
 export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo, calendar]
 /** Any app at an address. They have actions, but no things. */
 export const APPS: readonly Source[] = [mcp, api]
 const PRETEND = 'pretend'
+const MOST_TOO_WARM = 10
 const USUAL = 'reterminal-e1003'
 
 const need = (ok: unknown, message: string) => {
@@ -96,13 +101,17 @@ const readTurns = (who: string, { every, from, ...more }: Record<string, unknown
   return { from: Object.fromEntries(times) as Record<string, string> }
 }
 
-const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, ...more }: Record<string, unknown>) => {
+const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, click = 0, tooWarm = null, ...more }: Record<string, unknown>) => {
   const round = readRound(who, { dashboard, dashboards, turns })
   need(round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
   need(url === undefined || isWebPage(url), `"url" of ${who} must start with http:// or https://.`)
   need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
   need(typeof deepClean === 'boolean', `"deepClean" of ${who} must be true or false.`)
-  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, ...readFetching(who, panelOf(model), more) }
+  const panel = panelOf(model)
+  need(panel.listens === 'always' || (!click && tooWarm === null), `Leave out "click" and "tooWarm" of ${who}, because it has no buzzer or thermometer that we know.`)
+  need(Number.isInteger(click) && Number(click) >= 0 && Number(click) <= CLICKS, `"click" of ${who} must be a number from 1 to ${CLICKS}, or 0 for none.`)
+  need(tooWarm === null || (typeof tooWarm === 'number' && Math.abs(tooWarm) <= MOST_TOO_WARM), `"tooWarm" of ${who} must be a number of degrees, like 1.5.`)
+  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number | null, ...readFetching(who, panel, more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
@@ -159,6 +168,11 @@ const readMessages = (messages: unknown): Senders => {
   return { from, apps: known }
 }
 
+const readSensors = (sensors: unknown = []): Settings['sensors'] => {
+  need(Array.isArray(sensors) && sensors.every((name) => typeof name === 'string'), '"sensors" must be a list of names of "connections".')
+  return sensors as string[]
+}
+
 const readMail = (messages: unknown): Owned['mail'] => new Map(Object.entries(Object(Object(messages).dashboards)).map(([name, can]) => {
   need(isDashboard(name) && Array.isArray(can) && can.every((what) => MAIL.includes(what)), `"${name}" in "dashboards" of "messages" must be the name of a dashboard, with a list of: ${MAIL.join(', ')}.`)
   return [name, can as string[]]
@@ -180,7 +194,7 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, screens: list, pretend, messages, things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
+  return { port, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
 }
 
 const textOf = (settings: object) => `${JSON.stringify(settings, null, 2)}\n`
@@ -196,10 +210,12 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
   return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
 }
 
-/** The text of screens.json with another name or other dashboards for one screen. Without a dashboard it shows its url again. */
-export const changeScreen = (text: string, id: string, { name, ...round }: { name?: string } & Round) => {
+/** The text of screens.json with another name, other dashboards, another click or correction for one screen. Without a dashboard it shows its url again. */
+export const changeScreen = (text: string, id: string, { name, click, tooWarm, ...round }: { name?: string, click?: unknown, tooWarm?: unknown } & Round) => {
   const settings = parse(text)
-  const change = (one: object) => ({ ...one, ...(name === undefined ? {} : { name }), ...(Object.values(round).every((value) => value === undefined) ? {} : changeRound(one, round)) })
+  /** `null` takes one out. */
+  const plain = Object.fromEntries(Object.entries({ name, click, tooWarm }).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
+  const change = (one: object) => ({ ...one, ...plain, ...(Object.values(round).every((value) => value === undefined) ? {} : changeRound(one, round)) })
   const { screens, pretend } = settings
   const isPretend = id === PRETEND && pretend !== undefined
   need(isPretend || (Array.isArray(screens) && screens.some((one) => Object(one).id === id)), `There is no screen "${id}" in the settings.`)

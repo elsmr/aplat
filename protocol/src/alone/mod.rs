@@ -1,9 +1,12 @@
 //! What a screen shows while its server is away.
 //!
-//! One of the two draws at a time. While they are connected the server draws all, and gives the
-//! screen some pages to keep. Without a connection the screen goes on by itself: clocks run, the
-//! buttons turn the kept pages, and a small text says since when nothing is new. After that it tells
-//! the server what is on the glass, see `Glass`.
+//! While they are connected the server draws all but the digits of clocks and countdowns, and gives
+//! the screen some pages to keep. Without a connection the screen goes on by itself: the buttons
+//! turn the kept pages, and a small text says since when nothing is new. After that it tells the
+//! server what is on the glass, see `Glass`.
+//!
+//! The digits belong to the screen from `FromServer::Runs` on. Their place is empty in all that the
+//! server sends then, and the screen writes them on it, see `Alone::write_digits`.
 
 mod letters;
 mod page;
@@ -18,8 +21,8 @@ use it8951::Area;
 pub use page::Room;
 use page::{Face, MOST_PARTS, Part, Source, parts, strip};
 use shelf::Step;
-pub use shelf::{Flash, Name, PLACES, Record, SECTOR, Shelf};
-pub use time::{Moment, Zone, from_chip, to_chip};
+pub use shelf::{Flash, Name, Owner, PLACES, Record, SECTOR, Shelf};
+pub use time::{Moment, Ticking, Zone, from_chip, to_chip};
 
 use crate::{FromServer, HEIGHT, Level, Look, ToServer, WIDTH};
 
@@ -127,6 +130,14 @@ enum Doing {
     Showing,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Drawer {
+    Screen,
+    Server,
+    /// The server draws all but the digits.
+    Both,
+}
+
 struct Going {
     part: Part,
     /// What is on the glass.
@@ -148,12 +159,11 @@ pub struct Alone<F> {
     zone: Option<Zone>,
     /// Whether this server understands `Glass`.
     is_told: bool,
+    drawer: Drawer,
     shown: Shown,
     /// The parts of what is on the glass that go on, and the page that they are from.
     going: Vec<Going, MOST_PARTS>,
     from: Option<Record>,
-    /// Which page at place 0 belongs to what the server shows.
-    belongs: Name,
     line: Option<Line>,
     drawn: Vec<Area, MOST_DRAWN>,
     turn_to: Option<usize>,
@@ -178,10 +188,10 @@ impl<F: Flash> Alone<F> {
             room: Room::EMPTY,
             zone,
             is_told: false,
+            drawer: Drawer::Screen,
             shown: Shown::White,
             going: Vec::new(),
             from: None,
-            belongs: [0; 8],
             line: None,
             drawn: Vec::new(),
             turn_to: None,
@@ -221,8 +231,17 @@ impl<F: Flash> Alone<F> {
         }
     }
 
-    /// Notes that the server draws from now on.
+    /// Notes that the server is there. Returns what it has to know.
+    pub fn meet(&mut self) -> Glass {
+        self.drawer = Drawer::Server;
+        self.glass()
+    }
+
+    /// Notes that the server draws something.
     pub fn server_draws(&mut self) {
+        if self.drawer != Drawer::Both {
+            self.going.clear();
+        }
         if self.shown != Shown::Server || !self.drawn.is_empty() {
             self.shown = Shown::Server;
             self.going.clear();
@@ -252,8 +271,15 @@ impl<F: Flash> Alone<F> {
                 self.zone = Some(zone);
                 return None;
             }
-            FromServer::Shows(name) => {
-                self.belongs = name;
+            FromServer::Runs(name) => {
+                let from = shelf.find(0).filter(|record| record.name == name);
+                self.drawer = Drawer::Server;
+                self.server_draws();
+                self.drawer = match from {
+                    Some(_) => Drawer::Both,
+                    None => Drawer::Server,
+                };
+                self.follow(from);
                 return None;
             }
             _ => return None,
@@ -271,18 +297,10 @@ impl<F: Flash> Alone<F> {
     /// Notes that the connection is gone.
     pub fn lose(&mut self, now: Now) {
         (self.lost_at, self.lost) = (now.up, now.moment);
+        self.drawer = Drawer::Screen;
         match self.shown {
             Shown::White => self.turn_to = self.pages().first().copied(),
-            Shown::Server => {
-                let from = self.shelf.as_ref().and_then(|shelf| shelf.find(0));
-                self.follow(from.filter(|record| record.name == self.belongs));
-                let zone = self.zone.unwrap_or_default();
-                if now.moment.is_some() {
-                    self.going
-                        .iter_mut()
-                        .for_each(|going| going.face = going.part.face(now.moment, zone));
-                }
-            }
+            Shown::Server => {}
             Shown::Page(record) => {
                 let place = usize::from(record.place);
                 if self.shelf.as_ref().and_then(|shelf| shelf.find(place)) != Some(record) {
@@ -327,6 +345,20 @@ impl<F: Flash> Alone<F> {
         match next {
             Some(page) => (self.turn_to, self.note_until) = (Some(page), 0),
             None => self.touch(now),
+        }
+    }
+
+    /// Writes our digits on what the server sends, which leaves their place empty.
+    pub fn write_digits(&mut self, area: Area, bits: &mut [u8]) {
+        let (Drawer::Both, Some(shelf), Some(from)) = (self.drawer, &mut self.shelf, self.from)
+        else {
+            return;
+        };
+        for Going { part, face } in &self.going {
+            if let Face::Text(text) = face {
+                let source = &mut Reader(shelf, from);
+                part.write(source, part.at, text, area, &mut self.room, bits);
+            }
         }
     }
 
@@ -383,11 +415,7 @@ impl<F: Flash> Alone<F> {
                 Doing::Showing => {
                     self.doing = Doing::Nothing;
                     let must_clean = core::mem::take(&mut self.must_clean);
-                    let look = if must_clean {
-                        Look::Flash
-                    } else {
-                        Look::Refresh
-                    };
+                    let look = if must_clean { Look::Flash } else { Look::Plain };
                     return Some(Order {
                         action: Action::Show(look),
                         area: WHOLE,
@@ -408,6 +436,7 @@ impl<F: Flash> Alone<F> {
         moments
             .into_iter()
             .flatten()
+            .filter(|_| self.drawer == Drawer::Screen)
             .map(|left| left as u32)
             .chain(parts)
             .fold(LONGEST_REST_S, u32::min)
@@ -439,6 +468,11 @@ impl<F: Flash> Alone<F> {
     }
 
     fn decide(&mut self, now: Now) -> Option<Doing> {
+        match self.drawer {
+            Drawer::Screen => {}
+            Drawer::Server => return None,
+            Drawer::Both => return self.changed(now),
+        }
         let page = self
             .turn_to
             .take()
@@ -452,14 +486,27 @@ impl<F: Flash> Alone<F> {
         if self.must_clean {
             return Some(Doing::Showing);
         }
+        self.changed(now).or_else(|| {
+            let line = self.line_now(now);
+            (line.is_some() && line != self.line).then_some(Doing::Line { is_new: false })
+        })
+    }
+
+    /// Finds a part that shows something else now. With a server only digits that stay in their
+    /// place: it sees the rest, and draws that itself.
+    fn changed(&mut self, now: Now) -> Option<Doing> {
         let zone = self.zone.unwrap_or_default();
-        let changed = self
-            .going
+        let is_alone = self.drawer == Drawer::Screen;
+        let is_ours = |part: &Part, face: &Face| match face {
+            Face::Text(text) => is_alone || part.is_as_long_as(text),
+            Face::AsDrawn | Face::Gone => is_alone,
+        };
+        self.going
             .iter_mut()
             .enumerate()
             .find_map(|(index, going)| {
                 let face = going.part.face(now.moment, zone);
-                (face != going.face).then(|| {
+                (face != going.face && is_ours(&going.part, &face)).then(|| {
                     going.face = face;
                     Doing::Part {
                         index,
@@ -467,11 +514,7 @@ impl<F: Flash> Alone<F> {
                         is_new: false,
                     }
                 })
-            });
-        changed.or_else(|| {
-            let line = self.line_now(now);
-            (line.is_some() && line != self.line).then_some(Doing::Line { is_new: false })
-        })
+            })
     }
 
     /// Returns how to go on with a new page from this part of it on.
@@ -541,6 +584,9 @@ impl<F: Flash> Alone<F> {
 
     /// Adds an area to those that the server does not know. One right below another makes that longer.
     fn remember(&mut self, area: Area) {
+        if self.drawer == Drawer::Both {
+            return;
+        }
         let end = area.y + area.height;
         let known = self.drawn.iter_mut().find(|known| {
             known.x == area.x
@@ -562,7 +608,7 @@ mod tests {
     use std::{format, string::ToString, vec, vec::Vec};
 
     use super::{
-        shelf::tests::{Chip, name_of, store},
+        shelf::tests::{Chip, OWNER, name_of, store},
         *,
     };
 
@@ -742,6 +788,7 @@ mod tests {
             alone.hear(
                 FromServer::Time {
                     now: NOW,
+                    ms: 0,
                     zone: ZONE
                 },
                 at(0)
@@ -771,7 +818,7 @@ mod tests {
 
     fn kept(pages: &[Vec<u8>]) -> (Chip, Alone<Chip>) {
         let chip = Chip::new(200);
-        let mut alone = Alone::new(Some(Shelf::open(chip.clone())));
+        let mut alone = Alone::new(Some(Shelf::open(chip.clone(), OWNER)));
         time(&mut alone);
         for (place, page) in (1..).zip(pages) {
             assert!(keep(&mut alone, place, page, at(0)) > 0);
@@ -782,13 +829,13 @@ mod tests {
     #[test]
     fn after_a_power_cut_the_first_page_comes_back_with_the_right_time() {
         let (chip, _) = kept(&[page(0xF0, &[part(0, 0)]), page(0, &[])]);
-        let mut alone = Alone::new(Some(Shelf::open(chip)));
+        let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
         let later = at(3600);
         assert_eq!(alone.sure(later.moment), later.moment);
         assert_eq!(alone.sure(Some(NOW - 1)), None);
         let mut panel = Panel::new();
         panel.settle(&mut alone, later);
-        assert_eq!(panel.looks(), [Action::Show(Look::Refresh)], "all at once");
+        assert_eq!(panel.looks(), [Action::Show(Look::Plain)], "all at once");
         assert_eq!(panel.glass[..ROW], [0xF0; ROW]);
         assert_eq!(
             (panel.clock(), panel.line()),
@@ -805,7 +852,7 @@ mod tests {
     #[test]
     fn without_a_sure_time_there_is_no_clock() {
         let (chip, _) = kept(&[page(0xF0, &[part(0, 0)])]);
-        let mut alone = Alone::new(Some(Shelf::open(chip)));
+        let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
         let mut panel = Panel::new();
         let unsure = Now {
             up: 9,
@@ -818,8 +865,50 @@ mod tests {
         assert_eq!(alone.rest(unsure), 51);
     }
 
+    /// Puts something from the server on the panel, which has white where the digits are.
+    fn receive(panel: &mut Panel, alone: &mut Alone<Chip>, area: Area) {
+        let mut bits = vec![0xFF; usize::from(area.width / 8) * usize::from(area.height)];
+        alone.server_draws();
+        alone.write_digits(area, &mut bits);
+        paste(&mut panel.memory, area, &bits);
+        paste(&mut panel.glass, area, &bits);
+    }
+
     #[test]
-    fn what_the_server_drew_stays_and_its_clock_goes_on() {
+    fn with_a_server_the_screen_draws_only_the_digits() {
+        let (_, mut alone) = kept(&[page(0xF0, &[])]);
+        let parts = [part(0, 0), part(3, NOW + 40)].concat();
+        keep(&mut alone, 0, &parts, at(0));
+        let mut panel = Panel::new();
+        alone.meet();
+        assert!(panel.settle(&mut alone, at(100)).orders.is_empty());
+
+        alone.hear(FromServer::Runs(name_of(&parts)), at(0));
+        assert_eq!(panel.settle(&mut alone, at(0)).clock(), "14:45");
+        assert_eq!(alone.rest(at(0)), 34);
+        panel.settle(&mut alone, at(100));
+        assert_eq!((panel.clock(), panel.line()), ("14:47".into(), "".into()));
+        assert_eq!(panel.looks(), [Action::Change; 2]);
+        assert_eq!(alone.glass().drawn, [], "the server knows");
+
+        receive(&mut panel, &mut alone, CLOCK);
+        assert_eq!(panel.clock(), "14:47");
+        let half = Area {
+            x: 96,
+            width: 32,
+            ..CLOCK
+        };
+        receive(&mut panel, &mut alone, half);
+        assert_eq!(panel.clock(), "14:47", "also when it is cut");
+
+        alone.hear(FromServer::Runs([0; 8]), at(100));
+        assert!(panel.settle(&mut alone, at(200)).orders.is_empty());
+        receive(&mut panel, &mut alone, CLOCK);
+        assert!(cut(&panel.glass, CLOCK).iter().all(|&cell| cell == 0xFF));
+    }
+
+    #[test]
+    fn without_the_server_its_clock_goes_on() {
         let (_, mut alone) = kept(&[page(0xF0, &[])]);
         let clock = part(0, 0);
         keep(&mut alone, 0, &clock, at(0));
@@ -827,24 +916,37 @@ mod tests {
         let mut panel = Panel::new();
         alone.lose(at(0));
         assert!(
-            panel.settle(&mut alone, at(33)).orders.is_empty(),
-            "nobody has to notice yet"
-        );
-        assert!(
             panel.settle(&mut alone, at(34)).orders.is_empty(),
             "this clock is not on the glass"
         );
 
-        alone.hear(FromServer::Shows(name_of(&clock)), at(0));
+        alone.meet();
+        alone.hear(FromServer::Runs(name_of(&clock)), at(0));
+        panel.settle(&mut alone, at(0));
         alone.lose(at(0));
         assert!(panel.settle(&mut alone, at(33)).orders.is_empty());
         assert_eq!(panel.settle(&mut alone, at(34)).clock(), "14:46");
         assert_eq!(panel.line(), "");
         assert_eq!(alone.glass().drawn, [CLOCK]);
         assert_eq!(panel.settle(&mut alone, at(60)).line(), "Since 14:45");
-        assert_eq!(alone.glass().base, Base::Same);
+        assert_eq!(alone.meet().base, Base::Same);
+        assert!(panel.settle(&mut alone, at(200)).orders.is_empty());
         alone.server_draws();
         assert_eq!(alone.glass().drawn, []);
+    }
+
+    #[test]
+    fn the_server_draws_a_countdown_that_gets_shorter() {
+        let countdown = part(2, NOW + 601);
+        let (_, mut alone) = kept(&[]);
+        keep(&mut alone, 0, &countdown, at(0));
+        alone.meet();
+        alone.hear(FromServer::Runs(name_of(&countdown)), at(0));
+        let mut panel = Panel::new();
+        assert_eq!(panel.settle(&mut alone, at(0)).clock(), "10:01");
+        assert_eq!(panel.settle(&mut alone, at(1)).clock(), "10:00");
+        assert!(panel.settle(&mut alone, at(2)).orders.is_empty());
+        assert_eq!(alone.rest(at(2)), 1);
     }
 
     #[test]
@@ -901,7 +1003,7 @@ mod tests {
             panel.settle(alone, at(5));
             (panel.glass[0], panel.looks())
         };
-        let turned = vec![Action::Show(Look::Refresh)];
+        let turned = vec![Action::Show(Look::Plain)];
         let shown = [1, 1, 1, 0, 0].map(|button| press(&mut alone, button));
         assert_eq!(shown, [2, 3, 1, 3, 2].map(|fill| (fill, turned.clone())));
         assert_eq!(press(&mut alone, 2), (2, vec![Action::Show(Look::Flash)]));
@@ -976,7 +1078,7 @@ mod tests {
     #[test]
     fn a_server_that_does_not_know_what_we_drew_gets_a_new_session() {
         let chip = Chip::new(50);
-        let mut alone = Alone::new(Some(Shelf::open(chip.clone())));
+        let mut alone = Alone::new(Some(Shelf::open(chip.clone(), OWNER)));
         alone.server_draws();
         assert_eq!(alone.session(7), 7);
         alone.lose(at(0));
@@ -1022,8 +1124,8 @@ mod tests {
                 broken[at] = value;
             });
             let chip = Chip::new(20);
-            store(&mut Shelf::open(chip.clone()), 1, &broken, 0);
-            let mut alone = Alone::new(Some(Shelf::open(chip)));
+            store(&mut Shelf::open(chip.clone(), OWNER), 1, &broken, 0);
+            let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
             Panel::new().settle(&mut alone, at(0));
         }
     }

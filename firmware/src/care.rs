@@ -1,6 +1,6 @@
 //! What the program `traces` does to white and black, next to what the live page does.
 
-use it8951::{Gray, Push, Pushes, plain, refresh};
+use it8951::{Gray, Push, Pushes, plain};
 
 const THERE_AND_BACK: usize = 2;
 
@@ -91,5 +91,26 @@ fn color(level: Gray) -> Gray {
         Gray::WHITE
     } else {
         Gray::BLACK
+    }
+}
+
+/// Waveform rule for black and white that also moves pixels that stay the same, against traces.
+///
+/// Those go a part of the way to the other color and back. Only for now and then: 50 times in a row
+/// cannot be seen, 200 times make white darker.
+pub fn refresh(Pushes { full, away }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+    let (full, away) = (usize::from(full), usize::from(away));
+    move |old, new, scan| {
+        let (there, back) = match new {
+            Gray::BLACK => (Push::Black, Push::White),
+            Gray::WHITE => (Push::White, Push::Black),
+            _ => return Push::Nothing,
+        };
+        match old {
+            Gray::BLACK | Gray::WHITE if old != new && scan < full => there,
+            _ if old == new && scan < away => back,
+            _ if old == new && scan < 2 * away => there,
+            _ => Push::Nothing,
+        }
     }
 }

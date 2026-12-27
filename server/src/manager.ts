@@ -130,15 +130,15 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const read = (text: string) => readSettings(text, dirname(file))
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard, dashboards, turns }: Record<string, any>) => inTurn(async () => {
-    if ([name, dashboard, dashboards, turns].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards" or "turns".')
+  const change = (id: string, { name, dashboard, dashboards, turns, click, tooWarm }: Record<string, any>) => inTurn(async () => {
+    if ([name, dashboard, dashboards, turns, click, tooWarm].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", a "click" or "tooWarm".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
     const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
     const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
     for (const one of chosen) await store.read(one)
-    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns })
+    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns, click, tooWarm })
     const settings = read(text)
     const next = [...settings.screens, settings.pretend].find((one) => one?.id === id)
     const screen = screens.find((one) => one.id === id)

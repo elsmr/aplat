@@ -1,7 +1,10 @@
 use heapless::Vec;
 use it8951::Area;
 
-use crate::{Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict, alone::Glass};
+use crate::{
+    Air, Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict,
+    alone::{Glass, Moment},
+};
 
 /// A hello with two texts of 64 bytes.
 pub const MAX_TO_SERVER: usize = 200;
@@ -46,6 +49,16 @@ pub enum ToServer<'a> {
         at: u32,
         count: u16,
     },
+    /// What time the clock chip makes it.
+    Clock {
+        now: Moment,
+        /// What is over of that second.
+        ms: u16,
+        /// Seconds since it was set, missing if that was before the start.
+        set_s: Option<u32>,
+        centi_celsius: Option<i16>,
+    },
+    Air(Air),
 }
 
 impl ToServer<'_> {
@@ -122,6 +135,26 @@ impl ToServer<'_> {
             Self::WantsPage { at, count } => {
                 join(&[&[18], &at.to_le_bytes(), &count.to_le_bytes()])
             }
+            Self::Clock {
+                now,
+                ms,
+                set_s,
+                centi_celsius,
+            } => join(&[
+                &[19],
+                &now.to_le_bytes(),
+                &ms.to_le_bytes(),
+                &set_s.unwrap_or(u32::MAX).to_le_bytes(),
+                &centi_celsius.unwrap_or(i16::MIN).to_le_bytes(),
+            ]),
+            Self::Air(Air {
+                centi_celsius,
+                centi_percent,
+            }) => join(&[
+                &[20],
+                &centi_celsius.to_le_bytes(),
+                &centi_percent.to_le_bytes(),
+            ]),
         }
     }
 }
@@ -153,7 +186,7 @@ mod tests {
             .to_bytes()
         };
         let bytes = hello("hall").unwrap();
-        assert_eq!(bytes[..15], *b"\x02\x05\x07\0\0\0\x04hall\x030.1");
+        assert_eq!(bytes[..15], *b"\x02\x06\x07\0\0\0\x04hall\x030.1");
         assert_eq!(bytes[15..], [[7; 32], [8; 32]].concat());
         assert!(hello(&"x".repeat(64)).is_some());
         assert_eq!(hello(&"x".repeat(300)), None);
@@ -167,6 +200,24 @@ mod tests {
         let battery = |power, millivolts| bytes(ToServer::Battery(Battery { power, millivolts }));
         assert_eq!(battery(Power::Charging, 4012), [12, 3, 172, 15]);
         assert_eq!(battery(Power::NoBattery, 0), [12, 0, 0, 0]);
+        let clock = |set_s, centi_celsius| {
+            bytes(ToServer::Clock {
+                now: 1,
+                ms: 500,
+                set_s,
+                centi_celsius,
+            })
+        };
+        assert_eq!(
+            clock(Some(3600), Some(-150)),
+            [19, 1, 0, 0, 0, 244, 1, 16, 14, 0, 0, 106, 255]
+        );
+        assert_eq!(clock(None, None)[7..], [255, 255, 255, 255, 0, 128]);
+        let air = Air {
+            centi_celsius: -150,
+            centi_percent: 4550,
+        };
+        assert_eq!(bytes(ToServer::Air(air)), [20, 106, 255, 198, 17]);
         assert_eq!(bytes(ToServer::Wants(4096)), [15, 0, 16, 0, 0]);
         assert_eq!(bytes(ToServer::Update(Verdict::NotWritten)), [16, 7]);
         assert_eq!(

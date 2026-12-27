@@ -19,11 +19,15 @@ export const SIGNS = [...'0123456789:']
 export type Place = { x: number, y: number, width: number, height: number }
 export type Font = Readonly<Record<string, string>>
 /** What `findMarks` gives. `places` are those of the signs, or the one that is only true until a `moment` (in seconds since 1970). */
-export type Mark = { moment: number, places: Place[], spacing: number } & ({ kind: 'until' } | { kind: 'clock' | 'minutes' | 'seconds', font: Font, size: number })
+/** `said` is the text on the page. */
+type Digits = { kind: 'clock' | 'minutes' | 'seconds', said: string, font: Font, size: number }
+export type Mark = { moment: number, places: Place[], spacing: number } & ({ kind: 'until' } | Digits)
 /** The eleven signs of a font, all the same size, 1 for ink. `apart` is what is left of each. */
 export type Signs = Size & { apart: number, ink: readonly Buffer[] }
-/** `picture` is what the screen has when all its parts are gone. */
-export type Packed = { name: Buffer, bytes: Buffer, picture: Picture | null }
+/** Digits that the screen can draw while it is connected too, see `own.ts`. `boxes` are what it draws again at every tick. */
+export type Own = { marks: readonly (Mark & Digits)[], places: readonly Area[], boxes: readonly Area[], ground: Picture }
+/** `picture` is what the screen has when all its parts are gone. `own` is missing when it has to leave the digits to us. */
+export type Packed = { name: Buffer, bytes: Buffer, picture: Picture | null, own?: Own }
 
 const u16 = (...values: number[]) => {
   const bytes = Buffer.alloc(values.length * 2)
@@ -53,7 +57,7 @@ const areaOf = ({ width, height }: Size, mark: Mark): Area => {
 }
 
 /** Fills a place with the colour of its corner, where no letter reaches. */
-const empty = (size: Size, picture: Picture, area: Area): Picture => {
+export const empty = (size: Size, picture: Picture, area: Area): Picture => {
   const fill = isWhite(size, picture, area.x, area.y)
   const result = Buffer.from(picture)
   for (let y = area.y; y < area.y + area.height; y++) for (let x = area.x; x < area.x + area.width; x++) {
@@ -92,10 +96,12 @@ export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], sig
     .filter(({ mark, area }) => area.width > 0 && area.height > 0 && (mark.kind === 'until' || mark.places.length <= MOST_SIGNS)).slice(0, MOST_PARTS)
   const withoutSigns = used.filter(({ mark }) => mark.kind !== 'until').reduce((result, { area }) => empty(panel, result, area), picture)
   const parts = used.map(({ mark, signs, area }) => packPart(panel, mark.kind === 'until' ? empty(panel, withoutSigns, area) : withoutSigns, mark, area, signs))
+  const digits = used.flatMap(({ mark, area }) => (mark.kind === 'until' ? [] : [{ mark, area }]))
+  const own = { marks: digits.map(({ mark }) => mark), places: digits.map(({ area }) => area), boxes: digits.map(({ area }) => aligned(panel, area)), ground: withoutSigns }
   const page = isWhole ? wholePage(panel).flatMap((strip) => areas(panel, withoutSigns, strip)) : []
   if (!page.length && !parts.length) return null
   const bytes = Buffer.concat([...page, ...parts])
-  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null }
+  return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null, ...(!isWhole && digits.length && { own }) }
 }
 
 /** Puts a sign into the picture `ink` of its own, wide enough for the widest. */

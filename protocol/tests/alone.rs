@@ -94,13 +94,20 @@ fn at(moment: Moment) -> Now {
 #[test]
 fn a_page_of_the_server_goes_on_without_it() {
     let flash = Memory(vec![0; 40 * SECTOR as usize]);
-    let mut alone = Alone::new(Some(Shelf::open(flash)));
+    let mut alone = Alone::new(Some(Shelf::open(flash, [0; 4])));
     let zone = Zone {
         minutes: 60,
         changes_at: 0,
         minutes_after: 60,
     };
-    alone.hear(FromServer::Time { now: NOW, zone }, at(NOW));
+    alone.hear(
+        FromServer::Time {
+            now: NOW,
+            ms: 0,
+            zone,
+        },
+        at(NOW),
+    );
     let keep = FromServer::Keep {
         place: 1,
         name: Sha256::digest(PAGE)[..8].try_into().unwrap(),

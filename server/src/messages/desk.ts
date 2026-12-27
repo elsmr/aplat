@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { PICTURES } from '../things/kinds.ts'
 import type { Picture, Sender } from '../things/kinds.ts'
-import { MAIL, STAYS, add, count, cover, covering, linesOf, nextMoment, readDraft, remove, withdraw, withoutOld } from './messages.ts'
-import type { Message } from './messages.ts'
+import { MAIL, STAYS, add, count, cover, covering, isFresh, linesOf, nextMoment, readDraft, remove, withdraw, withoutOld } from './messages.ts'
+import type { Draft, Message } from './messages.ts'
 
 export class TooMany extends Error {}
 
@@ -13,8 +13,8 @@ export type Desk = ReturnType<typeof openDesk>
 /** The messages of one screen. */
 export type Mail = ReturnType<Desk['of']>
 
-/** All open messages, in memory. `extra` is how much longer than usual one covers a screen, because that only looks now and then. */
-export const openDesk = (screens: readonly { id: string, extra: number }[], say: (text: string) => void) => {
+/** All open messages, in memory. `extra` is how much longer than usual one covers a screen, because that only looks now and then. `ring` gets every message that makes a sound. */
+export const openDesk = (screens: readonly { id: string, extra: number }[], say: (text: string) => void, ring: (draft: Draft) => void = () => {}) => {
   const ids = screens.map(({ id }) => id)
   const stays = new Map(screens.map(({ id, extra }) => [id, STAYS + extra]))
   const listeners = new Set<() => void>()
@@ -64,6 +64,7 @@ export const openDesk = (screens: readonly { id: string, extra: number }[], say:
       const draft = readDraft(input, ids, now)
       const id = randomUUID()
       parts.set(id, { sender, picture: load(sender, draft.picture) })
+      if (draft.sound && isFresh(draft, now)) ring(draft)
       become(add(open, draft, { id, from: fromOf(sender), now, stays: (screen) => stays.get(screen)! }))
       return id
     },

@@ -18,6 +18,7 @@ import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
+import { isNight } from '../src/speaker.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
@@ -220,7 +221,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
 
 const battery = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const stateOf = async () => { const { volts, battery } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'right'); return { volts, battery } }
-  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; home.battery.listen((one) => heard.push(one))</script>' } })
+  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; air = []; home.battery.listen((one) => heard.push(one)); home.air.listen((one) => air.push(one))</script>' } })
   await command('screens/right', { dashboard: 'power' })
   await until('the page is there', () => pageOf('right')?.getURL().includes('power'))
   const inPage = (code: string) => pageOf('right').mainFrame.executeJavaScript(code)
@@ -232,7 +233,27 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   assert.deepEqual(await inPage('heard'), [{ power: 'charging', percent: 85 }], 'only a change reaches the page')
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
-  console.log('ok: a screen tells how its battery does, and its page hears only what changes')
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
+  const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
+  assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49, isRoom: true }, 1.5, 0])
+  assert.deepEqual(await inPage('air'), [{ celsius: 21.5, humidity: 45, isRoom: false }, { celsius: 20, humidity: 49, isRoom: true }], 'a correction reaches the page at once')
+  console.log('ok: a screen tells how its battery does and the air around it, and its page hears only what changes')
+}
+
+/** The screen stays for as long as the server needs to tell the home. */
+const senses = async (home: Awaited<ReturnType<typeof pretendHome>>, key: Buffer) => {
+  const kinds: number[] = []
+  const staying = knock('away', key, {}, 15_000, 0, kinds, { speaks: 4, says: [[12, 3, 172, 15], [20, 102, 8, 148, 17]] })
+  await until('the screen is there', () => kinds.includes(3))
+  const message = { title: 'Eggs', sound: 'timer', screens: ['away'] }
+  const answer = await fetch(`http://127.0.0.1:${PORT}/api/messages`, { method: 'POST', body: JSON.stringify(message), headers: { authorization: `Bearer ${APP}` } })
+  assert.equal(answer.status, 200)
+  await until('the timer rings by day', () => kinds.includes(24) || isNight(new Date()))
+  const sensors = () => home.sensors.get('screen-away') ?? {}
+  await until('Home Assistant has the sensors', () => sensors().connection, 14_000)
+  assert.deepEqual(['temperature', 'humidity', 'battery', 'connection'].map((name) => sensors()[name]?.state), [21.5, 45, 85, true])
+  await staying
+  console.log('ok: a message can ring on a screen, and Home Assistant gets what the screen measures')
 }
 
 /** A page that is white until its things are there. */
@@ -369,11 +390,12 @@ const strangers = async (command: Command, key: Buffer) => {
 }
 
 /** The pages that a screen keeps, and what it gets when it comes back after it went on alone. */
-const alone = async (command: Command, key: Buffer) => {
+const alone = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   await command('dashboards/clock', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Clock', alone: ['', '?page=more', '?page=more'] }),
-    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock">14:05</b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
-      <script>if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock"></b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
+      <script>const tick = () => { document.querySelector('b').textContent = new Date().toTimeString().slice(0, 5) }; tick(); setInterval(tick, 200)
+      if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
   } })
   await command('screens/left', { dashboard: 'clock' })
   await wait(1500)
@@ -383,7 +405,7 @@ const alone = async (command: Command, key: Buffer) => {
   const keeping = () => {
     let offer = { place: 0, size: 0, name: Buffer.alloc(8), parts: [] as Buffer[] }
     return (data: Buffer) => {
-      if (data[0] === 20) shown.push(data.subarray(1))
+      if (data[0] === 21) shown.push(data.subarray(1))
       if (data[0] !== 17 && data[0] !== 18) return []
       if (data[0] === 17) offer = { place: data[1], size: data.readUInt32LE(2), name: data.subarray(6), parts: [] }
       if (data[0] === 18) offer.parts.push(data.subarray(5))
@@ -399,7 +421,7 @@ const alone = async (command: Command, key: Buffer) => {
   const back = async (last: number, says: number[][], after = 900) => {
     const pictures: Buffer[] = []
     const keep = keeping()
-    const { kinds, session, isOpen } = await knock('left', key, {}, after, last, [], { speaks: 5, says, hears: (data) => {
+    const { kinds, session, isOpen } = await knock('left', key, {}, after, last, [], { speaks: 6, says, hears: (data) => {
       if (data[0] === 4 || data[0] === 11) pictures.push(data)
       return keep(data)
     } })
@@ -407,6 +429,8 @@ const alone = async (command: Command, key: Buffer) => {
     return { kinds, session, pictures: pictures.map((data) => [data[0], ...[5, 7, 9, 11].map((at) => data.readUInt16LE(at)), data[13]]) }
   }
   assert.deepEqual((await back(0, [])).kinds, [1, 3], 'nothing is drawn before the screen says what is there')
+  // A minute that passes before the screen has the clock is one more picture.
+  while (new Date().getSeconds() > 40) await wait(1000)
   const { session, pictures } = await back(0, [glass(1)], 16_000)
   assert.deepEqual(pictures.map(([kind]) => kind), [...Array(11).fill(4), 11])
   const isOf = (place: number) => pages.get(place)!.name.equals(createHash('sha256').update(pages.get(place)!.bytes).digest().subarray(0, 8))
@@ -421,7 +445,6 @@ const alone = async (command: Command, key: Buffer) => {
   assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
   const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
   assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 0]], 'one that nobody knows is replaced without a flash')
-
   await command('dashboards/plain', { version: null, files: { 'dashboard.json': '{ "name": "Plain" }', 'index.html': '<body style="background:#fff">Plain' } })
   await command('screens/left', { dashboards: ['clock', 'plain'] })
   const names = () => [1, 2, 3].map((place) => pages.get(place)!.name.toString('hex'))
@@ -433,6 +456,46 @@ const alone = async (command: Command, key: Buffer) => {
   await back(0, [glass(2, plain.name)], 9000)
   assert.equal((await command('screens')).body.find(({ id }: { id: string }) => id === 'left').dashboard, 'plain', 'who turned while it was alone stays there')
   assert.deepEqual(names(), [plain.name.toString('hex'), first, more], 'what is on the glass is in front')
+  await command('dashboards/counting', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Counting' }),
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="countdown"></b><p style="position:absolute;left:300px;top:900px;font-size:80px"></p>
+      <script>let end = Math.floor(Date.now() / 1000) * 1000 + 3000_000
+      const clock = document.querySelector('b')
+      clock.dataset.end = new Date(end).toISOString()
+      const tick = () => { const left = Math.ceil((end - Date.now()) / 1000); clock.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') }
+      tick()
+      setInterval(tick, 100)</script>`,
+  } })
+  await command('screens/left', { dashboard: 'counting' })
+  await wait(1500)
+  const inPage = (code: string) => pageOf('left').mainFrame.executeJavaScript(code)
+  const heard: { kind: number, runs: boolean, at: number, y: number }[] = []
+  const keep = keeping()
+  const last = (runs: boolean) => heard.findLast((one) => one.kind === 21)?.runs === runs
+  const watching = knock('left', key, {}, 35_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
+    if ([4, 11, 21].includes(data[0])) heard.push({ kind: data[0], runs: data[0] === 21 && data.some((byte, i) => i > 0 && byte !== 0), at: performance.now(), y: data[0] === 4 ? data.readUInt16LE(7) : -1 })
+    return keep(data)
+  } })
+  await until('the screen draws the digits', () => last(true), 25_000)
+  const from = heard.length
+  await wait(3500)
+  assert.deepEqual(heard.slice(from), [], 'three seconds pass and nothing is sent')
+  await inPage("document.querySelector('p').textContent = 'Something else'; 0")
+  await until('the rest of the page still changes', () => heard.length > from)
+  assert.ok(heard.slice(from).every(({ kind, y }) => kind === 4 && y > 800), 'without the digits')
+  /** The screen can have the new ones a moment later, so this looks at all that came. */
+  const takenBack = (since: number) => heard.slice(since).some(({ kind, runs }) => kind === 21 && !runs)
+  const before = heard.length
+  await inPage("end += 60_000; clock.dataset.end = new Date(end).toISOString(); 0")
+  await until('the server sees at once that the same place counts something else', () => takenBack(before))
+  await until('the screen goes on with that', () => last(true))
+  const beforeBlack = heard.length
+  await inPage("document.body.style.background = '#000'; document.body.style.color = '#fff'; 0")
+  await until('the server takes the digits back', () => takenBack(beforeBlack))
+  await until('and draws them itself', () => heard.slice(beforeBlack).some(({ kind, y }) => kind === 4 && y < 500))
+  await until('until the screen has the new ones', () => last(true))
+  await watching
+  console.log('ok: a connected screen draws the digits itself, and the server does when something around them changes')
   console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
 }
 
@@ -697,7 +760,7 @@ const run = async () => {
   const file = `${folder}/screens.json`
   writeFileSync(file, JSON.stringify({
     port: PORT, screens: [touched, down, escape, away, small, slow, left, right].map((one) => ({ ...one, key: one.key.toString('hex') })),
-    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
+    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, sensors: ['house'], connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
   }))
   const started = performance.now()
   const { screens, seen } = await serve(readSettings(readFileSync(file, 'utf8')), file)
@@ -776,6 +839,7 @@ const run = async () => {
   console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
 
   await messages(command, home, APP, slow.key.toString('hex'), pageOf, window)
+  await senses(home, away.key)
 
   for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
     let worst = 0
@@ -931,7 +995,7 @@ const run = async () => {
   await several(command, pageOf, window, small.key.toString('hex'))
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
-  await alone(command, left.key)
+  await alone(command, pageOf, left.key)
   await saves(command, pageOf, right.key)
   await apps(command, pageOf, right.key)
   await strangers(command, right.key)

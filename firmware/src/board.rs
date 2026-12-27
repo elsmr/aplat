@@ -25,9 +25,13 @@ use it8951::{Controller, SpiLink};
 use log::LevelFilter;
 use static_cell::StaticCell;
 
-use protocol::alone::{Moment, from_chip, to_chip};
+use protocol::{
+    Air,
+    alone::{Moment, from_chip, to_chip},
+};
 
 use crate::{
+    buzzer::Buzzer,
     charger::Meter,
     touch::{self, Touch},
     trace::Recorder,
@@ -43,8 +47,8 @@ const LOG_BAUD: u32 = 460_800;
 /// Longer than the screen may take to answer and than any single update.
 const PATIENCE: Duration = Duration::from_secs(5);
 const CLOCK: u8 = 0x51;
-/// After two registers to control it.
-const CLOCK_SECONDS: u8 = 2;
+/// In its first register. The clock stands still while this is set.
+const CLOCK_STOP: u8 = 0x20;
 const THERMOMETER: u8 = 0x44;
 /// With the highest precision.
 const MEASURE: u8 = 0xFD;
@@ -89,10 +93,11 @@ pub struct Radio {
     pub meter: Option<Meter>,
     pub thermometer: Thermometer,
     pub clock: Clock,
+    pub buzzer: Buzzer,
     pub bus: &'static Bus,
 }
 
-/// The SHT40 in the case, so it can be warmer than the glass.
+/// The SHT40 in the case, for temperature and humidity. It can be warmer than the glass.
 ///
 /// It is at the place where the example of Seeed for this device reads it:
 /// <https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D/blob/8c8cd7ed3df6bc451c52f62aae5ced0b46cdf4a8/examples/base/SHT4x_Sensor/SHT4x_Sensor.ino>.
@@ -109,6 +114,8 @@ pub struct Power {
     controller: Output<'static>,
     reset: Output<'static>,
     _sd_card_cs: Output<'static>,
+    /// The switches of the microphone and the SD card, both off.
+    _unused: [Output<'static>; 2],
 }
 
 impl Board {
@@ -128,6 +135,7 @@ impl Board {
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
         start_log(peripherals.UART0, peripherals.GPIO43);
+        hold_digital(false);
         pause_between_crashes();
         let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
             .expect("SPI clock out of range")
@@ -163,8 +171,12 @@ impl Board {
                 controller: output(peripherals.GPIO21, Level::Low),
                 reset: output(peripherals.GPIO12, Level::High),
                 _sd_card_cs: output(peripherals.GPIO14, Level::High),
+                _unused: [
+                    output(peripherals.GPIO38, Level::Low),
+                    output(peripherals.GPIO39, Level::Low),
+                ],
             },
-            celsius: thermometer.measure(),
+            celsius: thermometer.measure().map(Air::celsius),
         };
         let radio = Radio {
             wifi: peripherals.WIFI,
@@ -181,6 +193,7 @@ impl Board {
             .ok(),
             thermometer,
             clock: Clock(i2c),
+            buzzer: Buzzer::new(peripherals.RMT, peripherals.RMT_CH0, peripherals.GPIO45),
             bus: i2c,
         };
         (board, controls, radio)
@@ -196,18 +209,27 @@ impl Board {
 impl Clock {
     /// Returns nothing if the time is not sure.
     pub fn read(&self) -> Option<Moment> {
-        let mut registers = [0; 7];
+        let mut registers = [0; 9];
         let mut bus = self.0.borrow_mut();
-        bus.write_read(CLOCK, &[CLOCK_SECONDS], &mut registers)
-            .ok()?;
-        from_chip(registers)
+        bus.write_read(CLOCK, &[0], &mut registers).ok()?;
+        let [control, _, time @ ..] = registers;
+        from_chip(time).filter(|_| control & CLOCK_STOP == 0)
     }
 
-    /// Sets it, and lets it run without alarms.
-    pub fn set(&self, moment: Moment) {
-        let mut bytes = [0; 10];
+    /// Sets it without alarms, and holds it there until `let_go`.
+    pub fn hold(&self, moment: Moment) {
+        let mut bytes = [0, CLOCK_STOP, 0, 0, 0, 0, 0, 0, 0, 0];
         bytes[3..].copy_from_slice(&to_chip(moment));
-        if self.0.borrow_mut().write(CLOCK, &bytes).is_err() {
+        self.write(&bytes);
+    }
+
+    /// Lets it run on. See `Ticking::start` for when.
+    pub fn let_go(&self) {
+        self.write(&[0, 0]);
+    }
+
+    fn write(&self, bytes: &[u8]) {
+        if self.0.borrow_mut().write(CLOCK, bytes).is_err() {
             log::warn!("the clock chip does not answer");
         }
     }
@@ -221,34 +243,19 @@ impl Thermometer {
         let _ = self.0.borrow_mut().write(THERMOMETER, &[MEASURE]);
     }
 
-    /// Returns °C, once and `TAKES_MS` after it was asked, or nothing if the thermometer fails.
-    pub fn answer(&self) -> Option<f32> {
-        let mut answer = [0; 3];
+    /// Returns the air, once and `TAKES_MS` after it was asked, or nothing if the thermometer fails.
+    pub fn answer(&self) -> Option<Air> {
+        let mut answer = [0; 6];
         self.0.borrow_mut().read(THERMOMETER, &mut answer).ok()?;
-        let [high, low, check] = answer;
-        (checksum([high, low]) == check)
-            .then(|| f32::from(u16::from_be_bytes([high, low])) * 175.0 / 65535.0 - 45.0)
+        Air::of_sensor(answer)
     }
 
-    fn measure(&self) -> Option<f32> {
+    fn measure(&self) -> Option<Air> {
         self.ask();
         Delay::new().delay_millis(Self::TAKES_MS);
         self.answer()
     }
 }
-
-const fn checksum([high, low]: [u8; 2]) -> u8 {
-    let mut rest = u16::from_be_bytes([high ^ 0xFF, low]);
-    let mut bit = 0;
-    while bit < u16::BITS {
-        rest = rest << 1 ^ if rest >> 15 == 1 { 0x3100 } else { 0 };
-        bit += 1;
-    }
-    (rest >> 8) as u8
-}
-
-/// The example in the datasheet of the SHT40.
-const _: () = assert!(checksum([0xBE, 0xEF]) == 0x92);
 
 /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
 pub fn set_spi_clock(screen: &mut Screen, spi_clock: Rate) {
@@ -335,19 +342,52 @@ pub fn has_slept() -> bool {
     reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreDeepSleep)
 }
 
+/// Returns whether pins outside of the low-power domain may be held during the next deep sleep.
+///
+/// For that, esp-hal disconnects all others, also those of the flash that it still runs from. On a
+/// board like ours the chip then stood still, awake (<https://github.com/esp-rs/esp-hal/issues/6617>).
+/// The watchdog ends that, and from then on it sleeps without.
+fn may_hold_digital() -> bool {
+    const TRIED: u32 = 0x5EE9_0001;
+    const FAILED: u32 = 0x5EE9_0002;
+    #[ram(unstable(rtc_fast, persistent))]
+    static mut LAST_SLEEP: u32 = 0;
+
+    let last_sleep = &raw mut LAST_SLEEP;
+    let may_hold = match unsafe { last_sleep.read() } {
+        TRIED => reset_reason(Cpu::ProCpu) != Some(SocResetReason::CoreRtcWdt),
+        FAILED => false,
+        _ => true,
+    };
+    unsafe { last_sleep.write(if may_hold { TRIED } else { FAILED }) };
+    may_hold
+}
+
 /// Sleeps until someone presses a button, or for a while, and then starts from the beginning. The
 /// panel has to be without voltage.
+///
+/// What is held here is let go when `Board` takes the pin again. The LED at GPIO16 is on when low, so
+/// it is never held.
 pub fn sleep(bus: &Bus) -> ! {
     let peripherals = unsafe { Peripherals::steal() };
     output(peripherals.GPIO12, Level::Low);
-    output(peripherals.GPIO11, Level::Low);
-    output(peripherals.GPIO21, Level::Low);
     output(peripherals.GPIO40, Level::Low);
-    output(peripherals.GPIO2, Level::Low);
+    let interrupt = output(peripherals.GPIO2, Level::Low);
     touch::sleep(bus);
-    LPWR::regs()
-        .pad_hold()
-        .modify(|_, w| w.touch_pad2().set_bit());
+    let panel = output(peripherals.GPIO11, Level::Low);
+    let controller = output(peripherals.GPIO21, Level::Low);
+    [interrupt, panel, controller]
+        .iter_mut()
+        .for_each(|pin| pin.set_pad_hold(true));
+
+    let microphone = output(peripherals.GPIO38, Level::Low);
+    let sd_card = output(peripherals.GPIO39, Level::Low);
+    let buzzer = output(peripherals.GPIO45, Level::Low);
+    let may_hold = may_hold_digital();
+    [microphone, sd_card, buzzer]
+        .iter_mut()
+        .for_each(|pin| pin.set_pad_hold(may_hold));
+    hold_digital(may_hold);
 
     let input = InputConfig::default();
     let config = WakeupConfig::default().with_low_power_path(true);
@@ -360,10 +400,18 @@ pub fn sleep(bus: &Bus) -> ! {
         button.listen(Event::LowLevel);
         let _ = button.apply_wakeup_config(&config);
     });
+    start_watchdog();
     let mut power = LowPower::new(peripherals.LPWR);
     power.set_wakeup_deadline(Instant::now() + LOOK_FOR_POWER);
     power.sleep_deep_with_rejection(RtcSleepConfig::deep());
     software_reset()
+}
+
+/// Lets the pins outside of the low-power domain that are held stay so in deep sleep.
+fn hold_digital(on: bool) {
+    LPWR::regs()
+        .dig_iso()
+        .modify(|_, w| w.dg_pad_autohold_en().bit(on));
 }
 
 fn pause_between_crashes() {

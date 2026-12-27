@@ -3,6 +3,8 @@ use core::{array, fmt};
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
+use crate::alone::Owner;
+
 pub type Nonce = [u8; 32];
 pub type Proof = [u8; 32];
 
@@ -45,6 +47,17 @@ impl Key {
             .is_ok()
     }
 
+    /// Returns what marks the pages that a screen keeps, short because it stays there when the screen
+    /// gets another key.
+    pub fn owner(&self) -> Owner {
+        let [a, b, c, d, ..]: [u8; 32] = self
+            .sign([b"pages", &[], &[]])
+            .finalize()
+            .into_bytes()
+            .into();
+        [a, b, c, d]
+    }
+
     fn sign(&self, parts: [&[u8]; 3]) -> Hmac<Sha256> {
         let padded: [u8; 64] = array::from_fn(|i| self.0.get(i).copied().unwrap_or(0));
         parts
@@ -84,6 +97,14 @@ mod tests {
             hex,
             "bb5551de826f2eb3c13d24852982a489b59b5966e93f08a77fb1c676888f80ca"
         );
+    }
+
+    #[test]
+    fn another_key_is_another_owner() {
+        let owner = |key: [u8; 32]| Key(key).owner();
+        assert_eq!(owner([1; 32]), owner([1; 32]));
+        assert_ne!(owner([1; 32]), owner([2; 32]));
+        assert_ne!(owner([1; 32]), [1; 4]);
     }
 
     #[test]
