@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MOODS, ageOf, batteryOf, homeOf, levelAt, levelOfAll, levelsFor, messageOf, stepsOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, conditionOf, homeOf, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -41,10 +41,10 @@ test('rooms come from the names, and lose their own name in the labels', () => {
   assert.equal(rooms[0].devices[0].text, '21.0°, now 20.5°')
 })
 
-test('a lamp that is old or gone is shown, but cannot be changed', () => {
+test('a lamp that is gone is shown and cannot be changed, one of an app that is away can be tried', () => {
   const { rooms, lamps, moods } = homeOf({ 'kitchen.ceiling': light(50, { oldSince: local('2026-12-24T14:20') }), 'kitchen.counter': light(0, { isThere: false }) }, now)
   assert.equal(rooms[0].lights.length, 2)
-  assert.deepEqual([lamps, moods], [[], []])
+  assert.deepEqual([lamps.map(({ name }) => name), moods.map(({ name }) => name)], [['kitchen.ceiling'], ['Cooking', 'Off']])
 })
 
 test('only moods that light something, and the one that is on', () => {
@@ -82,9 +82,9 @@ test('the newest message is shown, with how many more there are', () => {
   const message = (id, at, more) => ({ id, title: id, text: '', at: local(at), hasMore: false, ...more })
   const washing = message('washing', '2026-12-24T14:20')
   assert.equal(messageOf([], now), null)
-  assert.deepEqual(messageOf([washing], now), { id: 'washing', title: 'washing', text: '', canOpen: false, when: 'from 14:20' })
-  assert.equal(messageOf([washing, message('door', '2026-12-24T13:00'), message('post', '2026-12-23T18:00')], now).when, 'from 14:20, 2 more')
-  assert.equal(messageOf([message('post', '2026-12-23T18:00')], now).when, 'from yesterday')
+  assert.deepEqual(messageOf([washing], now), { id: 'washing', title: 'washing', text: '', canOpen: false, when: '14:20' })
+  assert.equal(messageOf([washing, message('door', '2026-12-24T13:00'), message('post', '2026-12-23T18:00')], now).when, '14:20, 2 more')
+  assert.equal(messageOf([message('post', '2026-12-23T18:00')], now).when, 'yesterday')
 })
 
 test('a message opens when it has more, or a text that the page does not show', () => {
@@ -94,14 +94,32 @@ test('a message opens when it has more, or a text that the page does not show', 
 
 test('what the screen runs on, in a sign and in words, and nothing while that is unknown', () => {
   const said = (power, percent) => { const { sign, level, words, isLow } = batteryOf({ power, percent }); return [sign, level, words, isLow] }
-  assert.deepEqual(said('charging', 15), ['battery-charging', '15%', 'Charging, 15%', false])
-  assert.deepEqual(said('battery', 20), ['battery-low', '20%', 'On the battery, 20%', false])
-  assert.deepEqual(said('battery', 15), ['battery-low', '15%', 'On the battery, 15%', true])
+  assert.deepEqual(said('charging', 15), ['battery-charging', '15%', 'Charging', false])
+  assert.deepEqual(said('battery', 20), ['battery-low', '20%', 'On the battery', false])
+  assert.deepEqual(said('battery', 15), ['battery-low', '15%', 'On the battery', true])
   assert.deepEqual([40, 75].map((percent) => said('battery', percent)[0]), ['battery-medium', 'battery-full'])
-  assert.deepEqual(said('usb', 60), ['plug', '60%', 'On USB, not charging, 60%', false])
-  assert.deepEqual(said('full', 100), ['plug', '100%', 'On USB, full, 100%', false])
-  assert.deepEqual(said('none', null), ['plug', '', 'On USB, no battery', false])
+  assert.deepEqual(said('usb', 60), ['plug', '60%', 'Not charging', false])
+  assert.deepEqual(said('full', 100), ['plug', '100%', 'Full, on USB', false])
+  assert.deepEqual(said('none', null), ['plug', '', 'No battery', false])
   assert.deepEqual([batteryOf(null), batteryOf({ power: 'sun', percent: 5 })], [null, null])
+})
+
+test('the corner has only what is worth knowing, and the details have all', () => {
+  const app = (name, awaySince = null) => ({ name, isAway: awaySince !== null, awaySince: awaySince && local(awaySince), things: [`${name}.lamp`] })
+  const status = (bars, ...apps) => ({ since: local('2026-12-24T09:05'), wifi: { bars, name: null }, apps })
+  const signs = (...given) => conditionOf(...given, now).signs.map((sign) => sign.join(' '))
+  assert.deepEqual([signs(null, null), signs(status(3, app('Norish')), { power: 'battery', percent: 80 }), signs(status(2), { power: 'full', percent: 100 })], [[], [], []])
+  const bad = conditionOf(status(1, app('Home Assistant', '2026-12-24T14:20'), app('Norish')), { power: 'battery', percent: 15 }, now)
+  assert.deepEqual(bad.signs, [['unplug'], ['wifi-low', 'Weak'], ['battery-low', '15%']])
+  assert.deepEqual(bad.rows.map(([, name, text]) => `${name}: ${text}`), ['Wi-Fi: Weak', 'Aplat: Connected since 09:05', 'Battery: On the battery, 15%', 'Home Assistant: Does not answer since 14:20', 'Norish: Connected'])
+  assert.deepEqual(conditionOf(null, null, now).rows, [])
+})
+
+test('why something did not work names the app', () => {
+  const status = { apps: [{ name: 'Home Assistant', isAway: false, things: ['a.b'] }] }
+  assert.deepEqual(['"a.b" is away.', 'There is no answer.', 'Changing things is switched off in the settings.', 'Home Assistant did not do it: x'].map((text) => reasonOf(text, 'a.b', status)),
+    ['No answer from Home Assistant', 'No answer from Home Assistant', 'Changes are switched off in Aplat', 'Home Assistant refused it'])
+  assert.equal(reasonOf('"a.b" is away.', 'a.b', null), 'No answer from the app')
 })
 
 test('a wish is shown as if it is done', () => {
@@ -112,8 +130,8 @@ test('a wish is shown as if it is done', () => {
 })
 
 test('since when something is old', () => {
-  assert.deepEqual(['2026-12-24T14:20', '2026-12-23T23:00', '2026-12-20T10:00'].map((at) => ageOf(local(at), now)), ['from 14:20', 'from yesterday', 'from 20 December'])
-  assert.deepEqual([ageOf(null, now), ageOf('1970-01-01T00:00:00.000Z', now)], [null, 'old'])
+  assert.deepEqual(['2026-12-24T14:20', '2026-12-23T23:00', '2026-12-20T10:00'].map((at) => ageOf(local(at), now)), ['Updated 14:20', 'Updated yesterday', 'Updated 20 December'])
+  assert.deepEqual([ageOf(null, now), ageOf('1970-01-01T00:00:00.000Z', now)], [null, 'Not updated'])
 })
 
 test('the weather says what changes first', () => {

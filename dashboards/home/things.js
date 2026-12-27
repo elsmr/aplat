@@ -43,25 +43,27 @@ const dayOf = (at) => [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((p
 const midnight = (at, later = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + later)
 
 const oldest = (...moments) => moments.filter(Boolean).toSorted()[0] ?? null
-/** How to say since when something is old, or null when it is right. */
-const canNow = ({ isThere, oldSince, can }, action) => isThere && !oldSince && can.includes(action)
+/** Also while its app is away: a button that disappears says less than one that says why it does not work. */
+const canNow = ({ isThere, can }, action) => isThere && can.includes(action)
 
-export const ageOf = (oldSince, now) => {
-  if (!oldSince) return null
-  const at = new Date(oldSince)
-  if (!at.getTime()) return 'old'
-  if (at >= midnight(now)) return `from ${clockOf(at)}`
-  return at >= midnight(now, -1) ? 'from yesterday' : `from ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
+/** Null for a moment that nobody knows. */
+export const whenOf = (moment, now) => {
+  const at = new Date(moment ?? 0)
+  if (!at.getTime()) return null
+  if (at >= midnight(now)) return clockOf(at)
+  return at >= midnight(now, -1) ? 'yesterday' : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
+/** What to say of something that is old, or null when it is right. */
+export const ageOf = (oldSince, now) => (!oldSince ? null : whenOf(oldSince, now) ? `Updated ${whenOf(oldSince, now)}` : 'Not updated')
 
 /** The newest message, and how many more there are. A text that the page does not show is a reason to open it too. */
 export const messageOf = ([newest, ...others], now) => (!newest ? null : {
   id: newest.id, title: newest.title, text: newest.text, canOpen: newest.hasMore || newest.text !== '',
-  when: [ageOf(newest.at, now), others.length > 0 && `${others.length} more`].filter(Boolean).join(', '),
+  when: [whenOf(newest.at, now), others.length > 0 && `${others.length} more`].filter(Boolean).join(', '),
 })
 
 const LOW = 20
-const RUNS_ON = { none: 'On USB, no battery', battery: 'On the battery', usb: 'On USB, not charging', charging: 'Charging', full: 'On USB, full' }
+const RUNS_ON = { none: 'No battery', battery: 'On the battery', usb: 'Not charging', charging: 'Charging', full: 'Full, on USB' }
 /** What this screen runs on, null while nobody knows. */
 export const batteryOf = (battery) => {
   const words = RUNS_ON[battery?.power]
@@ -69,7 +71,41 @@ export const batteryOf = (battery) => {
   const { power, percent } = battery
   const level = percent === null ? '' : `${percent}%`
   const sign = power === 'charging' ? 'battery-charging' : power !== 'battery' ? 'plug' : percent < 40 ? 'battery-low' : percent < 75 ? 'battery-medium' : 'battery-full'
-  return { sign, level, words: [words, level].filter(Boolean).join(', '), isLow: power === 'battery' && percent < LOW }
+  return { sign, level, words, isLow: power === 'battery' && percent < LOW, isCharging: power === 'charging' }
+}
+
+const SIGNALS = [['wifi-low', 'Weak'], ['wifi-high', 'Fair'], ['wifi', 'Good'], ['wifi', 'Strong']]
+const NO_ANSWER = 'Does not answer'
+/**
+ * What the screen and its apps are like: `signs` for the corner of every page, only what is worth knowing, and all of it in `rows`.
+ * `status` is null while nobody told, then nothing is said about it.
+ */
+export const conditionOf = (status, battery, now) => {
+  const [power, wifi, apps] = [batteryOf(battery), status?.wifi && SIGNALS[status.wifi.bars - 1], status?.apps ?? []]
+  const away = apps.filter(({ isAway }) => isAway)
+  return {
+    signs: [away.length > 0 && ['unplug'], status?.wifi?.bars === 1 && ['wifi-low', 'Weak'], power && (power.isLow || power.isCharging) && [power.sign, power.level]].filter(Boolean),
+    wifi: wifi && { sign: wifi[0], name: status.wifi.name ?? 'Wi-Fi', text: wifi[1] },
+    power,
+    apps: apps.length > 0 && {
+      sign: away.length ? 'unplug' : 'plug-zap', name: plural(apps.length, 'app'),
+      text: !away.length ? 'Connected' : `${away.length} away`,
+    },
+    away: away.length === 0 ? null : away.length === 1 ? `${away[0].name} does not answer` : `${away.length} apps do not answer`,
+    rows: [
+      wifi && [wifi[0], status.wifi.name ?? 'Wi-Fi', wifi[1]],
+      status?.since && ['server', 'Aplat', `Connected since ${whenOf(status.since, now)}`],
+      power && [power.sign, 'Battery', [power.words, power.level].filter(Boolean).join(', ')],
+      ...apps.map(({ name, isAway, awaySince }) => (isAway ? ['unplug', name, whenOf(awaySince, now) ? `${NO_ANSWER} since ${whenOf(awaySince, now)}` : NO_ANSWER] : ['plug-zap', name, 'Connected'])),
+    ].filter(Boolean),
+  }
+}
+/** Why something did not work, for someone who just touched it. `thing` is its name on the page. */
+export const reasonOf = (message, thing, status) => {
+  const app = status?.apps.find(({ things }) => things.includes(thing))
+  if (app?.isAway || /is away|no answer/i.test(message)) return `No answer from ${app?.name ?? 'the app'}`
+  if (/switched off/i.test(message)) return 'Changes are switched off in Aplat'
+  return `${app?.name ?? 'The app'} refused it`
 }
 
 /** What was asked and is not there yet, shown as if it is. A wish is a level for a light, or whether an item is done under "list item". */
@@ -99,6 +135,7 @@ const readings = {
 const roomOf = ([id, named]) => {
   const lights = named.filter(([, { kind }]) => kind === 'light').map(([name, thing]) => (
     { name, label: labelOf(name, thing), level: thing.level >= FULL ? 100 : thing.level, isDimmable: thing.isDimmable !== false, floor: thing.floor ?? null, members: thing.members ?? null, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince }))
+  const shown = lights.toSorted((a, b) => isGroup(b) - isGroup(a))
   const devices = named.filter(([, { kind }]) => kind !== 'light').map(([name, thing]) => {
     const [sign, text] = readings[thing.kind](thing)
     return { sign, label: labelOf(name, thing), text: thing.isThere ? text : 'Away', oldSince: thing.oldSince }
@@ -107,7 +144,7 @@ const roomOf = ([id, named]) => {
   const warmth = heat?.current ?? heat?.target ?? null
   const on = lights.filter((light) => light.isThere && light.level > 0 && !isGroup(light)).length
   return {
-    id, name: capital(id), lights, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
+    id, name: capital(id), lights: shown, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
     status: [lights.length > 0 && (on ? `${plural(on, 'lamp')} on` : 'Lights off'), warmth !== null && `${warmth}°`].filter(Boolean).join(', '),
   }
 }

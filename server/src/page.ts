@@ -10,6 +10,7 @@ import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
 import type { Screen } from './settings.ts'
+import type { State, Status } from './status.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
 import type { Act } from './touch.ts'
@@ -27,7 +28,7 @@ const LIKE_A_FINGER = `
   0`
 
 /** What a page gets from us. `aplat` is only for dashboards. */
-export type Gets = { home: Home, mail: Mail, battery: Meter, aplat: Grant | null }
+export type Gets = { home: Home, mail: Mail, battery: Meter, status: Status, aplat: Grant | null }
 type Press = { kind: 'press', which: keyof typeof KEYS }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
@@ -199,7 +200,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = ({ home, mail, battery, aplat }: Gets, page: WebContents) => {
+  const offer = ({ home, mail, battery, status, aplat }: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -207,7 +208,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
         return false // A frame that just died throws at every question.
       }
     }
-    const tell = (what: 'home' | 'messages' | 'battery', news: View | Line[] | Battery) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
+    const tell = (what: 'home' | 'messages' | 'battery' | 'status', news: View | Line[] | Battery | State) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
     const refused = 'This page may not do that.'
     const visit = home.visit()
     let stop = () => {}
@@ -242,6 +243,13 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
       stopBattery()
       stopBattery = battery.listen((newest) => tell('battery', newest))
     })
+    let stopStatus = () => {}
+    page.ipc.on('status:listen', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      stopStatus()
+      stopStatus = status.listen((newest) => tell('status', newest))
+    })
+    page.ipc.on('screen:clean', ({ senderFrame }) => { if (isOurs(senderFrame)) status.clean() })
     const apps = aplat && openVisit(aplat, (number, told) => {
       if (told.problem) hear(told.problem)
       if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('aplat', number, told)
@@ -253,7 +261,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
     page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
       ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
-    page.on('destroyed', () => { stop(); stopMail(); stopBattery(); apps?.close() })
+    page.on('destroyed', () => { stop(); stopMail(); stopBattery(); stopStatus(); apps?.close() })
   }
 
   refuseEverything(own)

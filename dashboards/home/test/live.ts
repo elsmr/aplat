@@ -127,7 +127,7 @@ const run = async () => {
   await tapAt(living.x, living.y)
   assert.deepEqual(await levels('living.lamp1', 'living.lamp2', 'living.tree'), [50, 50, 100])
   await set({ 'living.tree': 0 })
-  await tapAt(living.x + 95, living.y)
+  await tapAt(living.x + (living.right - living.left) * 0.09, living.y)
   assert.deepEqual(await levels('living.lamp1', 'living.tree'), [60, 0])
   console.log('ok: a lamp that cannot be dimmed does not hide the others, and stays as it is between 0 and 100')
 
@@ -142,7 +142,35 @@ const run = async () => {
   assert.deepEqual(await levels(...LAMPS), LAMPS.map((name) => lamp[name]))
   console.log('ok: a slider under the first finger of a gesture changes nothing')
 
-  await tap('[data-quick=close]')
+  const heard = orders().length
+  const many = await middle('[data-hold="Room:living"]')
+  touch(at(many.x, many.y))
+  await wait(900)
+  touch([])
+  await until('the room opens', () => inPage(`document.querySelector('h2').textContent === 'Living'`))
+  const names = () => inPage(`[...document.querySelectorAll('.devices b')].map(({ textContent }) => textContent).join()`)
+  const first = await names()
+  const slider = await middle('.devices li:nth-child(5) .slide')
+  const swipe = async (by: number) => {
+    touch(at(slider.x, slider.y))
+    for (let i = 1; i <= 8; i++) { await wait(16); touch(at(slider.x + i, slider.y + by * i / 8)) }
+    touch([])
+    await wait(400)
+  }
+  await swipe(-200)
+  const second = await names()
+  assert.notEqual(second, first)
+  assert.equal(await inPage(`document.querySelector('.turner .next').textContent.trim()`), '2more')
+  await swipe(200)
+  assert.equal(await names(), first)
+  await tap('.turner .next')
+  assert.equal(await names(), second)
+  await tap('[data-back]')
+  assert.equal(await inPage(`document.querySelector('h2').textContent`), 'Quick settings')
+  assert.equal(orders().length, heard)
+  console.log('ok: a held finger opens the room, one finger up or down turns its list, also when it begins on a slider, and no lamp changes by that')
+
+  await tap('[data-back]')
   await set({ 'kitchen.table': 60, 'bedroom.bedside': 30, 'living.lamp1': 50 })
   await tap('[data-mood=Off]')
   assert.deepEqual(await levels('kitchen.table', 'living.lamp1', 'bedroom.bedside'), [0, 0, 30])
@@ -150,6 +178,19 @@ const run = async () => {
   await tap('[data-leave=now]')
   assert.deepEqual(await levels(...LAMPS), LAMPS.map(() => 0))
   console.log('ok: Off is for the ground floor, Leaving for the whole home')
+
+  await tap('[data-leave=stop]')
+  await wait(1000)
+  await home.stop()
+  await until('the corner says that something is away', () => inPage(`document.querySelector('.corner') !== null`))
+  await tap('[data-mood=Off]')
+  await until('the page says what did not work', () => inPage(`document.querySelector('.problem') !== null`))
+  assert.match(await inPage(`document.querySelector('.problem').textContent`), /did not change.*No answer from Home Assistant/)
+  const [bubble, button] = [await middle('.tip'), await middle('[data-mood=Off]')]
+  assert.ok(Math.abs(bubble.x - button.x) < 5)
+  await tap('.corner')
+  assert.match(await inPage(`document.querySelector('.devices').textContent`), /Home Assistant.*Does not answer since/)
+  console.log('ok: without Home Assistant a button says at the finger what did not work and why, and the corner opens the details')
 }
 
 app.setPath('userData', mkdtempSync(`${tmpdir()}/home-live-data-`))

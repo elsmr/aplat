@@ -1,4 +1,9 @@
-/** A home that does not exist, for `?demo`. It has the same functions as `window.home`, and keeps what you change until the page is loaded again. */
+/**
+ * A home that does not exist, for `?demo`. It has the same functions as `window.home`, and keeps what you change until the page is loaded again.
+ * `?demo=away,low` shows it with something going on: `message`, `messages`, `away` (Home Assistant does not answer), `refuses` (it does nothing), `weak` (Wi-Fi), `low` or `charging`, `long` (names). `&lamps=40` puts so many lamps in the living room, `&items=14` so many more things on the list.
+ */
+const asked = new URLSearchParams(location.search)
+const is = (word) => asked.get('demo').split(',').includes(word)
 
 const HOUR = 3_600_000
 const midnight = (later = 0) => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() + later) }
@@ -10,9 +15,14 @@ const SUN = { 9: 40, 10: 220, 11: 480, 12: 760, 13: 830, 14: 700, 15: 540, 16: 1
 const USE = [290, 270, 260, 260, 270, 300, 420, 980, 860, 520, 430, 480, 1150, 690, 410, 390, 420, 940, 1080, 620, 540, 610, 480, 330, 300]
 const power = (values, hour) => { const h = Math.floor(hour); return (values[h] ?? 0) + ((values[h + 1] ?? 0) - (values[h] ?? 0)) * (hour - h) }
 
-const CAN = { light: ['dim'], list: ['tick'], meals: ['recipe'] }
+const CAN = { scene: ['start'], light: ['dim'], list: ['tick'], meals: ['recipe'] }
 const thing = (kind, fields, label = null) => ({ kind, label, can: CAN[kind] ?? [], isThere: true, oldSince: null, ...fields })
-const light = (label) => thing('light', { isOn: false, level: 0 }, label)
+const FLOORS = [{ name: 'Ground floor', level: 0 }, { name: 'Upstairs', level: 1 }]
+const light = (label, level = 0, more = {}) => thing('light', { isOn: level > 0, level, isDimmable: true, area: null, floor: FLOORS[0], members: null, ...more }, label)
+const upstairs = { floor: FLOORS[1] }
+const NAMES = ['Reading lamp', 'Window', 'Bookcase', 'Piano', 'Fireplace left', 'Fireplace right', 'Picture', 'Corner', 'Floor lamp']
+const LONG = 'Lamp above the old writing desk of grandmother by the large window'
+const extra = Object.fromEntries(Array.from({ length: Number(asked.get('lamps') ?? 0) }, (_, i) => [`living.extra-${i}`, light(is('long') && i % 2 === 0 ? `${LONG} ${i + 1}` : `${NAMES[i % NAMES.length]}${i < NAMES.length ? '' : ` ${Math.floor(i / NAMES.length) + 1}`}`, i % 3 ? 0 : 40)]))
 const heating = (target) => thing('climate', { state: 'heat', target, current: target }, 'Heating')
 const blinds = () => thing('cover', { state: 'open', position: 100 }, 'Blinds')
 const sensor = (state, unit) => thing('sensor', { state, unit })
@@ -32,9 +42,10 @@ const hourNow = () => (Date.now() - midnight()) / HOUR
 let things = {
   'kitchen.ceiling': light('Kitchen ceiling'), 'kitchen.counter': light('Kitchen counter'), 'kitchen.heating': heating(20),
   'dining.table': light('Table'), 'dining.wall': light('Wall'), 'dining.blinds': blinds(), 'dining.heating': heating(20.5),
-  'living.ceiling': light('Living room ceiling'), 'living.sofa': light('Living room sofa'), 'living.shelf': light('Shelf'), 'living.blinds': blinds(), 'living.heating': heating(21),
+  'living.all': light('Around the sofa', 40, { members: ['living.sofa', 'living.shelf', 'living.tree'] }), 'living.ceiling': light('Living room ceiling'), 'living.sofa': light('Living room sofa', 40), 'living.shelf': light('Shelf'), 'living.tree': light('Christmas tree', 100, { isDimmable: false }), ...extra, 'living.blinds': blinds(), 'living.heating': heating(21),
   'living.music': thing('media', { state: 'paused', title: 'Clair de lune', volume: 30 }, 'Music'),
-  'hallway.ceiling': light('Hallway ceiling'), 'stairs.ceiling': light('Stairs'), 'bedroom.bedside': light('Bedside'),
+  'hallway.ceiling': light('Hallway ceiling'), 'stairs.ceiling': light('Stairs', 0, upstairs), 'bedroom.bedside': light('Bedside', 0, upstairs),
+  ...(is('scenes') && { 'mood.cooking': thing('scene', { startedAt: null }, 'Cooking') }),
   'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20 }, 'Living room TV'),
   'bedroom.tv': thing('media', { state: 'off', title: null, volume: null }, 'Bedroom TV'),
   weather: thing('weather', {
@@ -46,7 +57,7 @@ let things = {
   'calendar.2': thing('calendar', {
     events: [event('Dinner for six', at(0, '18:30'), at(0, '22:00')), event('Call with Lisbon', at(0, '21:00')), event('Christmas', day(1), day(2)), event('Walk on the beach', at(2, '10:30')), event('Film with Sam', at(2, '19:00'))],
   }, 'Robin'),
-  groceries: thing('list', { items: ['Arborio rice', 'Mushrooms', 'Parmesan', 'Oat milk', 'Lemons', 'Coffee beans'].map((text, i) => ({ id: String(i), text, group: null, done: i === 0 })) }),
+  groceries: thing('list', { items: [...['Arborio rice', 'Mushrooms', 'Parmesan', 'Oat milk', 'Lemons', 'Coffee beans'], ...Array.from({ length: Number(asked.get('items') ?? 0) }, (_, i) => `Something else ${i + 1}`)].map((text, i) => ({ id: String(i), text, group: null, done: i === 0 })) }),
   meals: thing('meals', { meals: [meal(0, 'Mushroom risotto', 'risotto'), meal(1, 'At Nora\'s'), meal(2, 'Leek soup'), meal(3, 'Leftovers'), meal(4, 'Lentil curry')] }),
   'energy.sun.now': sensor(power(SUN, hourNow()), 'W'), 'energy.use.now': sensor(power(USE, hourNow()), 'W'),
   'energy.sun.today': sensor(3.1, 'kWh'), 'energy.use.today': sensor(6.4, 'kWh'), 'energy.sun.week': sensor(22, 'kWh'), 'energy.use.week': sensor(58, 'kWh'),
@@ -62,7 +73,6 @@ const RECIPE = {
   ],
 }
 
-/** Only for `?demo=message`. */
 const messagesOf = (first) => {
   let lines = first
   const readers = new Set()
@@ -80,18 +90,40 @@ const change = (name, fields) => {
   listeners.forEach((listener) => listener({ things }))
 }
 const actions = {
-  dim: (name, level) => change(name, { level, isOn: level > 0 }),
+  start: (name) => change(name, { startedAt: new Date().toISOString() }),
+  dim: (name, level) => [name, ...things[name].members ?? []].forEach((one) => change(one, { level: level && !things[one].isDimmable ? 100 : level, isOn: level > 0 })),
   tick: (name, { item, done }) => change(name, { items: things[name].items.map((one) => (one.id === item ? { ...one, done } : one)) }),
 }
 
+const SINCE = new Date(Date.now() - HOUR / 4).toISOString()
+/** Meals and groceries come from another app. */
+const isOfHome = (name) => !['meals', 'groceries'].includes(name)
+const seen = () => (is('away') ? Object.fromEntries(Object.entries(things).map(([name, one]) => [name, isOfHome(name) ? { ...one, oldSince: SINCE } : one])) : things)
+const NEWS = [['washing', 'Washing is done', 0.5], ['bins', 'Paper goes out tonight', 2], ['door', 'Someone was at the front door', 3], ['post', 'A parcel for you is at the neighbours', 4], ['filter', 'The filter of the ventilation is full', 26], ['leak', 'The battery of the leak sensor in the cellar is low', 27], ['car', 'The car is charged', 28], ['oven', 'The oven is warm', 29]]
+const news = NEWS.slice(0, is('messages') ? NEWS.length : is('message') ? 1 : 0).map(([id, title, hours]) => ({ id, title, text: '', at: new Date(Date.now() - hours * HOUR).toISOString(), hasMore: false }))
+
 export const home = {
   version: 1,
-  listen: (fn) => { listeners.add(fn); queueMicrotask(() => fn({ things })); return () => { listeners.delete(fn) } },
-  act: async (name, action, value) => { await later(100); actions[action](name, value) },
+  listen: (fn) => { listeners.add(() => fn({ things: seen() })); queueMicrotask(() => fn({ things: seen() })) },
+  act: async (name, action, value) => {
+    await later(100)
+    if (is('away') && isOfHome(name)) throw new Error(`"${name}" is away.`)
+    if (is('refuses')) throw new Error('Home Assistant did not do it: unknown')
+    actions[action](name, value)
+  },
   ask: async () => { await later(100); return RECIPE },
-  battery: { listen: (fn) => { queueMicrotask(() => fn({ power: 'battery', percent: 80 })) } },
+  battery: { listen: (fn) => { queueMicrotask(() => fn(is('low') ? { power: 'battery', percent: 15 } : is('charging') ? { power: 'charging', percent: 60 } : { power: 'battery', percent: 80 })) } },
   picture: async () => { throw new Error('There are no pictures here.') },
-  ...(new URLSearchParams(location.search).get('demo') === 'message' && { messages: messagesOf([{ id: 'washing', title: 'Washing is done', text: '', at: new Date(Date.now() - HOUR / 2).toISOString(), hasMore: false }]) }),
+  ...(news.length > 0 && { messages: messagesOf(news) }),
+}
+export const aplat = {
+  status: {
+    listen: (fn) => queueMicrotask(() => fn({
+      since: at(0, '00:10'), wifi: { bars: is('weak') ? 1 : 3, name: null },
+      apps: [{ name: 'Home Assistant', isAway: is('away'), awaySince: is('away') ? SINCE : null, things: Object.keys(things).filter(isOfHome) }, { name: 'Norish', isAway: false, awaySince: null, things: ['meals', 'groceries'] }],
+    })),
+  },
+  clean: () => {},
 }
 setInterval(() => { change('energy.sun.now', { state: power(SUN, hourNow()) }); change('energy.use.now', { state: power(USE, hourNow()) }) }, 60_000)
 
