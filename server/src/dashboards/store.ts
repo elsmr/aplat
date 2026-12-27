@@ -10,6 +10,7 @@ export const TYPES: Readonly<Record<string, string>> = {
   '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
 }
+export const typed = (path: string, bytes: Buffer | null) => bytes && { type: TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', bytes }
 /** Nothing that the owner has set for their own work may stop a save or ask a question. */
 const OWN_WAY = Object.entries({
   'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.excludesFile': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
@@ -103,7 +104,6 @@ export const openStore = (root: string) => {
     return readDashboard(text.toString())
   }
   const read = (name: string) => readWith(name, newestFile)
-  const typed = (path: string, bytes: Buffer | null) => bytes && { type: TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', bytes }
 
   const versions = async (name: string, ...most: string[]): Promise<Version[]> =>
     (await git('log', '--format=%x1e%H%x09%cI%x09%s%n%b', ...most, '--', name)).split('\x1e').slice(1).map((one) => {
@@ -177,6 +177,10 @@ export const openStore = (root: string) => {
     }),
     /** Whether this screen still shows an older version. */
     isBehind: (name: string, screen: string) => kept.has(keptBy(screen, name)),
+    /** The version that this screen shows, or the newest one. Null when it was never saved. */
+    versionOn: async (name: string, screen: string | null) => (screen && kept.get(keptBy(screen, name))) ?? newest(name),
+    /** Older versions that screens still show. */
+    keptOf: (name: string) => [...kept].filter(([key]) => key.startsWith(keptBy('', name))).map(([, version]) => version),
     /** From now on this screen shows the newest version. Whether it did not before. */
     reveal: (name: string, screen: string) => inTurn(() => letGo(keptBy(screen, name))),
     /** All files of the newest version. */

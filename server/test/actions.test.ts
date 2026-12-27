@@ -217,7 +217,7 @@ test('Home Assistant: states change at once, services, calendars and history', a
   assert.equal(Object(heard[1].answer)[0].state, 'off')
 
   const [{ actions: all }] = await actions.list()
-  assert.match(all.find(({ name }) => name === 'call_service')!.what, /light \(turn_on, turn_off\)\.$/)
+  assert.match(all.find(({ name }) => name === 'call_service')!.what, /light \(turn_on, turn_off\), lock \(unlock\), scene \(turn_on\)\.$/)
   assert.match(all.find(({ name }) => name === 'ask_service')!.what, /calendar \(get_events\)\.$/)
   await actions.call('ha', 'call_service', { domain: 'light', service: 'turn_on', target: { entity_id: 'light.lamp' }, data: { brightness_pct: 40 } })
   const { id, ...order } = house.heard.at(-1)!
