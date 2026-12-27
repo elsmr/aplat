@@ -194,7 +194,7 @@ Nothing outside the list reaches a page, and the server refuses everything else 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
