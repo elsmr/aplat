@@ -50,7 +50,7 @@ test('what one home chose stays there, and another home gets the same page with 
   assert.ok(done.file, JSON.stringify(done.found))
   const text = readFileSync(done.file, 'utf8')
   for (const secret of ['oor', 'What Jo asked', TOKEN]) assert.ok(!text.includes(secret), secret)
-  assert.deepEqual([done.kind, done.left, done.looked], ['template', ['choices.json'], undefined])
+  assert.deepEqual([done.kind, done.left, done.unchecked], ['template', ['choices.json'], []])
   assert.deepEqual(readPackage(Buffer.from(text)).looked, ['reterminal-e1003', 'trmnl', 'kindle-paperwhite-3'])
 
   const { id, words } = await theirs.sharing.takeFile(done.file)
@@ -95,6 +95,10 @@ test('what is private is found, and a key or an address never goes', async () =>
   assert.equal((await store.file('morning', 'index.html'))!.bytes.toString(), 'Noor and Jo')
   await store.save('empty', null, bytesOf({ ...FILES, 'sample.json': '{}' }))
   assert.deepEqual((await sharing.share('empty')).missing, ['"calendar" of "ha"'])
+
+  const away = home([{ ...HA, problem: 'It does not answer.', actions: [] }])
+  await away.store.save('morning', null, bytesOf(FILES))
+  assert.deepEqual((await away.sharing.share('morning')).unchecked, ['Home Assistant'])
 })
 
 test('a file from a stranger is refused when anything in it is not as it should be', () => {
@@ -128,8 +132,11 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
   assert.match(String(page?.body), /asks for more than before.*who is there.*nobody here knows what that does|asks for more than before[^]*who is there/)
   await sharing.agree('new', undefined)
   assert.deepEqual(openGrants(file, async () => {}).waiting('new', more), {})
-  writeFileSync(file, '{')
-  assert.throws(() => openGrants(file, async () => {}), /Please correct/)
+  for (const broken of ['{', 'null']) {
+    writeFileSync(file, broken)
+    assert.throws(() => openGrants(file, async () => {}), /Please correct/)
+  }
+  await assert.rejects(sharing.takeFile('/dev/zero'), /no file/)
 })
 
 test('the words are ours, also when nobody knows an action, and a stranger cannot write into the page', async () => {

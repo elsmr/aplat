@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join as pathOf } from 'node:path'
 import type { Actions } from '../actions/actions.ts'
 import { isDashboard, readChosen, readDashboard } from '../dashboards/dashboard.ts'
@@ -10,7 +10,7 @@ import type { Look } from '../mcp/look.ts'
 import { panels } from '../panels/panel.ts'
 import { join } from './grants.ts'
 import type { Grants } from './grants.ts'
-import { CHOSEN, isText, kindOf, readPackage, writePackage } from './package.ts'
+import { CHOSEN, MOST_BYTES, isText, kindOf, readPackage, writePackage } from './package.ts'
 import type { Files, Package } from './package.ts'
 import { findPrivate, swap, swapChosen, textsIn } from './private.ts'
 import type { Found, Known } from './private.ts'
@@ -39,6 +39,10 @@ const MADE_UP = 'sample.json'
 const PEOPLE = /^(person|calendar|device_tracker)\./
 /** A name that a page can have anywhere, also in the middle of its code. */
 const PLAIN = /^[\p{L}\p{N} ._-]{1,100}$/u
+
+/** Texts that say nothing about anybody: moments and the names of fields. */
+const DATE = /^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-][\d:]+)?)?$/
+const FIELD = /^[a-z]+([_A-Z][a-z]+)*$/
 
 const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)
@@ -72,14 +76,17 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
   }
 
   /** What our apps say now, to find it again in a file. An app that does not answer is no reason to stop. */
-  const knownOf = async ({ uses }: Dashboard): Promise<Known> => {
+  const knownOf = async ({ uses }: Dashboard): Promise<Known & { unchecked: readonly string[] }> => {
     const all = (await actions.list()).filter(({ isConnected }) => isConnected)
+    const isAway = (id: string) => all.some((one) => one.id === id && one.problem)
     const askable = all.flatMap(({ id, actions }) => actions
       .filter(({ name, changes, input }) => !changes && !(input as { required?: unknown[] }).required?.length && (name === 'states' || uses[id]?.includes(name))).map(({ name }) => [id, name] as const))
-    const answers = (await Promise.allSettled(askable.map((one) => ask(...one)))).flatMap((one) => (one.status === 'fulfilled' ? [one.value] : []))
+    const asked = await Promise.allSettled(askable.map((one) => ask(...one)))
+    const answers = asked.flatMap((one) => (one.status === 'fulfilled' ? [one.value] : []))
+    const unchecked = all.filter(({ id }) => isAway(id) || asked.some(({ status }, i) => status === 'rejected' && askable[i][0] === id)).map(({ name }) => name)
     const things = answers.flatMap((answer) => (Array.isArray(answer) ? answer : [])).filter((one) => typeof one?.entity_id === 'string')
     const people = things.filter(({ entity_id: id }) => PEOPLE.test(id)).map(({ attributes }) => attributes?.friendly_name).filter((name) => typeof name === 'string')
-    return { secrets: secrets(), ids: things.map((one) => one.entity_id), names: [...new Set(people.flatMap((name) => [name, ...name.split(' ')]))].filter((name) => /^\p{Lu}./u.test(name)), answers: new Set(textsIn(answers)) }
+    return { unchecked, secrets: secrets(), ids: things.map((one) => one.entity_id), names: [...new Set(people.flatMap((name) => [name, ...name.split(' ')]))].filter((name) => /^\p{Lu}./u.test(name)), answers: new Set(textsIn(answers)) }
   }
   /** Each reading action needs an answer in the file, because the next home does not have one yet. */
   const missingIn = async ({ uses }: Dashboard, samples: Record<string, unknown>) => {
@@ -104,17 +111,18 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
     const about = readDashboard(textIn(new Map(swapped), 'dashboard.json'))
     const sent = withFile(new Map(swapped), 'dashboard.json', aboutFor(about))
     const samples = sent.has(MADE_UP) ? JSON.parse(textIn(sent, MADE_UP)) : {}
-    const found: readonly Found[] = findPrivate(sent, about, await knownOf(dashboard), keep)
+    const { unchecked, ...known } = await knownOf(dashboard)
+    const found: readonly Found[] = findPrivate(sent, about, known, keep)
     const missing = await missingIn(about, samples)
     const left = [...all.keys()].filter((path) => !sent.has(path))
-    if (found.length || missing.length) return { file: null, found, missing, left }
+    if (found.length || missing.length) return { file: null, found, missing, left, unchecked }
     writePackage({ files: sent, looked: [] })
     const { seen } = await hold({ dashboard: about, files: sent, looked: [] })
     const looked = seen.filter(({ problems }) => !problems.length).map(({ screen }) => screen)
     await mkdir(folder, { recursive: true })
     const file = pathOf(folder, `${name}.aplat`)
     await writeFile(file, writePackage({ files: sent, looked }))
-    return { file, kind: kindOf(about), seen, left, goes: [...sent.keys()], texts: [...new Set(textsIn(samples))], words: say(about, await actions.list()) }
+    return { file, kind: kindOf(about), seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn(samples).filter((text) => !DATE.test(text) && !FIELD.test(text)))], words: say(about, await actions.list()) }
   }
 
   const told = async (id: string) => {
@@ -123,6 +131,12 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
   }
   /** Nothing is saved and no app is asked. */
   const take = async (bytes: Buffer) => told((await hold(readPackage(bytes))).id)
+  const takeFile = async (path: string) => {
+    const about = await stat(path).catch(() => null)
+    if (!about?.isFile()) throw new Error(`There is no file "${path}" on the computer of Aplat.`)
+    need(about.size <= MOST_BYTES, `This is too large: at most ${MOST_BYTES / 1_000_000} MB.`)
+    return take(await readFile(path))
+  }
   const choose = async (id: string, given: unknown) => {
     const { seen, ...one } = held(id)
     const { choices } = one.dashboard
@@ -177,7 +191,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
   }
 
   return {
-    share, take, takeFile: async (path: string) => take(await readFile(path)), choose, asking, agree, useBlock,
+    share, take, takeFile, choose, asking, agree, useBlock,
     /** The files of one that waits, for its page. */
     has: (id: string) => waiting.has(id),
     demoOf: (id: string) => held(id).dashboard.demo,

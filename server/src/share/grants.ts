@@ -6,7 +6,9 @@ type Granted = Readonly<Record<string, Uses>>
 /** Without the file nothing was taken over yet. With a broken one it stops: else every dashboard of a stranger would count as our own. */
 const read = (file: string): Granted => {
   try {
-    return Object(JSON.parse(readFileSync(file, 'utf8')))
+    const granted = JSON.parse(readFileSync(file, 'utf8'))
+    if (typeof granted !== 'object' || granted === null) throw new Error('This is not a list.')
+    return granted
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
     throw new Error(`Please correct ${file}. It says what dashboards from others may do, and it is not valid JSON.`)

@@ -47,6 +47,6 @@ export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' 
     ...(things.length ? [`Wants to show: ${things.join(', ')}. You choose later which ones, one by one.`] : []),
     ...(messages.length ? ['Wants to read or close the messages of its screen. You are asked for that later.'] : []),
     ...(reads && canSend.length ? [`It cannot reach the internet by itself. But what it reads it can pass on to where it may change something: ${canSend.join(', ')}.`] : []),
-    ...(apps.length || things.length ? [] : ['It asks nothing of your home and changes nothing.']),
+    ...(canSend.length || Object.values(needs).some(({ can }) => can.length) ? [] : [apps.length || things.length ? 'It changes nothing.' : 'It asks nothing of your home and changes nothing.']),
   ]
 }
