@@ -9,7 +9,7 @@ import type { Sensed } from '../src/things/kinds.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const EVERY = 10
-const ROOM: Sensed = { isOnline: true, air: { celsius: 21.5, humidity: 48 }, percent: null }
+const ROOM: Sensed = { isOnline: true, air: { celsius: 21.5, humidity: 48, isRoom: true }, percent: null }
 const until = async (isTrue: () => unknown, most = 5000) => {
   const end = performance.now() + most
   while (!isTrue()) {
@@ -39,12 +39,23 @@ test('a screen becomes a device with real sensors, and only changes are sent', a
   assert.deepEqual([...home.phones.values()].map(({ device_name: name }) => name), ['Kitchen screen'])
   assert.deepEqual(Object.keys(sensors()), ['temperature', 'humidity', 'connection'], 'no battery')
   const { count, ...temperature } = sensors().temperature
-  assert.deepEqual(temperature, { type: 'sensor', unique_id: 'temperature', state: 21.5, icon: null, name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' })
+  assert.deepEqual(temperature, { type: 'sensor', unique_id: 'temperature', state: 21.5, icon: null, name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement', entity_category: null })
   assert.deepEqual([sensors().connection.type, sensors().connection.state], ['binary_sensor', true])
-  now.sensed = { ...ROOM, air: { celsius: 21.6, humidity: 48 }, percent: 80 }
+  now.sensed = { ...ROOM, air: { celsius: 21.6, humidity: 48, isRoom: true }, percent: 80 }
   await until(() => sensors().battery?.state === 80 && sensors().temperature.state === 21.6)
   await wait(EVERY * 10)
   assert.deepEqual([sensors().temperature.count, sensors().humidity.count], [count + 1, 1])
+})
+
+test('until someone compared it, it is called that of the device', async (t) => {
+  const { now, sensors } = await start(t, { ...ROOM, air: { celsius: 24, humidity: 40, isRoom: false } })
+  await until(() => sensors().connection)
+  assert.deepEqual(['temperature', 'humidity'].map((one) => [sensors()[one].name, sensors()[one].entity_category]), [['Device temperature', 'diagnostic'], ['Device humidity', 'diagnostic']])
+  now.sensed = ROOM
+  await until(() => sensors().humidity.name === 'Humidity')
+  assert.deepEqual([sensors().temperature.name, sensors().temperature.state, sensors().temperature.entity_category], ['Temperature', 21.5, null])
+  now.sensed = { ...ROOM, air: { celsius: 24, humidity: 40, isRoom: false } }
+  await until(() => sensors().humidity.name === 'Device humidity')
 })
 
 test('what a screen measured before it went away does not look like now', async (t) => {
@@ -66,7 +77,7 @@ test('after a restart it is the same device, and a removed one comes back only a
   const [[hook, phone]] = home.phones
   stop()
   t.after(open())
-  now.sensed = { ...ROOM, air: { celsius: 19, humidity: 50 } }
+  now.sensed = { ...ROOM, air: { celsius: 19, humidity: 50, isRoom: true } }
   await until(() => sensors().temperature.state === 19)
   assert.deepEqual([...home.phones.keys()], [hook])
 
@@ -81,7 +92,7 @@ test('after a restart it is the same device, and a removed one comes back only a
   home.sensors.clear()
   await wait(EVERY * 5)
   assert.equal(home.phones.size, 0, 'nothing changed, so nobody noticed')
-  now.sensed = { ...ROOM, air: { celsius: 18, humidity: 50 } }
+  now.sensed = { ...ROOM, air: { celsius: 18, humidity: 50, isRoom: true } }
   await until(() => sensors().connection)
   assert.notDeepEqual([...home.phones.keys()], [hook])
   assert.ok(!said.join().match(new RegExp([TOKEN, hook].join('|'))), 'the log has no secrets')

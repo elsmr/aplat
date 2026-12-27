@@ -18,7 +18,7 @@ pnpm start
 | `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
-| `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. We do not know the right number, so it is `0` until you say so |
+| `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. Nobody knows the right number, so leave it out until you compared: then the values are called those of the device. `0` means compared, and right |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
@@ -69,7 +69,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
-- In the same way, `home.air.listen(({ celsius, humidity }) => ...)` gives the air around the screen, corrected with `tooWarm`: °C with one digit, humidity in whole percent. The screen measures every minute and tells what changed.
+- In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
@@ -98,7 +98,7 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius` and `humidity`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself. Also `click` and `tooWarm`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
@@ -378,6 +378,7 @@ It needs firmware from 27 December 2026 or later. A page cannot make a sound.
 With `"sensors": ["house"]` in the settings, each screen gets a device in Home Assistant, like "Kitchen screen", with **temperature**, **humidity**, **battery** (only when it has one) and **connection**. They are real sensors, with units, history and long-term statistics. Restart the server after you change it.
 
 - It is the same device that messages use, so there are not two. The server signs in to Home Assistant as a phone, which needs only the token that you gave. Home Assistant also makes a `device_tracker` for it, which stays "unknown".
+- Until the screen has a `tooWarm`, the first two are called **Device temperature** and **Device humidity** and are among the diagnostics: the thermometer is in the case. After that they are the same sensors with the name Temperature and Humidity. Their id, like `sensor.kitchen_screen_device_temperature`, stays, but you can change it there.
 - A change arrives within ten seconds. When a screen is away for more than a minute, `connection` is off and the others are "unavailable". When the *server* is away nothing says so: the last values stay.
 - After a restart Home Assistant has the last values by itself. If you delete the device there, it comes back after about ten minutes. Take the connection out of `sensors` first.
 

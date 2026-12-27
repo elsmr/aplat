@@ -64,7 +64,7 @@ Both halves show the same three pictures: a chessboard, stripes, then white abov
 2. Use the page for some minutes. It has to look as before: plain changes now follow our own table instead of the chip's, with the same pushes.
 3. `curl -s -o /dev/null -D - http://127.0.0.1:4180/screens/<id>/chip.png` says `x-different-pixels: 0`. This proves the memory of the chip, not the glass.
 4. Leave it alone for a minute, then touch it. The page has to react at once and completely: the tables are written again when the voltage comes back.
-5. **How much the device warms its own sensor.** Put another thermometer next to the screen, not above it. After at least three hours of normal use compare it with `air` in `GET /api/screens`, twice, some hours apart. How much the screen is too high goes into `tooWarm`: `curl -d '{"tooWarm": 1.5}' http://127.0.0.1:4180/api/screens/<id>`. It corrects the humidity too. Again after it hangs somewhere else, or gets a battery that charges.
+5. **How much the device warms its own sensor.** Put another thermometer next to the screen, not above it. After at least three hours of normal use compare it with `air` in `GET /api/screens`, twice, some hours apart. How much the screen is too high goes into `tooWarm`: `curl -d '{"tooWarm": 1.5}' http://127.0.0.1:4180/api/screens/<id>`. It corrects the humidity too. Again after it hangs somewhere else, or gets a battery that charges. **In a closed recess in the wall** it measures the recess: if the two differences are more than half a degree apart, no number makes it right. Then leave `tooWarm` out, and it stays "Device temperature".
 
 Two things nobody can try here without breaking something on purpose:
 

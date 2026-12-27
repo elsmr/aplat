@@ -10,7 +10,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: 0, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)

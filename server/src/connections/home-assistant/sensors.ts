@@ -12,11 +12,19 @@ const REFUSALS = 12
 const AWAY = 'unavailable'
 
 type State = number | boolean | string
-type Sensor = { type: 'sensor' | 'binary_sensor', unique_id: string, more: Readonly<Record<string, string>>, of: (sensed: Sensed) => number | boolean | null }
+type Sensor = { type: 'sensor' | 'binary_sensor', unique_id: string, more: Readonly<Record<string, string | null>>, of: (sensed: Sensed) => number | boolean | null }
 
+/** What is in the case is no measurement of the room, so until someone compared it, it has a name that says so. After that it is the same sensor with another name. */
+const airSensors = (isRoom: boolean): readonly Sensor[] => {
+  const more = { state_class: 'measurement', entity_category: isRoom ? null : 'diagnostic' }
+  const of = (what: 'celsius' | 'humidity') => ({ air }: Sensed) => (air?.isRoom === isRoom ? air[what] : null)
+  return [
+    { type: 'sensor', unique_id: 'temperature', more: { ...more, name: isRoom ? 'Temperature' : 'Device temperature', device_class: 'temperature', unit_of_measurement: '°C' }, of: of('celsius') },
+    { type: 'sensor', unique_id: 'humidity', more: { ...more, name: isRoom ? 'Humidity' : 'Device humidity', device_class: 'humidity', unit_of_measurement: '%' }, of: of('humidity') },
+  ]
+}
 const SENSORS: readonly Sensor[] = [
-  { type: 'sensor', unique_id: 'temperature', more: { name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', state_class: 'measurement' }, of: ({ air }) => air?.celsius ?? null },
-  { type: 'sensor', unique_id: 'humidity', more: { name: 'Humidity', device_class: 'humidity', unit_of_measurement: '%', state_class: 'measurement' }, of: ({ air }) => air?.humidity ?? null },
+  ...airSensors(false), ...airSensors(true),
   { type: 'sensor', unique_id: 'battery', more: { name: 'Battery', device_class: 'battery', unit_of_measurement: '%', state_class: 'measurement', entity_category: 'diagnostic' }, of: ({ percent }) => percent },
   { type: 'binary_sensor', unique_id: 'connection', more: { name: 'Connection', device_class: 'connectivity', entity_category: 'diagnostic' }, of: ({ isOnline }) => isOnline },
 ]
@@ -52,7 +60,8 @@ export const tellSensors = (phones: Phones, screens: SignIn['screens'], read: (i
     const changed = [...states].filter(([sensor, state]) => told.has(sensor) && told.get(sensor) !== state)
     const answer = changed.length ? await send('update_sensor_states', changed.map(bodyOf)) : null
     if (!changed.every(([{ unique_id: id }]) => isDone(Object(answer)[id]))) throw new Unknown('Home Assistant does not know this sensor.')
-    return { hook, states: new Map([...told, ...states]) }
+    const others = [...told].filter(([{ unique_id: id }]) => ![...states.keys()].some((sensor) => sensor.unique_id === id))
+    return { hook, states: new Map([...others, ...states]) }
   }
 
   const follow = async (phone: Phone, id: string) => {

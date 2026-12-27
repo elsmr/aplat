@@ -145,8 +145,8 @@ export type Post = SignIn & {
   withdraw: (tag: string, phone?: string) => void
 }
 
-/** What a screen measures. `air` and `percent`, of its battery, are null while nobody knows or when it has none. */
-export type Sensed = { isOnline: boolean, air: { celsius: number, humidity: number } | null, percent: number | null }
+/** What a screen measures. `air` is that of the device until `isRoom`. It and `percent`, of its battery, are null while nobody knows or when it has none. */
+export type Sensed = { isOnline: boolean, air: { celsius: number, humidity: number, isRoom: boolean } | null, percent: number | null }
 /** What a connection gets that hears what the screens measure. `read` gives null while nothing is known of a screen. */
 export type Senses = SignIn & { read: (screen: string) => Sensed | null }
 /** What the owner lets a connection do for the screens. */

@@ -22,8 +22,8 @@ export type Screen = {
   id: string, name: string, key: Buffer, dashboard: string | null, url: string | null, home: boolean, model: string
   /** Only for live screens: may the whole page flash once a night, against traces? */
   deepClean: boolean
-  /** Only for live screens: the number of the click for a tap, 0 for none, and by how many °C the device warms its own sensor. */
-  click: number, tooWarm: number
+  /** Only for live screens: the number of the click for a tap, 0 for none, and by how many °C the device warms its own sensor, null while nobody compared it. */
+  click: number, tooWarm: number | null
   dashboards: readonly string[]
   /** When it goes to the next one by itself. */
   turns: Turns | null
@@ -101,17 +101,17 @@ const readTurns = (who: string, { every, from, ...more }: Record<string, unknown
   return { from: Object.fromEntries(times) as Record<string, string> }
 }
 
-const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, click = 0, tooWarm = 0, ...more }: Record<string, unknown>) => {
+const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, click = 0, tooWarm = null, ...more }: Record<string, unknown>) => {
   const round = readRound(who, { dashboard, dashboards, turns })
   need(round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
   need(url === undefined || isWebPage(url), `"url" of ${who} must start with http:// or https://.`)
   need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
   need(typeof deepClean === 'boolean', `"deepClean" of ${who} must be true or false.`)
   const panel = panelOf(model)
-  need(panel.listens === 'always' || (!click && !tooWarm), `Leave out "click" and "tooWarm" of ${who}, because it has no buzzer or thermometer that we know.`)
+  need(panel.listens === 'always' || (!click && tooWarm === null), `Leave out "click" and "tooWarm" of ${who}, because it has no buzzer or thermometer that we know.`)
   need(Number.isInteger(click) && Number(click) >= 0 && Number(click) <= CLICKS, `"click" of ${who} must be a number from 1 to ${CLICKS}, or 0 for none.`)
-  need(typeof tooWarm === 'number' && Math.abs(tooWarm) <= MOST_TOO_WARM, `"tooWarm" of ${who} must be a number of degrees, like 1.5.`)
-  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number, ...readFetching(who, panel, more) }
+  need(tooWarm === null || (typeof tooWarm === 'number' && Math.abs(tooWarm) <= MOST_TOO_WARM), `"tooWarm" of ${who} must be a number of degrees, like 1.5.`)
+  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number | null, ...readFetching(who, panel, more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {

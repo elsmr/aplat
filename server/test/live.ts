@@ -235,8 +235,8 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
   const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
-  assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49 }, 1.5, 0])
-  assert.deepEqual(await inPage('air'), [{ celsius: 21.5, humidity: 45 }, { celsius: 20, humidity: 49 }], 'a correction reaches the page at once')
+  assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49, isRoom: true }, 1.5, 0])
+  assert.deepEqual(await inPage('air'), [{ celsius: 21.5, humidity: 45, isRoom: false }, { celsius: 20, humidity: 49, isRoom: true }], 'a correction reaches the page at once')
   console.log('ok: a screen tells how its battery does and the air around it, and its page hears only what changes')
 }
 

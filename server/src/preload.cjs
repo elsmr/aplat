@@ -75,7 +75,7 @@ contextBridge.exposeInMainWorld('home', {
     listen: follow('battery'),
   },
   air: {
-    /** Calls `fn` with the air around this screen, once that is known, and again at every change: { celsius, humidity }. */
+    /** Calls `fn` with the air around this screen, once that is known, and again at every change: { celsius, humidity, isRoom }. Until `isRoom` it is that of the device, never call it that of the room. */
     listen: follow('air'),
   },
   messages: {

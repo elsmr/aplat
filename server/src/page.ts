@@ -3,7 +3,7 @@ import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { openVisit } from './actions/visit.ts'
 import type { Grant } from './actions/visit.ts'
-import type { Air, Sniffer } from './air.ts'
+import type { Sniffer, Told } from './air.ts'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
 import type { Battery, Meter } from './battery.ts'
@@ -214,7 +214,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
         return false // A frame that just died throws at every question.
       }
     }
-    const tell = (what: 'home' | 'messages' | 'battery' | 'air', news: View | Line[] | Battery | Air) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
+    const tell = (what: 'home' | 'messages' | 'battery' | 'air', news: View | Line[] | Battery | Told) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
     const refused = 'This page may not do that.'
     const visit = home.visit()
     let stop = () => {}
