@@ -46,6 +46,8 @@ type Parts = {
   put: (screen: Screen) => void
   take: (id: string) => void
   /** Where devices at home reach this server, and those that asked for a key and are not in the settings. */
+  /** The address of the installer that this server has itself, null when it was not built. */
+  ownInstaller: () => Promise<string | null>
   near: () => { address: string, strangers: readonly string[] }
   /** A short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
@@ -149,7 +151,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, near, invite, work, previews, rehearsals }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, ownInstaller, near, invite, work, previews, rehearsals }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -207,7 +209,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** What the page that installs over USB has to know. It has the key, so the app gives it to that page and never puts it into an address. */
   const forInstaller = async (id: string) => {
     const { key, installer } = await cableScreen(id)
-    return { installer: isWebPage(installer) ? installer : null, given: { server: near().address, id, key, version: process.env.APLAT_VERSION ?? 'dev' } }
+    return { installer: isWebPage(installer) ? installer : await ownInstaller(), given: { server: near().address, id, key, version: process.env.APLAT_VERSION ?? 'dev' } }
   }
   /** Writes down what a reTerminal has to know, and says how to put that and our firmware on it. */
   const prepareCable = async (id: string, { wifi, password }: Record<string, unknown>) => {

@@ -1,0 +1,11 @@
+@import 'etikit/styles.css';
+/* The frames of our pages come from the design system. Tailwind does not look into packages by itself. */
+@source '../node_modules/aplat-design/designs/parts';
+
+/* What is on two pages moves from one to the other, all else fades. brand.md of the design system says how. */
+::view-transition-group(*) { animation-duration: var(--kit-enter); animation-timing-function: var(--kit-ease) }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--kit-base) }
+::view-transition-group(top) { z-index: 2 }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none }
+}

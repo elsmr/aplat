@@ -109,6 +109,8 @@ const COVER = '_message'
 const LOOK = '_look'
 /** Before the id of a screen, for the pages that it keeps. */
 const KEPT = '_kept-'
+/** The page that puts Aplat on a screen over USB, on an origin of its own. A browser allows USB on any name under localhost. */
+const INSTALLER = '_installer'
 /** The page of a screen that has nothing on it yet. */
 const HELLO = '_hello'
 /** Tells the pretend screen not to come back. */
@@ -152,6 +154,12 @@ const readApp = async (address: string) => {
     throw new Error('The app is not built yet. Run "npm install" and "npm run build" in the folder "app".')
   })
   return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
+}
+/** What `npm run build` made in the folder "installer". Null for all else. */
+const readInstaller = async (address: string) => {
+  const name = address === '/' ? 'index.html' : address.match(/^\/(((assets|firmware)\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const bytes = name && await readFile(new URL(`../../installer/dist/${name}`, import.meta.url)).catch(() => null)
+  return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
 const isVersion = (on: string | undefined): on is string => /^[0-9a-f]{40}$/.test(on ?? '')
 /** How other devices in the home reach this computer. */
@@ -846,6 +854,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const manage = openManager({
     file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, put, take,
+    ownInstaller: async () => (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
     invite: (id) => `http://${homeAddress(port)}${pictures.invite(id)}`,
     owned: () => owned,
@@ -931,6 +940,10 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       if (isLocal(request, port, [hostOf(COVER)])) {
         const { code, type, body } = (isFromOtherPage ? null : await answerCover(request)) ?? { code: 404, type: 'text/plain', body: 'Not here' }
         return answer(code, type, body, { 'content-security-policy': POLICY, 'x-content-type-options': 'nosniff' })
+      }
+      if (isLocal(request, port, [hostOf(INSTALLER)])) {
+        const file = request.method === 'GET' ? await readInstaller(new URL(request.url!, 'http://localhost').pathname) : null
+        return file ? answer(200, file.type, file.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
       }
       if (isLocal(request, port, [hostOf(HELLO)])) return answer(200, 'text/html; charset=utf-8', HELLO_PAGE, { 'content-security-policy': POLICY })
       const picture = await pictures.answer(request)

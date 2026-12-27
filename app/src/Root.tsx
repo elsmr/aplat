@@ -1,0 +1,22 @@
+import { App } from 'aplat-design'
+import { LayoutDashboard, Monitor, Plug } from 'lucide-react'
+import { AddScreenPage } from './pages/AddScreenPage.tsx'
+import { AgentPage } from './pages/AgentPage.tsx'
+import { DashboardPage, ExamplePage, NewDashboardPage } from './pages/DashboardPage.tsx'
+import { DashboardsPage } from './pages/DashboardsPage.tsx'
+import { DataPage } from './pages/DataPage.tsx'
+import { ScreenPage } from './pages/ScreenPage.tsx'
+import { ScreensPage } from './pages/ScreensPage.tsx'
+
+const NAV = [{ label: 'Screens', href: '/', icon: Monitor }, { label: 'Dashboards', href: '/dashboards', icon: LayoutDashboard }, { label: 'Data', href: '/data', icon: Plug }]
+
+export const Root = () => (
+  <App
+    product="Aplat" nav={NAV}
+    pages={{
+      '/': ScreensPage, '/screens': ScreensPage, '/screens/add': AddScreenPage, '/screens/:id': ScreenPage,
+      '/dashboards': DashboardsPage, '/dashboards/:id': DashboardPage, '/dashboards/example/:id': ExamplePage, '/dashboards/new/:id': NewDashboardPage, '/dashboards/by/agent': AgentPage,
+      '/data': DataPage,
+    }}
+  />
+)
