@@ -208,7 +208,7 @@ test('Home Assistant sees a phone for each screen, also after a restart or when 
     },
     withdraw: (tag) => { gone.push(tag) },
   })
-  const open = () => homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, (text) => said.push(text), post())
+  const open = () => homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, (text) => said.push(text), { post: post() })
   const phones = () => [...home.phones.values()].map(({ device_name: name }) => name).toSorted()
   const first = open()
   await until(() => home.notify('screen-hall', { message: 'Someone at the door', title: 'Doorbell', data: { level: 'now', tag: 'door', camera: 'camera.door', actions: [{ action: 'SEEN', title: 'Seen' }, { title: 'broken' }] } }))
@@ -252,7 +252,7 @@ test('a phone has its own tags, and no field that an automation leaves out or fi
     screens: SCREENS.map((id) => ({ id, name: id })), kept: null, keep: async () => {},
     send: (input, sender) => { desk.send({ name: 'house', ...sender }, input) }, withdraw: (tag, phone) => desk.withdraw({ name: 'house', phone }, tag),
   }
-  const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, (text) => said.push(text), post)
+  const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, (text) => said.push(text), { post })
   t.after(() => { close(); return home.stop() })
   const titles = () => SCREENS.map((screen) => desk.of(screen).covering()?.title)
   const door = (title: string, more = {}) => ({ title, message: 'x', data: { level: 'now', tag: 'door', ...more } })
@@ -282,7 +282,7 @@ test('a sign-in that ends after its connection was closed keeps nothing', async 
   t.mock.method(globalThis, 'fetch', async (...ask: Parameters<typeof fetch>) => { await wait(200); return real(...ask) })
   const kept: unknown[] = []
   const post: Post = { screens: [], kept: null, keep: async (value) => { kept.push(value) }, send: () => {}, withdraw: () => {} }
-  const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, () => {}, post)
+  const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, () => {}, { post })
   await until(() => home.sockets() === 1)
   await wait(50)
   close()

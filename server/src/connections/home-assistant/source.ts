@@ -3,6 +3,8 @@ import { OFFERS, openOffer } from './actions.ts'
 import type { Entity } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
 import { takeMessages } from './messages.ts'
+import { openPhones } from './phones.ts'
+import { tellSensors } from './sensors.ts'
 import { isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
 
 export const homeAssistant: Source<null> = {
@@ -30,12 +32,14 @@ export const homeAssistant: Source<null> = {
       connection.close()
     }
   },
-  open: (_, secret, wanted, news, say, post) => {
+  open: (_, secret, wanted, news, say, { post, senses } = {}) => {
     const access = accessOf(secret)
-    let isClosed = false
+    const closing = new AbortController()
+    const signIn = post ?? senses
     /** A sign-in can still be under way after `close`. What it gives then is of a connection that is gone. */
-    const keep = async (value: unknown) => { if (!isClosed) await post?.keep(value) }
-    const { connection, reach, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && takeMessages(access, { ...post, keep }, say))
+    const phones = signIn && openPhones(access, { kept: signIn.kept, keep: async (value) => { if (!closing.signal.aborted) await signIn.keep(value) } })
+    if (phones && senses) tellSensors(phones, senses.screens, senses.read, say, closing.signal)
+    const { connection, reach, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && phones && takeMessages(phones, post, say))
     return {
       act: async (id, action, value) => {
         const order = orderFor(id, action, value)
@@ -50,7 +54,7 @@ export const homeAssistant: Source<null> = {
       want,
       offer: openOffer(reach),
       close: () => {
-        isClosed = true
+        closing.abort()
         close()
       },
     }

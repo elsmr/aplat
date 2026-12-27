@@ -33,13 +33,29 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   /** The phones that signed in, by their secret id, and what they said. */
   const phones = new Map<string, Record<string, unknown>>()
   const events: unknown[] = []
+  /** The sensors of each phone, by its name and their unique_id, with how often they changed. */
+  const sensors = new Map<string, Record<string, any>>()
+  const hearHook = (from: string, { type, data }: Record<string, any>) => {
+    const known = sensors.get(from) ?? {}
+    const learn = (one: Record<string, any>) => { sensors.set(from, { ...sensors.get(from), [one.unique_id]: { ...known[one.unique_id], ...one, count: (known[one.unique_id]?.count ?? 0) + 1 } }) }
+    if (type === 'register_sensor') {
+      learn(data)
+      return { success: true }
+    }
+    if (type === 'update_sensor_states') return Object.fromEntries(data.map((one: Record<string, any>) => {
+      if (!known[one.unique_id]) return [one.unique_id, { success: false, error: { code: 'not_registered' } }]
+      learn(one)
+      return [one.unique_id, { success: true }]
+    }))
+    events.push({ from, type, data })
+    return {}
+  }
   const web = createServer(async (request, response) => {
     const answer = (code: number, body: object | Buffer = {}) => response.writeHead(code, { 'content-type': Buffer.isBuffer(body) ? 'image/png' : 'application/json' }).end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
     const said = request.method === 'POST' ? Object(await json(request)) : null
     const hook = request.url!.match(/^\/api\/webhook\/(.+)$/)?.[1]
     if (hook) {
-      if (phones.has(hook)) events.push({ from: phones.get(hook)!.device_id, ...said })
-      return answer(200)
+      return answer(200, phones.has(hook) ? hearHook(String(phones.get(hook)!.device_id), said) : {})
     }
     if (request.headers.authorization !== `Bearer ${TOKEN}`) return answer(401)
     if (request.url === '/api/camera_proxy/camera.door') return answer(200, PHOTO)
@@ -109,6 +125,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     phones,
+    sensors,
     events,
     /** Sends to a phone like an automation does. False when it does not listen. */
     notify: (device: string, content: object) => {

@@ -13,6 +13,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+mod air;
 pub mod alone;
 mod battery;
 mod from_server;
@@ -20,15 +21,20 @@ mod key;
 mod notice;
 mod release;
 mod settings;
+mod sound;
+mod tap;
 mod to_server;
 mod touch;
 
+pub use air::Air;
 pub use battery::{Battery, Gauge, Level, Power, may_start};
 pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
 pub use notice::{Notice, Trouble, notice};
 pub use release::{PART_BYTES, Release, SEALED_BYTES, Verdict};
 pub use settings::{MAX_SETTINGS, Settings};
+pub use sound::{Note, Sound, click};
+pub use tap::Taps;
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
 

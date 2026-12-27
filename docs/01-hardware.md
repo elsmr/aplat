@@ -125,6 +125,12 @@ Our firmware has never slept with a meter on it. Measured by others: 0.17 mA for
 - **No internal pull-up on a held pin**: it stays on in sleep. About 70 uA each, calculated by tesserae.
 - **Pins above 21 need `DG_PAD_AUTOHOLD_EN`, and with it esp-hal may stand still before it sleeps**, on a board with PSRAM like ours ([esp-hal 6617](https://github.com/esp-rs/esp-hal/issues/6617), open; someone else could not repeat it). A chip that stands still would empty the battery that the sleep protects. So the watchdog restarts it after 5 s, and from then on, until all power is gone, it sleeps without holding 38, 39 and 45. That is noted in the register `STORE0`, because deep sleep takes the power off the RTC memory.
 
+## 8. Buzzer and thermometer
+
+- **Buzzer:** BUZ1 `MLT-8530` between 3.3 V (through R103, 20R) and transistor Q7, which GPIO45 switches (SCH p8). It is a coil without a tone of its own: it needs a square wave, and Seeed's `Buzzer_Control` gives it one with `tone()`. Loudest near 2700 Hz, at least 80 dB at 10 cm with 5 V and equal halves; coil 16 ohm, at most 95 mA ([sheet](https://datasheet.lcsc.com/datasheet/pdf/429a3f1176f34fa8b02d5f08c113d47d.pdf)). Shorter pushes make it softer. High for long would only warm the coil, at 3.3 V / 36 ohm = 90 mA **[calc]**, so the pin has to rest low. R99 does that when nobody drives it.
+- **Ours** uses the RMT part of the ESP32, which counts the pushes itself. A click is 1 to 10 pushes, at most 3 ms. `cd firmware && ./run click` plays all six.
+- **Thermometer:** the SHT40 (0x44) is in the case, so the device warms it. **For ours nobody has measured how much.** Someone measured an E1001, a smaller sister, against another thermometer: 1.5 °C too warm on a cable (1.2 to 1.9), 2.9 °C while it charged, humidity 4 points too low ([smartzone.de](https://www.smartzone.de/seeed-reterminal-e1001-test/)). The E1003 has another case and a display chip that ESPHome users can switch off and we do not, so take that as an order of size, not as our number. In a recess in the wall it is probably more. [09](09-driver-on-the-device.md), test 4, says how to measure it.
+
 ## Open questions, cheapest first
 1. VCOM on your FPC label.
 2. Highest clean SPI clock on your unit: sweep 10 to 24 MHz with memory readback.
