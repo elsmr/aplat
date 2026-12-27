@@ -342,6 +342,32 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents, key: 
   console.log('ok: a page follows and calls the actions of an MCP server that it lists, and nothing else')
 }
 
+/** A page from someone else that is drawn to be kept. There a change is only pretended, so it tells what it was refused in the one thing that it may ask for real. */
+const strangers = async (command: Command, key: Buffer) => {
+  const home = await pretendHome()
+  assert.equal((await command('connections/house', { fields: { url: home.url, token: TOKEN } })).code, 200)
+  const wishes = [['lock', 'unlock', 'lock.front'], ['scene', 'turn_on', 'scene.other'], ['light', 'turn_on', 'light.lamp']]
+  const { body: { id } } = await command('shared', { aplat: 1, files: {
+    'dashboard.json': JSON.stringify({ name: 'Theirs', alone: ['?kept'], uses: { ha: ['call_service', 'ask_service'] } }),
+    'index.html': `<body><script type="module">
+      const said = await Promise.all(${JSON.stringify(wishes)}.map(([domain, service, entity_id]) => aplat.call('ha', 'call_service', { domain, service, target: { entity_id } }).then(() => 'yes', () => 'no')))
+      if (location.search) aplat.call('ha', 'ask_service', { domain: 'calendar', service: 'get_events', target: { entity_id: ['calendar.' + said.join('_')] } })
+    </script>`,
+  } })
+  const { mark } = (await command(`shared/${id}`)).body
+  assert.equal((await command(`shared/${id}`, { name: 'theirs', mark })).code, 200)
+  const heard = () => home.heard.filter(({ type }) => type === 'call_service').map(({ domain, service, target }) => `${domain}.${service} ${Object(target).entity_id}`)
+  await command('screens/right', { dashboard: 'theirs' })
+  await until('the light that it may change is on', () => heard().length > 0)
+  assert.deepEqual(heard(), ['light.turn_on light.lamp'])
+  const screen = knock('right', key, {}, 15_000, 0, [], { speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  await until('the page is drawn to be kept', () => heard().length > 1, 15_000)
+  await screen
+  assert.deepEqual(heard().slice(1), ['calendar.get_events calendar.no_no_yes'])
+  await home.stop()
+  console.log('ok: a page from someone else that is drawn to be kept is refused a lock and a scene that nobody chose')
+}
+
 /** The pages that a screen keeps, and what it gets when it comes back after it went on alone. */
 const alone = async (command: Command, key: Buffer) => {
   await command('dashboards/clock', { version: null, files: {
@@ -908,6 +934,7 @@ const run = async () => {
   await alone(command, left.key)
   await saves(command, pageOf, right.key)
   await apps(command, pageOf, right.key)
+  await strangers(command, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()
