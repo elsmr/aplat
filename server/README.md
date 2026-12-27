@@ -291,29 +291,29 @@ A dashboard, a template (a dashboard with choices) and a block (one part, for in
 
 | Found | What happens |
 |---|---|
-| Keys, addresses of apps and computers, mail addresses, folders with your name | never goes |
+| Keys, addresses of apps and computers, mail addresses, folders with your name | never goes, only a key of a form that nobody knows gets through |
 | Ids of things, where you live | becomes a choice, or you say that it may go |
 | Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the file, or you say that it may go |
 
-It cannot know everything: a plan from last month, a street, or a face in a photo it does not see. So it shows all texts of the made-up data. Read them.
+It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
 
 **Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
 
-**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. An agent cannot say yes with its tools. The yes is in `screens.json.granted`. A block makes the page that it goes into a dashboard from others too.
+**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
 
 **What a bad one can still do after your yes:**
 - All that you said yes to, at any time, also at night and without a touch. `call_service` of Home Assistant is everything: locks, alarms, scripts. Nothing is refused by itself yet.
 - Pass on what it reads through an app that it may change or ask freely: a message from Home Assistant, a `request` to an app on the internet. It cannot reach the internet itself.
 - Show something that is not true, like "type your password at ...".
-- Talk to your agent in its files, when the agent reads them. That is why the yes is not a tool. But an agent that can use a terminal can do all that you can on this computer.
+- Talk to your agent in its files, when the agent reads them. That is why the yes is not a tool. But an agent that was talked into it can write the same files as a new dashboard of its own, and that one needs no yes. Or say yes itself, if it can use a terminal. So let it only take over what you want to have.
 
 **Another app for the same thing.** `uses` names an app. Is that one not there, then the page stays made up, and says so before the yes. Your agent can rewrite it for the app that you have. Nothing translates by itself, because answers differ too much.
 
 | Command | What it does |
 |---|---|
-| `POST /api/shared` | the file as the body. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, and in `seen` a picture for each kind of screen. Nothing is saved |
+| `POST /api/shared` | the file as the body. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, and in `seen` a picture for each kind of screen. Nothing is saved |
 | `GET /api/shared/<id>` | the same again. With the name of a dashboard: what it waits for, with `isNew` false |
-| `POST /api/shared/<id>` | the yes, with `{ "name": "our-morning" }` for a new one |
+| `POST /api/shared/<id>` | the yes, with the `mark` of the words that the person saw, and a `name` like `"our-morning"` for a new one |
 
 **By link, or from a gallery on our website, later:**
 1. A place for files under https that checks each with `readPackage`, and draws the pictures itself.

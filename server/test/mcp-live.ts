@@ -125,7 +125,8 @@ const run = async () => {
   assert.deepEqual([asks(), (await fetch(`http://127.0.0.1:${port}/shared/washing`)).status], [before, 400])
   const waits = taken.text.match(/shared-[0-9a-f]+/)![0]
   assert.match(await (await fetch(`http://127.0.0.1:${port}/shared/${waits}`)).text(), /If you say yes/)
-  assert.equal((await api(`shared/${waits}`, { name: 'theirs' })).status, 200)
+  const { mark } = await (await api(`shared/${waits}`)).json()
+  assert.deepEqual([(await api(`shared/${waits}`, { name: 'theirs' })).status, (await api(`shared/${waits}`, { name: 'theirs', mark })).status], [400, 200])
   assert.equal(await starts(), 0)
   await use('show', { dashboard: 'theirs', screen: 'hall' })
   assert.equal(await starts(), 1)

@@ -10,6 +10,10 @@ export type Found = { path: string, line: number, text: string, why: string, can
 
 const DOMAINS = 'alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|cover|device_tracker|fan|input_boolean|input_number|input_select|light|lock|media_player|number|person|remote|scene|script|select|sensor|switch|todo|vacuum|weather|zone'
 const ID = 'is the id of something in one home. Make it a choice'
+const OURS = 'is the id of something in your home. Make it a choice, or take another example'
+/** What a photo can have in it besides the picture: where and when it was taken, and with what. */
+const PHOTO = /exif|xmpmeta|ns\.adobe\.com\/xap/i
+const PICTURE = /data:[\w/+.-]+;base64,([\w+/=]+)/g
 const KEY = 'is a key'
 const ADDRESS = 'is an address'
 const AT_HOME = 'local|lan|home|internal|fritz\\.box|home\\.arpa|nabu\\.casa|duckdns\\.org|ts\\.net'
@@ -60,32 +64,36 @@ const pairsOf = (choices: Dashboard['choices'], chosen: Chosen, isBack: boolean)
 /** The examples of the maker with those of the choices, or the examples of a file with what someone chose. */
 export const swapChosen = (sample: string, choices: Dashboard['choices'], chosen: Chosen, isBack = false) => swap(sample, pairsOf(choices, chosen, isBack))
 
+const photo = (path: string, line: number): Found => ({ path, line, text: path, why: 'has a photo that can say where and when it was taken. Save it again without that', canStay: true })
+
 /** What may still be of this home, in the order of the files. The text of a key is not given back. */
 export const findPrivate = (files: Files, { choices, needs }: Dashboard, { secrets, ids, names, answers }: Known, keep: readonly string[]): Found[] => {
   const examples = new Set([...Object.values(choices).flatMap((one) => ('example' in one ? textsIn(one.example) : [])), ...Object.keys(needs)])
   const known: typeof RULES = [
     ...(secrets.length ? [[wordsIn(secrets), 'is a key or an address of an app of yours', false] as const] : []),
-    ...(ids.length ? [[wordsIn(ids), 'is the id of something in your home. Make it a choice', true] as const] : []),
+    ...(ids.length ? [[wordsIn(ids), OURS, true] as const] : []),
     ...(names.length ? [[wordsIn(names), 'is the name of someone or something in your home', true] as const] : []),
   ]
   const inLine = (path: string, line: string, i: number): Found[] => {
     /** A picture in the page is no key, however long. */
-    const text = line.replace(/data:[\w/+.-]+;base64,[\w+/=]+/g, '')
+    const text = line.replace(PICTURE, '')
+    const photos = [...line.matchAll(PICTURE)].filter(([, bytes]) => PHOTO.test(Buffer.from(bytes, 'base64').toString('latin1'))).map(() => photo(path, i + 1))
     /** The ids of examples are made up, only those of this home may not be among them. */
     const rules = path === 'sample.json' ? RULES.filter(([, why]) => why !== ID) : RULES
-    return [...known, ...rules].flatMap(([rule, why, canStay]) => [...text.matchAll(rule)].map((found) => {
+    const isOurs = (why: string) => known.some(([, one]) => one === why)
+    return [...photos, ...[...known, ...rules].flatMap(([rule, why, canStay]) => [...text.matchAll(rule)].filter(([all]) => isOurs(why) || !examples.has(all)).map((found) => {
       const [all] = found
       const said = canStay ? all : all.includes('@') || why === ADDRESS ? all : `${all.slice(0, 4)}...`
       return { path, line: i + 1, text: said, why, canStay }
-    }))
+    }))]
   }
   const said = textsIn(Object(parse(files.get('sample.json')))).filter((text) => text.length > 3 && /\s|\p{Lu}/u.test(text) && !/^\d{4}-\d\d/.test(text) && answers.has(text))
   const all = [...files].flatMap(([path, bytes]): Found[] => {
-    if (isText(path)) return bytes.toString().split('\n').flatMap((line, i) => inLine(path, line, i))
-    return bytes.includes('Exif\0') ? [{ path, line: 0, text: path, why: 'is a photo that can say where and when it was taken. Save it again without that', canStay: true }] : []
+    const inside = isText(path) ? bytes.toString().split('\n').flatMap((line, i) => inLine(path, line, i)) : PHOTO.test(bytes.toString('latin1')) ? [photo(path, 0)] : []
+    return [...inLine(path, path, -1), ...inside]
   })
   return [...all, ...said.map((text) => ({ path: 'sample.json', line: 0, text, why: 'is what an app of yours says now', canStay: true }))]
-    .filter(({ text, canStay }) => !canStay || !(keep.includes(text) || examples.has(text)))
+    .filter(({ text, canStay }) => !canStay || !keep.includes(text))
     .filter(({ path, text }, i, every) => every.findIndex((one) => one.path === path && one.text === text) === i)
 }
 const parse = (bytes: Buffer | undefined) => {

@@ -31,11 +31,11 @@ const askFor = () => page('Something from someone else', `<h1>Something from som
 <form><input type="file" name="file" accept=".aplat" required> <button>Open it</button></form>`,
 `document.querySelector('form').onsubmit = run(async (form) => { location = '/shared/' + (await post('/api/shared', form.file.files[0])).id })`)
 
-const askYes = ({ id, name, about, words, seen, isNew }: Awaited<ReturnType<Sharing['asking']>>) => page(name, `<h1>${escape(name)}</h1><p>${escape(about)}</p>
+const askYes = ({ id, name, about, words, seen, isNew, isPart, mark }: Awaited<ReturnType<Sharing['asking']>>) => page(name, `<h1>${escape(name)}</h1><p>${escape(about)}</p>
 ${seen[0] ? `<img alt="With made-up data" src="data:image/png;base64,${seen[0].picture.toString('base64')}"><p><small>With made-up data.</small></p>` : ''}
 <h2>${isNew ? 'If you say yes' : 'It asks for more than before'}</h2><ul>${words.map((one) => `<li>${escape(one)}</li>`).join('')}</ul><p>If it ever wants more than this, you are asked again.</p>
-<form>${isNew ? `<label>Name <input name="name" value="${nameFrom(name)}" pattern="[a-z0-9][a-z0-9\\-]*" maxlength="32" required></label> ` : ''}<button>${isNew ? 'Yes, take it' : 'Yes, it may'}</button></form><p><small>If not, close this page. Then ${isNew ? 'nothing is saved' : 'it goes on without'}.</small></p>`,
-`document.querySelector('form').onsubmit = run(async (form) => { const { dashboard } = await post('/api/shared/${id}', JSON.stringify({ name: form.name.value })); form.remove(); said.textContent = 'Done. It is called "' + dashboard + '".' })`)
+<form>${isNew && !isPart ? `<label>Name <input name="name" value="${nameFrom(name)}" pattern="[a-z0-9][a-z0-9\\-]*" maxlength="32" required></label> ` : ''}<button>${isNew ? 'Yes, take it' : 'Yes, it may'}</button></form><p><small>If not, close this page. Then ${isNew ? 'nothing is saved' : 'it goes on without'}.</small></p>`,
+`document.querySelector('form').onsubmit = run(async (form) => { const { dashboard } = await post('/api/shared/${id}', JSON.stringify({ name: form.name.value, mark: '${mark}' })); form.remove(); said.textContent = 'Done. It is called "' + dashboard + '".' })`)
 
 /** The page where a person opens a file and says yes, and the commands behind it. Null for any other address. */
 export const answerShared = async (sharing: Sharing, method: string, path: string, body: () => Promise<Buffer>): Promise<Answer | null> => {
@@ -51,7 +51,7 @@ export const answerShared = async (sharing: Sharing, method: string, path: strin
     }
     if (api && method === 'GET' && what) return json(await sharing.asking(what))
     if (api && method === 'POST' && !what) return json(await sharing.take(await body()))
-    if (api && method === 'POST') return json({ dashboard: await sharing.agree(what, Object(JSON.parse((await body()).toString())).name) })
+    if (api && method === 'POST') return json({ dashboard: await sharing.agree(what, Object(JSON.parse((await body()).toString()))) })
     return { code: 404, type: JSON_TYPE, body: '{"problem":"There is no such page."}' }
   } catch (error) {
     const { message } = error as Error

@@ -605,6 +605,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     store, look, actions, grants, folder: resolve(dirname(file), 'shared'),
     ask: (connection, action) => rehearsals.open({ way: 'look' }).call(connection, action, {}),
     secrets: () => [...owned.things.connections.values()].flatMap(({ access }) => secretsIn(access && keptIn(access), (host) => publicHosts.has(host))),
+    shownOn: (dashboard) => all.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id),
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
   })
   const answerAgent = openMcp([...openTools({ store, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)], INSTRUCTIONS)

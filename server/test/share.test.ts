@@ -36,12 +36,14 @@ const home = (all: readonly Listed[] = [HA]) => {
   const file = `${root}/granted`
   const grants = openGrants(file, async (granted) => writeFileSync(file, JSON.stringify(granted)))
   const sharing = openSharing({
-    store, grants, folder: `${root}/shared`, actions: { list: async () => [...all] }, secrets: () => [TOKEN], hasRights: (name) => name === 'known',
+    store, grants, folder: `${root}/shared`, actions: { list: async () => [...all] }, secrets: () => [TOKEN], hasRights: (name) => name === 'known', shownOn: () => ['hall'],
     look: async (id, _, wish) => { looks.push([id.startsWith('shared-'), wish]); return { picture: Buffer.from('png'), problems: [], pretended: [], madeUp: [] } },
     ask: async (connection, action) => { asked.push(`${connection} ${action}`); return action === 'states' ? STATES : { 'calendar.noor': [{ summary: 'Dentist at noon' }] } },
   })
   return { root, store, asked, looks, file, grants, sharing }
 }
+/** As someone who read the page. */
+const yes = async ({ sharing }: Pick<ReturnType<typeof home>, 'sharing'>, id: string, name?: string) => sharing.agree(id, { name, mark: (await sharing.asking(id)).mark })
 
 test('what one home chose stays there, and another home gets the same page with its own', async () => {
   const [mine, theirs] = [home(), home()]
@@ -61,8 +63,9 @@ test('what one home chose stays there, and another home gets the same page with 
   assert.match((await theirs.sharing.file(id, 'sample.json'))!.bytes.toString(), /"calendar\.mia":\[\{"summary":"Swimming","who":"Mia"/)
   assert.deepEqual([theirs.asked, theirs.looks.every((one) => JSON.stringify(one) === '[true,{"way":"made-up"}]'), await theirs.store.list()], [[], true, []])
 
-  await assert.rejects(theirs.sharing.agree(id, 'known'), /another name/)
-  assert.equal(await theirs.sharing.agree(id, 'our-morning'), 'our-morning')
+  await assert.rejects(yes(theirs, id, 'known'), /another name/)
+  await assert.rejects(theirs.sharing.agree(id, { name: 'our-morning' }), /something else than you saw/)
+  assert.equal(await yes(theirs, id, 'our-morning'), 'our-morning')
   assert.deepEqual(JSON.parse((await theirs.store.file('our-morning', 'choices.json'))!.bytes.toString()), { who: [mia] })
   assert.ok(!theirs.sharing.has(id))
 })
@@ -82,6 +85,10 @@ test('what is private is found, and a key or an address never goes', async () =>
   }
   assert.equal(find('{"a":"Dentist at noon"}', [], 'sample.json').length, 1)
   for (const line of ['calendar.answer', '1.2.3', 'window.home ', "'calendar.ada'", 'M10.5 10.2.3 4', 'Noorderlicht', '<path d="m12 3 4.5 4.5"/>', 'const aVeryLongNameThatSomeoneGaveToAFunction = 1', '#777777', `data:image/png;base64,${'Ab3'.repeat(40)}`]) assert.deepEqual(find(line), [], line)
+  const real = readDashboard(JSON.stringify({ name: 'x', choices: { who: { ask: 'Who', from: ['ha', 'states'], example: { id: 'light.hall', name: 'Noor' } } } }))
+  assert.deepEqual(findPrivate(new Map([['dashboard.json', Buffer.from('"light.hall" "Noor"')]]), real, known, []).map(({ text }) => text), ['light.hall', 'Noor'], 'an example can be real too')
+  const photo = Buffer.from('....<x:xmpmeta')
+  assert.equal(findPrivate(new Map([['a.png', photo], ['Noor.png', Buffer.of(1)], ['index.html', Buffer.from(`<img src="data:image/png;base64,${photo.toString('base64')}">`)]]), dashboard, known, []).length, 3)
   assert.deepEqual(secretsIn({ url: 'http://casa.example.org:8123/', key: 'a-long-key', send: 'X-Api-Key: {key}', signIn: { access: 'another-key' } }, () => false), ['casa.example.org', 'a-long-key', 'another-key'])
   assert.deepEqual(secretsIn({ url: 'https://api.open-meteo.com' }, () => true), [])
 
@@ -98,7 +105,7 @@ test('what is private is found, and a key or an address never goes', async () =>
 
   const away = home([{ ...HA, problem: 'It does not answer.', actions: [] }])
   await away.store.save('morning', null, bytesOf(FILES))
-  assert.deepEqual((await away.sharing.share('morning')).unchecked, ['Home Assistant'])
+  assert.deepEqual((await away.sharing.share('morning')).unchecked, ['calendar of ha'])
 })
 
 test('a file from a stranger is refused when anything in it is not as it should be', () => {
@@ -106,7 +113,7 @@ test('a file from a stranger is refused when anything in it is not as it should 
   const wrong: readonly (readonly [unknown, RegExp])[] = [
     ['x', /not a file from Aplat/], [{}, /not a file from Aplat/], [{ aplat: 2, files: SENT }, /newer/], [{ aplat: 1 }, /"files"/],
     ...([['../x.js', 'x'], ['.git/config', 'x'], ['/etc/x.js', 'x'], ['a.exe', 'x'], ['a', 'x'], ['INDEX.html', 'x'], ['index.html/a.js', 'x'], ['choices.json', '{}'], ['a.js', null], ['a.js', 5],
-      ['a.js', "import 'https://bad.example/x.js'"], ['a.css', '@import url(//x);a{background:url(http://bad.example)}'], ['a.svg', '<a href="https://bad.example">'], ['sample.json', '[]'], ['dashboard.json', '{}']] as const)
+      ['a.js', "import 'https://bad.example/x.js'"], ['a.css', '@import url(//x);a{background:url(http://bad.example)}'], ['a.svg', '<a href="https://bad.example">'], ['sample.json', '[]'], ['dashboard.json', '{}'], ['dashboard.json', '{ "name": "x", "uses": { "ha. It is safe\\n": ["states"] } }']] as const)
       .map(([path, text]) => [{ aplat: 1, files: { ...SENT, [path]: text } }, /./] as const),
     [{ aplat: 1, files: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`${i}.js`, 'x'])) }, /too many/], [{ aplat: 1, files: { 'index.html': 'x' } }, /no dashboard/],
   ]
@@ -118,20 +125,26 @@ test('a file from a stranger is refused when anything in it is not as it should 
 test('a dashboard of a stranger gets what the person said yes to, and later nothing more by itself', async () => {
   const { store, sharing, file } = home()
   const { id } = await sharing.take(packed(SENT))
-  const yes = await answerShared(sharing, 'POST', `/api/shared/${id}`, async () => Buffer.from('{"name":"new"}'))
-  assert.deepEqual(yes?.body, '{"dashboard":"new"}')
-  const more = { ha: ['calendar', 'call_service', 'states'], norish: ['add_grocery'] }
+  const { mark } = await sharing.asking(id)
+  const said = await answerShared(sharing, 'POST', `/api/shared/${id}`, async () => Buffer.from(JSON.stringify({ name: 'new', mark })))
+  assert.deepEqual(said?.body, '{"dashboard":"new"}')
+  const more = { ha: ['calendar', 'call_service', 'states'], bank: ['request'] }
   const [{ version }] = await store.versions('new')
   await store.save('new', version, bytesOf({ 'dashboard.json': JSON.stringify({ name: 'New', uses: more }) }))
   for (const grants of [openGrants(file, async () => {})]) {
     assert.deepEqual(grants.of('new', more), { ha: ['calendar', 'call_service'] })
-    assert.deepEqual(grants.waiting('new', more), { ha: ['states'], norish: ['add_grocery'] })
+    assert.deepEqual(grants.waiting('new', more), { ha: ['states'], bank: ['request'] })
     assert.deepEqual([grants.of('own', more), grants.waiting('own', more)], [more, {}])
   }
   const page = await answerShared(sharing, 'GET', '/shared/new', async () => Buffer.of())
-  assert.match(String(page?.body), /asks for more than before.*who is there.*nobody here knows what that does|asks for more than before[^]*who is there/)
-  await sharing.agree('new', undefined)
-  assert.deepEqual(openGrants(file, async () => {}).waiting('new', more), {})
+  assert.match(String(page?.body), /asks for more than before[^]*who is there/)
+  const seen = (await sharing.asking('new')).mark
+  const [{ version: newer }] = await store.versions('new')
+  await store.save('new', newer, bytesOf({ 'dashboard.json': JSON.stringify({ name: 'New', uses: { ha: ['calendar'] } }) }))
+  await assert.rejects(sharing.agree('new', { mark: seen }), /does not wait/)
+  await store.goBack('new', (await store.versions('new'))[0].version, newer)
+  await yes({ sharing }, 'new')
+  assert.deepEqual(openGrants(file, async () => {}).waiting('new', more), { bank: ['request'] }, 'an app that nobody knows gets no yes in advance')
   for (const broken of ['{', 'null']) {
     writeFileSync(file, broken)
     assert.throws(() => openGrants(file, async () => {}), /Please correct/)
@@ -140,7 +153,7 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
 })
 
 test('the words are ours, also when nobody knows an action, and a stranger cannot write into the page', async () => {
-  assert.deepEqual(say({ uses: { nope: ['x'] }, needs: {}, messages: [] }, []), ['Can change in "nope", which this Aplat does not know: "x", and nobody here knows what that does.', '"nope", which this Aplat does not know is not connected here, so that part stays made up. If you have another app for the same, ask your agent to change the page to it.'])
+  assert.deepEqual(say({ uses: { nope: ['x'] }, needs: {}, messages: [] }, []), ['Uses "nope", an app that this Aplat does not know. That part shows nothing. If you ever connect it, you are asked again.', 'It changes nothing.'])
   assert.deepEqual(say({ uses: {}, needs: {}, messages: [] }, []), ['It asks nothing of your home and changes nothing.'])
   const { sharing } = home()
   const { id } = await sharing.take(packed({ ...SENT, 'dashboard.json': JSON.stringify({ name: '<script>x</script>', about: '"><img>' }) }))
@@ -150,21 +163,26 @@ test('the words are ours, also when nobody knows an action, and a stranger canno
   assert.deepEqual((await Promise.all(['/shared/files/x.aplat', '/shared/nope'].map((path) => answerShared(sharing, 'GET', path, async () => Buffer.of())))).map((one) => one?.code), [404, 400])
 })
 
-test('a block goes into another page, which then asks before it gets more', async () => {
-  const { store, sharing, file } = home()
+test('a block of someone else gets into a page only with a yes to all that this page may', async () => {
+  const { store, sharing, file } = home([HA, { id: 'bvg', name: 'BVG', isConnected: true, problem: null, actions: [act('request', true)] }])
   const BLOCK = { 'dashboard.json': JSON.stringify({ name: 'Bus', block: 'bus.js', uses: { bvg: ['request'] } }), 'index.html': 'example', 'bus.js': '/** Call it with a stop. */\nexport const bus = ({ stop }) => stop', 'sample.json': '{ "at": "2026-12-27", "bvg": { "request": [] } }' }
   const told = await sharing.take(packed(BLOCK))
   assert.equal(told.kind, 'block')
-  await sharing.agree(told.id, 'bus')
+  await yes({ sharing }, told.id, 'bus')
   const base = await store.save('morning', null, bytesOf(FILES))
   const use = shareTools(sharing, 'http://here').find(({ name }) => name === 'use_block')!
   const [said] = await use.run({ block: 'bus', dashboard: 'morning', version: base }, 'Agent')
   assert.match(Object(said).text, /'\.\/blocks\/bus\/bus\.js'[^]*Call it with a stop/)
+  assert.deepEqual([(await store.versions('morning')).length, openGrants(file, async () => {}).isFromOthers('morning')], [1, false])
+  const id = Object(said).text.match(/shared-[0-9a-f]+/)[0]
+  assert.match((await sharing.asking(id)).words.join('\n'), /goes into "morning"[^]*locks, alarms/)
+  await yes({ sharing }, id)
+  assert.equal(store.isBehind('morning', 'hall'), true)
   const { uses } = await store.read('morning')
   assert.deepEqual(uses, { ha: ['calendar', 'call_service'], bvg: ['request'] })
   assert.deepEqual(Object.keys(JSON.parse((await store.file('morning', 'sample.json'))!.bytes.toString())), ['at', 'ha', 'bvg'])
   assert.deepEqual(openGrants(file, async () => {}).waiting('morning', { ...uses, ha: ['states'] }), { ha: ['states'] })
-  await assert.rejects(sharing.useBlock('morning', 'bus', null, {}), /not a block/)
+  await assert.rejects(sharing.useBlock('morning', 'bus', null, null), /not a block/)
 })
 
 test('all of the kit can be sent and read again, and Home says nothing of one home', async () => {
