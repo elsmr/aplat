@@ -137,7 +137,15 @@ export type Post = {
 export type Action = { name: string, what: string, input: object, changes: boolean }
 /** Whether an action only looks can depend on what it gets. Many apps do not tell, then it is unknown. */
 export type Effect = 'looks' | 'changes' | 'unknown'
-export type KnownAction = Action & { effect?: (input: unknown) => Effect }
+export type KnownAction = Action & {
+  effect?: (input: unknown) => Effect
+  /** What an answer looks like, as a JSON Schema, when the app says it. */
+  output?: object
+  /** When its answers are of several sorts, which one this input gets, like the path of an API. */
+  sort?: (input: unknown) => string
+  /** What the answer to another action of this app is after this change. For tries, where it is only pretended. */
+  shows?: (input: unknown, asked: { action: string, input: unknown, answer: unknown }) => unknown
+}
 
 /** The actions of one connection. Errors are for people, and never have a key in them. */
 export type Offer = {
@@ -165,6 +173,9 @@ export type Connection = {
   close: () => void
 }
 
+/** The file with the secret of a connection, for one that gets a new secret while it is used. It is in the secret as `file`. */
+export type SecretFile = { name: string, read: () => unknown, write: (secret: object) => Promise<void> }
+
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }
 
@@ -176,7 +187,7 @@ export type Source<Settings = any> = {
   /** When one of them is secret, all of them are in the file that the settings name in "access". */
   fields: readonly Field[]
   /** The actions that are known before it is connected. Only there when its connections have an offer. */
-  offers?: readonly Action[]
+  offers?: readonly KnownAction[]
   /** Checks what is in the settings. Errors say what to correct. */
   read: (settings: Record<string, unknown>) => Settings
   /** What an id is, or null when a page can never have it. */

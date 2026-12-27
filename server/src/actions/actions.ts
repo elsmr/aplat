@@ -9,17 +9,24 @@ export type Listed = { id: string, name: string, isConnected: boolean, actions: 
 export type Actions = {
   /** What is connected first, then the rest of the catalog. */
   list(): Promise<Listed[]>
-  /** With `pretend`, an action that may change something does nothing and answers null. */
-  call(connection: string, action: string, input: unknown, how?: { pretend?: boolean }): Promise<unknown>
+  call(connection: string, action: string, input: unknown): Promise<unknown>
 }
 
-/** `at` is the last moment at which the answer was right. With a problem, `answer` is the last right one. */
-export type News = { answer: unknown, problem: string | null, at: string | null, isConnected: boolean, isPretended: boolean }
-type Follow = { every?: unknown, pretend?: boolean }
-export type Live = Actions & {
-  ask(connection: string, action: string, input: unknown, pretend?: boolean): Promise<{ answer: unknown, isPretended: boolean }>
+/**
+ * `at` is the last moment at which the answer was right. With a problem, `answer` is the last right one. `isSample` when it is not real.
+ * `isAsked` is false when there is nobody to ask, or when asking may change something and this one may only look.
+ */
+export type News = { answer: unknown, problem: string | null, at: string | null, isSample: boolean, isAsked: boolean }
+/** What a page gets. */
+export type Asking = Actions & {
   /** Calls `hear` with the first answer, and when the answer or the problem is another one. Returns a function that ends it. */
-  follow(connection: string, action: string, input: unknown, how: Follow, hear: (news: News) => void): () => void
+  follow(connection: string, action: string, input: unknown, how: { every?: unknown }, hear: (news: News) => void): () => void
+}
+export type Live = Asking & {
+  /** The same, but whatever may change something fails with `MayChange` before the app hears of it. */
+  looking: Asking
+  /** What is known about an action, also of an app that is not connected. Null when it is not there, or when the app does not say it soon. */
+  known(connection: string, action: string): Promise<KnownAction | null>
   /** Asks everything again, because other apps are connected now. */
   refresh(): void
 }
@@ -29,13 +36,16 @@ export type Connected = { id: string, name: string, offer: Offer | null, problem
 type Parts = {
   connected: () => readonly Connected[]
   /** What else could be connected, with the actions that are known before. */
-  others?: () => readonly { id: string, name: string, actions: readonly Action[] }[]
+  others?: () => readonly { id: string, name: string, actions: readonly KnownAction[] }[]
+  /** Gets every real answer of an action that is used to look. */
+  heard?: (connection: string, action: KnownAction, input: unknown, answer: unknown) => void
 }
 
 /** What is on its way to one connection. */
 type Lane = { busy: number, waiting: number, queue: (() => void)[], turns: Map<string, ReturnType<typeof oneAtATime>> }
 
 export class NotConnected extends Error {}
+export class MayChange extends Error {}
 
 const SECOND = 1000
 /** No action is asked more often with the same input. */
@@ -44,6 +54,7 @@ const USUAL = 300
 const LONGEST = 24 * 3600
 const MOST_FOR_ANSWER = 30 * SECOND
 const MOST_FOR_LIST = 8 * SECOND
+const MOST_FOR_KNOWING = 3 * SECOND
 const LONGEST_PAUSE = 60 * SECOND
 const AT_ONCE = 6
 const MOST_WAITING = 200
@@ -52,7 +63,9 @@ const TOGETHER = 200
 /** An app can get other actions while it is connected. */
 const KEEP_ACTIONS = 60 * SECOND
 
-const effectOf = ({ changes, effect }: KnownAction, input: unknown): Effect => effect?.(input) ?? (changes ? 'changes' : 'looks')
+export const effectOf = ({ changes, effect }: KnownAction, input: unknown): Effect => effect?.(input) ?? (changes ? 'changes' : 'looks')
+
+export const cannotFollow = (action: string) => `"${action}" changes something, so a page cannot follow it. Use call.`
 
 /** The same for { a, b } and { b, a }. */
 const textOf = (value: unknown): string => JSON.stringify(value, (_, one) =>
@@ -75,9 +88,11 @@ const shared = <T>(most: number) => {
 }
 
 /** All actions of all connections, for everybody in the server who uses them. */
-export const openActions = ({ connected, others = () => [] }: Parts): Live => {
+export const openActions = ({ connected, others = () => [], heard = () => {} }: Parts): Live => {
   const answers = shared<unknown>(LEAST)
   const known = shared<readonly KnownAction[]>(KEEP_ACTIONS)
+  /** For `known`, that can do with an older list and must not wait for an app that is away. */
+  const latest = new Map<string, readonly KnownAction[]>()
   const lanes = new Map<string, Lane>()
   const follows = new Map<string, ReturnType<typeof openFollow>>()
 
@@ -87,7 +102,11 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
     if (!found.offer) throw new Error(found.problem ?? `"${found.name}" does not work.`)
     return found.offer
   }
-  const actionsOf = (id: string, offer: Offer) => known.get(id, () => inTime(offer.actions(), MOST_FOR_ANSWER)).catch((error) => {
+  const actionsOf = (id: string, offer: Offer) => known.get(id, async () => {
+    const all = await inTime(offer.actions(), MOST_FOR_ANSWER)
+    latest.set(id, all)
+    return all
+  }).catch((error) => {
     known.forget(id)
     throw error
   })
@@ -123,21 +142,26 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
   }
 
   const keyOf = (id: string, action: string, input: unknown) => `${id} ${action} ${textOf(input)}`
-  const carryOut = async (id: string, action: string, input: unknown, pretend: boolean, isFollowed: boolean) => {
+  const carryOut = async (id: string, action: string, input: unknown, mayChange: boolean, isFollowed: boolean) => {
     const offer = find(id)
     const found = (await actionsOf(id, offer)).find(({ name }) => name === action)
     if (!found) throw new Error(`"${id}" has no action "${action}".`)
     const effect = effectOf(found, input)
     if (effect === 'looks') {
-      const work = () => limited(id, () => offer.call(action, input))
+      const work = async () => {
+        const answer = await limited(id, () => offer.call(action, input))
+        heard(id, found, input, answer)
+        return answer
+      }
       const key = keyOf(id, action, input)
-      const isAtHand = [key, `${key} pretend`].some((one) => follows.get(one)?.isWatched())
-      return { answer: await (isAtHand ? work() : answers.get(key, work)), isPretended: false }
+      const isAtHand = [key, `${key} looking`].some((one) => follows.get(one)?.isWatched())
+      return isAtHand ? work() : answers.get(key, work)
     }
-    if (pretend) return { answer: null, isPretended: true }
+    if (!mayChange) throw new MayChange(`"${action}" may change something, so it is not asked now.`)
     const answer = await limited(id, () => offer.call(action, input), action)
-    if (!isFollowed) askAgain(id)
-    return { answer, isPretended: false }
+    if (isFollowed) heard(id, found, input, answer)
+    else askAgain(id)
+    return answer
   }
 
   /** After a change, nobody should see an answer from before it. */
@@ -147,7 +171,7 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
   }
 
   /** One action with one input, for all who follow it. */
-  const openFollow = (id: string, action: string, input: unknown, pretend: boolean) => {
+  const openFollow = (id: string, action: string, input: unknown, mayChange: boolean) => {
     const listeners = new Set<{ hear: (news: News) => void, every: number }>()
     let news: News | null = null
     let failures = 0
@@ -160,11 +184,11 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
       try {
         const offer = find(id)
         const found = (await actionsOf(id, offer)).find(({ name }) => name === action)
-        if (found && effectOf(found, input) === 'changes') throw new Error(`"${action}" changes something, so a page cannot follow it. Use call.`)
+        if (found && effectOf(found, input) === 'changes') throw new Error(cannotFollow(action))
         if (listeners.size) stopWatching ??= offer.watch?.(action, soon) ?? null
-        return { ...await carryOut(id, action, input, pretend, true), problem: null, at: new Date().toISOString(), isConnected: true }
+        return { answer: await carryOut(id, action, input, mayChange, true), problem: null, at: new Date().toISOString(), isSample: false, isAsked: true }
       } catch (error) {
-        return { answer: news?.answer ?? null, at: news?.at ?? null, problem: reasonOf(error), isConnected: !(error instanceof NotConnected), isPretended: false }
+        return { answer: news?.answer ?? null, at: news?.at ?? null, problem: reasonOf(error), isSample: false, isAsked: !(error instanceof NotConnected || error instanceof MayChange) }
       }
     }
     const next = (pause: number) => {
@@ -182,7 +206,7 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
       const every = Math.min(...[...listeners].map((one) => one.every)) * SECOND
       next(isAgain ? TOGETHER : failures ? Math.min(LEAST * 2 ** (failures - 1), LONGEST_PAUSE, every) : every)
       isAgain = false
-      if (before && before.problem === now.problem && before.isPretended === now.isPretended && isDeepStrictEqual(before.answer, now.answer)) return
+      if (before && before.problem === now.problem && before.isAsked === now.isAsked && isDeepStrictEqual(before.answer, now.answer)) return
       for (const { hear } of listeners) hear(now)
     }
     return {
@@ -211,14 +235,25 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
     }
   }
 
-  const ask: Live['ask'] = (id, action, input = {}, pretend = false) => carryOut(id, action, input, pretend, false)
   const plain = ({ name, what, input, changes }: Action): Action => ({ name, what, input, changes })
-  return {
-    ask,
-    call: async (id, action, input, { pretend = false } = {}) => (await ask(id, action, input, pretend)).answer,
-    follow: (id, action, input = {}, { every, pretend = false }, hear) => {
-      const key = `${keyOf(id, action, input)}${pretend ? ' pretend' : ''}`
-      const one = follows.get(key) ?? openFollow(id, action, input, pretend)
+  const list: Actions['list'] = async () => {
+    const all = connected()
+    const working = await Promise.all(all.map(async ({ id, name, offer, problem }): Promise<Listed> => {
+      try {
+        return { id, name, isConnected: true, actions: offer ? (await inTime(actionsOf(id, offer), MOST_FOR_LIST)).map(plain) : [], problem }
+      } catch (error) {
+        return { id, name, isConnected: true, actions: [], problem: reasonOf(error) }
+      }
+    }))
+    const rest = others().filter(({ id }) => !all.some((one) => one.id === id))
+    return [...working, ...rest.map(({ id, name, actions }) => ({ id, name, isConnected: false, actions: actions.map(plain), problem: null }))]
+  }
+  const asking = (mayChange: boolean): Asking => ({
+    list,
+    call: (id, action, input = {}) => carryOut(id, action, input, mayChange, false),
+    follow: (id, action, input = {}, { every }, hear) => {
+      const key = `${keyOf(id, action, input)}${mayChange ? '' : ' looking'}`
+      const one = follows.get(key) ?? openFollow(id, action, input, mayChange)
       follows.set(key, one)
       const seconds = typeof every === 'number' && every > 0 ? Math.min(Math.max(every, LEAST / SECOND), LONGEST) : USUAL
       const end = one.add(hear, seconds)
@@ -228,25 +263,23 @@ export const openActions = ({ connected, others = () => [] }: Parts): Live => {
         one.close()
       }
     },
+  })
+  return {
+    ...asking(true),
+    looking: asking(false),
+    known: async (id, action) => {
+      const offer = connected().find((one) => one.id === id)?.offer
+      const all = offer ? latest.get(id) ?? await inTime(actionsOf(id, offer), MOST_FOR_KNOWING).catch(() => []) : others().find((one) => one.id === id)?.actions ?? []
+      return all.find(({ name }) => name === action) ?? null
+    },
     refresh: () => {
       answers.forget()
       known.forget()
+      latest.clear()
       for (const one of follows.values()) {
         one.stopWatching()
         one.soon()
       }
-    },
-    list: async () => {
-      const all = connected()
-      const working = await Promise.all(all.map(async ({ id, name, offer, problem }): Promise<Listed> => {
-        try {
-          return { id, name, isConnected: true, actions: offer ? (await inTime(actionsOf(id, offer), MOST_FOR_LIST)).map(plain) : [], problem }
-        } catch (error) {
-          return { id, name, isConnected: true, actions: [], problem: reasonOf(error) }
-        }
-      }))
-      const rest = others().filter(({ id }) => !all.some((one) => one.id === id))
-      return [...working, ...rest.map(({ id, name, actions }) => ({ id, name, isConnected: false, actions: actions.map(plain), problem: null }))]
     },
   }
 }
