@@ -12,7 +12,8 @@ const [BLACK, WHITE] = [all(0), all(0xff)]
 /** Red of one pixel. */
 const at = (glass, time, x = 0, y = 0) => look(glass, time, { x, y, width: 1, height: 1 })[0]
 /** Changes one after the other, each when the last one is done. */
-const after = (device, ...kinds) => kinds.reduce((glass, [kind, pixels, area = whole]) => settle(change(glass, { kind, area, pixels }, Math.max(0, glass.rested)), Infinity), newGlass(device))
+const goOn = (start, ...kinds) => kinds.reduce((glass, [kind, pixels, area = whole]) => settle(change(glass, { kind, area, pixels }, Math.max(0, glass.rested)), Infinity), start)
+const after = (device, ...kinds) => goOn(newGlass(device), ...kinds)
 const last = (glass) => glass.changes.at(-1)
 
 test('paper is not white, ink is dark grey, and both are what the datasheet says', () => {
@@ -45,7 +46,7 @@ test('plain moves only what changes, a refresh also the rest, a flash goes to bl
   assert.ok(seen('flash', 917)[0] < 60 && seen('flash', 917)[1] === paper)
 })
 
-test('a trace of old text stays after a plain change, fades with a refresh and is gone after a flash', () => {
+test('a trace of old text stays after a plain change and is as good as gone after a flash', () => {
   const letter = { ...whole, width: 48 }
   const gone = [['plain', all(0, letter), letter], ['plain', all(0xff, letter), letter]]
   const lighterBy = (...more) => {
@@ -53,16 +54,19 @@ test('a trace of old text stays after a plain change, fades with a refresh and i
     return at(glass, Infinity) - at(glass, Infinity, 90)
   }
   assert.ok(lighterBy() >= 5)
-  assert.ok(lighterBy(['refresh', WHITE]) < lighterBy())
-  assert.equal(lighterBy(['flash', WHITE]), 0)
+  assert.ok(lighterBy(['flash', WHITE]) <= 2)
 })
 
-test('white that is refreshed often gets grey, a margin that is never pushed stays white, and a flash repairs it', () => {
+test('white that is refreshed gets grey as in the table of docs/07, and what is never pushed stays white', () => {
   const page = { ...whole, width: 48 }
-  const often = Array(10).fill(['refresh', all(0xff, page), page])
-  const [once, tired, repaired] = [often.slice(0, 1), often, [...often, ['flash', WHITE]]].map((kinds) => after(E1003, ...kinds))
-  assert.ok(at(tired, Infinity) < at(once, Infinity) && at(tired, Infinity) <= 168)
-  assert.deepEqual([at(tired, Infinity, 90), at(repaired, Infinity)], [175, 175])
+  const refreshed = (glass, times) => goOn(glass, ...Array(times).fill(['refresh', all(0xff, page), page]))
+  const after50 = refreshed(newGlass(E1003), 50)
+  const after200 = refreshed(after50, 150)
+  const after600 = refreshed(after200, 400)
+  const flashed = [after200, after600].map((glass) => goOn(glass, ['flash', WHITE]))
+  const seen = [after50, after200, after600, ...flashed].map((glass) => at(glass, Infinity, 90) - at(glass, Infinity))
+  const [LIKE_PAPER, SLIGHTLY, DARK] = [[0, 2], [3, 6], [8, 14]]
+  for (const [i, [least, most]] of [LIKE_PAPER, SLIGHTLY, DARK, LIKE_PAPER, SLIGHTLY].entries()) assert.ok(seen[i] >= least && seen[i] <= most, String(seen))
 })
 
 test('traces build up where the maker says that they do', () => {

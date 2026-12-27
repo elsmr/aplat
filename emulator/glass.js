@@ -6,11 +6,15 @@
  *
  * @typedef {Size & { x: number, y: number }} Area
  * @typedef {{ area: Area, wanted: Uint8Array, rule: Device['glass']['changes'][Kind], start: number, end: number }} Running
- * @typedef {{ device: Device, shades: Uint8Array, traces: Uint8Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
+ * @typedef {{ device: Device, shades: Uint8Array, traces: Int16Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
  */
 
-/** A trace is kept as whole numbers, so many for one step of L*. */
-const FINE = 16
+/** A trace is kept as whole numbers, so many for one step of L*. So fine because one change can add less than a hundredth of a step. */
+const FINE = 1024
+/** No trace has as many steps. */
+const MOST = 16
+/** Nobody sees less than a sixteenth of a step, so what is closer gets the same colour. */
+const SEEN = FINE / 16
 const fromLinear = (light) => (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055)
 const toByte = (light) => Math.round(255 * fromLinear(Math.min(1, Math.max(0, light))))
 /** L*, in which equal steps look equal, from how much light comes back, and the other way round. */
@@ -28,7 +32,7 @@ const lengthOf = (phases) => phases.reduce((sum, [, ms]) => sum + ms, 0)
 
 /** White, and nothing was ever on it. */
 export const newGlass = (/** @type {Device} */ device) => /** @type {Glass} */ ({
-  device, shades: new Uint8Array(device.width * device.height).fill(device.shades - 1), traces: new Int8Array(device.width * device.height), changes: [], rested: -Infinity,
+  device, shades: new Uint8Array(device.width * device.height).fill(device.shades - 1), traces: new Int16Array(device.width * device.height), changes: [], rested: -Infinity,
 })
 
 const traceAfter = ({ traces }, trace, isChanged) => {
@@ -40,12 +44,12 @@ const traceAfter = ({ traces }, trace, isChanged) => {
 export const settle = (/** @type {Glass} */ glass, /** @type {number} */ at) => {
   const done = glass.changes.filter(({ end }) => end <= at)
   if (!done.length) return glass
-  const [shades, traces] = [Uint8Array.from(glass.shades), Int8Array.from(glass.traces)]
+  const [shades, traces] = [Uint8Array.from(glass.shades), Int16Array.from(glass.traces)]
   for (const { area, wanted, rule } of done) {
-    const after = [false, true].map((isChanged) => Int8Array.from({ length: 256 }, (_, i) => traceAfter(rule, i - 128, isChanged)))
+    const after = [false, true].map((isChanged) => Int16Array.from({ length: 2 * MOST * FINE }, (_, i) => traceAfter(rule, i - MOST * FINE, isChanged)))
     for (let y = 0, i = 0; y < area.height; y++) {
       for (let to = (area.y + y) * glass.device.width + area.x, end = to + area.width; to < end; to++, i++) {
-        traces[to] = after[Number(shades[to] !== wanted[i])][traces[to] + 128]
+        traces[to] = after[Number(shades[to] !== wanted[i])][traces[to] + MOST * FINE]
         shades[to] = wanted[i]
       }
     }
@@ -132,16 +136,17 @@ export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, 
   const out = new Uint32Array(area.width * area.height)
   /** Few pixels differ in what they were, will be and what trace they have, so each such colour is made only once. */
   const fill = (part, wanted, colourOf) => {
-    const known = new Uint32Array(device.shades ** 2 * 256)
+    const sorts = 2 * MOST * FINE / SEEN
+    const known = new Uint32Array(device.shades ** 2 * sorts)
     const [left, right] = [Math.max(area.x, part.x), Math.min(area.x + area.width, part.x + part.width)]
     for (let y = Math.max(area.y, part.y); y < Math.min(area.y + area.height, part.y + part.height); y++) {
       const [row, there, here] = [y * device.width, (y - part.y) * part.width - part.x, (y - area.y) * area.width - area.x]
       for (let x = left; x < right; x++) {
         const was = shades[row + x]
-        const trace = traces[row + x]
+        const trace = Math.round(traces[row + x] / SEEN)
         const will = wanted ? wanted[there + x] : was
-        const key = (was * device.shades + will) * 256 + trace + 128
-        out[here + x] = known[key] ||= colourOf(was, will, trace)
+        const key = (was * device.shades + will) * sorts + trace + sorts / 2
+        out[here + x] = known[key] ||= colourOf(was, will, trace * SEEN)
       }
     }
   }

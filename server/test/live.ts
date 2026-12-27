@@ -394,7 +394,7 @@ const alone = async (command: Command, key: Buffer) => {
   const turned = await back(0, [glass(2, pages.get(1)!.name, clock)])
   assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
   const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
-  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 1]], 'one that nobody knows is replaced without a flash')
+  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 0]], 'one that nobody knows is replaced without a flash')
   console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
 }
 
