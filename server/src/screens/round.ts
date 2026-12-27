@@ -11,6 +11,9 @@ export const ONE_PAGE: Pages = { count: 1, at: 0 }
 /** After a touch nothing turns by itself for so long. */
 const QUIET = 10 * 60_000
 const MINUTE = 60_000
+/** Hours in which nobody looks, so `every` rests. */
+const NIGHT = { from: 23, to: 6 }
+const isNight = (now: Date) => now.getHours() >= NIGHT.from || now.getHours() < NIGHT.to
 
 export const after = <T>(all: readonly T[], one: T, by: number): T => all[(all.indexOf(one) + by + all.length) % all.length]
 /** The one that is shown and those next to it, so that turning shows a page that is there already. */
@@ -33,7 +36,7 @@ const lastOf = (from: Readonly<Record<string, string>>, now: Date) => Object.ent
 /** The dashboard that has to come by itself now, null when none has to. Whoever turned after a time of day keeps what they chose. */
 export const dueNow = <T extends string | null>(turns: Turns | null, all: readonly T[], shown: T, { turnedAt, touchedAt }: { turnedAt: number, touchedAt: number }, now: Date): T | null => {
   if (!turns || now.getTime() - touchedAt < QUIET) return null
-  if ('every' in turns) return all.length > 1 && now.getTime() - turnedAt >= turns.every * MINUTE ? after(all, shown, 1) : null
+  if ('every' in turns) return all.length > 1 && !isNight(now) && now.getTime() - turnedAt >= turns.every * MINUTE ? after(all, shown, 1) : null
   const last = lastOf(turns.from, now)
   return last && last.at > turnedAt ? all.find((one) => one === last.dashboard) ?? null : null
 }

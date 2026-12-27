@@ -111,7 +111,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 ```
 
 - The left and right button and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
-- `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
+- `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, but not from 23:00 to 06:00, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
 - A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
 - `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.
 - The one that is shown and those next to it are open, so at most three. The others open when they come next to it.

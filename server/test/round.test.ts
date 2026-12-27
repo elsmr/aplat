@@ -24,6 +24,12 @@ test('after some minutes the next one comes by itself, but not soon after a touc
   assert.equal(dueNow(null, ['a', 'b'], 'a', past(at('12:00')), at('13:00')), null)
 })
 
+test('at night nothing turns after some minutes, only at a time of day', () => {
+  const due = (now: Date) => dueNow({ every: 10 }, ['a', 'b'], 'a', past(at('12:00')), now)
+  assert.deepEqual([at('22:59'), at('23:00'), at('00:30', 28), at('05:59', 28), at('06:00', 28)].map(due), ['b', null, null, null, 'b'])
+  assert.equal(dueNow({ from: { b: '23:30' } }, ['a', 'b'], 'a', past(at('12:00')), at('23:30')), 'b')
+})
+
 test('at a time of day its dashboard comes once, every day', () => {
   const due = (now: Date, turned: Date, touched?: Date) => dueNow({ from: { week: '20:00', home: '07:00' } }, ['home', 'week'], 'home', past(turned, touched), now)
   assert.deepEqual([due(at('19:59'), at('07:00')), due(at('20:00'), at('07:00'))], [null, 'week'])
