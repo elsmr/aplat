@@ -1,6 +1,8 @@
 # Aplat in a container
 
-For a computer that is always on: a NAS, a small PC, a Raspberry Pi with 64 bits. It needs Docker with Compose, about 1.2 GB of disk and 600 MB of memory for five screens.
+For a computer that is always on: a NAS, a small PC, a Raspberry Pi with 64 bits. It needs Docker with Compose, 1.2 GB of disk, and 350 MB of memory for one screen or 600 MB for five.
+
+Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has started it on an Intel computer. No NAS and no Raspberry Pi was tried either.
 
 ## Start
 
