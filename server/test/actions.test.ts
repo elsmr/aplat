@@ -250,10 +250,33 @@ test('Norish: plans, recipes, pictures and groceries', async (t) => {
   assert.match(await actions.call('norish', 'get_picture', { path: `/recipes/${uuid(50)}/soup.png` }) as string, /^data:image\/png;base64,/)
   await assert.rejects(call('get_picture', { path: '/api/v1/groceries' }), /not a picture/)
   await assert.rejects(call('get_picture', { path: '@elsewhere.example/x' }), /"path" must be/)
+  assert.deepEqual((await call('get_recipe', { id: uuid(50) })).recipeIngredients.map(({ ingredientName, unit }: Record<string, unknown>) => [ingredientName, unit]), [['leek', null], ['water', 'l']])
   kitchen.touch(1)
   await call('set_grocery_done', { id: uuid(1), done: true })
   await call('add_grocery', { name: 'Leek' })
   assert.deepEqual((await call('list_groceries')).map(({ name, isDone }: { name: string, isDone: boolean }) => [name, isDone]), [['Milk', true], ['Bread', false], ['Soap', true], ['Leek', false]])
+})
+
+test('Norish: a recipe is planned on a day and taken off again, and the meals on a page know it at once', async (t) => {
+  const kitchen = await pretendNorish()
+  t.after(kitchen.stop)
+  let meals: readonly string[] = []
+  const connection = norish.open(null, { url: kitchen.url, key: KEY }, ['meals'], ({ things }) => { if (things.meals?.kind === 'meals') meals = things.meals.meals.map(({ title }) => title) }, () => {})
+  t.after(connection.close)
+  const actions = only('norish', connection.offer!)
+  const planned = async () => await actions.call('norish', 'get_planned_recipes', { from: '2026-12-26' }) as { id: string, date: string, slot: string, version: number }[]
+  await until(() => meals.length === 2)
+  const { id } = Object(await actions.call('norish', 'plan_recipe', { recipeId: uuid(50), date: '2026-12-28' }))
+  const [one] = (await planned()).filter((row) => row.id === id)
+  assert.deepEqual([one.date, one.slot], ['2026-12-28', 'Dinner'])
+  await until(() => meals.length === 3)
+  await assert.rejects(actions.call('norish', 'unplan_recipe', { id, version: 9 }), /Someone else changed/)
+  await actions.call('norish', 'unplan_recipe', { id, version: one.version })
+  await until(() => meals.length === 2)
+  const count = kitchen.heard.length
+  for (const wrong of [{}, { recipeId: uuid(50), date: 'monday' }, { recipeId: uuid(50), date: '2026-12-28', slot: 'Brunch' }]) await assert.rejects(actions.call('norish', 'plan_recipe', wrong), /Give a "recipeId"/)
+  await assert.rejects(actions.call('norish', 'unplan_recipe', { id }), /Give the "id" and "version"/)
+  assert.equal(kitchen.heard.length, count)
 })
 
 test('the catalog is whole, can be searched, and gives connections their ids', () => {

@@ -36,7 +36,7 @@ export const spanOf = (input: unknown): Span => {
   return { from, to }
 }
 
-const textOf = (moment: Date, isAllDay: boolean) => (isAllDay
+export const textOf = (moment: Date, isAllDay: boolean) => (isAllDay
   ? moment.toLocaleDateString('sv')
   : Temporal.Instant.fromEpochMilliseconds(moment.getTime()).toZonedDateTimeISO(Temporal.Now.timeZoneId()).toString({ smallestUnit: 'second', timeZoneName: 'never' }))
 const lineOf = (value: unknown) => String(value ?? '').trim().replace(/\s*\n\s*/g, ', ')
