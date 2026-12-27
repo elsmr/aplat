@@ -1,0 +1,11 @@
+{
+  "name": "Month",
+  "about": "The time, the date and this month, with today in black.",
+  "ask": "The time and the date, and below it this month with today marked.",
+  "choices": {
+    "top": { "ask": "Above the month", "of": ["Time and date", "Its name"] },
+    "start": { "ask": "A week starts on", "of": ["Monday", "Sunday"] },
+    "weeks": { "ask": "Numbers of the weeks", "of": ["No", "Yes"] }
+  },
+  "uses": {}
+}

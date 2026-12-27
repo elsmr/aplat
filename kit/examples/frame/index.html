@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Photo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { padding: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr) } main > * { grid-area: 1 / 1 }
+.now { position: relative; align-self: end; justify-self: start; margin: var(--edge); background: #fff; border-radius: var(--round); padding: calc(4 * var(--mm)) calc(6 * var(--mm)) }
+</style>
+<main></main>
+<script type="module">
+import { clock, dateOf, dayOf, html, page, picture, screen, until } from '/kit/blocks.js'
+
+const OURS = ['/kit/photos/reine.jpg']
+const HOUR = 3_600_000
+const EVERY = { 'Every day': 24 * HOUR, 'Every hour': HOUR }
+
+/** The same one for as long as it was chosen, also after a restart. */
+const turnOf = (photos, every, now) => photos[Math.floor((now - now.getTimezoneOffset() * 60_000) / EVERY[every]) % photos.length]
+
+page({
+  draw: ({ choices, now }) => html`
+    ${picture({ src: turnOf(choices.photos.length ? choices.photos : OURS, choices.every, now), alt: 'This picture does not open', isWhole: choices.size === 'Show all of it' })}
+    ${choices.on === 'The time and date' && html`<section class="now">${screen.isLive && clock({ now })}<p>${until(dayOf(now, 1), dateOf(now))}</p></section>`}`,
+})
+</script>
+</html>

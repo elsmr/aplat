@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Today</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 40%); gap: calc(7 * var(--mm)) calc(12 * var(--mm)) } main > header, .notice { grid-column: 1 / -1 } main > header { align-items: end; border-bottom: var(--line) solid; padding-bottom: calc(5 * var(--mm)) }
+.number strong { font-size: 5em } .day { text-align: right; line-height: 1.15 } .day h1, .day p { font-size: 1.6em; letter-spacing: -.025em }
+.days2 { display: flex; flex-direction: column; gap: calc(5 * var(--mm)); min-height: 0 } .days2 section { display: flex; flex-direction: column; gap: calc(3 * var(--mm)); min-height: 4.4em } .days2 section:last-child { flex-shrink: 1000 } .days2 h2 { border: 0; padding: 0 }
+.these { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(2 * var(--mm)); min-height: 0 } .these h2 { border: 0; padding: 0 }
+[data-shape=low] main { grid-template-columns: minmax(0, 1fr) calc(52 * var(--mm)); gap: calc(3 * var(--mm)) calc(8 * var(--mm)) } [data-shape=low] main > header { padding-bottom: calc(2 * var(--mm)) } [data-shape=low] .number strong { font-size: 2em } [data-shape=low] .days2 { gap: calc(2 * var(--mm)) } [data-shape=low] .days2 section { gap: calc(1.5 * var(--mm)) }
+[data-shape=tall] main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); grid-auto-rows: auto; gap: calc(4 * var(--mm)) } [data-shape=tall] main > header { padding-bottom: calc(3 * var(--mm)) } [data-shape=tall] .number strong { font-size: min(5em, 11.5vw) } [data-shape=tall] .day h1, [data-shape=tall] .day p { font-size: 1.1em } [data-shape=tall] .these { display: block; height: max(calc(44 * var(--mm)), 36vw) } [data-shape=tall] .these h2 { display: none } [data-shape=tall] .days2 { gap: calc(3 * var(--mm)) } [data-shape=tall] .days2 section { gap: calc(1.5 * var(--mm)) }
+</style>
+<main></main>
+<script type="module">
+import { clock, dateOf, dayOf, html, momentOf, month, notice, number, page, screen, timeline, until } from '/kit/blocks.js'
+
+const isSmall = screen.down < 150
+/** Appointments go first: a small upright screen has no room for the month, and only a large one says who and where. */
+const [hasMonth, hasRoom] = [screen.shape !== 'tall' || !isSmall, screen.shape !== 'low']
+
+/** What is still to come or goes on, of the day that is `later` days from now. */
+const on = (events, now, later) => {
+  const from = later ? momentOf(dayOf(now, later)) : now
+  return events.filter(({ start, end }) => momentOf(start) < momentOf(dayOf(now, later + 1)) && (momentOf(end) > from || momentOf(start) >= from))
+}
+const itemsOf = (events, day, hasNames) => events.map(({ title, who, start, isAllDay, place }) => ({
+  at: isAllDay || dayOf(start) < day ? 'All day' : start, text: title, about: hasRoom && [hasNames && who, place].filter(Boolean).join(', '),
+}))
+
+page({
+  asks: ({ now }) => ({ calendar: ['calendar', 'list_events', { start: dayOf(now), end: dayOf(now, 2) }, 600] }),
+  draw: ({ calendar, choices, now }) => {
+    const [day, ...date] = dateOf(now).split(' ')
+    const { events = [], late = [] } = calendar.answer ?? {}
+    const hasNames = new Set(events.map(({ who }) => who)).size > 1
+    const today = (words) => until(dayOf(now, 1), words)
+    const part = (title, later, empty) => html`<section><h2>${today(title)}</h2>${timeline({ from: calendar, now, empty, items: itemsOf(on(events, now, later), dayOf(now, later), hasNames) })}</section>`
+    return html`
+      <header>${screen.isLive ? clock({ now }) : number({ value: day })}<div class="day">${screen.isLive && html`<h1>${today(day)}</h1>`}<p>${today(date.join(' '))}</p></div></header>
+      <div class="days2">${part('Today', 0, events.some(({ start }) => dayOf(start) <= dayOf(now)) ? 'Nothing more today' : 'Nothing planned')}${part('Tomorrow', 1, 'Nothing planned')}</div>
+      ${hasMonth && html`<section class="these"><h2>${date[1]}</h2>${month({ now, startsOn: choices.start })}</section>`}
+      ${late.length > 0 && notice({ isQuiet: true, sign: 'circle-alert', title: `${late.map(({ who }) => who).join(', ')} may be old:`, text: 'the calendar does not answer' })}`
+  },
+})
+</script>
+</html>
