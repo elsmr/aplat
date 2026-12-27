@@ -378,10 +378,7 @@ mod tests {
             }) => look,
             other => panic!("{other:?}"),
         });
-        assert_eq!(
-            looks,
-            [Look::Plain, Look::Plain, Look::Flash, Look::Plain]
-        );
+        assert_eq!(looks, [Look::Plain, Look::Plain, Look::Flash, Look::Plain]);
         assert_eq!(
             FromServer::parse(&[&[9][..], &AREA_BYTES].concat()),
             Ok(FromServer::ReadBack(AREA))
