@@ -1,0 +1,13 @@
+*
+!dashboards
+!devices
+!docker
+!emulator
+!kit
+!manager/dist
+!protocol/src/alone/letters.bin
+!server
+server/dashboards
+server/node_modules
+server/screens.json*
+server/test

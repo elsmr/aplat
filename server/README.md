@@ -6,11 +6,10 @@ Keeps one web page open per screen and sends only what changes, in black and whi
 
 ```sh
 pnpm install
-cp screens.example.json screens.json   # then put your screens in it
 pnpm start
 ```
 
-`screens.json` is not in git, because it holds the keys.
+The first start makes a `screens.json` without screens; `screens.example.json` shows how one looks. It is not in git, because it holds the keys. To run it on a computer that is always on, see [`../docker`](../docker/README.md).
 
 | Setting | What it is |
 |---|---|
@@ -25,7 +24,7 @@ pnpm start
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 | `sensors` | which connections to Home Assistant hear what the screens measure, like `["house"]`. None when you leave it out, see Sensors |
 
-To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer.
+To see all screens and choose what they show, run `npm install` and `npm run build` in `../manager`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
 
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 
@@ -62,6 +61,18 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 `POST /screens/kitchen/flash` cleans the whole page now, like at night. With the text `left` only the left half, to see whether it makes a difference.
 
+## From another computer
+
+Open `http://<this computer>:4180` there and ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
+
+| Command | What it does |
+|---|---|
+| `GET /api/devices` | who came in: `id`, `name`, `kind` (`browser` or `agent`), `since` |
+| `POST /api/devices` | `{ "name": "Claude Code" }` makes a `key` for an agent, which is shown only this once. It opens nothing but `/mcp` |
+| `DELETE /api/devices/<id>` | lets it in no more |
+
+`screens.json.devices` keeps only hashes of the keys. The keys themselves travel over your network unencrypted, and another server on the same computer also gets the cookie of a browser that opens both. So do not put Aplat on the internet.
+
 ## Pages
 
 - A page gets as many pixels as the model of its screen has: 1872 x 1404 on the reTerminal E1003. Everything at least half as bright as white becomes white, the rest black. On a model with more shades each pixel gets the nearest one.
@@ -72,7 +83,9 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
 - A dashboard can say how things are, as a phone does in its corner: `aplat.status.listen(({ since, wifi, apps }) => ...)`. `since` is when the screen connected, `wifi` is `{ bars, name }` with 1 to 4 bars and the name when the screen tells it, or null, and `apps` are those that this dashboard uses: `[{ name, isAway, awaySince, things }]`, with the names of their things on this page. `aplat.clean()` lets the whole screen flash once, against traces, at most every ten seconds.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
-- After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
+- When a screen gets another dashboard, the old picture stays until the new page has drawn its first things. After a save the old page itself goes on until then.
+- **A new version that does not work never takes the place of one that does.** It does not work when it has an error that nobody caught before it is shown (about a second), or when it is still empty (one colour) after ten seconds. Then the last version that drew something stays, also after a restart of the server, with "The new version does not work" at the top of a large screen. `troubles` of the screen and `trouble` of the dashboard say what is wrong with file and line, and so does the log. The new version is tried again as soon as a file changes, also by hand, and every five minutes.
+- An empty page that waits for an app or a thing is not broken: the old page stays until it draws. An error later on is only in the log, unless it leaves the page empty: then the last picture stays and the page opens again. When there is no older version, one with an error is shown all the same if it draws something.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 
 ## Dashboards
@@ -95,19 +108,19 @@ The messages of its screen are a right too. A dashboard asks for them with `"mes
 
 Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. That is the newest version. `http://hall.kitchen.localhost:4180/` is what the screen `hall` shows. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
 
-These commands work only on the computer that runs the server. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
+These commands work on the computer that runs the server, and in a browser that came in with a code. They answer with JSON, and with `{ "problem": "..." }` when something is wrong:
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself. Also `click` and `tooWarm`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, and `trouble` when a screen shows it and it does not work |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
 
-What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
+What you change in the folder yourself is kept as a version of its own at the next save, when the versions are listed or when a screen opens it. A screen opens it after a save, when you choose the dashboard for it again after a problem, and by itself only while the version before does not work.
 
 ### Several dashboards
 
@@ -125,7 +138,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
-- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
 - When someone touches a button, a link or a slider, the screen says there for eight seconds that it did nothing, and that there is no Wi-Fi or no connection to Aplat. `data-fails="Cooking did not start"` gives the words, else they are made of its name: "Cooking did not work". At most 40 letters, without accents, and 24 of these on a page.
 - The left and right button turn these pages, the green one cleans the screen.
 - After a minute small signs stand at the top right: "Updated 16:22" and what is missing. On a page that it kept that is when the page was last right. Touched, they say more.
@@ -139,14 +152,14 @@ Below 20% of the battery every page says so at the top, except one that listens 
 
 ## Let an agent build a page
 
-The server speaks MCP at `http://127.0.0.1:4180/mcp`, only on the computer that runs it. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
+The server speaks MCP at `http://127.0.0.1:4180/mcp`. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. On another computer use the address of the server and a key of its own, see From another computer: `--header "Authorization: Bearer <key>"`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
 
 - The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
 - **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
 - While an agent looks or tries, nothing in your home changes, see Try a dashboard.
 
-**For agents on other computers** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name. A key in a header, like that of an app for messages, would be much less work, but not every agent can send one.
+**For agents that cannot send a key** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name.
 
 ## New versions of a screen
 

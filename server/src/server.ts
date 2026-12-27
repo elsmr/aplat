@@ -28,9 +28,11 @@ import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
 import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import type { Dashboard } from './dashboards/dashboard.ts'
+import { judgeOnce, openGuarded } from './dashboards/guard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
+import { openDoor } from './door.ts'
+import { devicesFileOf, keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
 import { NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -40,6 +42,7 @@ import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
+import type { Judge } from './page.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
@@ -86,6 +89,10 @@ const LOW = 20
 const CLEAN_EVERY = 10_000
 const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
+/** From somebody who is not let in yet. */
+const MOST_FOR_DOOR = 1000
+/** Shorter than a message covers a screen. After that a dashboard could read the code. */
+const CODE_SHOWS = 55_000
 /** Between two looks at what is worth keeping for a screen that is alone, and the first one after something new. */
 const KEEP_EVERY = 10 * MINUTE
 const KEEP_SOON = 5000
@@ -110,9 +117,10 @@ type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
 const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
 
-/** Only a browser on this computer that asked for this computer by name. */
+/** Only a browser on this computer that asked for this computer by name. A proxy here speaks for others, and often says that name. */
 const isLocal = ({ socket, headers }: IncomingMessage, port: number, names = ['127.0.0.1', 'localhost']) =>
-  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(socket.remoteAddress ?? '')
+  headers['x-forwarded-for'] === undefined && headers.forwarded === undefined
+  && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(socket.remoteAddress ?? '')
   && names.map((name) => `${name}:${port}`).includes(headers.host ?? '')
 
 /**
@@ -146,8 +154,10 @@ const readManager = async (address: string) => {
 }
 
 type Page = ReturnType<typeof openPage>
-/** `isAgain` when it takes the place of a page that showed something. */
-type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean) => Page
+type Guarded = ReturnType<typeof openGuarded>
+/** `isAgain` when it takes the place of a page that showed something. `changed` when something else about it is new. Only a dashboard is guarded. */
+type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, changed: () => void) => Omit<Guarded, OnlyGuarded> & Partial<Pick<Guarded, OnlyGuarded>>
+type OnlyGuarded = 'trouble' | 'sign' | 'tryAgain'
 type OpenCover = (screen: Screen, message: string, show: (picture: Picture) => void, say: (text: string) => void) => Page
 type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
@@ -225,11 +235,13 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       const names = new Set<string>()
       const pages = []
       for (const { one, address } of keptOf(lists, PAGES)) {
-        const known = kept.find((other) => other.dashboard === one.dashboard && other.address === address && Date.now() - other.at < KEEP_FOR)
-        const page = known ? known.page : await drawer.page(one, address).catch(({ message }) => say(`"${one.dashboard ?? one.url}" is not kept for when it is alone: ${message}`))
+        const last = kept.find((other) => other.dashboard === one.dashboard && other.address === address)
+        const known = last && Date.now() - last.at < KEEP_FOR ? last : null
+        const drawn = known ? known.page : await drawer.page(one, address).catch(({ message }) => say(`"${one.dashboard ?? one.url}" is not kept for when it is alone, ${last ? 'the page before stays' : 'and there is none before'}: ${message}`))
         if (before !== reloads) return
+        const page = drawn === undefined ? last?.page : drawn
         if (page === undefined) continue
-        if (!known) kept = [...kept.filter((other) => other.dashboard !== one.dashboard || other.address !== address), { dashboard: one.dashboard, address, page, at: Date.now() }].slice(-MOST_KEPT)
+        if (drawn !== undefined && !known) kept = [...kept.filter((other) => other.dashboard !== one.dashboard || other.address !== address), { dashboard: one.dashboard, address, page, at: Date.now() }].slice(-MOST_KEPT)
         if (of !== screen || shown !== round.shown()) return
         const name = page?.name.toString('hex') ?? ''
         if (page && !names.has(name)) pages.push(page)
@@ -316,24 +328,30 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const show = (newest: Picture) => {
     bare = newest
     const dotted = cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
-    picture = isLow() && (cover || !round.page().showsStatus()) ? withLine(screen.panel, dotted, 'Battery low') : dotted
+    const line = isLow() && (cover || !round.page().showsStatus()) ? 'Battery low' : cover ? null : round.page().sign?.()
+    picture = line ? withLine(screen.panel, dotted, line) : dotted
     update()
     lookForMarks()
   }
   const on = (dashboard: string | null): Screen => ({ ...screen, dashboard })
   const allOf = ({ dashboards }: Screen): readonly (string | null)[] => (dashboards.length ? dashboards : [null])
-  const round = openRound<string | null, Page>({ all: allOf(first), shown: first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain), (newest) => {
+  const round = openRound<string | null, ReturnType<Open>>({ all: allOf(first), shown: first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain, () => renew(dashboard)), (newest) => {
     below = newest
     if (!cover) show(newest)
   })
   battery.listen(() => { if (bare) show(bare) })
-  const reload = (dashboard: string | null) => {
+  /** Something about it is new, so what was drawn of it to keep is old. */
+  const renew = (dashboard: string | null) => {
     reloads += 1
-    kept = kept.filter((one) => one.dashboard !== dashboard)
-    round.reload(dashboard)
+    kept = kept.map((one) => (one.dashboard === dashboard ? { ...one, at: 0 } : one))
     if (dashboard === round.shown()) keeper.shows(null)
+    if (bare && dashboard === round.shown()) show(bare)
     lookForMarks()
     keepSoon()
+  }
+  const reload = (dashboard: string | null) => {
+    round.reload(dashboard)
+    renew(dashboard)
   }
   let turnedAt = first.turns && 'every' in first.turns ? Date.now() : 0
   const goTo = (dashboard: string | null, by: Direction = 1, among = round.all()) => {
@@ -344,6 +362,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       keeper.shows(null)
     }
     round.go(dashboard, by, among)
+    if (bare && !cover && round.page().sign?.()) show(bare)
     lookForMarks()
     keepSoon()
   }
@@ -462,7 +481,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -708,7 +727,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       home.stateOf, () => screen()?.clean(),
     )
   }
-  const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!
@@ -721,16 +740,20 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
     }
-  }, isAgain)
+  }, isAgain, undefined, judge)
+  const open: Open = (screen, show, say, isAgain, changed) => (!screen.dashboard ? openLive(screen, show, say, isAgain)
+    : openGuarded({ dashboard: screen.dashboard, screen: screen.id, versions: store, say, changed, open: (judge) => openLive(screen, show, say, isAgain, judge) }))
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
     openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
+  /** With an error that the page of the screen has too, a page is still worth keeping. */
+  const isInTrouble = ({ id, dashboard }: Screen) => !!dashboard && !!all.find((one) => one.id === id)?.state().troubles[dashboard]
   /** What a screen would show, where nothing that the page does has an effect. Messages and the battery would soon be wrong there. */
-  const drawer = openDrawer((screen, address, changed) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
+  const drawer = openDrawer((screen, address, changed, broke) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
     const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
@@ -738,7 +761,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
     return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }) }
-  }))
+  }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, openCover, drawer, aloneOf)
   const real = screens.map(start)
@@ -829,6 +852,20 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const { type, bytes } = await desk.picture(id) ?? { type: TYPES['.svg'], bytes: NO_PICTURE }
     return { code: 200, type, body: bytes }
   }
+  const ownSender = { name: 'Aplat', picture: async () => { throw new Error('There is none.') }, seen: async () => {} }
+  const hideCode = () => desk.withdraw(ownSender, 'code')
+  const door = openDoor({
+    kept: keptIn(devicesFileOf(file)),
+    keep: (all) => keep(devicesFileOf(file), all),
+    tell: (code) => {
+      hideCode()
+      if (!code) return log('server', 'A new browser can open Aplat now')
+      log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`)
+      if (!live.length) return
+      desk.send(ownSender, { title: code, text: 'The code for a new browser. Did you not ask? Then do nothing.', level: 'now', tag: 'code', screens: live.map(({ id }) => id) })
+      setTimeout(hideCode, CODE_SHOWS).unref()
+    },
+  })
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {
@@ -863,13 +900,19 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         const { code, body } = await receive(request)
         return answer(code, 'application/json', JSON.stringify(body))
       }
-      if (isLocal(request, port) && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
+      const guest = isLocal(request, port) ? null : door.who(request.headers) ?? 'stranger'
+      if ((!guest || guest === 'browser') && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
         const { body } = await manage('GET', `/api${request.url}`, '')
         const { title, problem } = body as { title?: string, problem?: string }
         const page = signedInPage(problem ? 'That did not work' : `${title} is connected`, problem ?? 'You can close this page.')
         return answer(problem ? 400 : 200, 'text/html; charset=utf-8', page, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer' })
       }
-      if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (guest === 'stranger' || (guest === 'agent' && request.url !== '/mcp')) {
+        const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
+        const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '' })
+        return answer(code, type, body, more)
+      }
       if (request.url === '/mcp') {
         if (request.method !== 'POST') return answer(405, 'text/plain', 'Send a message with POST.', { allow: 'POST' })
         const { code, body, more } = await answerAgent(request.headers, await text(request))
@@ -879,7 +922,8 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       const shared = await answerShared(sharing, request.method!, request.url!, async () => { if (isTooMuch) throw new Error(`This is too large: at most ${MOST_BYTES / 1_000_000} MB.`); return buffer(request) })
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
       if (request.url?.startsWith('/api/')) {
-        const { code, body } = await manage(request.method!, request.url, request.method === 'POST' ? await text(request) : '')
+        const given = request.method === 'POST' ? await text(request) : ''
+        const { code, body } = await door.manage(request.method!, request.url, given) ?? await manage(request.method!, request.url, given)
         return answer(code, 'application/json', JSON.stringify(body))
       }
       const manager = request.method === 'GET' ? await readManager(request.url!) : null
@@ -914,7 +958,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   server.on('upgrade', (request, socket, head) => {
     socket.on('error', () => {})
     const { origin, host } = request.headers
-    const isPretend = isLocal(request, port) && origin === `http://${host}`
+    const isPretend = (isLocal(request, port) || door.who(request.headers) === 'browser') && origin === `http://${host}`
     if (request.url !== '/screen' || (origin !== undefined && !isPretend)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
     const allowed = origin === undefined ? live : pretended ? [pretended] : []
     sockets.handleUpgrade(request, socket, head, (connection) => meet(connection, allowed))
