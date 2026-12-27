@@ -629,7 +629,7 @@ const run = async () => {
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
   await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
   assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
-    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50 }, 'undefined', 1])
+    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50, isDimmable: true, area: 'Kitchen', floor: { name: 'Ground floor', level: 0 }, members: null }, 'undefined', 1])
   home.set('light.lamp', 'on', { brightness: 255 })
   await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
   const orders = () => home.heard.filter(({ type }) => type === 'call_service')

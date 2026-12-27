@@ -6,7 +6,7 @@
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-/** Brightness per lamp. A lamp that is not named here is left alone, only "Off" is for every lamp. */
+/** Brightness per lamp. A lamp that is not named here is left alone, and so is every lamp on another floor than the ground floor. Only the way to bed goes further. */
 export const MOODS = {
   Cooking: { icon: 'cooking-pot', levels: { 'kitchen.ceiling': 100, 'kitchen.counter': 100, 'dining.table': 40, 'dining.wall': 0, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 0, 'hallway.ceiling': 30 } },
   Dining: { icon: 'utensils', levels: { 'kitchen.ceiling': 0, 'kitchen.counter': 30, 'dining.table': 60, 'dining.wall': 30, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 20, 'hallway.ceiling': 20 } },
@@ -16,6 +16,8 @@ export const MOODS = {
 }
 /** A lamp rounds its brightness, so it is seldom exactly what was asked. */
 const CLOSE = 3
+const FULL = 98
+export const isClose = (a, b) => Math.abs(a - b) <= CLOSE
 const SCENE_STAYS = 6 * HOUR
 
 const SKIES = {
@@ -96,14 +98,14 @@ const readings = {
 
 const roomOf = ([id, named]) => {
   const lights = named.filter(([, { kind }]) => kind === 'light').map(([name, thing]) => (
-    { name, label: labelOf(name, thing), level: thing.level, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince }))
+    { name, label: labelOf(name, thing), level: thing.level >= FULL ? 100 : thing.level, isDimmable: thing.isDimmable !== false, floor: thing.floor ?? null, members: thing.members ?? null, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince }))
   const devices = named.filter(([, { kind }]) => kind !== 'light').map(([name, thing]) => {
     const [sign, text] = readings[thing.kind](thing)
     return { sign, label: labelOf(name, thing), text: thing.isThere ? text : 'Away', oldSince: thing.oldSince }
   })
   const heat = named.map(([, thing]) => thing).find(({ kind, isThere }) => kind === 'climate' && isThere)
   const warmth = heat?.current ?? heat?.target ?? null
-  const on = lights.filter(({ isThere, level }) => isThere && level > 0).length
+  const on = lights.filter((light) => light.isThere && light.level > 0 && !isGroup(light)).length
   return {
     id, name: capital(id), lights, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
     status: [lights.length > 0 && (on ? `${plural(on, 'lamp')} on` : 'Lights off'), warmth !== null && `${warmth}°`].filter(Boolean).join(', '),
@@ -122,14 +124,20 @@ const sceneOf = (things, name) => {
   const key = `mood.${name.toLowerCase()}`
   return things[key]?.kind === 'scene' && canNow(things[key], 'start') ? { key, startedAt: things[key].startedAt } : null
 }
-/** Only moods that light at least one lamp, and "Off". */
-const moodsOf = (things, lamps, now) => {
-  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
-    { name, icon, scene: sceneOf(things, name), levels: Object.fromEntries(lamps.filter((lamp) => lamp.name in levels).map((lamp) => [lamp.name, levels[lamp.name]])) }))
-  const off = { name: 'Off', icon: 'power', scene: null, levels: Object.fromEntries(lamps.map(({ name }) => [name, 0])) }
-  return lamps.length ? [...known.filter(({ scene, levels }) => scene || Object.values(levels).some((level) => level > 0)), off] : []
+/** The lamps on the lowest floor that is not under the ground. All of them in a home that says nothing about floors. */
+const groundOf = (lamps) => {
+  const floors = lamps.flatMap(({ floor }) => floor ?? [])
+  const ground = Math.min(...floors.flatMap(({ level }) => (level >= 0 && level !== null ? level : [])))
+  return floors.length ? lamps.filter(({ floor }) => floor?.level === ground) : lamps
 }
-const hasLevels = (lamps) => ({ levels }) => lamps.every(({ name, level }) => !(name in levels) || (levels[name] === 0 ? level === 0 : Math.abs(level - levels[name]) <= CLOSE))
+/** Only moods that light at least one lamp, and "Off". */
+const moodsOf = (things, all, ground, now) => {
+  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
+    { name, icon, scene: sceneOf(things, name), levels: Object.fromEntries((name === 'Bed' ? all : ground).filter((lamp) => lamp.name in levels).map(({ name: lamp, isDimmable }) => [lamp, levels[lamp] && !isDimmable ? 100 : levels[lamp]])) }))
+  const off = { name: 'Off', icon: 'power', scene: null, levels: Object.fromEntries(ground.map(({ name }) => [name, 0])) }
+  return ground.length ? [...known.filter(({ scene, levels }) => scene || Object.values(levels).some((level) => level > 0)), off] : []
+}
+const hasLevels = (lamps) => ({ levels }) => lamps.every(({ name, level }) => !(name in levels) || (levels[name] === 0 ? level === 0 : isClose(level, levels[name])))
 /** Only the home knows what is in a scene, so the last one that started counts while a lamp is on, but not for ever. */
 const moodNow = (moods, lamps, now) => {
   const levels = moods.find((mood) => !mood.scene && hasLevels(lamps)(mood))
@@ -248,7 +256,8 @@ export const homeOf = (given, now) => {
   const all = Object.values(things)
   const rooms = roomsOf(things)
   const lamps = rooms.flatMap(({ lights }) => lights).filter(({ canChange }) => canChange)
-  const moods = moodsOf(things, lamps, now)
+  const ground = groundOf(lamps)
+  const moods = moodsOf(things, lamps, ground, now)
   const calendars = all.filter(({ kind }) => kind === 'calendar')
   const calendar = calendars.length ? { oldSince: oldest(...calendars.map(({ oldSince }) => oldSince)) } : null
   const events = eventsOf(calendars)
@@ -257,7 +266,7 @@ export const homeOf = (given, now) => {
   const dark = isDark(things, now)
   const part = partOf(now)
   return {
-    part, isDark: dark, rooms, lamps, moods, mood: moodNow(moods, lamps, now),
+    part, isDark: dark, rooms, lamps, ground, moods, mood: moodNow(moods, lamps, now),
     outside: outsideOf(things, now, dark), rain: rainOf(things, now),
     calendar, days: calendar || things.weather?.daily.length ? daysOf(things, events, now) : null,
     /** What is today, the whole day. */
@@ -267,6 +276,23 @@ export const homeOf = (given, now) => {
     next: coming.length ? `${clockOf(coming[0].start)} ${coming[0].title}` : null,
   }
 }
+
+/** In pixels, about 5 mm. The middle of a finger does not come easily to the very end of a line, and moves back a little when it lifts. */
+const END = 44
+/** The level under a finger on a slider, in steps of 5. */
+export const levelAt = (x, { left, width }) => Math.round(Math.min(1, Math.max(0, (x - left - END) / (width - 2 * END))) * 20) * 5
+
+/** A group whose lamps are on the page too would count twice. */
+export const isGroup = ({ members }) => members?.length > 0
+/** What a room or another set of lamps shines with, from those that can be dimmed. The others are always at 100 and would hide the rest. */
+export const levelOfAll = (lamps) => {
+  const on = lamps.filter((lamp) => lamp.level > 0 && !isGroup(lamp))
+  const dimmed = on.filter(({ isDimmable }) => isDimmable)
+  return !on.length ? 0 : !dimmed.length ? 100 : Math.round(dimmed.reduce((sum, { level }) => sum + level, 0) / dimmed.length)
+}
+/** One level for a set of lamps. At 0 all go off and at 100 all go on. In between, one that cannot be dimmed stays as it is, else it would light the room. */
+export const levelsFor = (lamps, level) => Object.fromEntries(lamps
+  .filter((lamp) => level === 0 || (!isGroup(lamp) && (level === 100 || lamp.isDimmable))).map(({ name }) => [name, level]))
 
 /** Puts as many parts together as fit. */
 const fill = (parts, most) => parts.reduce((lines, part) => {
