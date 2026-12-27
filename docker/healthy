@@ -1,0 +1,5 @@
+#!/bin/bash
+exec 3<>/dev/tcp/127.0.0.1/4180
+printf 'GET /api/screens HTTP/1.1\r\nHost: 127.0.0.1:4180\r\nConnection: close\r\n\r\n' >&3
+read -r _ code _ <&3
+[ "$code" = 200 ]

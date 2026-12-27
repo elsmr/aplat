@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
@@ -9,13 +9,11 @@ import { readSettings } from './settings.ts'
 const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.meta.url))
 
 const load = () => {
+  if (!existsSync(file)) writeFileSync(file, `${JSON.stringify({ port: 4180, screens: [] }, null, 2)}\n`, { mode: 0o600 })
   try {
     return readSettings(readFileSync(file, 'utf8'), dirname(file))
   } catch (error) {
-    const isMissing = (error as NodeJS.ErrnoException).code === 'ENOENT'
-    throw new Error(isMissing
-      ? `There is no ${file} yet. Copy screens.example.json to it and put your screens in it.`
-      : `Please correct ${file}. ${(error as Error).message}`)
+    throw new Error(`Please correct ${file}. ${(error as Error).message}`)
   }
 }
 
