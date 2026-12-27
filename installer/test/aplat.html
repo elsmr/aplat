@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- What Aplat does: opens the installer and answers it once. Here with a made-up key, for `npm run dev`. -->
+<meta charset="utf-8">
+<title>A pretend Aplat</title>
+<button>Add a screen</button>
+<script type="module">
+const INSTALLER = new URLSearchParams(location.search).get('installer') ?? `${location.origin}/${location.search}`
+const given = { server: '192.168.1.10:4180', id: 'kitchen', key: '0123456789abcdef'.repeat(4), version: 'dev' }
+
+document.querySelector('button').onclick = () => {
+  const { origin } = new URL(INSTALLER)
+  const page = window.open(INSTALLER)
+  const answer = (event) => {
+    if (event.source !== page || event.origin !== origin || event.data?.aplat !== 'installer') return
+    removeEventListener('message', answer)
+    page.postMessage({ aplat: 'screen', ...given }, origin)
+  }
+  addEventListener('message', answer)
+}
+</script>

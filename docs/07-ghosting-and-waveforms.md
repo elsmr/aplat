@@ -104,7 +104,7 @@ After a day of use the page was grey and its margin, which is never pushed, stil
 | 8 away and 8 back, only for what became white | 400 | dark numbers |
 | 1 away and 1 back, twice, only for what became white | 600 | light numbers |
 
-- **Our refresh made the grey.** It gets worse with each time, and it ran after every change of the clock. The rule now: a small change moves only what changes. A page turn still gets one refresh, and the flash at night takes away what 200 of them leave.
+- **Our refresh made the grey.** It gets worse with each time, and it ran after every change of the clock. The rule now: a change moves only what changes. A page turn too: with a refresh the old page stayed visible, lighter than its surroundings. The flash at night cleans the rest.
 - **Going away for less is worse.** So the reason is not only that 8 pushes back are too few for white. E Ink saw it too: small balanced pushes on white cost more than 3 L* after 24 updates at 45 °C ([US 2016/0133196](https://patents.google.com/patent/US20160133196A1/en)).
 - **One flash is not always enough** after very many refreshes.
 - **Also the chip does it all the way or not at all.** For white that stays white DU does nothing, and GC16 goes all the way to black and back. There is no mode like GL16 in this chip.

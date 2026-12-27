@@ -20,6 +20,9 @@ importers:
       node-ical:
         specifier: 0.27.7
         version: 0.27.7
+      oauth4webapi:
+        specifier: 3.8.9
+        version: 3.8.9
       ws:
         specifier: 8.23.4
         version: 8.23.4
@@ -181,6 +184,9 @@ packages:
     resolution: {integrity: sha512-F7IVw0ba9N1+uuf6LTVbQwAmCkTtxEwEu3FOvB1LbmUbOEwqtQ4UrNofgTPvZ5V7v80Fy9k/CjVs3l/AQwI12g==}
     engines: {node: '>=22'}
 
+  oauth4webapi@3.8.9:
+    resolution: {integrity: sha512-gyn4jpaxyYFm1epl3mwqc1sFShLjT9eq/63JW+Nvk286Lz6FC72pVv/SyhJHxo+sQiHEcjIHs4TtFKX/+Md07A==}
+
   progress@2.0.3:
     resolution: {integrity: sha512-7PiHtLll5LdnKIMw100I+8xJXR5gW2QwWYkT6iJva0bXitZKa/XMrSbdmg3r2Xnaidz9Qumd0VPaMrZlF9V9sA==}
     engines: {node: '>=0.4.0'}
@@ -341,6 +347,8 @@ snapshots:
     dependencies:
       rrule-temporal: 2.3.2
       temporal-polyfill: 1.0.9
+
+  oauth4webapi@3.8.9: {}
 
   progress@2.0.3: {}
 

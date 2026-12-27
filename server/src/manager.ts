@@ -1,10 +1,12 @@
-import { readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
 import { findOut } from './connections/app/find.ts'
-import { doorOf } from './connections/app/web.ts'
+import { openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
+import type { SignedIn } from './connections/app/sign-in.ts'
+import { Refused, doorOf } from './connections/app/web.ts'
 import { readChanges } from './dashboards/dashboard.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
@@ -15,7 +17,7 @@ import { suggestionFor } from './things/allowed.ts'
 import type { connect } from './things/allowed.ts'
 import { rightsOf } from './things/kinds.ts'
 import type { Field, Need, Source } from './things/kinds.ts'
-import { secretIn, tryOut } from './things/things.ts'
+import { replace, secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
 import { readRelease } from './update.ts'
 
@@ -32,18 +34,12 @@ type Parts = {
   own: (next: Owned, changed?: string) => void
 }
 
-/** Whoever reads the file sees the old text or the new one, never a part. A new file needs a `mode`. */
-export const replace = async (file: string, text: string, mode?: number) => {
-  const real = await realpath(file).catch(() => file)
-  await rm(`${real}.new`, { force: true })
-  await writeFile(`${real}.new`, text, { mode: mode ?? (await stat(real)).mode, flush: true })
-  await rename(`${real}.new`, real)
-}
-
 /** What a connection that sends messages has to remember. Secret. */
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
 /** Which keys devices have used, not the keys themselves. */
 export const usedFileOf = (file: string) => `${file}.used-keys`
+/** How dashboards are tried, and what answers of apps look like. */
+export const triesFileOf = (file: string) => `${file}.tries`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 
@@ -62,14 +58,18 @@ const need = (ok: unknown, message: string) => {
 type Values = Readonly<Record<string, unknown>>
 const hasSecret = (fields: readonly Field[]) => fields.some(({ isSecret }) => isSecret)
 
+/** What is in the file of a connection, null without one or when it is gone. */
+const secretOf = ({ access }: Pick<Configured, 'access'>) => {
+  try {
+    return access && secretIn(access)
+  } catch {
+    return null
+  }
+}
 /** What is filled in for a connection, with its secret. Nothing when the file with it is gone, so that it can be filled in again. */
 const valuesOf = ({ source, settings, access }: Configured): Values => {
-  try {
-    const all = Object(access ? secretIn(access) : settings)
-    return Object.fromEntries(source.fields.flatMap(({ name }) => (all[name] === undefined ? [] : [[name, all[name]]])))
-  } catch {
-    return {}
-  }
+  const all = Object(access ? secretOf({ access }) : settings)
+  return Object.fromEntries(source.fields.flatMap(({ name }) => (all[name] === undefined ? [] : [[name, all[name]]])))
 }
 /** An address can have a password in it. */
 const withoutPassword = (address: unknown) => {
@@ -190,7 +190,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (!known) throw new Error(`There is no connection "${name}".`)
     const chosen = things().filter(({ from }) => from === name).map((one) => one.name)
     const { id, title } = apps().find((one) => one.name === name)!
-    return { name, id, title, kind: known.source.kind, ...home.stateOf(name), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
+    const problem = problemOf(secretOf(known))
+    return { name, id, title, kind: known.source.kind, ...home.stateOf(name), ...(problem && { state: 'signed-out', problem }), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
   }
   const connections = () => ({
     connections: [...owned().things.connections.keys()].map(connection),
@@ -225,22 +226,37 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const taken = [...apps().flatMap(({ id, name }) => [id, name]), ...catalog.map(({ id }) => id).filter((id) => id !== app?.id)]
     return [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))!
   }
-  /** Connects an app of the catalog, again when it is connected already, or finds out by itself what is at an address. */
+  const signIns = openSignIns<{ title: string }>()
+  /**
+   * Connects an app of the catalog, again when it is connected already, or finds out by itself what is at an address.
+   * An app that wants a sign-in is saved after it. Until then the answer has only the address where the person signs in.
+   */
   const connectApp = ({ app: id, address, key: given = '', send, fields }: Record<string, unknown>) => connectionsInTurn(async () => {
-    const app = id === undefined ? null : appWith(id)
+    const before = id === undefined ? undefined : apps().find((one) => one.id === id)
+    const old = address === undefined && !given && before ? Object(secretOf(before)) : {}
+    const again = signInOf(old) ? String(old.url) : null
+    const app = id === undefined ? null : appWith(id) ?? (again ? null : undefined)
     if (app === undefined) throw new Error(`The catalog has no app "${id}". Give only its "address".`)
-    const before = app && apps().find((one) => one.id === app.id)
     const known = before?.name
     const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
     if (builtIn && fields !== undefined) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, before ? valuesOf(before) : {}, fields))
     const key = typeof given === 'string' ? given.trim() : given
-    need(app?.connect !== 'sign-in', `${app?.name} wants you to sign in, and that does not work here yet.`)
-    need(!app?.key || key, `Give the "key" too. ${app?.key?.help}`)
-    const url = addressFor(app, address)
+    need(!app?.key || key || app.connect === 'sign-in', `Give the "key" too. ${app?.key?.help}`)
+    const url = again ?? addressFor(app, address)
     if (builtIn) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, {}, Object.fromEntries(builtIn.fields.map(({ name, isSecret }) => [name, isSecret ? key : url]))))
     const door = doorOf({ url, key, send: app?.key?.send ?? send })
-    const found = app ? { kind: app.connect, url, label: app.name } : await findOut(door)
-    return keep(known ?? freeName(app?.id ?? found.label, app), APPS.find(({ kind }) => kind === found.kind)!, { ...door, url: found.url }, { label: found.label, app: app?.id, docs: app?.docs, check: app?.check })
+    const connect = async (signIn?: SignedIn) => {
+      const found = app ? { kind: app.connect === 'sign-in' ? 'mcp' : app.connect, url, label: app.name } : await findOut(doorOf({ ...door, signIn }))
+      return keep(known ?? freeName(app?.id ?? found.label, app), APPS.find(({ kind }) => kind === found.kind)!, { ...door, url: found.url, signIn }, { label: found.label, app: app?.id, docs: app?.docs, check: app?.check })
+    }
+    try {
+      return await connect()
+    } catch (error) {
+      if (!(error instanceof Refused) || !error.wants) throw error
+      const { port } = read(await readFile(file, 'utf8'))
+      const wish = app?.signIn && { ...app.signIn, resource: app.signIn.resource.replace('{address}', new URL(url).origin) }
+      return { signIn: await signIns.start(error.wants, `http://127.0.0.1:${port}/signed-in`, (signIn) => connectionsInTurn(() => connect(signIn)), wish) }
+    }
   })
   const searched = (text: string) => {
     const connected = new Map(apps().map(({ id, name }) => [id, name]))
@@ -329,6 +345,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
+    if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
     const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
