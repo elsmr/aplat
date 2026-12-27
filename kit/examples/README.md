@@ -2,16 +2,20 @@
 
 Each is a whole dashboard: copy its folder. `ask` in `dashboard.json` is what someone said to get it. `server/node_modules/.bin/electron kit/draw.ts` draws them all, and says what is cut off or too small.
 
-Names of things (`sensor.washing_machine_state`, `calendar.noor`) stand at the top of each page and are always different in another home.
+Names of things in a home are `choices`, with made-up ones until someone chose.
+
+**time**, **month** and **frame** (Photo) use nothing, so they are right as soon as a screen is there.
 
 | Example | Uses | How sure |
 |---|---|---|
-| morning | `ha` calendar, states | From the code of worker connect, not tried on a real home |
+| today | `calendar` list_events | From the code of the calendar connection. Not tried with a real calendar |
+| morning | `calendar` list_events | As today |
+| | `ha` states | From the code of worker connect, not tried on a real home |
 | | `open-meteo` request | Asked for real on 26 December 2026, same fields |
 | | `bvg` request `/stops/<id>/departures` | Asked for real at `https://v6.bvg.transport.rest`, same fields. Only Berlin |
 | cook | `norish` | From the code of worker connect. That a step names its minutes is a guess, else it counts five |
 | glance | `ha` states, calendar | As above. That a washing machine says `complete` is a **guess**, it differs by brand |
-| week | `ha` calendar, `norish` | As above. Calendars for birthdays and for who cooks are an idea, not something that is there |
+| week | `calendar` list_events, `norish` | As today and cook. Calendars for birthdays and for who cooks are an idea, not something that is there |
 | energy | `ha` history | As above |
 | | `awattar` request `/v1/marketdata` | Asked for real at `https://api.awattar.de`, same fields. Germany |
 | film | `skoop` list_downloads, get_picture | Asked of a real Skoop with made-up films, same fields. `get_picture` is of Aplat, for every MCP server |
@@ -21,4 +25,4 @@ Names of things (`sensor.washing_machine_state`, `calendar.noor`) stand at the t
 | | `github` search_pull_requests | Name and input from its documentation. The answer is as in GitHub's API: **guess** |
 | | `linear` list_issues | Name and input from its published list. The fields of an answer and the state `started` are a **guess** |
 
-The photos are [Reine, Norway](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten, Norway](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg), both CC0. The posters are drawn for this.
+The photos in `kit/photos` are [Reine, Norway](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten, Norway](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg), both CC0. The posters are drawn for this.

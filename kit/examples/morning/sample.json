@@ -1,11 +1,16 @@
 {
   "at": "2026-12-15T07:58",
+  "calendar": {
+    "list_events": {
+      "events": [
+        {"title": "Swimming, bring a towel", "who": "Noor", "start": "2026-12-15", "end": "2026-12-16", "isAllDay": true, "place": ""},
+        {"title": "School trip, packed lunch", "who": "Sam", "start": "2026-12-15", "end": "2026-12-16", "isAllDay": true, "place": ""},
+        {"title": "Dentist", "who": "You", "start": "2026-12-15T09:10:00+01:00", "end": "2026-12-15T09:40:00+01:00", "isAllDay": false, "place": ""}
+      ],
+      "late": []
+    }
+  },
   "ha": {
-    "calendar": {
-      "calendar.noor": [{"summary":"Swimming","start":"2026-12-15","end":"2026-12-16","description":"Bring a towel"}],
-      "calendar.sam": [{"summary":"School trip","start":"2026-12-15","end":"2026-12-16","description":"Packed lunch"}],
-      "calendar.you": [{"summary":"Dentist","start":"2026-12-15T09:10","end":"2026-12-15T09:40"}]
-    },
     "states sensor.": [
       { "entity_id":"sensor.living_room_temperature","state":"20.6","attributes":{"friendly_name":"Living room"},"last_changed":"2026-12-15T07:12" },
       { "entity_id":"sensor.outside_temperature","state":"4.2","attributes":{"friendly_name":"Outside"},"last_changed":"2026-12-15T07:12" }
