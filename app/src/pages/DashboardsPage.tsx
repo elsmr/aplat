@@ -1,1 +1,41 @@
-export function DashboardsPage() { return null }
+import { Page, Screen, Section, State } from 'aplat-design'
+import { Anchor } from 'etikit/behaviour'
+import { useDashboards, useDrawing, useScreens } from '../api.ts'
+import { drawingOf, noScreen } from '../hardware.ts'
+import { Examples } from '../parts/Examples.tsx'
+import { kept, Lost } from '../parts/Lost.tsx'
+import { Make } from '../parts/Make.tsx'
+import { listOf } from '../words.ts'
+import type { Dashboard, Screen as OneScreen } from '../words.ts'
+
+function One({ dashboard: { id, name, version, problem }, screens }: { dashboard: Dashboard, screens: readonly OneScreen[] }) {
+  const on = screens.filter(({ dashboards }) => dashboards.includes(id))
+  const screen = on[0] ?? screens[0] ?? noScreen
+  const picture = useDrawing(problem ? null : `${version}.${id}`, screen.panel)
+  return (
+    <Anchor href={`/dashboards/${id}`} className="group block rounded-md outline-offset-8 outline-ring focus-visible:outline-3">
+      <Screen bare screen={drawingOf(screen)} picture={picture} alt="" moves={`dashboard-${id}`} within={['100cqw', '12rem']} className="outline-offset-3 outline-foreground group-hover:outline-3" />
+      <span className="mt-3 block font-medium">{name}</span>
+      <span className="block text-muted-foreground">{problem ? 'Does not work' : on.length ? `On ${listOf(on.map((one) => one.name))}` : 'Not on a screen'}</span>
+    </Anchor>
+  )
+}
+
+/** All dashboards of a home, whether a screen shows them or not. */
+export function DashboardsPage() {
+  const [dashboards, screens] = [useDashboards(), useScreens()]
+  const has = Boolean(dashboards.data?.length)
+  return (
+    <Page title="Dashboards" className="gap-10 md:gap-13 md:pt-3.5 md:pb-7 [&>header]:sr-only">
+      <Lost queries={[dashboards]} />
+      <Make title={has ? 'Make a dashboard' : 'Make your first dashboard'} />
+      {(has || dashboards.error) && (
+        <Section title="Yours" className="@container">
+          <State query={kept(dashboards)} what="dashboards">{(all) => <ul className="flex flex-wrap items-end gap-x-9 gap-y-8">{all.map((one) => <li key={one.id} className="w-min"><One dashboard={one} screens={screens.data ?? []} /></li>)}</ul>}</State>
+        </Section>
+      )}
+      <Examples title="Start from an example" />
+      <p className="text-muted-foreground">Did someone send you one? <a href="/shared" className="link">Open the file</a>. You see it with made-up data first.</p>
+    </Page>
+  )
+}

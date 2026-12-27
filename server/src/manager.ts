@@ -83,6 +83,7 @@ const need = (ok: unknown, message: string) => {
 /** "Küche, links" becomes "kuche-links". Empty when nothing is left of it. */
 const idFrom = (text: string) => text.toLowerCase().replaceAll('ß', 'ss').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '')
 
+const LONGEST_ASKED = 300
 type Values = Readonly<Record<string, unknown>>
 const hasSecret = (fields: readonly Field[]) => fields.some(({ isSecret }) => isSecret)
 
@@ -561,8 +562,12 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'POST things/id') return saveThing(id, parse(body))
     if (route === 'DELETE things/id') return removeThing(id)
     if (route === 'POST dashboards/id/back') return goBack(id, parse(body))
-    const { version, files } = method === 'POST' ? parse(body) : {}
-    if (route === 'POST dashboards/id') return saved(id, version, store.save(id, version, readChanges(files)))
+    if (route === 'POST dashboards/id') {
+      const { version, files, keep, asked } = parse(body)
+      const why = keep ? { asked: typeof asked === 'string' ? asked.slice(0, LONGEST_ASKED) : null, keepFor: keepFor(id) } : {}
+      const saving = store.save(id, version, readChanges(files), why)
+      return keep ? saving.then((next) => ({ version: next })) : saved(id, version, saving)
+    }
     return undefined
   }
 

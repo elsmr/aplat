@@ -68,8 +68,8 @@ export const showsOf = (screen: Screen, dashboards: readonly Pick<Dashboard, 'id
 export const shownOn = (screens: readonly Screen[], dashboard: string, version: string | null, newest: string | null) =>
   screens.filter((screen) => screen.dashboard === dashboard && (screen.olderVersion ?? newest) === version).map(({ name }) => name)
 
-/** What someone asked for, and the version that came of it. `version` is null while there is none. */
-export type Turn = { id: string, version: string | null, said: string, at: string | number, by: string | null, reply: string | null, job: Job | null }
+/** What someone asked for, and the version that came of it, or the one before while nothing came yet. `version` is null when there is none at all. */
+export type Turn = { id: string, version: string | null, said: string, at: string | number | null, by: string | null, reply: string | null, job: Job | null }
 const saidOf = ({ asked, text }: Version) => asked ?? (text.startsWith('Changed') ? 'Changed by hand' : text.startsWith('Back') ? 'Back to an older version' : 'Saved')
 /** The oldest first. An agent saves often for one wish, and those are one turn. A `job` that is not over is the last one, with what it saved. */
 export const turnsOf = (versions: readonly Version[], job: Job | null): Turn[] => {
