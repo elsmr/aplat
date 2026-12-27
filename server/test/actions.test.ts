@@ -2,16 +2,17 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
-import { openActions } from '../src/actions/actions.ts'
-import type { News, Offer } from '../src/actions/actions.ts'
+import { MayChange, openActions } from '../src/actions/actions.ts'
+import type { Live, News, Offer } from '../src/actions/actions.ts'
 import { catalog, search, withIds } from '../src/actions/catalog.ts'
 import { openVisit, readSamples, sampleFor } from '../src/actions/visit.ts'
-import type { Grant, Told } from '../src/actions/visit.ts'
+import type { Samples, Told } from '../src/actions/visit.ts'
 import { addressIn, openApi } from '../src/connections/app/api.ts'
 import { openMcp } from '../src/connections/app/mcp.ts'
 import { USUAL_SEND, doorOf } from '../src/connections/app/web.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { norish } from '../src/connections/norish/source.ts'
+import { rehearse } from '../src/rehearse/rehearse.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendApi, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
@@ -25,6 +26,7 @@ const until = async (isTrue: () => unknown, most = 8000) => {
 }
 const door = (url: string, key = MCP_KEY, send = USUAL_SEND) => doorOf({ url, key, send })
 const only = (id: string, offer: Offer | null) => openActions({ connected: () => [{ id, name: id, offer, problem: null }] })
+const live = (actions: Live, samples: Samples) => rehearse(actions, () => null, { way: 'live', samples })
 const washing = async (t: TestContext, ...how: Parameters<typeof pretendMcp>) => {
   const server = await pretendMcp(...how)
   t.after(server.stop)
@@ -36,7 +38,7 @@ test('an MCP server of the old and of the new kind is used, with JSON or as a st
     const { server, actions } = await washing(t, style, { asStream })
     assert.equal(await openMcp(door(server.url)).name(), 'Washing machine')
     const [{ actions: all, problem }] = await actions.list()
-    assert.deepEqual([problem, all.map(({ name, changes }) => [name, changes])], [null, [['get_washing', false], ['start_washing', true], ['get_note', true], ['leak', false], ['get_photo', false], ['fail', false]]])
+    assert.deepEqual([problem, all.map(({ name, changes }) => [name, changes])], [null, [['get_washing', false], ['start_washing', true], ['get_note', true], ['leak', false], ['get_photo', false], ['list_photos', false], ['fail', false], ['get_picture', false]]])
     assert.deepEqual(all[0], { name: 'get_washing', what: 'How long the washing still takes', input: { type: 'object' }, changes: false })
     assert.deepEqual([await actions.call('washing', 'get_washing', {}), await actions.call('washing', 'start_washing', { left: 5 }), await actions.call('washing', 'get_washing', {})], [{ left: 40 }, { left: 5 }, { left: 5 }])
     assert.equal(await actions.call('washing', 'get_photo', {}), 'data:image/png;base64,AAEC')
@@ -64,7 +66,7 @@ test('pages share one answer, hear only what is new, and a change is seen at onc
   await until(() => heard.every(({ length }) => length))
   await Promise.all([actions.call('washing', 'get_washing', { b: 2, a: 1 }), actions.call('washing', 'get_washing', { a: 1, b: 2 })])
   assert.equal(server.calls('get_washing'), 1)
-  assert.deepEqual([heard[0][0].answer, heard[0][0].problem, heard[0][0].isConnected], [{ left: 40 }, null, true])
+  assert.deepEqual([heard[0][0].answer, heard[0][0].problem, heard[0][0].isAsked], [{ left: 40 }, null, true])
   first()
   await actions.call('washing', 'start_washing', { left: 7 })
   await until(() => heard[1].length === 2, 2000)
@@ -75,7 +77,7 @@ test('pages share one answer, hear only what is new, and a change is seen at onc
   second()
 })
 
-test('many at once wait for each other, and pretending hears changes too', async () => {
+test('many at once wait for each other, and who may only look hears changes too', async () => {
   let [busy, most, value] = [0, 0, 1]
   const watching = new Set<() => void>()
   const what = (name: string, changes: boolean) => ({ name, what: '', input: {}, changes })
@@ -100,7 +102,7 @@ test('many at once wait for each other, and pretending hears changes too', async
   assert.equal(most, 1)
   assert.equal((await Promise.allSettled(Array.from({ length: 201 }, (_, i) => actions.call('app', 'change', i)))).filter(({ status }) => status === 'rejected').length, 1)
   const heard: unknown[] = []
-  const end = actions.follow('app', 'live', {}, { pretend: true }, ({ answer }) => heard.push(answer))
+  const end = actions.looking.follow('app', 'live', {}, {}, ({ answer }) => heard.push(answer))
   await until(() => heard.length === 1)
   value = 2
   for (const tell of watching) tell()
@@ -109,27 +111,22 @@ test('many at once wait for each other, and pretending hears changes too', async
   assert.deepEqual([heard, watching.size], [[1, 2], 0])
 })
 
-test('what changes something is not followed, and only pretended when asked so', async (t) => {
+test('what changes something is not followed, and not done by who may only look', async (t) => {
   const { server, actions } = await washing(t)
   const heard: News[] = []
   t.after(actions.follow('washing', 'start_washing', {}, {}, (news) => heard.push(news)))
   await until(() => heard.length)
   assert.match(heard[0].problem!, /changes something, so a page cannot follow it/)
-  assert.equal(await actions.call('washing', 'start_washing', {}, { pretend: true }), null)
-  assert.equal(await actions.call('washing', 'get_note', {}, { pretend: true }), null)
+  for (const action of ['start_washing', 'get_note']) await assert.rejects(actions.looking.call('washing', action, {}), MayChange)
   assert.deepEqual([server.machine.starts, server.machine.note], [0, null])
   assert.equal(await actions.call('washing', 'get_note', {}), 'a note')
 })
 
 test('a page uses only what it lists, and gets examples while the app is not there', async (t) => {
   const { server, actions } = await washing(t)
-  const visit = (more: Partial<Grant> = {}) => {
-    const told: [number, Told][] = []
-    const one = openVisit({ uses: { washing: ['get_washing', 'start_washing', 'get_note'], norish: ['list_groceries'] }, samples: { at: '2026-12-26T09:00:00Z', washing: { get_washing: { left: 1 } } }, actions, pretend: false, onlySamples: false, ...more }, (...what) => told.push(what))
-    t.after(one.close)
-    return { ...one, told }
-  }
-  const page = visit()
+  const told: [number, Told][] = []
+  const page = openVisit({ uses: { washing: ['get_washing', 'start_washing', 'get_note'], norish: ['list_groceries'] }, actions: live(actions, { washing: { get_washing: { left: 1 } } }) }, (...what) => told.push(what))
+  t.after(page.close)
   page.follow(1, 'washing', 'get_washing', {}, 5)
   for (const [i, wrong] of [['washing', 'get_photo'], ['toString', 'x'], ['ha', 'states'], ['washing', null]].entries()) {
     page.follow(i + 2, wrong[0], wrong[1], {}, 5)
@@ -138,26 +135,11 @@ test('a page uses only what it lists, and gets examples while the app is not the
   page.follow(9, 'norish', 'list_groceries', {}, 5)
   assert.equal(page.isWhole(), false)
   await until(page.isWhole)
-  const of = (number: number) => page.told.find(([one]) => one === number)![1]
+  const of = (number: number) => told.find(([one]) => one === number)![1]
   assert.deepEqual([of(1).answer, of(1).isSample], [{ left: 40 }, false])
   for (const number of [2, 3, 4, 5]) assert.match(of(number).problem!, /may not use .* in "uses" in dashboard.json/)
   assert.deepEqual(of(9), { answer: null, problem: '"norish" is not connected.', at: null, isSample: false })
   assert.equal(server.calls('get_photo'), 0)
-
-  const pretending = visit({ pretend: true })
-  assert.deepEqual([await pretending.call('washing', 'start_washing', {}), await pretending.call('washing', 'get_washing', {})], [null, { left: 40 }])
-  pretending.follow(1, 'washing', 'get_note', {}, 5)
-  await until(() => pretending.told.length)
-  assert.match(pretending.told[0][1].problem!, /may change something, so it is not asked now/)
-  assert.deepEqual([server.machine.starts, server.machine.note], [0, null])
-
-  const count = server.heard.length
-  const example = visit({ onlySamples: true })
-  example.follow(1, 'washing', 'get_washing', {}, 5)
-  example.follow(2, 'washing', 'get_note', {}, 5)
-  assert.deepEqual(example.told[0], [1, { answer: { left: 1 }, problem: null, at: '2026-12-26T09:00:00Z', isSample: true }])
-  assert.match(example.told[1][1].problem!, /no example answer/)
-  assert.equal(server.heard.length, count)
 })
 
 test('an app that is connected later takes the place of the examples', async (t) => {
@@ -166,7 +148,7 @@ test('an app that is connected later takes the place of the examples', async (t)
   const actions = openActions({ connected: () => (offer ? [{ id: 'washing', name: 'Washing', offer, problem: null }] : []), others: () => [{ id: 'washing', name: 'Washing', actions: [] }] })
   assert.deepEqual(await actions.list(), [{ id: 'washing', name: 'Washing', isConnected: false, actions: [], problem: null }])
   const told: Told[] = []
-  const page = openVisit({ uses: { washing: ['get_washing'] }, samples: { washing: { get_washing: { left: 1 } } }, actions, pretend: false, onlySamples: false }, (_, one) => told.push(one))
+  const page = openVisit({ uses: { washing: ['get_washing'] }, actions: live(actions, { washing: { get_washing: { left: 1 } } }) }, (_, one) => told.push(one))
   t.after(page.close)
   page.follow(1, 'washing', 'get_washing', {}, 300)
   await until(() => told.length)
@@ -195,7 +177,7 @@ test('a plain API answers with JSON, words or a picture, and only GET changes no
   const server = await pretendApi()
   t.after(server.stop)
   const actions = only('app', openApi(door(server.url, 'a-long-key', 'X-Api-Key: {key}'), null))
-  const request = (input: object, how = {}) => actions.call('app', 'request', input, how)
+  const request = (input: object) => actions.call('app', 'request', input)
   assert.deepEqual(await request({ path: '/echo', query: { day: 1 } }), { method: 'GET', query: { day: '1' }, body: null, key: '(key)' })
   assert.equal(server.heard[0].key, 'a-long-key')
   assert.equal(Object(await request({ method: 'post', path: '/echo', body: { a: 1 } })).body.a, 1)
@@ -204,7 +186,7 @@ test('a plain API answers with JSON, words or a picture, and only GET changes no
   await assert.rejects(request({ path: '/away' }), /another address/)
   await assert.rejects(request({ path: '/echo', method: 'TRACE' }), /"method" must be/)
   const count = server.heard.length
-  assert.equal(await request({ method: 'DELETE', path: '/echo' }, { pretend: true }), null)
+  await assert.rejects(actions.looking.call('app', 'request', { method: 'DELETE', path: '/echo' }), MayChange)
   assert.equal(server.heard.length, count)
   await openApi(door(server.url, 'k y'.replace(' ', '&'), '?appid={key}'), null).call('request', { path: '/words', query: { appid: 'mine' } })
   assert.equal(server.heard.at(-1)!.key, 'k&y')

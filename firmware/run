@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: ./run <test> [seconds]
 # BOOTLOADER=bootloader.bin ./run screen: with the bootloader that can go back, see docs/08.
+# IMAGE=../installer/public/firmware/1.2.0.bin ./run screen: installs nothing, but makes the one file that the installer writes by cable.
 # SIGN=../server/screens.json.firmware ./run screen: installs nothing, but signs it for an update over Wi-Fi.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -31,6 +32,12 @@ if grep -nE "$halves" "$code" || [ ! -s "$code" ]; then
   exit 1
 fi
 elf=target/xtensa-esp32s3-none-elf/release/$test
+if [ -n "${IMAGE:-}" ]; then
+  espflash save-image --chip esp32s3 --flash-size 32mb --merge --skip-padding --bootloader bootloader.bin \
+    --partition-table partitions.csv "$elf" "$IMAGE" >/dev/null
+  echo "image for the cable, version $APLAT_VERSION: $IMAGE"
+  [ -n "${SIGN:-}" ] || exit 0
+fi
 if [ -n "${SIGN:-}" ]; then
   if [ "${APLAT_PLAN:-}" = pass ] && [[ $SIGN != target/* ]]; then
     echo "NOT SIGNED: a program that passes without Wi-Fi would lock a screen out, so it only goes to target/"

@@ -4,11 +4,13 @@ import type { Source } from '../things/kinds.ts'
 /** An app that we know how to connect. `address` has "{address}" where the owner has a server at home, else it is always the same. */
 export type App = {
   id: string, name: string, what: string, isPopular: boolean
-  /** The `kind` of the connection. With "sign-in" it cannot be connected yet. */
+  /** The `kind` of the connection. "sign-in" is an MCP server where the person signs in, or gives a key when there is a `key`. */
   connect: 'home-assistant' | 'norish' | 'mcp' | 'api' | 'sign-in'
   address: string
   /** `send` says how the app wants it. Null when it needs none. */
   key: { label: string, help: string, send?: string } | null
+  /** What to ask for at the sign-in, when what the app says by itself is too much, or not enough for its pictures. */
+  signIn?: { resource: string, scope: string }
   /** A path that only answers well with the right key. */
   check?: string
   docs: string

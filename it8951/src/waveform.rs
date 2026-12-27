@@ -55,7 +55,8 @@ pub fn plain(Pushes { full, .. }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push 
 
 /// Waveform rule for black and white that also moves pixels that stay the same, against traces.
 ///
-/// Those go a part of the way to the other color and back.
+/// Those go a part of the way to the other color and back. Only for now and then: 50 times in a row
+/// cannot be seen, 200 times make white darker.
 pub fn refresh(Pushes { full, away }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
     let (full, away) = (usize::from(full), usize::from(away));
     move |old, new, scan| {

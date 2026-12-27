@@ -3,6 +3,7 @@ import { Connection, ERR_INVALID_AUTH, createLongLivedTokenAuth } from 'home-ass
 import type { ConnectionOptions } from 'home-assistant-js-websocket'
 import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './data.ts'
 import type { HomeData } from './data.ts'
+import { placesIn } from './list.ts'
 
 type Stop = () => Promise<void>
 /** Asks until it works, for as long as a connection lives. */
@@ -19,7 +20,7 @@ export const accessOf = (secret: unknown): Access => {
 const SECOND = 1000
 const MOST_FOR_ANSWER = 10 * SECOND
 const BETWEEN_PINGS = 30 * SECOND
-/** The days of a calendar are fixed when we ask, so we ask again every hour. */
+/** The days of a calendar are fixed when we ask, and nothing tells when a lamp gets another area, so we ask both again every hour. */
 const HOUR = 3600 * SECOND
 const DAYS = 8
 const DAY = 24 * HOUR
@@ -133,6 +134,14 @@ export const followHome = (access: Access, first: readonly string[], show: (data
     }
   }
 
+  /** Without them a home is whole too, so nothing waits for them. */
+  const askPlaces = async (connection: Connection, signal: AbortSignal) => {
+    while (!signal.aborted) {
+      await inTime(placesIn(connection)).then((places) => { if (!signal.aborted) learn({ places }) }, (error) => { if (!signal.aborted) say(`No areas: ${reasonOf(error)}`) })
+      await wait(HOUR, null, { signal }).catch(() => {})
+    }
+  }
+
   /** The old answer is followed until there is a new one, so that a home that refuses never leaves a page without news. */
   const followCalendar = async (connection: Connection, signal: AbortSignal, id: string) => {
     let stopBefore: Stop = async () => {}
@@ -172,6 +181,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
     connection.addEventListener('disconnected', () => fail(new Error('connection lost')))
     /** The lists of a thing that is not wanted any more still arrive until the connection ends. No page sees them. */
     const withLists = new Set<string>()
+    let isPlaced = false
     const follow = async (before: Promise<Stop>) => {
       const stopBefore = await before
       const ids = wanted
@@ -182,6 +192,10 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       }
       const stop = await inTime(followEntities(connection, ids, fail))
       stopBefore().catch(() => {})
+      if (!isPlaced && ids.some((id) => id.startsWith('light.'))) {
+        isPlaced = true
+        askPlaces(connection, signal)
+      }
       for (const id of ids.filter((one) => !withLists.has(one))) {
         withLists.add(id)
         if (id.startsWith('weather.')) followForecasts(connection, signal, id)

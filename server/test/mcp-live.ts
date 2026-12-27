@@ -81,7 +81,7 @@ const run = async () => {
   assert.equal((await fetch(`http://127.0.0.1:${port}/api/connections`, { method: 'POST', body: JSON.stringify({ address: machine.url, key: MCP_KEY }) })).status, 200)
   const { id } = JSON.parse((await use('connections')).text.split('\n')[0])
   assert.match((await use('try_action', { connection: id, action: 'get_washing' })).text, /"left":40/)
-  assert.match((await use('try_action', { connection: id, action: 'start_washing' })).text, /only pretended/)
+  assert.match((await use('try_action', { connection: id, action: 'start_washing' })).text, /Only pretended/)
   await use('write_dashboard', { dashboard: 'washing', files: {
     'dashboard.json': JSON.stringify({ name: 'Washing', uses: { [id]: ['get_washing', 'start_washing', 'fail'] } }),
     'sample.json': JSON.stringify({ [id]: { get_washing: { left: 0 } } }),
@@ -97,8 +97,19 @@ const run = async () => {
   assert.ok(isBlack(washing) && washing.text.includes('No water') && washing.text.includes('may not use "leak"') && washing.text.includes('no example answer for "fail"'), washing.text)
   assert.ok(!isBlack(await use('look', { dashboard: 'washing', answers: { [id]: { get_washing: { left: 0 } } } })))
   assert.equal(machine.machine.starts, 0)
-  await machine.stop()
+  assert.ok(washing.text.includes('"action":"start_washing"'), washing.text)
+  const asked = machine.heard.filter(({ method }) => method === 'tools/call').length
+  const madeUp = await use('look', { dashboard: 'washing', way: 'made-up' })
+  assert.ok(!isBlack(madeUp) && madeUp.text.includes(`made up: ${id} get_washing`), madeUp.text)
+  assert.match((await use('look', { dashboard: 'washing', state: 'away' })).text, /does not answer/)
+  assert.deepEqual([machine.heard.filter(({ method }) => method === 'tools/call').length, machine.machine.starts], [asked, 0])
   console.log('ok: a look has real answers or those that the agent gives, and changes nothing')
+
+  await use('show', { dashboard: 'washing', screen: 'hall' })
+  for (let i = 0; i < 100 && !machine.machine.starts; i++) await wait(50)
+  assert.equal(machine.machine.starts, 1)
+  await machine.stop()
+  console.log('ok: a real screen is live')
 
   for (const screen of ['hall', 'bed']) await use('show', { dashboard: 'good', screen })
   await isShown('12:30')

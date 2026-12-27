@@ -284,7 +284,7 @@ pub const fn is_aligned(area: Area) -> bool {
 }
 
 /// The panel is mounted so that its columns run from right to left.
-pub(crate) fn mirrored(area: Area) -> Area {
+pub fn mirrored(area: Area) -> Area {
     Area {
         x: WIDTH - area.x - area.width,
         ..area
@@ -295,7 +295,7 @@ pub(crate) fn mirrored(area: Area) -> Area {
 /// * `width` - of a row, a multiple of 16
 ///
 /// Returns the words that `load_bits` takes for the mirrored area.
-pub(crate) fn mirrored_bits(rows: &[u8], width: u16) -> impl Iterator<Item = u16> {
+pub fn mirrored_bits(rows: &[u8], width: u16) -> impl Iterator<Item = u16> {
     rows.chunks_exact(usize::from(width) / 8)
         .flat_map(|row| row.rchunks_exact(2))
         .map(|pair| u16::from_be_bytes([pair[1], pair[0]]))

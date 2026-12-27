@@ -14,18 +14,22 @@ type Entry = { entity_id: string, area_id: string | null, device_id: string | nu
 
 const kindOf = (id: string) => id.split('.')[0]
 
-/** Where every thing is, by the id of the entity. An area that it has itself goes before that of its device. */
+/** Where every thing is, by the id of the entity. An area that it has itself goes before that of its device. An old Home Assistant has no floors. */
 export const placesIn = async (connection: Connection) => {
   const ask = <T>(type: string) => connection.sendMessagePromise<T>({ type })
-  const [areas, devices, entries] = await Promise.all([
-    ask<{ area_id: string, name: string }[]>('config/area_registry/list'),
+  const [floors, areas, devices, entries] = await Promise.all([
+    ask<{ floor_id: string, name: string, level: number | null }[]>('config/floor_registry/list').catch(() => []),
+    ask<{ area_id: string, name: string, floor_id?: string | null }[]>('config/area_registry/list'),
     ask<{ id: string, area_id: string | null }[]>('config/device_registry/list'),
     ask<Entry[]>('config/entity_registry/list'),
   ])
-  const areaNames = new Map(areas.map(({ area_id, name }) => [area_id, name]))
+  const floorOf = new Map(floors.map(({ floor_id, name, level }) => [floor_id, { name, level }]))
+  const areaOf = new Map(areas.map(({ area_id, name, floor_id }) => [area_id, { name, floor: floorOf.get(floor_id ?? '') ?? null }]))
   const areaOfDevice = new Map(devices.map(({ id, area_id }) => [id, area_id]))
-  return new Map(entries.map(({ entity_id, area_id, device_id, hidden_by }) =>
-    [entity_id, { area: areaNames.get(area_id ?? areaOfDevice.get(device_id ?? '') ?? '') ?? '', isHidden: Boolean(hidden_by) }]))
+  return new Map(entries.map(({ entity_id, area_id, device_id, hidden_by }) => {
+    const { name: area = '', floor = null } = areaOf.get(area_id ?? areaOfDevice.get(device_id ?? '') ?? '') ?? {}
+    return [entity_id, { area, floor, isHidden: Boolean(hidden_by) }]
+  }))
 }
 
 const listHome = async (access: Access): Promise<Thing[]> => {
