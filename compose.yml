@@ -1,0 +1,21 @@
+name: aplat
+services:
+  aplat:
+    image: aplat
+    build: .
+    ports: ["4180:4180"]
+    volumes: ["data:/data"]
+    environment:
+      TZ: Europe/Berlin
+    restart: unless-stopped
+    # Throws old lines away. Docker keeps all of them otherwise.
+    logging: {driver: local}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+      # Lets Chromium lock up each page in a sandbox of its own. All else is what Docker allows anyway.
+      - seccomp=docker/seccomp.json
+volumes:
+  data:

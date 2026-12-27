@@ -39,7 +39,7 @@ const goBack = (event: PopStateEvent) => {
 const follow = (event: MouseEvent) => {
   const link = event.target instanceof Element && event.target.closest('a')
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  if (link.origin !== location.origin || link.target || link.hash || link.hasAttribute('download') || link.pathname.startsWith('/shared') || link.pathname.startsWith('/pretend')) return
+  if (link.origin !== location.origin || link.target || link.hash || link.hasAttribute('download') || link.pathname.startsWith('/shared/files') || link.pathname.startsWith('/pretend')) return
   event.preventDefault()
   event.stopPropagation()
   go(link.pathname + link.search)

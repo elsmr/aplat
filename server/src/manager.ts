@@ -49,7 +49,7 @@ type Parts = {
   /** The address of the installer that this server has itself, null when it was not built. */
   ownInstaller: () => Promise<string | null>
   near: () => { address: string, strangers: readonly string[] }
-  /** A short address that a browser can open for this screen, for a few minutes. */
+  /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
   rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose'>
@@ -62,6 +62,8 @@ export const keptFileOf = (file: string, name: string) => `${file}.${name}.messa
 export const usedFileOf = (file: string) => `${file}.used-keys`
 /** How dashboards are tried, and what answers of apps look like. */
 export const triesFileOf = (file: string) => `${file}.tries`
+/** Who may open Aplat from elsewhere: only the hash of each key. */
+export const devicesFileOf = (file: string) => `${file}.devices`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 /** What a screen has to know before it connects, for the cable. With the password of the Wi-Fi, so it has to go afterwards. */
@@ -527,7 +529,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'POST screens') return add(parse(body))
     if (route === 'POST screens/id') return changeAll(id, parse(body))
     if (route === 'DELETE screens/id') return removeOne(id)
-    if (route === 'POST screens/id/invite') return { address: invite(stateOf(id).id) }
+    if (route === 'POST screens/id/invite') return { path: invite(stateOf(id).id) }
     if (route === 'POST screens/id/installer') return forInstaller(id)
     if (route === 'POST screens/id/cable') return prepareCable(id, parse(body))
     if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware }))

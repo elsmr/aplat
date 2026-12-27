@@ -12,6 +12,7 @@ const light = (level, more) => thing('light', { level, isOn: level > 0, ...more 
 const calendar = (...events) => thing('calendar', { events: events.map(([title, start, end = start]) => ({ title, start, end, place: '' })) })
 const hour = (at, precipitation, condition = 'cloudy') => ({ datetime: local(at), condition, precipitation, temperature: 4, templow: null })
 const weather = (more) => thing('weather', { state: 'cloudy', temperature: 3.6, unit: '°C', daily: [], hourly: [], ...more })
+const scene = (startedAt = null) => thing('scene', { startedAt: startedAt && local(startedAt) })
 const dinner = (day, title, more) => ({ day, moment: 'dinner', title, people: 2, recipe: null, picture: null, ...more })
 
 test('nothing connected gives nothing but a greeting', () => {
@@ -29,7 +30,7 @@ test('something of another kind under a name with one place is left out', () => 
 test('every need is optional, and the page asks for no more than it uses', () => {
   assert.ok(Object.values(needs).every(({ optional }) => optional))
   assert.ok(Object.keys(needs).every((name) => /^[a-z0-9][a-z0-9.-]{0,39}$/.test(name)))
-  for (const { levels } of Object.values(MOODS)) for (const name of Object.keys(levels)) assert.equal(needs[name]?.kind, 'light', name)
+  for (const name of Object.keys(MOODS)) assert.deepEqual(needs[`mood.${name.toLowerCase()}`], { kind: 'scene', can: ['start'], optional: true })
 })
 
 test('rooms come from the names, and lose their own name in the labels', () => {
@@ -44,25 +45,24 @@ test('rooms come from the names, and lose their own name in the labels', () => {
 test('a lamp that is gone is shown and cannot be changed, one of an app that is away can be tried', () => {
   const { rooms, lamps, moods } = homeOf({ 'kitchen.ceiling': light(50, { oldSince: local('2026-12-24T14:20') }), 'kitchen.counter': light(0, { isThere: false }) }, now)
   assert.equal(rooms[0].rows.length, 2)
-  assert.deepEqual([lamps.map(({ name }) => name), moods.map(({ name }) => name)], [['kitchen.ceiling'], ['Cooking', 'Off']])
+  assert.deepEqual([lamps.map(({ name }) => name), moods.map(({ name }) => name)], [['kitchen.ceiling'], ['Off']])
 })
 
-test('only moods that light something, and the one that is on', () => {
-  const things = { 'dining.table': light(41), 'bedroom.ceiling': light(0) }
-  assert.deepEqual(homeOf(things, now).moods.map(({ name }) => name), ['Cooking', 'Dining', 'Off'])
-  assert.equal(homeOf(things, now).mood, 'Cooking')
+test('only moods with a scene, and Off when no lamp is on', () => {
+  const things = { 'dining.table': light(41), 'mood.dining': scene(), 'mood.tv': light(1) }
+  assert.deepEqual(homeOf(things, now).moods.map(({ name }) => name), ['Dining', 'Off'])
+  assert.equal(homeOf(things, now).mood, null)
   assert.equal(homeOf({ ...things, 'dining.table': light(0) }, now).mood, 'Off')
-  assert.equal(homeOf({ ...things, 'dining.table': light(80) }, now).mood, null)
-  assert.deepEqual(homeOf({ 'bedroom.ceiling': light(0) }, now).moods.map(({ name }) => name), ['Off'])
+  assert.deepEqual(homeOf({ 'mood.dining': scene() }, now).moods, [])
 })
 
-test('a mood and Off are for the ground floor, and for all lamps of a home without floors', () => {
+test('Off is for the ground floor, and for all lamps of a home without floors', () => {
   const floor = (level) => ({ floor: { name: '', level } })
   const things = { 'dining.table': light(41, floor(0)), 'living.sofa': light(9), 'kitchen.counter': light(9, floor(-1)), 'bedroom.bedside': light(30, floor(1)) }
-  const levelsOf = (given, name) => Object.keys(homeOf(given, now).moods.find((one) => one.name === name)?.levels ?? {})
-  assert.deepEqual([levelsOf(things, 'Off'), levelsOf(things, 'Cooking')], [['dining.table'], ['dining.table']])
+  const offOf = (given) => homeOf(given, now).moods.find(({ name }) => name === 'Off').levels
+  assert.deepEqual(offOf(things), { 'dining.table': 0 })
   assert.deepEqual(homeOf(things, now).lamps.length, 4)
-  assert.deepEqual(levelsOf({ 'dining.table': light(1), 'bedroom.bedside': light(1) }, 'Off'), ['dining.table', 'bedroom.bedside'])
+  assert.deepEqual(offOf({ 'dining.table': light(1), 'bedroom.bedside': light(1) }), { 'dining.table': 0, 'bedroom.bedside': 0 })
   assert.deepEqual(homeOf({ 'dining.table': light(1, floor(null)) }, now).moods, [])
   assert.equal(homeOf({ ...things, 'dining.table': light(0, floor(0)) }, now).mood, 'Off')
 })
@@ -193,6 +193,14 @@ test('energy in the units of the page, and nothing for what is not a number', ()
   assert.deepEqual(energy.periods.map(({ name, lines }) => [name, ...lines]), [['Today', '6.4 kWh used']])
 })
 
+test('what is in use follows from the meter and the sun, and from its own sensor without a meter', () => {
+  const watt = (state, oldSince = null) => thing('sensor', { state, unit: 'W', oldSince })
+  const use = (more) => homeOf({ 'energy.sun.now': watt(800), 'energy.use.now': watt(50), ...more }, now).energy.use
+  assert.deepEqual([use({}), use({ 'energy.grid.in': watt(300) }), use({ 'energy.grid.in': watt(0), 'energy.grid.out': watt(500) }), use({ 'energy.grid.in': watt(0), 'energy.grid.out': watt(900) })], [50, 1100, 300, 0])
+  assert.equal(use({ 'energy.grid.in': watt(300), 'energy.grid.out': watt(null) }), null)
+  assert.equal(homeOf({ 'energy.grid.in': watt(300, '2026-12-24T10:00:00.000Z') }, now).energy.oldSince, '2026-12-24T10:00:00.000Z')
+})
+
 test('steps of a recipe fit on the screen', () => {
   assert.deepEqual(stepsOf(['Fry the onion. Low heat, 8-10 minutes.']), [{ title: 'Fry the onion', text: 'Low heat, 8-10 minutes.', minutes: 8 }])
   const long = stepsOf([`${'Stir it well and wait. '.repeat(20)}${'word '.repeat(100)}`])
@@ -204,16 +212,15 @@ test('what this page may not change has no control', () => {
   assert.deepEqual([rooms[0].rows[0].canChange, lamps, moods, groceries.canChange], [false, [], [], false])
 })
 
-test('from nine in the evening Bed takes the place of Cooking: stairs and bedroom on, the rest off, the bathroom as it is', () => {
-  const things = Object.fromEntries(['kitchen.ceiling', 'dining.table', 'bathroom.mirror', 'stairs.ceiling', 'bedroom.bedside'].map((name) => [name, light(0)]))
-  const at = (clock) => homeOf(things, new Date(`2026-12-24T${clock}`)).moods
-  assert.deepEqual(['20:59', '21:00', '04:59', '05:00'].map((clock) => at(clock)[at(clock).length - 2].name), ['Dining', 'Bed', 'Bed', 'Dining'])
-  assert.ok(!at('23:00').some(({ name }) => name === 'Cooking'))
-  assert.deepEqual(at('23:00').find(({ name }) => name === 'Bed').levels, { 'kitchen.ceiling': 0, 'dining.table': 0, 'stairs.ceiling': 30, 'bedroom.bedside': 40 })
+test('from nine in the evening Bed takes the place of Cooking, and is on while a lamp upstairs is', () => {
+  const at = (clock, more) => homeOf({ 'dining.table': light(0, { floor: { name: '', level: 0 } }), 'bedroom.bedside': light(40, { floor: { name: '', level: 1 } }), 'mood.cooking': scene(), 'mood.bed': scene('2026-12-24T22:00'), ...more }, new Date(`2026-12-24T${clock}`))
+  assert.deepEqual(['20:59', '21:00', '04:59', '05:00'].map((clock) => at(clock).moods[0].name), ['Cooking', 'Bed', 'Bed', 'Cooking'])
+  assert.equal(at('22:10').mood, 'Bed')
+  assert.equal(at('22:10', { 'bedroom.bedside': light(0) }).mood, 'Off')
+  assert.equal(at('22:10', { 'mood.dining': scene('2026-12-24T22:05') }).mood, 'Off')
 })
 
-test('a scene of the home goes before our levels, and the last one that started is on while a lamp is', () => {
-  const scene = (startedAt) => thing('scene', { startedAt: startedAt && local(startedAt) })
+test('the last scene that started is on while a lamp is', () => {
   const things = { 'living.sofa': light(77), 'mood.cooking': scene('2026-12-24T14:00'), 'mood.dining': scene('2026-12-24T14:30'), 'mood.tv': scene(null) }
   const { moods, mood, rooms } = homeOf(things, now)
   assert.deepEqual(moods.map(({ name, scene }) => [name, scene?.key]), [['Cooking', 'mood.cooking'], ['Dining', 'mood.dining'], ['TV', 'mood.tv'], ['Off', undefined]])

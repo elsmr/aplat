@@ -14,6 +14,8 @@ export type Need = { name: string, kind: string, can: string[], problem: string 
 export type Dashboard = {
   id: string, name: string, about: string, uses: Uses, version: string | null, way: string
   choices: Record<string, unknown>, needs: Need[], messages: { can: string[], problem: string | null }, problem: string | null
+  /** Why a screen stays with the version before, that works. */
+  trouble?: string | null
 }
 export type Example = { id: string, name: string, about: string, uses: Uses, ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }

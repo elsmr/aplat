@@ -196,7 +196,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   const manage = openManager({
     file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
     put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
-    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), invite: (id: string) => `http://192.168.0.5:4180/${id}`,
+    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), invite: (id: string) => `/${id}`,
   } as unknown as Parameters<typeof openManager>[0])
   const post = async (path: string, body = {}, method = 'POST') => {
     const answer = await manage(method, `/api/${path}`, JSON.stringify(body))

@@ -10,6 +10,13 @@ const Steps = ({ children }: { children: readonly React.ReactNode[] }) => (
 )
 const Address = ({ children }: { children: string }) => <b className="font-medium break-all select-all">{children}</b>
 
+/** Where screens reach Aplat: as this browser does, unless it is on the same computer. */
+const useAddress = () => {
+  const near = useNear().data?.address
+  const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
+  return { address: isHere ? near : location.host, isHere }
+}
+
 type Given = { server: string, id: string, key: string, version: string }
 /** The installer asks its opener once for what the screen has to know. The key goes only to that window and only to its exact origin. */
 const answerOnce = (page: Window, origin: string, given: Given) => {
@@ -28,7 +35,9 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
   const stop = useRef(() => {})
   const [isOpen, setOpen] = useState(false)
   useEffect(() => () => stop.current(), [])
-  const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
+  const { address, isHere } = useAddress()
+  const [server, setServer] = useState<string>()
+  const reached = server ?? address ?? ''
   const canCable = 'serial' in navigator || 'usb' in navigator
   if (error) return <Alert tone="danger" title={error.message} />
   if (!data) return null
@@ -38,7 +47,7 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
     stop.current()
     const page = window.open(installer)
     if (!page) throw new Error('Your browser did not open the page. Allow this address to open windows, then try again.')
-    stop.current = answerOnce(page, new URL(installer).origin, given)
+    stop.current = answerOnce(page, new URL(installer).origin, { ...given, server: reached.trim().replace(/^https?:\/\//, '') })
     setOpen(true)
   }
   return (
@@ -46,8 +55,9 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
       <Steps>{[
         'Connect the screen to this computer with a USB cable, and switch it on.',
         <>Open the installer and follow it there. It puts Aplat on {name} in the place of the software that is on it now, and takes over the Wi-Fi if the screen knows one.</>,
-        <>Come back here. {name} shows up by itself, and looks for Aplat at <Address>{given.server}</Address>.</>,
+        `Come back here. ${name} shows up by itself.`,
       ]}</Steps>
+      <label className="flex flex-col gap-1 text-xs text-muted-foreground">{name} looks for Aplat at<input value={reached} onChange={(event) => setServer(event.target.value)} className="h-(--control-h) w-58 rounded-lg border bg-surface px-3 text-base text-foreground outline-ring" /></label>
       {!canCable && <Alert title="This browser cannot use a USB cable" body="Open this page in Chrome or Edge." />}
       {!isHere && installer.includes('.localhost') && <Alert title="This works only on the computer that runs Aplat" body="Open this page there, with the screen on its cable." />}
       <Button label={isOpen ? 'Open the installer again' : 'Open the installer'} intent="primary" onClick={open} className="self-start" />
@@ -58,11 +68,12 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
 function Trmnl({ screen }: { screen: Screen }) {
   const change = useChange()
   const near = useNear().data
+  const { address } = useAddress()
   return (
     <>
       <Steps>{[
         'Let the TRMNL ask for its Wi-Fi, as when it was new. It opens a Wi-Fi of its own. Connect your phone to that.',
-        <>Choose your Wi-Fi there, and as its server enter <Address>{`http://${near?.address ?? '…'}`}</Address></>,
+        <>Choose your Wi-Fi there, and as its server enter <Address>{`http://${address ?? '…'}`}</Address></>,
         'It asks here for its key. Say then that it is yours.',
       ]}</Steps>
       {near?.strangers.map((mac) => (
@@ -75,14 +86,15 @@ function Trmnl({ screen }: { screen: Screen }) {
 /** The short address works for ten minutes after someone last looked at it here. */
 const RENEW = 4 * 60_000
 function ByAddress({ screen: { id }, isBrowser }: { screen: Screen, isBrowser: boolean }) {
-  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<{ address: string }>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always' })
-  if (!data) return null
-  const address = data.address.replace(/^http:\/\//, '')
+  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<{ path: string }>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always' })
+  const { address } = useAddress()
+  if (!data || !address) return null
+  const short = address + data.path
   return (
     <>
       {isBrowser
-        ? <><p>Open this address in the browser of the screen:</p><p className="font-heading text-2xl break-all select-all">{address}</p><p className="max-w-[62ch] text-muted-foreground">It works while this page is open. After that the screen gets a new picture every 15 minutes by itself, as long as its browser stays open.</p></>
-        : <><p className="max-w-[62ch]">Let its own software load the picture from this address, again and again. The first answer leads to the address that stays:</p><p className="font-heading text-2xl break-all select-all">{address}</p></>}
+        ? <><p>Open this address in the browser of the screen:</p><p className="font-heading text-2xl break-all select-all">{short}</p><p className="max-w-[62ch] text-muted-foreground">It works while this page is open. After that the screen gets a new picture every 15 minutes by itself, as long as its browser stays open.</p></>
+        : <><p className="max-w-[62ch]">Let its own software load the picture from this address, again and again. The first answer leads to the address that stays:</p><p className="font-heading text-2xl break-all select-all">{short}</p></>}
     </>
   )
 }

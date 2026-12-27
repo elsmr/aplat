@@ -429,8 +429,8 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
     return { kinds, session, pictures: pictures.map((data) => [data[0], ...[5, 7, 9, 11].map((at) => data.readUInt16LE(at)), data[13]]) }
   }
   assert.deepEqual((await back(0, [])).kinds, [1, 3], 'nothing is drawn before the screen says what is there')
-  // A minute that passes before the screen has the clock is one more picture.
-  while (new Date().getSeconds() > 40) await wait(1000)
+  // A minute that passes before the screen has the clock is one more picture, also one that just passed and is not drawn yet.
+  while (new Date().getSeconds() > 40 || new Date().getSeconds() < 3) await wait(500)
   const { session, pictures } = await back(0, [glass(1)], 16_000)
   assert.deepEqual(pictures.map(([kind]) => kind), [...Array(11).fill(4), 11])
   const isOf = (place: number) => pages.get(place)!.name.equals(createHash('sha256').update(pages.get(place)!.bytes).digest().subarray(0, 8))

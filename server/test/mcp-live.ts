@@ -123,10 +123,10 @@ const run = async () => {
   const before = asks()
   const taken = await use('take_over', { file: shared.text.match(/is in (.*\.aplat)/)![1] })
   assert.ok(!isBlack(taken) && taken.text.includes('Can change in'), taken.text)
-  assert.deepEqual([asks(), (await fetch(`http://127.0.0.1:${port}/shared/washing`)).status], [before, 400])
+  assert.deepEqual([asks(), (await api('shared/washing')).status], [before, 400])
   const waits = taken.text.match(/shared-[0-9a-f]+/)![0]
-  assert.match(await (await fetch(`http://127.0.0.1:${port}/shared/${waits}`)).text(), /If you say yes/)
-  const { mark } = await (await api(`shared/${waits}`)).json()
+  const { mark, isNew } = await (await api(`shared/${waits}`)).json()
+  assert.equal(isNew, true)
   assert.deepEqual([(await api(`shared/${waits}`, { name: 'theirs' })).status, (await api(`shared/${waits}`, { name: 'theirs', mark })).status], [400, 200])
   assert.equal(await starts(), 0)
   await use('show', { dashboard: 'theirs', screen: 'hall' })
@@ -135,7 +135,7 @@ const run = async () => {
   await api('dashboards/theirs', { version: yes, files: { 'dashboard.json': JSON.stringify({ name: 'Theirs', uses: { [id]: ['get_washing', 'start_washing', 'get_note'] } }), 'index.html': `<body><script>aplat.call('${id}', 'get_note', {}).catch(({ message }) => { document.body.textContent = message })</script>` } })
   await isShown('may not use "get_note"')
   assert.equal(machine.machine.note, null)
-  assert.match(await (await fetch(`http://127.0.0.1:${port}/shared/theirs`)).text(), /asks for more than before/)
+  assert.equal((await (await api('shared/theirs')).json()).isNew, false)
   await machine.stop()
 
   const house = await pretendHome()

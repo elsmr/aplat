@@ -1,0 +1,66 @@
+# Aplat in a container
+
+For a computer that is always on: a NAS, a small PC, a Raspberry Pi with 64 bits. It needs Docker with Compose, 1.2 GB of disk, and 350 MB of memory for one screen or 600 MB for five.
+
+Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has started it on an Intel computer. No NAS and no Raspberry Pi was tried either.
+
+## Start
+
+There is no published image yet, so you build it from this folder's parent:
+
+```sh
+(cd app && npm install && npm run build)
+(cd installer && npm install && npm run build)
+docker compose up -d --build
+```
+
+Set `TZ` in `compose.yml` to your time zone first, or clocks are wrong.
+
+Open `http://<that computer>:4180`. Aplat asks for a code: it is on your screens for a minute, and in `docker compose logs`. After that this browser can come in. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
+
+## What is where
+
+All that is yours is in the volume `data`: settings, keys, dashboards with their versions, and who may come in. The rest of the container can be thrown away.
+
+| | |
+|---|---|
+| Another address | When Aplat tells screens a wrong address, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
+| Update | `git pull`, build the app again, `docker compose up -d --build`. The volume stays |
+| Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
+| Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |
+| Is it well? | `docker compose ps` says `healthy`. Docker starts it again after a crash, but not when it is only `unhealthy` |
+| Another port | change only the first number in `ports` |
+| A folder of your own | write `./data:/data` in the place of `data:/data`, and give that folder to user 1000 first: `mkdir data && sudo chown 1000 data` |
+
+## From the Mac to the container
+
+Stop the server on the Mac first, so that a screen never has two. In its folder `server`:
+
+```sh
+tar --no-mac-metadata -cf aplat.tar screens.json* dashboards
+```
+
+Add the files that `access` in `screens.json` names, when they have other names. Then put the copy back as above, and build with `docker compose up -d --build`. Before that, look at two things in `screens.json`: `port` has to be 4180, and an address with `127.0.0.1` or `localhost` now means the container itself.
+
+The screen keeps the address of the Mac until you write a new one to it with the [installer](../installer/README.md).
+
+## The sandbox
+
+Agents write the pages, so Chromium locks each one up. It needs three things that Docker forbids: `clone` and `unshare` for a new user namespace, and `chroot`. `seccomp.json` is Docker's own list with those three. The container has no other rights, cannot get more, does not run as root and cannot write to its own disk.
+
+- `failed to load seccomp profile`: `docker/seccomp.json` is not next to `compose.yml`. Some web pages for Docker cannot load such a file. There, `seccomp=unconfined` also keeps the sandbox of Chromium on, but takes away Docker's list around it.
+- `The SUID sandbox helper binary was found, but is not configured correctly`: the computer does not allow user namespaces, or the list above is missing. **Do not add `--no-sandbox`:** then a bad page gets much closer to your keys.
+
+## Finding each other
+
+A screen calls the server, so the published port is enough. The server does not call screens and does not announce itself.
+
+Apps that want you to sign in send your browser back to `127.0.0.1`. That only works on the computer of the server. From elsewhere, first run `ssh -L 4180:127.0.0.1:4180 <that computer>` and open `http://127.0.0.1:4180`.
+
+## Home Assistant
+
+Not built. An app there is the same image and also needs:
+
+- a `config.yaml` with `arch: [aarch64, amd64]`, `ports: {4180/tcp: 4180}`, `init: false` and a `watchdog` address. Its `/data` stays by itself, but belongs to root, so the image has to give it to our user at the start.
+- for its sign-in (`ingress`): our pages under a longer address than `/`, and trust in who Home Assistant says is there.
+- Home Assistant switches Docker's list off for all its apps, so the sandbox should work without `seccomp.json`. Nobody tried.

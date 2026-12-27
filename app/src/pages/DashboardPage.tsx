@@ -137,7 +137,7 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
   <Page title="Dashboard"><State query={{ ...query, data: undefined, ...(query.data ? { error: new Error(`There is no such ${what}.`), isPending: false } : {}) }} what={what}>{() => null}</State></Page>
 
 function Known({ dashboard }: { dashboard: Dashboard }) {
-  const { id, name, uses, problem, way } = dashboard
+  const { id, name, uses, problem, trouble, way } = dashboard
   const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
   const [change, askFor] = [useChange(), useAskFor()]
   const job = work.data?.jobs.findLast((one) => one.dashboard === id && !one.isOver) ?? null
@@ -150,6 +150,7 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
   return (
     <>
       <Lost queries={[versions]} />
+      {!problem && trouble && <Alert tone="warning" title={trouble} body="Your screens go on with the version before." />}
       {problem && <Alert tone="danger" title="No screen can show the newest version" body={`${problem} Go back to an older one.`} />}
       <OneDashboard
         name={name} moves={`dashboard-${id}`} turns={turns} screens={screens} uses={uses} firstWay={way}
