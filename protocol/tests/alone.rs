@@ -100,7 +100,14 @@ fn a_page_of_the_server_goes_on_without_it() {
         changes_at: 0,
         minutes_after: 60,
     };
-    alone.hear(FromServer::Time { now: NOW, zone }, at(NOW));
+    alone.hear(
+        FromServer::Time {
+            now: NOW,
+            ms: 0,
+            zone,
+        },
+        at(NOW),
+    );
     let keep = FromServer::Keep {
         place: 1,
         name: Sha256::digest(PAGE)[..8].try_into().unwrap(),

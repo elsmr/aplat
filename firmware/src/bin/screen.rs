@@ -9,8 +9,8 @@ use core::{
 };
 
 use e1003::{
-    alone::{Keeper, Left},
-    board::{self, Board, COMMAND_CLOCK, Controls, Result, Thermometer, bus, still_alive},
+    alone::{Keeper, Left, Time},
+    board::{self, Board, COMMAND_CLOCK, Clock, Controls, Result, Thermometer, bus, still_alive},
     charger::{self, Meter},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
@@ -81,6 +81,7 @@ static IS_CHANGING: AtomicBool = AtomicBool::new(true);
 static EVENTS: Events = Events::new();
 static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
+static TIME: Time = Time::new();
 static LEFT: Left = Mutex::new(Cell::new(Level::Fine));
 static IS_EMPTY: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// The panel has no voltage any more.
@@ -165,7 +166,8 @@ async fn main(spawner: Spawner) -> ! {
     if meter.is_some() || !has_battery {
         spawner.spawn(watch_battery(meter).expect("started once"));
     }
-    let mut keeper = Keeper::new(frames, radio.clock, &EVENTS, &FINGERS, &LEFT);
+    let mut keeper = Keeper::new(frames, &radio.clock, &TIME, &EVENTS, &FINGERS, &LEFT);
+    spawner.spawn(watch_clock(radio.clock).expect("started once"));
     let work = async {
         match settings {
             Ok(settings) => {
@@ -220,6 +222,7 @@ async fn stay_connected(
             fingers: &FINGERS,
             copied: &COPIED,
             updates: &updates,
+            time: &TIME,
         }
         .run(buffers, async || {
             failures = 0;
@@ -401,8 +404,18 @@ async fn watch_temperature(thermometer: Thermometer) {
         Timer::after(TEMPERATURE_EVERY).await;
         thermometer.ask();
         Timer::after_millis(Thermometer::TAKES_MS.into()).await;
-        NEWS.send(News::Temperature(thermometer.answer())).await;
+        let celsius = thermometer.answer();
+        TIME.set_celsius(celsius);
+        NEWS.send(News::Temperature(celsius)).await;
     }
+}
+
+#[embassy_executor::task]
+async fn watch_clock(clock: Clock) {
+    TIME.follow(clock, |told| {
+        report(told);
+    })
+    .await
 }
 
 /// * `meter` - missing if there is no battery

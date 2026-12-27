@@ -43,8 +43,8 @@ const LOG_BAUD: u32 = 460_800;
 /// Longer than the screen may take to answer and than any single update.
 const PATIENCE: Duration = Duration::from_secs(5);
 const CLOCK: u8 = 0x51;
-/// After two registers to control it.
-const CLOCK_SECONDS: u8 = 2;
+/// In its first register. The clock stands still while this is set.
+const CLOCK_STOP: u8 = 0x20;
 const THERMOMETER: u8 = 0x44;
 /// With the highest precision.
 const MEASURE: u8 = 0xFD;
@@ -196,18 +196,27 @@ impl Board {
 impl Clock {
     /// Returns nothing if the time is not sure.
     pub fn read(&self) -> Option<Moment> {
-        let mut registers = [0; 7];
+        let mut registers = [0; 9];
         let mut bus = self.0.borrow_mut();
-        bus.write_read(CLOCK, &[CLOCK_SECONDS], &mut registers)
-            .ok()?;
-        from_chip(registers)
+        bus.write_read(CLOCK, &[0], &mut registers).ok()?;
+        let [control, _, time @ ..] = registers;
+        from_chip(time).filter(|_| control & CLOCK_STOP == 0)
     }
 
-    /// Sets it, and lets it run without alarms.
-    pub fn set(&self, moment: Moment) {
-        let mut bytes = [0; 10];
+    /// Sets it without alarms, and holds it there until `let_go`.
+    pub fn hold(&self, moment: Moment) {
+        let mut bytes = [0, CLOCK_STOP, 0, 0, 0, 0, 0, 0, 0, 0];
         bytes[3..].copy_from_slice(&to_chip(moment));
-        if self.0.borrow_mut().write(CLOCK, &bytes).is_err() {
+        self.write(&bytes);
+    }
+
+    /// Lets it run on. See `Ticking::start` for when.
+    pub fn let_go(&self) {
+        self.write(&[0, 0]);
+    }
+
+    fn write(&self, bytes: &[u8]) {
+        if self.0.borrow_mut().write(CLOCK, bytes).is_err() {
             log::warn!("the clock chip does not answer");
         }
     }

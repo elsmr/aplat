@@ -206,6 +206,11 @@ impl Part {
         }
     }
 
+    /// Whether it draws this text on the same places as the server drew the last one.
+    pub fn is_as_long_as(&self, text: &str) -> bool {
+        text.len() == self.signs.len()
+    }
+
     /// Returns after how many seconds it shows something else, if it ever does.
     pub fn changes_in(&self, now: Moment) -> Option<u32> {
         let left = self.moment.saturating_sub(now);
@@ -232,11 +237,32 @@ impl Part {
         bits: &mut [u8],
     ) -> Option<(Area, u32)> {
         let (ground, next) = strip(source, at, room, bits)?;
+        self.write(source, next, text, ground, room, bits)?;
+        Some((ground, next))
+    }
+
+    /// Writes the text on a picture of any place, as far as it belongs there.
+    ///
+    /// * `at` - `Part::at`, or a later piece before the first sign
+    pub fn write(
+        &self,
+        source: &mut impl Source,
+        mut at: u32,
+        text: &str,
+        ground: Area,
+        room: &mut Room,
+        bits: &mut [u8],
+    ) -> Option<()> {
         let first = self.signs.len().checked_sub(text.len())?;
-        if text.is_empty() {
-            return Some((ground, next));
+        let place_of = |&(x, y): &(u16, u16)| Area {
+            x,
+            y,
+            width: self.width,
+            height: self.height,
+        };
+        if text.is_empty() || !self.signs.iter().any(|at| place_of(at).overlaps(ground)) {
+            return Some(());
         }
-        let mut at = next;
         while let Some(Head { size, kind, next }) =
             head(source, at).filter(|head| head.kind != PART)
         {
@@ -276,7 +302,7 @@ impl Part {
             }
             at = next;
         }
-        Some((ground, next))
+        Some(())
     }
 }
 

@@ -3,9 +3,12 @@
 
 use core::{cell::Cell, pin::pin};
 
-use embassy_futures::select::{Either4, select4};
-use embassy_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
-use embassy_time::{Duration, Instant, Timer};
+use embassy_futures::select::{Either, Either4, select, select4};
+use embassy_sync::{
+    blocking_mutex::{Mutex, raw::CriticalSectionRawMutex},
+    signal::Signal,
+};
+use embassy_time::{Duration, Instant, Timer, with_timeout};
 use esp_bootloader_esp_idf::partitions::{
     DataPartitionSubType, PARTITION_TABLE_MAX_LEN, PartitionEntry, PartitionType,
     read_partition_table,
@@ -14,7 +17,7 @@ use esp_hal::{flash::Flash as Chip, peripherals::FLASH};
 use log::{info, warn};
 use protocol::{
     FromServer, Level, ToServer,
-    alone::{Action, Alone, Flash, Glass, Moment, Now, Order as Next, SECTOR, Shelf},
+    alone::{Action, Alone, Flash, Glass, Moment, Now, Order as Next, SECTOR, Shelf, Ticking},
 };
 use static_cell::StaticCell;
 
@@ -24,11 +27,100 @@ use crate::{
     session::{Event, Events, Fingers, Frames},
 };
 
+/// Between looks at how well the clock chip counts.
+const LOOK_AT_CLOCK: Duration = Duration::from_secs(3600);
+/// Between looks for the moment at which the clock chip turns to another second.
+const LOOK_FOR_TURN: Duration = Duration::from_millis(5);
+const LONGEST_SECOND: Duration = Duration::from_millis(1100);
+
+/// The time that the screen shows. The clock chip leads: the ESP32 only counts on between two looks
+/// at it, and the server only sets it when it is wrong.
+pub struct Time {
+    ticking: Mutex<CriticalSectionRawMutex, Ticking>,
+    /// Next to the clock chip.
+    celsius: Mutex<CriticalSectionRawMutex, Option<f32>>,
+    is_wrong: Signal<CriticalSectionRawMutex, ()>,
+}
+
+impl Time {
+    pub const fn new() -> Self {
+        Self {
+            ticking: Mutex::new(Ticking::UNSURE),
+            celsius: Mutex::new(None),
+            is_wrong: Signal::new(),
+        }
+    }
+
+    pub fn set_celsius(&self, celsius: Option<f32>) {
+        self.celsius.lock(|before| *before = celsius);
+    }
+
+    /// Returns what the server has to know about it, if there is a time.
+    pub fn tell(&self) -> Option<ToServer<'static>> {
+        let celsius = self.celsius.lock(|celsius| *celsius);
+        self.get().tell(celsius, Instant::now().as_millis())
+    }
+
+    /// Follows the chip and sets it when it is wrong.
+    ///
+    /// * `report` - gets what the server has to know about it, now and then
+    pub async fn follow(&self, chip: Clock, report: impl Fn(ToServer<'static>)) -> ! {
+        loop {
+            let look = async {
+                let turn = with_timeout(LONGEST_SECOND, next_turn(&chip)).await;
+                if let Ok(Some((turned, moment))) = turn {
+                    self.ticking
+                        .lock(|ticking| ticking.turn(moment, turned.as_millis()));
+                }
+                if let Some(told) = self.tell() {
+                    info!("{told:?}");
+                    report(told);
+                }
+                Timer::after(LOOK_AT_CLOCK).await;
+            };
+            if let Either::First(()) = select(self.is_wrong.wait(), look).await {
+                self.set(&chip).await;
+            }
+        }
+    }
+
+    async fn set(&self, chip: &Clock) {
+        if let Some((moment, at)) = self.get().start(Instant::now().as_millis()) {
+            chip.hold(moment);
+            Timer::at(Instant::from_millis(at)).await;
+            chip.let_go();
+        }
+    }
+
+    fn get(&self) -> Ticking {
+        self.ticking.lock(|ticking| *ticking)
+    }
+}
+
+impl Default for Time {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Waits until the chip turns to another second. Returns when that was, and to which.
+async fn next_turn(chip: &Clock) -> Option<(Instant, Moment)> {
+    let before = chip.read()?;
+    loop {
+        Timer::after(LOOK_FOR_TURN).await;
+        let now = Instant::now();
+        let moment = chip.read()?;
+        if moment != before {
+            return Some((now, moment));
+        }
+    }
+}
+
 /// How much is left of the battery.
 pub type Left = Mutex<CriticalSectionRawMutex, Cell<Level>>;
 
 /// The partition for pages.
-struct Pages {
+pub(crate) struct Pages {
     flash: FLASH<'static>,
     place: PartitionEntry,
 }
@@ -78,10 +170,8 @@ impl Flash for Pages {
 /// Has the way to the display, and draws by itself for as long as `until` runs.
 pub struct Keeper {
     pub frames: Frames,
-    alone: &'static mut Alone<Pages>,
-    chip: Clock,
-    /// A moment that was sure, and when that was.
-    set: Option<(Instant, Moment)>,
+    pub(crate) alone: &'static mut Alone<Pages>,
+    time: &'static Time,
     events: &'static Events,
     fingers: &'static Fingers,
     left: &'static Left,
@@ -90,7 +180,8 @@ pub struct Keeper {
 impl Keeper {
     pub fn new(
         frames: Frames,
-        chip: Clock,
+        chip: &Clock,
+        time: &'static Time,
         events: &'static Events,
         fingers: &'static Fingers,
         left: &'static Left,
@@ -104,11 +195,12 @@ impl Keeper {
             "kept pages: {:?}, looked for {took} ms, time {moment:?}",
             alone.glass()
         );
+        time.ticking
+            .lock(|ticking| *ticking = Ticking::from(moment, Instant::now().as_millis()));
         Self {
             frames,
             alone,
-            chip,
-            set: moment.map(|moment| (Instant::now(), moment)),
+            time,
             events,
             fingers,
             left,
@@ -137,12 +229,8 @@ impl Keeper {
         self.alone.session(last)
     }
 
-    pub fn glass(&self) -> Glass {
-        self.alone.glass()
-    }
-
-    pub fn server_draws(&mut self) {
-        self.alone.server_draws();
+    pub fn meet(&mut self) -> Glass {
+        self.alone.meet()
     }
 
     pub fn lose(&mut self) {
@@ -151,9 +239,11 @@ impl Keeper {
 
     /// Returns the answer to a message about going on alone, if it needs one.
     pub fn hear(&mut self, message: FromServer<'_>) -> Option<ToServer<'static>> {
-        if let FromServer::Time { now, .. } = message {
-            self.chip.set(now);
-            self.set = Some((Instant::now(), now));
+        if let FromServer::Time { now, ms, .. } = message {
+            let up = Instant::now().as_millis();
+            if self.time.ticking.lock(|ticking| ticking.hear(now, ms, up)) {
+                self.time.is_wrong.signal(());
+            }
         }
         let answer = self.alone.hear(message, self.now());
         match answer {
@@ -168,7 +258,7 @@ impl Keeper {
     pub async fn draw(&mut self) {
         loop {
             let mut frame = self.frames.send().await;
-            let now = now(self.set, self.left);
+            let now = now_at(Instant::now(), self.time, self.left);
             let Some(Next { action, area }) = self.alone.next(now, &mut frame.bits) else {
                 return;
             };
@@ -184,23 +274,22 @@ impl Keeper {
     }
 
     fn now(&self) -> Now {
-        now(self.set, self.left)
+        now_at(Instant::now(), self.time, self.left)
     }
 
     /// Returns when the next second begins that changes something.
-    fn next_look(&self) -> Instant {
-        let since = self.set.map_or(Instant::MIN, |(since, _)| since);
-        let now = self.now();
-        let seconds = since.elapsed().as_secs() + u64::from(self.alone.rest(now));
-        since + Duration::from_secs(seconds)
+    pub fn next_look(&self) -> Instant {
+        let up = Instant::now();
+        let over = self.time.get().now(up.as_millis()).map_or(0, |(_, ms)| ms);
+        let rest = self.alone.rest(now_at(up, self.time, self.left));
+        up + Duration::from_secs(rest.into()) - Duration::from_millis(over.into())
     }
 }
 
-fn now(set: Option<(Instant, Moment)>, left: &Left) -> Now {
-    let up = Instant::now();
+fn now_at(up: Instant, time: &Time, left: &Left) -> Now {
     Now {
         battery: left.lock(|level| level.get()),
         up: up.as_secs(),
-        moment: set.map(|(since, moment)| moment + (up - since).as_secs() as u32),
+        moment: time.get().now(up.as_millis()).map(|(moment, _)| moment),
     }
 }

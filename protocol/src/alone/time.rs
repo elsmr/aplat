@@ -1,3 +1,5 @@
+use crate::ToServer;
+
 /// Seconds since 1970 in UTC.
 pub type Moment = u32;
 
@@ -63,6 +65,79 @@ impl Zone {
             changes_at: u32::from_le_bytes([c, d, e, f]),
             minutes_after: i16::from_le_bytes([g, h]),
         }
+    }
+}
+
+/// The clock chip only tells whole seconds, so this remembers when it turned to one of them, and
+/// counts on from there. `up` is always in milliseconds since the start.
+#[derive(Clone, Copy, Debug)]
+pub struct Ticking {
+    turned: Option<(u64, Moment)>,
+    /// Missing if that was before the start.
+    set: Option<u64>,
+}
+
+impl Ticking {
+    pub const UNSURE: Self = Self {
+        turned: None,
+        set: None,
+    };
+    /// Half a second, like a person who sets a clock by hand.
+    const MOST_OFF_MS: u64 = 500;
+    /// So long after it was let go, the PCF8563 counts its first second.
+    /// <https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf>, chapter 8.10
+    const FIRST_SECOND_MS: u64 = 508;
+
+    /// Begins with a time that is right to the second.
+    pub fn from(moment: Option<Moment>, up: u64) -> Self {
+        Self {
+            turned: moment.map(|moment| (up, moment)),
+            set: None,
+        }
+    }
+
+    /// Returns the second that it is, and how many milliseconds of it are over.
+    pub fn now(&self, up: u64) -> Option<(Moment, u16)> {
+        let (turned, moment) = self.turned?;
+        let since = up.saturating_sub(turned);
+        Some((moment + (since / 1000) as u32, (since % 1000) as u16))
+    }
+
+    /// Notes that the chip turned to a second. A chip that nobody trusts does not count.
+    pub fn turn(&mut self, moment: Moment, up: u64) {
+        self.turned = self.turned.map(|_| (up, moment));
+    }
+
+    /// Hears the right time. Returns whether the chip has to be set to it, see `start`.
+    pub fn hear(&mut self, moment: Moment, ms: u16, up: u64) -> bool {
+        let since_1970 = |(moment, ms): (Moment, u16)| u64::from(moment) * 1000 + u64::from(ms);
+        let is_right = self.now(up).is_some_and(|ours| {
+            since_1970(ours).abs_diff(since_1970((moment, ms))) <= Self::MOST_OFF_MS
+        });
+        if !is_right {
+            self.turned = Some((up.saturating_sub(ms.into()), moment));
+            self.set = Some(up);
+        }
+        !is_right
+    }
+
+    /// Returns the second to set the chip to, and when to let it go so that it turns in time.
+    pub fn start(&self, up: u64) -> Option<(Moment, u64)> {
+        let (moment, ms) = self.now(up + Self::FIRST_SECOND_MS)?;
+        Some((moment, up + 1000 - u64::from(ms)))
+    }
+
+    /// Returns what the server has to know to see how well the chip counts.
+    ///
+    /// * `celsius` - next to the chip, because its crystal follows it
+    pub fn tell(&self, celsius: Option<f32>, up: u64) -> Option<ToServer<'static>> {
+        let (now, ms) = self.now(up)?;
+        Some(ToServer::Clock {
+            now,
+            ms,
+            set_s: self.set.map(|set| (up.saturating_sub(set) / 1000) as u32),
+            centi_celsius: celsius.map(|celsius| (celsius * 100.0) as i16),
+        })
     }
 }
 
@@ -157,6 +232,45 @@ mod tests {
         assert_eq!(shown(BERLIN.changes_at - 1), (28, "Mar", 1, 59));
         assert_eq!(shown(BERLIN.changes_at), (28, "Mar", 3, 0));
         assert_eq!(Zone::from_bytes(BERLIN.to_bytes()), BERLIN);
+    }
+
+    #[test]
+    fn a_clock_that_is_right_is_left_alone() {
+        let mut clock = Ticking::UNSURE;
+        assert_eq!((clock.now(9), clock.start(9)), (None, None));
+        clock.turn(NOW, 9);
+        assert_eq!(clock.now(9), None, "nobody trusts the chip yet");
+        assert!(clock.hear(NOW, 300, 10_300));
+        assert_eq!(clock.now(12_250), Some((NOW + 2, 250)));
+        assert!(!clock.hear(NOW + 10, 400, 20_000), "400 ms slow");
+        assert_eq!(clock.now(20_000), Some((NOW + 10, 0)));
+        assert!(!clock.hear(NOW + 9, 500, 20_000), "500 ms fast");
+        clock.turn(NOW + 20, 30_100);
+        assert_eq!(clock.now(30_100), Some((NOW + 20, 0)));
+        assert!(clock.hear(NOW + 20, 501, 30_100));
+        assert_eq!(clock.now(30_100), Some((NOW + 20, 501)));
+        let before = Ticking::from(Some(NOW), 5).tell(None, 1005);
+        let told = |now, ms, set_s, centi_celsius| ToServer::Clock {
+            now,
+            ms,
+            set_s,
+            centi_celsius,
+        };
+        assert_eq!(before, Some(told(NOW + 1, 0, None, None)));
+        assert_eq!(
+            clock.tell(Some(21.5), 33_599),
+            Some(told(NOW + 24, 0, Some(3), Some(2150)))
+        );
+    }
+
+    #[test]
+    fn the_chip_is_let_go_so_that_it_turns_with_the_second() {
+        let clock = Ticking::from(Some(NOW), 0);
+        (0..5000).for_each(|up| {
+            let (moment, at) = clock.start(up).unwrap();
+            assert!((up..=up + 1000).contains(&at), "{up}: {at}");
+            assert_eq!(clock.now(at + 508), Some((moment + 1, 0)), "{up}");
+        });
     }
 
     #[test]

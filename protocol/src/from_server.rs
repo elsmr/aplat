@@ -48,10 +48,13 @@ pub enum FromServer<'a> {
     },
     Time {
         now: Moment,
+        /// What is over of that second.
+        ms: u16,
         zone: Zone,
     },
-    /// The page at place 0 that belongs to what is on the glass from now on, all zeros for none.
-    Shows(Name),
+    /// The screen draws the digits of the page at place 0 from now on, and the server leaves their
+    /// place empty. All zeros when the server draws them again.
+    Runs(Name),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,15 +140,22 @@ impl<'a> FromServer<'a> {
                 at: u32::from_le_bytes([*a0, *a1, *a2, *a3]),
                 data,
             }),
+            // From a server that only speaks version 5, which rounds to a whole second.
             [19, n0, n1, n2, n3, zone @ ..] => Ok(Self::Time {
                 now: u32::from_le_bytes([*n0, *n1, *n2, *n3]),
+                ms: 0,
                 zone: Zone::from_bytes(zone.try_into().map_err(|_| Invalid::Message)?),
             }),
-            [20, name @ ..] => name
+            [21, name @ ..] => name
                 .try_into()
-                .map(Self::Shows)
+                .map(Self::Runs)
                 .map_err(|_| Invalid::Message),
-            [] | [1 | 3 | 11 | 14 | 17..=19, ..] => Err(Invalid::Message),
+            [22, n0, n1, n2, n3, m0, m1, zone @ ..] => Ok(Self::Time {
+                now: u32::from_le_bytes([*n0, *n1, *n2, *n3]),
+                ms: u16::from_le_bytes([*m0, *m1]),
+                zone: Zone::from_bytes(zone.try_into().map_err(|_| Invalid::Message)?),
+            }),
+            [] | [1 | 3 | 11 | 14 | 17..=19 | 22, ..] => Err(Invalid::Message),
             [kind, ..] => Err(Invalid::Unknown(*kind)),
         }
     }
@@ -417,11 +427,12 @@ mod tests {
 
     #[test]
     fn reads_what_a_screen_needs_to_go_on_alone() {
-        let messages: [&[u8]; 4] = [
+        let messages: [&[u8]; 5] = [
             &[17, 3, 0, 1, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8],
             &[18, 0, 16, 0, 0, 7, 8],
+            &[22, 1, 0, 0, 0, 0xF4, 1, 60, 0, 2, 0, 0, 0, 120, 0],
+            &[21, 1, 2, 3, 4, 5, 6, 7, 8],
             &[19, 1, 0, 0, 0, 60, 0, 2, 0, 0, 0, 120, 0],
-            &[20, 1, 2, 3, 4, 5, 6, 7, 8],
         ];
         let name = [1, 2, 3, 4, 5, 6, 7, 8];
         let zone = Zone {
@@ -439,11 +450,20 @@ mod tests {
                 at: 4096,
                 data: &[7, 8],
             },
-            FromServer::Time { now: 1, zone },
-            FromServer::Shows(name),
+            FromServer::Time {
+                now: 1,
+                ms: 500,
+                zone,
+            },
+            FromServer::Runs(name),
+            FromServer::Time {
+                now: 1,
+                ms: 0,
+                zone,
+            },
         ];
         assert_eq!(messages.map(FromServer::parse), read.map(Ok));
-        [0, 2, 3].into_iter().for_each(|which| {
+        [0, 2, 3, 4].into_iter().for_each(|which| {
             let cut = &messages[which][..messages[which].len() - 1];
             assert_eq!(FromServer::parse(cut), Err(Invalid::Message));
         });
