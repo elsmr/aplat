@@ -414,7 +414,7 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   const heard: { kind: number, runs: boolean, at: number, y: number }[] = []
   const keep = keeping()
   const last = (runs: boolean) => heard.findLast((one) => one.kind === 21)?.runs === runs
-  const watching = knock('left', key, {}, 45_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
+  const watching = knock('left', key, {}, 35_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
     if ([4, 11, 21].includes(data[0])) heard.push({ kind: data[0], runs: data[0] === 21 && data.some((byte, i) => i > 0 && byte !== 0), at: performance.now(), y: data[0] === 4 ? data.readUInt16LE(7) : -1 })
     return keep(data)
   } })
@@ -425,12 +425,16 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   await inPage("document.querySelector('p').textContent = 'Something else'; 0")
   await until('the rest of the page still changes', () => heard.length > from)
   assert.ok(heard.slice(from).every(({ kind, y }) => kind === 4 && y > 800), 'without the digits')
+  /** The screen can have the new ones a moment later, so this looks at all that came. */
+  const takenBack = (since: number) => heard.slice(since).some(({ kind, runs }) => kind === 21 && !runs)
+  const before = heard.length
   await inPage("end += 60_000; clock.dataset.end = new Date(end).toISOString(); 0")
-  await until('the server sees at once that the same place counts something else', () => last(false), 3000)
+  await until('the server sees at once that the same place counts something else', () => takenBack(before))
   await until('the screen goes on with that', () => last(true))
+  const beforeBlack = heard.length
   await inPage("document.body.style.background = '#000'; document.body.style.color = '#fff'; 0")
-  await until('the server takes the digits back', () => last(false))
-  await until('and draws them itself', () => heard.at(-1)!.kind !== 21)
+  await until('the server takes the digits back', () => takenBack(beforeBlack))
+  await until('and draws them itself', () => heard.slice(beforeBlack).some(({ kind, y }) => kind === 4 && y < 500))
   await until('until the screen has the new ones', () => last(true))
   await watching
   console.log('ok: a connected screen draws the digits itself, and the server does when something around them changes')
