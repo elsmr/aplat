@@ -15,16 +15,26 @@ const [FROM_USB, FROM_FLASH] = ['0x07', '0x08']
 type Options = {
   /** Does what the cable does wrong: `cutAfter` bytes have gone to the screen, it is pulled out. */
   cutAfter?: number
+  /** A hole in what comes from the screen after every so many bytes, as when the computer is busy. Only in long answers. */
+  losesEvery?: number
+  /** After so many bytes from the screen it says nothing more, until it is started again. */
+  hangsAfter?: number
+  /** Nothing is heard of the first start after the installation. */
+  missesStart?: boolean
   isTaken?: boolean
   isSmall?: boolean
   /** Added to the log after the start, because there is no Wi-Fi here. */
   says?: string
 }
 
-export const pretendPort = (flash: string, { cutAfter = Infinity, isTaken = false, isSmall = false, says = 'INFO - connected\n' }: Options = {}) => {
+export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = Infinity, hangsAfter = Infinity, missesStart = false, isTaken = false, isSmall = false, says = 'INFO - connected\n' }: Options = {}) => {
   let chip: ChildProcessWithoutNullStreams | null = null
   let toPage: ReadableStreamDefaultController<Uint8Array> | null = null
   let sent = 0
+  let heard = 0
+  let holes = 0
+  let isHanging = false
+  let starts = 0
   let lines = { dataTerminalReady: false, requestToSend: false }
 
   const stop = () => {
@@ -32,12 +42,23 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, isTaken = fals
     chip = null
   }
   const tell = (bytes: Uint8Array) => {
-    if (bytes.length) try { toPage?.enqueue(new Uint8Array(bytes)) } catch { /* the page closed it */ }
+    const isHole = bytes.length > 200 && heard > (holes + 1) * losesEvery
+    heard += bytes.length
+    if (isHole) {
+      holes++
+      return tell(Buffer.concat([bytes.subarray(0, 126), bytes.subarray(153)]))
+    }
+    if (!isHanging && hangsAfter < heard) {
+      isHanging = true
+      hangsAfter = Infinity
+    }
+    if (bytes.length && !isHanging) try { toPage?.enqueue(new Uint8Array(bytes)) } catch { /* the page closed it */ }
   }
   const run = (from: string) => {
     stop()
     const mine = spawn(QEMU, ['-display', 'none', '-monitor', 'none', '-serial', 'stdio', '-machine', 'esp32s3', '-m', '8M', '-drive', `file=${flash},if=mtd,format=raw`, '-global', `driver=esp32s3.gpio,property=strap_mode,value=${from}`])
     chip = mine
+    isHanging = missesStart && from === FROM_FLASH && !starts++
     mine.stdin.on('error', () => {})
     let held = Buffer.alloc(0)
     let log = ''
@@ -93,5 +114,5 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, isTaken = fals
       lines = next
     },
   }
-  return { port: port as unknown as SerialPort, sent: () => sent, unplug: pullOut }
+  return { port: port as unknown as SerialPort, sent: () => sent, holes: () => holes, unplug: pullOut }
 }

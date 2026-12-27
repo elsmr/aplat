@@ -5,7 +5,7 @@ type Page = ReturnType<typeof openPage>
 type Parts = {
   dashboard: string
   screen: string
-  versions: Pick<Store, 'versionOn' | 'hasOlder' | 'works' | 'fails' | 'tryAgain' | 'marksOf'>
+  versions: Pick<Store, 'opens' | 'hasOlder' | 'works' | 'fails' | 'tryAgain' | 'marksOf'>
   /** Opens it in a window of its own. */
   open: (judge: Judge) => Page
   say: (text: string) => void
@@ -65,7 +65,7 @@ export const openGuarded = ({ dashboard, screen, versions, open, say, changed }:
     const page = open({
       begin: async () => {
         marks = await versions.marksOf(dashboard)
-        const now = await versions.versionOn(dashboard, screen).catch(({ message }) => { say(message); return { version: null, isInstead: false } })
+        const now = await versions.opens(dashboard, screen).catch(({ message }) => { say(message); return { version: null, isInstead: false } })
         version = now.version
         isInstead = now.isInstead
       },

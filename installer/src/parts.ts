@@ -75,7 +75,7 @@ const partitionsIn = (table: Uint8Array) => {
 /** Where the software of a screen starts, and so where its settings end. */
 export const firmwareAt = (table: Uint8Array) => {
   const first = Math.min(...partitionsIn(table).filter(({ isFirmware }) => isFirmware).map(({ address }) => address))
-  return first >= FIRMWARE && first <= MOST_TO_COPY ? first : MOST_TO_COPY
+  return first >= FIRMWARE && first <= MOST_TO_COPY && first % 0x10000 === 0 ? first : MOST_TO_COPY
 }
 
 const isOurs = (table: Uint8Array) => partitionsIn(table).some(({ name, address }) => name === 'settings' && address === SETTINGS.at)

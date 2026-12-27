@@ -14,14 +14,22 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 | Find | The person chooses the screen in a list of the browser. Only an ESP32-S3 with 32 MB, not locked, goes on. Software that names the E1003 is enough, else the person has to say that it is one |
 | Copy | Everything before the old software, 576 KB from Seeed's. It holds the Wi-Fi password, so it stays in the page. Who wants to go back can save it as a file. The rest of the 32 MB is public |
 | Wi-Fi | Taken from that copy, or from our own settings. It asks only when there is none, or when it does not work. `battery=none` stays too |
-| Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each |
+| Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each piece |
 | Start | Restarts it and reads its log: runs, joined, server found and key proven |
 
 It never writes to the flash of the display chip: that is a chip of its own, which this cable does not reach. The way back is the page of Seeed, https://sensecraft.seeed.cc/hmi/tools/firmware.
 
 **Interrupted?** Starting again always works, because the chip itself takes programs over USB, and the page knows a half written screen. Meanwhile the glass keeps its picture. In the first half the old software still starts, after that the screen restarts again and again (tried in the emulator with Seeed's software).
 
-After looking, the screen waits and does not fall asleep. If the person goes away then, it does nothing until its switch goes off and on, or `leave` is called.
+When looking fails, the screen starts again with what it had. After looking, it waits and does not fall asleep. If the person goes away then, it does nothing until its switch goes off and on, or `leave` is called.
+
+## Lost bytes
+
+The USB chip in the screen holds about 128 bytes until the computer fetches them. A busy one comes too late, and then a piece is missing, in every program: `espflash` lost bytes in 3 of 4 reads of 256 KB. At 921,600 5 of 12 reads of 128 KB had a hole, at 460,800 1 of 8.
+
+So everything goes in small pieces, 16 KB to read and 64 KB to write, each with a checksum, and only a damaged piece goes again. After three times, or when the chip does not listen any more, the page starts the chip by the lines of the cable and goes slower. It asks the person only when the chip does not answer even then, or when one piece failed nine times. The log after the start has no checksum: when a line of it is missing, the page starts the screen once more.
+
+What esptool-js could do better is in `for-esptool-js.md`.
 
 ## How it gets the key
 

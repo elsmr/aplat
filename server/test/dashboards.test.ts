@@ -75,13 +75,13 @@ test('a screen gets the last version that worked while the new one does not, and
   assert.equal(await store.reveal('clock', 'hall'), true, 'choosing it again tries it again')
   store.tryAgain('clock', 'hall')
   writeFileSync(join(root, 'clock/index.html'), 'two')
-  const { version: two, isInstead } = await store.versionOn('clock', 'hall')
+  const { version: two, isInstead } = await store.opens('clock', 'hall')
   assert.deepEqual([two === one, isInstead, store.hasOlder('clock', 'hall', two!), store.hasOlder('clock', 'bed', two!)], [false, false, true, true])
   for (const again of [store, openStore(root)]) {
     await again.ready
     assert.equal(await on(again), 'two')
     assert.equal(again.fails('clock', 'hall', two!), true)
-    assert.deepEqual([await on(again), await on(again, 'bed'), await again.versionOn('clock', 'hall'), again.isBehind('clock', 'hall')], ['one', 'two', { version: one, isInstead: true }, true])
+    assert.deepEqual([await on(again), await on(again, 'bed'), await again.opens('clock', 'hall'), await again.versionOn('clock', 'hall'), again.isBehind('clock', 'hall')], ['one', 'two', { version: one, isInstead: true }, one, true])
   }
   await store.save('clock', two, files('three'), { keepFor: ['hall', 'bed'] })
   store.tryAgain('clock', 'hall')
@@ -130,10 +130,10 @@ test('nothing outside the folder is read or written, and the repository around i
 
 test('a dashboard says what it needs', () => {
   assert.deepEqual(readDashboard(json({ needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } })),
-    { name: 'Clock', about: '', alone: [''], choices: {}, uses: {}, needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
+    { name: 'Clock', about: '', alone: [''], block: null, demo: '', choices: {}, uses: {}, needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
   assert.deepEqual(readDashboard(json({ messages: ['read', 'seen'] })).messages, ['read', 'seen'])
   assert.deepEqual(readDashboard(json({ alone: ['', '?page=week&x=1', 'more.html'] })).alone, ['', '?page=week&x=1', 'more.html'])
-  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] }), json({ uses: ['ha'] }), json({ uses: { ha: 'states' } }), json({ about: 5 }), ...['week', ['', '', '', ''], ['//elsewhere'], ['http://elsewhere'], [1]].map((alone) => json({ alone }))]) {
+  for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] }), json({ uses: ['ha'] }), json({ uses: { ha: 'states' } }), json({ about: 5 }), json({ block: '../bus.js' }), json({ demo: '//elsewhere' }), ...['week', ['', '', '', ''], ['//elsewhere'], ['http://elsewhere'], [1]].map((alone) => json({ alone }))]) {
     assert.throws(() => readDashboard(wrong), /dashboard.json|need/)
   }
 })

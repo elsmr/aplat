@@ -10,6 +10,7 @@ export const TYPES: Readonly<Record<string, string>> = {
   '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
   '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
 }
+export const typed = (path: string, bytes: Buffer | null) => bytes && { type: TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', bytes }
 /** Nothing that the owner has set for their own work may stop a save or ask a question. */
 const OWN_WAY = Object.entries({
   'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.excludesFile': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
@@ -110,7 +111,6 @@ export const openStore = (root: string) => {
     return readDashboard(text.toString())
   }
   const read = (name: string) => readWith(name, newestFile)
-  const typed = (path: string, bytes: Buffer | null) => bytes && { type: TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', bytes }
 
   const versions = async (name: string, ...most: string[]): Promise<Version[]> =>
     (await git('log', '--format=%x1e%H%x09%cI%x09%s%n%b', ...most, '--', name)).split('\x1e').slice(1).map((one) => {
@@ -191,10 +191,14 @@ export const openStore = (root: string) => {
     }),
     /** Whether this screen still shows an older version. */
     isBehind: (name: string, screen: string) => versionOn(keptBy(screen, name)) !== undefined,
+    /** The version that this screen shows, or the newest one. Null when it was never saved. */
+    versionOn: async (name: string, screen: string | null) => (screen && versionOn(keptBy(screen, name))) ?? newest(name),
+    /** Older versions that screens still show, or come back to. */
+    keptOf: (name: string) => [...kept, ...worked].filter(([key]) => key.startsWith(keptBy('', name))).map(([, version]) => version),
     /** From now on this screen shows the newest version. Whether it did not before, or that one did not work. */
     reveal: (name: string, screen: string) => inTurn(async () => await letGo(keptBy(screen, name)) || failing.has(keptBy(screen, name))),
     /** The version that this screen gets when it opens the dashboard now, and whether that is instead of one that does not work. */
-    versionOn: (name: string, screen: string) => inTurn(async () => {
+    opens: (name: string, screen: string) => inTurn(async () => {
       await known(name)
       const key = keptBy(screen, name)
       if (!versionOn(key)) await keepChanges(name)
