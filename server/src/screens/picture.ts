@@ -1,9 +1,12 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { text } from 'node:stream/consumers'
+import { inShades } from '../../../emulator/glass.js'
 import type { Meter } from '../battery.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
+
+export { inShades }
 
 const MOST_FOR_LOG = 100_000
 /** In seconds. A page needs a few to open. */
@@ -29,23 +32,6 @@ export type FetchingScreen = {
 export type UsedKeys = { all: readonly string[], keep: (all: readonly string[]) => Promise<void> }
 export type Seen = { at: Date, volts: number | null }
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string | number> }
-
-/** The pixels of a turned page, packed from the high bits down. Rounded and not dithered, because that breaks up text. */
-export const inShades = ({ width, height, shades }: Pick<Panel, 'width' | 'height' | 'shades'>, turn: Turn, colours: Buffer) => {
-  const [start, right, down] = { 0: [0, 1, width], 90: [(height - 1) * width, -width, 1], 180: [height * width - 1, -1, -width], 270: [width - 1, width, -1] }[turn]
-  const size = turn % 180 ? { width: height, height: width } : { width, height }
-  const bits = Math.log2(shades)
-  const pixels = Buffer.alloc(size.width * size.height * bits / 8)
-  for (let y = 0, i = 0; y < size.height; y++) {
-    for (let x = 0; x < size.width; x++, i++) {
-      const at = (start + y * down + x * right) * 4
-      const light = (colours[at] * 18 + colours[at + 1] * 183 + colours[at + 2] * 55) >>> 8
-      const shade = Math.round(light * (shades - 1) / 255)
-      pixels[i * bits >> 3] |= shade << 8 - bits - (i * bits & 7)
-    }
-  }
-  return { size, bits, pixels }
-}
 
 export const holds = (key: Buffer, said: unknown) =>
   typeof said === 'string' && /^[0-9a-f]{64}$/i.test(said) && timingSafeEqual(Buffer.from(said, 'hex'), key)
