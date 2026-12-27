@@ -7,6 +7,7 @@ import { panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 import { inShades } from '../screens/picture.ts'
+import type { How, Trial } from '../rehearse/rehearse.ts'
 import type { Act } from '../touch.ts'
 
 /** What to draw: the start of an address, like `cook`, `<version>.cook` or `_example.cook`. */
@@ -42,7 +43,7 @@ export const openDrawings = (look: Look) => {
     const model = on === EXAMPLE && Object.entries(panels).find(([, one]) => isSame(one, panel))?.[0]
     return model ? readFile(new URL(`pictures/${example}-${model}.png`, KIT)).catch(() => null) : null
   }
-  const draw = async (what: What, panel: Panel) => await ready(what, panel) ?? (await look(what, panel, null)).picture
+  const draw = async (what: What, panel: Panel) => await ready(what, panel) ?? (await look(what, panel, {})).picture
   return (what: What, panel: Panel): Promise<Buffer> => {
     const key = JSON.stringify([what, panel])
     const before = known.get(key)
@@ -54,11 +55,12 @@ export const openDrawings = (look: Look) => {
   }
 }
 
-type Page = { contents: () => WebContents | null, act: (act: Act) => void, close: () => void }
-type Open = (slot: string, what: What, panel: Panel, changed: () => void) => Page
+type Page = { contents: () => WebContents | null, act: (act: Act) => void, trial: () => Trial | null, close: () => void }
+type Tried = Partial<Omit<How, 'samples'>>
+type Open = (slot: string, what: What, panel: Panel, how: Tried, changed: () => void) => Page
 type Shown = { number: number, bytes: Buffer }
 
-const openPreview = (open: Open, slot: string, what: What, panel: Panel, gone: () => void) => {
+const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tried, gone: () => void) => {
   let shown: Shown | null = null
   let told: (() => void)[] = []
   let timer: NodeJS.Timeout | undefined
@@ -87,11 +89,13 @@ const openPreview = (open: Open, slot: string, what: What, panel: Panel, gone: (
     clearTimeout(left)
     left = setTimeout(close, LEFT)
   }
-  const opened = open(slot, what, panel, changed)
+  const opened = open(slot, what, panel, how, changed)
   stay()
   return {
     slot,
     close,
+    /** What someone pressed and what was not done, as names of actions. */
+    pretended: () => (opened.trial()?.pretended() ?? []).map(({ connection, action }) => `${connection} ${action}`),
     /** The picture behind `after`, as soon as there is one. Null when nothing changed for a while. */
     next: async (after: number): Promise<Shown | null> => {
       stay()
@@ -107,7 +111,7 @@ const openPreview = (open: Open, slot: string, what: What, panel: Panel, gone: (
   }
 }
 
-/** Pages that someone looks at in the app. They work like on a screen, and what someone presses there changes nothing at home. */
+/** Pages that someone looks at in the app. They work like on a screen, and change something at home only when `how` says live. */
 export const openPreviews = (open: Open) => {
   let all: ReadonlyMap<string, ReturnType<typeof openPreview>> = new Map()
   const find = (id: string) => {
@@ -116,14 +120,15 @@ export const openPreviews = (open: Open) => {
     return found
   }
   return {
-    start: (what: What, panel: Panel) => {
+    start: (what: What, panel: Panel, how: Tried) => {
       if (all.size >= MOST_OPEN) [...all.values()][0].close()
       const used = [...all.values()].map(({ slot }) => slot)
       const slot = Array.from({ length: MOST_OPEN }, (_, i) => `_preview${i}`).find((one) => !used.includes(one))!
       const id = randomUUID()
-      all = new Map([...all, [id, openPreview(open, slot, what, panel, () => { all = new Map([...all].filter(([one]) => one !== id)) })]])
+      all = new Map([...all, [id, openPreview(open, slot, what, panel, how, () => { all = new Map([...all].filter(([one]) => one !== id)) })]])
       return id
     },
+    pretended: (id: string) => find(id).pretended(),
     next: (id: string, after: number) => find(id).next(after),
     touch: (id: string, touch: Record<string, unknown>) => find(id).touch(touch),
     stop: (id: string) => all.get(id)?.close(),

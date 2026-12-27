@@ -15,6 +15,8 @@ import { readChanges } from './dashboards/dashboard.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
+import type { Rehearsals } from './rehearse/rehearsals.ts'
+import { STATES, WAYS, readState, readWay } from './rehearse/ways.ts'
 import { APPS, SOURCES, addScreen, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
 import type { Owned, Screen } from './settings.ts'
 import { suggestionFor } from './things/allowed.ts'
@@ -44,6 +46,7 @@ type Parts = {
   /** A short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
+  rehearsals: Pick<Rehearsals, 'wayOf' | 'choose'>
   previews: ReturnType<typeof openPreviews>
 }
 
@@ -59,6 +62,8 @@ export const replace = async (file: string, text: string, mode?: number) => {
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
 /** Which keys devices have used, not the keys themselves. */
 export const usedFileOf = (file: string) => `${file}.used-keys`
+/** How dashboards are tried, and what answers of apps look like. */
+export const triesFileOf = (file: string) => `${file}.tries`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 /** What a screen has to know before it connects, for the cable. With the password of the Wi-Fi, so it has to go afterwards. */
@@ -136,7 +141,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, near, invite, work, previews }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, near, invite, work, previews, rehearsals }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -430,10 +435,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return needsOf(id, needs)
   }
 
-  const startPreview = ({ dashboard, example, version, ...size }: Record<string, unknown>) => {
+  const startPreview = ({ dashboard, example, version, way, state, ...size }: Record<string, unknown>) => {
     const what = example ? `_example.${example}` : version ? `${version}.${dashboard}` : String(dashboard)
     need(/^([a-z0-9_-]+\.)?[a-z0-9-]+$/.test(what), 'Say which "dashboard" or "example" to open.')
-    return { id: previews.start(what, panelIn(new URLSearchParams(size as Record<string, string>))) }
+    return { id: previews.start(what, panelIn(new URLSearchParams(size as Record<string, string>)), { way: example ? 'made-up' : way === undefined ? rehearsals.wayOf(String(dashboard)) : readWay(way), state: state === undefined ? undefined : readState(state) }) }
   }
 
   const messagesOf = (id: string, can: readonly string[]) => {
@@ -448,11 +453,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/cable|\/offers|\/need)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/cable|\/offers|\/need|\/way)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens') return add(parse(body))
@@ -465,8 +470,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'GET work') return work.state()
     if (route === 'POST work') return work.ask(parse(body))
     if (route === 'DELETE work/id') return { stopped: work.stop(id) ?? id }
+    if (route === 'GET ways') return { ways: WAYS, states: STATES }
+    if (route === 'POST dashboards/id/way') return { way: rehearsals.choose(id, parse(body).way) }
     if (route === 'POST previews') return startPreview(parse(body))
     if (route === 'POST previews/id') return { touched: previews.touch(id, parse(body)) ?? id }
+    if (route === 'GET previews/id') return { pretended: previews.pretended(id) }
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'POST dashboards') return startFrom(String(parse(body).example))
     if (route === 'GET dashboards/id/offers') return offersFor(id)

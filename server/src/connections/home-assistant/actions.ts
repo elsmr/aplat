@@ -1,5 +1,6 @@
 import type { Connection } from 'home-assistant-js-websocket'
-import type { Action, Offer } from '../../things/kinds.ts'
+import type { KnownAction, Offer } from '../../things/kinds.ts'
+import { afterService } from './after.ts'
 import { readEntities } from './data.ts'
 import type { HomeData } from './data.ts'
 import { reasonOf } from './follow.ts'
@@ -29,13 +30,13 @@ const SERVICE = {
 const CALL = 'Lets Home Assistant do something, like switch a light.'
 const ASK = 'Asks a service that only answers and changes nothing. weather.get_forecasts gives forecasts, todo.get_items what is on a list.'
 
-export const OFFERS: readonly Action[] = [
+export const OFFERS: readonly KnownAction[] = [
   {
     name: 'states', changes: false, input: { type: 'object', properties: { ids: IDS, area: { type: 'string', description: 'The name of an area.' }, kind: { type: 'string', description: 'The start of the ids, like "light" or "sensor".' } } },
     what: 'What everything in the home is now: [{ entity_id, state, attributes, last_changed, area }]. Choose by ids, area or kind. Who follows it hears a change at once.',
   },
-  { name: 'call_service', changes: true, input: SERVICE, what: CALL },
-  { name: 'ask_service', changes: false, input: SERVICE, what: ASK },
+  { name: 'call_service', changes: true, input: SERVICE, what: CALL, shows: afterService },
+  { name: 'ask_service', changes: false, input: SERVICE, what: ASK, sort: (input) => `${Object(input).domain}.${Object(input).service}` },
   {
     name: 'calendar', changes: false, input: { type: 'object', properties: { ids: IDS, start: MOMENT, end: MOMENT } },
     what: 'What is in calendars: { "<entity_id>": [{ summary, start, end, description, location }] }. Without ids all calendars, without start and end today and the 6 days after it. A whole day has dates without a time.',

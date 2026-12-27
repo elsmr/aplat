@@ -6,15 +6,18 @@ import { readChanges } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
 import { panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
+import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
+import { STATES, WAYS, readState, readWay } from '../rehearse/ways.ts'
 import type { FetchingScreen } from '../screens/picture.ts'
 import { smallestText } from './look.ts'
-import type { Look } from './look.ts'
+import type { Look, SafeWay } from './look.ts'
 import type { Content, Tool } from './mcp.ts'
 
 type Parts = {
   store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack' | 'isBehind'>
   screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, isOnline: boolean } })[]
-  actions: Pick<Actions, 'list' | 'call'>
+  actions: Pick<Actions, 'list'>
+  rehearse: (how: Omit<How, 'way'> & { way: SafeWay }) => Trial
   look: Look
   /** Shows the newest version of a dashboard on this screen. */
   show: (screen: string, dashboard: string) => Promise<unknown>
@@ -57,6 +60,18 @@ const readAnswers = (answers: Record<string, unknown>): Samples => {
   if (!Object.values(answers).every(isObject)) throw new Error('"answers" must look like sample.json: { "<connection>": { "<action>": <answer> } }.')
   return answers as Samples
 }
+
+const SAFE = WAYS.filter(({ id }) => id !== 'live')
+/** What an agent may choose. Undefined when it says nothing. */
+const readSafe = (way: unknown): SafeWay | undefined => {
+  if (way === undefined) return undefined
+  const read = readWay(way)
+  if (read === 'live') throw new Error(`Only the person can try a dashboard live, in the app. Choose one of: ${SAFE.map(({ id }) => id).join(', ')}.`)
+  return read
+}
+const MOST_TOLD = 10
+/** What would have happened. */
+const sayPretended = (all: readonly Pretended[]) => (all.length ? ['Only pretended. On a real screen this would have been done:', ...all.slice(-MOST_TOLD).map(({ connection, action, input }) => `- ${json({ connection, action, input })}`), ...(all.length > MOST_TOLD ? [`- and ${all.length - MOST_TOLD} before`] : [])] : [])
 
 /** The screen that is meant: one of the home, or any size, also of a screen that nobody has. */
 const panelFor = (screens: Parts['screens'], { screen, width, height, inches, shades, touch }: Record<string, any>): { panel: Panel, name: string } => {
@@ -106,13 +121,14 @@ const missingIn = async (uses: Record<string, unknown>, samples: Record<string, 
 }
 
 /** What an agent can do here, in plain words, because an agent reads them. */
-export const openTools = ({ store, screens, actions, look, show }: Parts): readonly Tool[] => {
+export const openTools = ({ store, screens, actions, rehearse, look, show }: Parts): readonly Tool[] => {
   const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id)
   const behindOn = (dashboard: string) => shownOn(dashboard).filter((screen) => store.isBehind(dashboard, screen))
   const why = (dashboard: string, asked: string | undefined, by: string | null, reply?: string) =>
     ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, reply: reply?.trim().slice(0, LONGEST_REPLY) || null, keepFor: shownOn(dashboard) })
   const DASHBOARD = { type: 'string', description: 'The id of the dashboard: small letters, digits and dashes, like washing-clock.' } as const
   const ASKED = { type: 'string', description: 'What the person asked for, in one sentence and in their words. It is kept with this version.' } as const
+  const WAY = { type: 'string', description: `Where the data comes from. ${SAFE.map(({ id, what }) => `"${id}": ${what}`).join(' ')} Usually "look", and then an app that is not connected gets made-up data.` } as const
   const VERSION = { type: 'string', description: 'The newest version, that you started from. Leave it out only for a new dashboard.' } as const
 
   return [
@@ -162,19 +178,19 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
     },
     {
       name: 'try_action', isReadOnly: true, required: ['connection', 'action'],
-      description: 'Asks a connection for real, to see what an answer looks like. An action that changes something is only pretended.',
+      description: 'Asks a connection for real, to see what an answer looks like. An action that may change something is only pretended. Without the app the answer is made up from the form of earlier ones.',
       fields: {
         connection: { type: 'string', description: 'The id of the connection.' },
         action: { type: 'string', description: 'The name of the action.' },
         input: { type: 'object', description: 'What the action needs, see connections.' },
+        way: WAY,
       },
-      run: async ({ connection, action, input = {} }) => {
+      run: async ({ connection, action, input = {}, way }) => {
         const one = (await actions.list()).find(({ id }) => id === connection)
-        const known = one?.actions.find(({ name }) => name === action)
-        if (!one || !known) throw new Error(`There is no action "${action}" of "${connection}". See the tool connections.`)
-        if (!one.isConnected) throw new Error(`"${connection}" is not connected${one.problem ? `: ${one.problem}` : ''}. Make the page with an example in sample.json, and tell the person to connect it.`)
-        const answer = await actions.call(connection, action, input, { pretend: true })
-        return say(known.changes && answer === null ? 'This may change something, so it was only pretended.' : json(answer))
+        if (!one?.actions.some(({ name }) => name === action)) throw new Error(`There is no action "${action}" of "${connection}". See the tool connections.`)
+        const trial = rehearse({ way: readSafe(way) ?? 'look' })
+        const answer = await trial.call(connection, action, input)
+        return say(...sayPretended(trial.pretended()), ...(trial.madeUp().length ? ['This answer is made up, only its form is right:'] : []), json(answer))
       },
     },
     {
@@ -217,7 +233,7 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
     },
     {
       name: 'look', isReadOnly: true, required: ['dashboard'],
-      description: 'A picture of the newest version exactly as a screen shows it, and what is wrong with it: errors, text that is too small or cut off, what does not fit. Look after every write, at each state and in two sizes.',
+      description: 'A picture of the newest version exactly as a screen shows it, and what is wrong with it: errors, text that is too small or cut off, what does not fit. Look after every write, at each state and in two sizes. Nothing in the home changes: what the page wants to change is pretended and listed.',
       fields: {
         dashboard: DASHBOARD,
         screen: { type: 'string', description: 'The id of a screen. Without this and without a size it is the first screen.' },
@@ -226,18 +242,26 @@ export const openTools = ({ store, screens, actions, look, show }: Parts): reado
         inches: { type: 'number', description: 'From corner to corner. Needed for other sizes than those three.' },
         shades: { type: 'number', description: '2 for only black and white, else 4 or 16 shades of grey.' },
         touch: { type: 'boolean', description: 'Whether that screen can be touched.' },
-        answers: { type: 'object', description: 'Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out comes from sample.json. Without this the page gets real data where it is connected.' },
+        answers: { type: 'object', description: 'Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out comes from sample.json, or is made up.' },
+        way: WAY,
+        state: { type: 'string', description: `Another state of made-up data. ${STATES.map(({ id, what }) => `"${id}": ${what}`).join(' ')}` },
+        seed: { type: 'string', description: 'Any word, for other made-up data. The same word gives the same data.' },
       },
-      run: async ({ dashboard, answers, ...size }) => {
+      run: async ({ dashboard, answers, way, state, seed, ...size }) => {
+        const asked = readSafe(way)
+        const isMadeUp = answers !== undefined || state !== undefined
+        if (isMadeUp && asked === 'look') throw new Error('"answers" and "state" are only for made-up data, so leave out "way" or make it "made-up".')
         const { panel, name } = panelFor(screens, size)
         const { version, files } = await store.open(dashboard)
         const samples = parse(files.get('sample.json')) as Samples
         const missing = await missingIn(Object(parse(files.get('dashboard.json')).uses), samples, actions)
-        const { picture, problems } = await look(dashboard, panel, answers ? mix(samples, readAnswers(answers)) : null)
+        const { picture, problems, pretended, madeUp } = await look(dashboard, panel, {
+          way: isMadeUp ? 'made-up' : asked, seed, ...(state !== undefined && { state: readState(state) }), ...(answers && { answers: mix(samples, readAnswers(answers)) }),
+        })
         const all = [...missing, ...problems]
         return [
           { type: 'image', data: picture.toString('base64'), mimeType: 'image/png' },
-          ...say(`${name}: ${json(sizeOf(panel))}`, `Version ${version}`, ...(all.length ? ['What is wrong:', ...all.map((one) => `- ${one}`)] : ['No mistakes found. Now judge the picture yourself: is the most important thing the largest, and is every part right and in its place? Then the other states, and another size.'])),
+          ...say(`${name}: ${json(sizeOf(panel))}`, `Version ${version}`, ...(madeUp.length ? [`Not real, from sample.json or made up: ${madeUp.join(', ')}`] : []), ...sayPretended(pretended), ...(all.length ? ['What is wrong:', ...all.map((one) => `- ${one}`)] : ['No mistakes found. Now judge the picture yourself: is the most important thing the largest, and is every part right and in its place? Then the other states, and another size.'])),
         ]
       },
     },

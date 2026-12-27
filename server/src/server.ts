@@ -22,7 +22,7 @@ import type { Meter } from './battery.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { keptFileOf, openManager, parse, replace, usedFileOf } from './manager.ts'
+import { keptFileOf, openManager, parse, replace, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -36,6 +36,8 @@ import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
+import { openRehearsals } from './rehearse/rehearsals.ts'
+import type { How, Trial } from './rehearse/rehearse.ts'
 import { holds, inShades, openPictures } from './screens/picture.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
@@ -434,8 +436,14 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     withdraw: (tag, phone) => desk.withdraw({ name, phone }, tag),
   })
   const home = openThings(things, log, postFor)
+  const apps = () => withIds(home.offers())
+  const rehearsals = openRehearsals({
+    live: () => actions, kept: keptIn(triesFileOf(file)), keep: (kept) => keep(triesFileOf(file), kept), nameOf: (id) => apps().find((one) => one.id === id)?.name,
+  })
+  rehearsals.forget((name) => !things.connections.has(name))
   const actions = openActions({
-    connected: () => withIds(home.offers()).map(({ id, title, offer, problem }) => ({ id, name: title, offer, problem })),
+    heard: rehearsals.heard,
+    connected: () => apps().map(({ id, title, offer, problem }) => ({ id, name: title, offer, problem })),
     others: () => catalog.map(({ id, name, connect }) => ({ id, name, actions: SOURCES.find(({ kind }) => kind === connect)?.offers ?? [] })),
   })
   const store = openStore(resolve(dirname(file), 'dashboards'))
@@ -463,7 +471,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, samples, actions, pretend: false, onlySamples: false } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, aplat: null }
@@ -506,34 +514,41 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     if (on === EXAMPLE) return examples
     return /^[0-9a-f]{40}$/.test(on) ? store.at(on) : store.on(on)
   }
-  /** A page that is on no screen. It sees what a screen would see, and changes nothing. `what` is the start of its address. With `answers` it gets those, and an example gets its own. */
-  const openUnseen = (slot: string, what: string, panel: Panel, answers: Samples | null, changed: () => void, hear: (error: string) => void = () => {}) => {
+  /** A page that is on no screen. `what` is the start of its address. Only with `live` it can change something at home. */
+  const openUnseen = (slot: string, what: string, panel: Panel, { answers, ...how }: Partial<How> & { answers?: Samples }, changed: () => void, hear: (error: string) => void = () => {}) => {
     const [id, on] = what.split('.').reverse()
     const source = sourceOf(on)
-    return openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
+    const way = on === EXAMPLE ? 'made-up' : how.way ?? 'look'
+    let trial: Trial | null = null
+    const page = openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
       try {
         const { needs, uses } = await source.read(id)
         const samples = answers ?? await samplesOf(id, hear, source)
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses, samples, actions, pretend: true, onlySamples: answers !== null || on === EXAMPLE } }
+        trial = rehearsals.open({ ...how, way, samples })
+        const seen = home.only(() => connected(id, needs).allowed)
+        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses, actions: trial } }
       } catch (error) {
         hear((error as Error).message)
         return null
       }
     }, false, hear)
+    return { ...page, trial: () => trial }
   }
-  const look = openLook((id, panel, answers, changed, hear) => openUnseen(LOOK, id, panel, answers, changed, hear))
+  /** Sees what a screen would see, and changes nothing. */
+  const look = openLook((id, panel, wish, changed, hear) => openUnseen(LOOK, id, panel, wish, changed, hear))
   /** Has a queue of its own, so that an agent and the app do not wait for each other. */
-  const drawing = openDrawings(openLook((what, panel, answers, changed, hear) => openUnseen('_draw', what, panel, answers, changed, hear)))
-  const previews = openPreviews((slot, what, panel, changed) => openUnseen(slot, what, panel, null, changed))
+  const drawing = openDrawings(openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)))
+  const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
   const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const manage = openManager({
     file, store, screens: all, connected, home, actions, work, previews, put, take,
-    near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
+    rehearsals, near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
     invite: (id) => `http://${homeAddress(port)}${pictures.invite(id)}`,
     owned: () => owned,
     own: (next, changed) => {
       owned = next
       home.become(next.things, changed)
+      rehearsals.forget((name) => name === changed || !next.things.connections.has(name))
       actions.refresh()
       desk.tell()
     },
@@ -542,7 +557,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const { code, body } = await manage('POST', `/api/screens/${screen}`, JSON.stringify({ dashboard }))
     if (code !== 200) throw new Error((body as { problem: string }).problem)
   }
-  const answerAgent = openMcp(work.watched(openTools({ store, screens: all, actions, look, show })), INSTRUCTIONS, work.meet)
+  const answerAgent = openMcp(work.watched(openTools({ store, screens: all, actions, rehearse: rehearsals.open, look, show })), INSTRUCTIONS, work.meet)
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })
