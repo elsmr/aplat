@@ -38,11 +38,15 @@ export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<W
 export const useChoices = (id: string, version: string | null) => useQuery({ queryKey: ['choices', id, version], queryFn: () => ask<Choices>(`dashboards/${id}/choices`), staleTime: SOMETIMES, ...always })
 export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey: ['offers', id], queryFn: () => ask<Record<string, { id: string, from: string, label: string }[]>>(`dashboards/${id}/offers`), enabled: isWanted, ...always })
 
+/** Asks again what may have changed. */
+export const useRefresh = () => {
+  const client = useQueryClient()
+  return () => Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+}
 /** Does something, and then asks again what may have changed. */
 export const useChange = () => {
-  const client = useQueryClient()
-  return <T>(path: string, body: object = {}, method = 'POST') => ask<T>(path, body, method)
-    .finally(() => Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] }))))
+  const refresh = useRefresh()
+  return <T>(path: string, body: object = {}, method = 'POST') => ask<T>(path, body, method).finally(refresh)
 }
 
 const asText = (blob: Blob) => new Promise<string>((resolve, reject) => {

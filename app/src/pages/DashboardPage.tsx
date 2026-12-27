@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Alert, Ask, Button, notify, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
 import { columns, Stage, title } from 'aplat-design/designs/parts/pages'
 import { PageTitle } from 'etikit/behaviour'
-import { PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useScreens, useVersions, useWork } from '../api.ts'
+import { ask, PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useRefresh, useScreens, useVersions, useWork } from '../api.ts'
 import { drawingOf, noScreen } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { Choices } from '../parts/Choices.tsx'
@@ -145,7 +145,7 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
 function Known({ dashboard }: { dashboard: Dashboard }) {
   const { id, name, uses, problem, trouble, wantsMore, way } = dashboard
   const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
-  const [change, askFor] = [useChange(), useAskFor()]
+  const [change, refresh, askFor] = [useChange(), useRefresh(), useAskFor()]
   const job = work.data?.jobs.findLast((one) => one.dashboard === id && !one.isOver) ?? null
   const newest = versions.data?.[0]?.version ?? null
   // Each step of an agent can be a new version.
@@ -153,8 +153,10 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
   if (!versions.data || !screens) return <Loading query={kept(versions)} what="dashboard" />
   const on = screens.filter((screen) => screen.dashboards.includes(id)).map((screen) => screen.name)
   const remove = async () => {
-    await change(`dashboards/${id}`, {}, 'DELETE')
+    await ask(`dashboards/${id}`, {}, 'DELETE')
+    // Away first, because here there is nothing left to ask for.
     go('/dashboards', true)
+    void refresh()
     void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: () => { void change(`dashboards/${id}/put-back`) } } })
   }
   const turns = turnsOf(versions.data, job)
@@ -162,9 +164,6 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
   return (
     <>
       <Lost queries={[versions]} />
-      {wantsMore && <Alert title={`${name} asks for more than you said yes to`} body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/shared/${id}` }} />}
-      {!problem && trouble && <Alert tone="warning" title={trouble} body="Your screens go on with the version before." />}
-      {problem && <Alert tone="danger" title="No screen can show the newest version" body={`${problem} Go back to an older one.`} />}
       <OneDashboard
         name={name} moves={`dashboard-${id}`} turns={turns} screens={screens} uses={uses} firstWay={way}
         shownOf={({ version }) => (version ? { id, version } : null)}
@@ -174,6 +173,8 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         onBack={({ version }) => change(`dashboards/${id}/back`, { version: newest, to: version, keep: true })}
         onStop={job ? () => change(`work/${job.id}`, {}, 'DELETE') : undefined}
       >
+        {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} />}
+        {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/shared/${id}` }} />}
         <Missing uses={uses} />
         <Waits dashboard={dashboard} />
         {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} />}

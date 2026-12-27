@@ -181,8 +181,8 @@ fn a_page_that_hangs_upright_is_the_same_one_turned() {
     for moment in [NOW, NOW + 34, MIDNIGHT] {
         one.settle(&mut flat, moment);
         other.settle(&mut upright, moment);
-        // Above that the screen writes in its own direction, on both.
-        for (x, y) in (96..1000).flat_map(|y| (0..1300).map(move |x| (x, y))) {
+        // The upper edge of the glass is for the signs of the screen itself, which do not turn.
+        for (x, y) in (96..1000).flat_map(|y| (96..1300).map(move |x| (x, y))) {
             assert_eq!(one.is_black(x, y), other.is_black(1871 - y, x), "{x} {y}");
         }
     }
