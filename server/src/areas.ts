@@ -281,7 +281,7 @@ export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
   const isLarge = areas.reduce((sum, { width, height }) => sum + width * height, 0) > panel.width * panel.height / 4
   if (isLarge || areas.length > MOST) {
     if (ink.underWay.length) return { ink, send: [] }
-    const round: Round = { page, areas, toSend: areas, look: ink.isNew ? 'flash' : isLarge ? 'refresh' : 'plain' }
+    const round: Round = { page, areas, toSend: areas, look: ink.isNew ? 'flash' : 'plain' }
     return goOn({ ...ink, round }, round)
   }
   const taken = ink.underWay.map(toBox(panel))
