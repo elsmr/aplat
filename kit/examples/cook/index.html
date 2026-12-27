@@ -5,11 +5,11 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/kit/kit.css">
 <style>
-main { gap: calc(4 * var(--mm)) calc(6 * var(--mm)); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 38%) } header, .now { grid-column: 1 / -1 }
+main { gap: calc(4 * var(--mm)) calc(6 * var(--mm)); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 38%) } header, .now, section:only-child { grid-column: 1 / -1 }
 .now { display: flex; align-items: center; gap: 1.2em; padding-block: calc(4 * var(--mm)) } .now time { font-size: 2.3em; font-weight: 650; letter-spacing: -.04em; line-height: 1 } .now div { flex: 1; min-width: 0 } .now h2 { border: 0; padding: 0; font-size: 1.35em; line-height: 1.15 }
 .need { display: flex; flex-direction: column; min-height: 0; gap: calc(2 * var(--mm)) } .need button:not(.row) { align-self: flex-start } [data-shape=wide] .need { margin-top: calc(-2.5 * var(--mm)) }
-header { display: flex; justify-content: space-between; align-items: baseline } [data-shape=low] main { gap: calc(3.5 * var(--mm)) } [data-shape=low] .now { padding: calc(3 * var(--mm)) calc(5 * var(--mm)) } [data-shape=low] .now p { display: none }
-[data-shape=tall] header { display: block } [data-shape=tall] main { gap: calc(4 * var(--mm)) calc(6 * var(--mm)); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: calc(3.5 * var(--mm)) } [data-shape=tall] .now { gap: .7em; padding: calc(3 * var(--mm)) calc(4 * var(--mm)) } [data-shape=tall] .now time { font-size: 1.7em } [data-shape=tall] .now h2 { font-size: 1.1em } [data-shape=tall] .now p { display: none }
+[data-shape=low] main { gap: calc(3.5 * var(--mm)) } [data-shape=low] .now { padding: calc(3 * var(--mm)) calc(5 * var(--mm)) } [data-shape=low] .now p { display: none }
+[data-shape=tall] main > header { display: block } [data-shape=tall] main { gap: calc(4 * var(--mm)) calc(6 * var(--mm)); grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); gap: calc(3.5 * var(--mm)) } [data-shape=tall] .now { gap: .7em; padding: calc(3 * var(--mm)) calc(4 * var(--mm)) } [data-shape=tall] .now time { font-size: 1.7em } [data-shape=tall] .now h2 { --lines: 3; font-size: 1.1em } [data-shape=tall] .now p { display: none }
 </style>
 <main></main>
 <script type="module">
@@ -46,7 +46,7 @@ const missing = (need) => need.filter(({ name, isHere, grocery }) => !isHere && 
 
 page({
   asks: ({ plan, now }) => {
-    const dinner = plan.answer?.find(({ slot }) => slot.toLowerCase() === 'dinner')
+    const dinner = plan.answer?.find(({ slot }) => slot?.toLowerCase() === 'dinner')
     return {
       plan: ['norish', 'get_planned_recipes', { from: dayOf(now), to: dayOf(now) }, 300],
       recipe: dinner?.recipeId && ['norish', 'get_recipe', { id: dinner.recipeId }, 3600],
@@ -54,7 +54,7 @@ page({
     }
   },
   draw: ({ plan, recipe, groceries, now }) => {
-    const dinner = plan.answer?.find(({ slot }) => slot.toLowerCase() === 'dinner')
+    const dinner = plan.answer?.find(({ slot }) => slot?.toLowerCase() === 'dinner')
     if (plan.answer && !dinner) return html`<section><h1>Nothing planned tonight</h1><p>Plan a dinner in Norish and its steps stand here.</p></section>`
     const steps = recipe.answer ? stepsOf(recipe.answer, now) : []
     const current = Math.min(chosen ?? Math.max(0, steps.findLastIndex(({ at }) => at <= now)), steps.length - 1)

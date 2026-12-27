@@ -39,7 +39,7 @@ export const sortOfText = (field: string, text: string): string => {
   if (/^data:image\//.test(text)) return 'picture'
   if (/^https?:\/\//.test(text)) return 'address'
   if (/^\/\S*$/.test(text)) return 'path'
-  const [, ending] = text.match(/^[^\s/@]+\.([a-z][a-z0-9]{1,3})$/i) ?? []
+  const [, ending] = text.match(/^[^\s@:]+\.([a-z][a-z0-9]{1,3})$/i) ?? []
   if (ending) return `file ${ending}`
   if (/^[^\s@]+@[^\s@]+\.\w+$/.test(text)) return 'mail'
   if (/^\d{1,2}:\d\d$/.test(text)) return 'time'

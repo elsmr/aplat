@@ -5,10 +5,12 @@ import type { Source } from '../things/kinds.ts'
 export type App = {
   id: string, name: string, what: string, isPopular: boolean
   /** The `kind` of the connection. "sign-in" is an MCP server where the person signs in, or gives a key when there is a `key`. */
-  connect: 'home-assistant' | 'norish' | 'mcp' | 'api' | 'sign-in'
+  connect: 'home-assistant' | 'norish' | 'calendar' | 'mcp' | 'api' | 'sign-in'
   address: string
   /** `send` says how the app wants it. Null when it needs none. */
   key: { label: string, help: string, send?: string } | null
+  /** Where one finds the address in the apps that have one, a few steps each. */
+  where?: readonly { name: string, steps: readonly string[], help: string }[]
   /** What to ask for at the sign-in, when what the app says by itself is too much, or not enough for its pictures. */
   signIn?: { resource: string, scope: string }
   /** A path that only answers well with the right key. */

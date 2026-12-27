@@ -41,10 +41,10 @@ const load = async (src) => {
   await image.decode()
   return image
 }
-/** The middle of the picture in this shape, as pixels. */
-const cut = (image, width, height) => {
+/** The middle of the picture in this shape, as pixels, or all of it on white. */
+const cut = (image, width, height, isWhole = false) => {
   const context = new OffscreenCanvas(width, height).getContext('2d')
-  const scale = Math.max(width / image.width, height / image.height)
+  const scale = Math[isWhole ? 'min' : 'max'](width / image.width, height / image.height)
   context.fillStyle = '#fff'
   context.fillRect(0, 0, width, height)
   context.imageSmoothingQuality = 'high'
@@ -62,10 +62,10 @@ export const strengthOf = async (src) => {
 let made = new Map()
 /** Fills a canvas with the picture in its `data-picture`, dot for dot. One that was made before is there at once. */
 export const paint = async (canvas, shades) => {
-  const { picture } = canvas.dataset
+  const { picture, whole } = canvas.dataset
   const [width, height] = [Math.round(canvas.clientWidth), Math.round(canvas.clientHeight)]
   if (!width || !height) return
-  const key = `${width}x${height} ${picture}`
+  const key = `${width}x${height} ${whole} ${picture}`
   const put = () => {
     canvas.width = width
     canvas.height = height
@@ -73,7 +73,7 @@ export const paint = async (canvas, shades) => {
   }
   if (made.has(key)) return put()
   try {
-    const pixels = cut(await load(picture), width, height)
+    const pixels = cut(await load(picture), width, height, Boolean(whole))
     dither(greysOf(pixels), width, shades).forEach((light, i) => pixels.data.fill(Math.round(light * 255), i * 4, i * 4 + 3))
     made = new Map([...[...made].slice(1 - MOST_KEPT), [key, pixels]])
     put()

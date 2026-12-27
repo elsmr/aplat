@@ -191,8 +191,8 @@ export const openStore = (root: string) => {
     }),
     /** Whether this screen still shows an older version. */
     isBehind: (name: string, screen: string) => versionOn(keptBy(screen, name)) !== undefined,
-    /** From now on this screen shows the newest version. Whether it did not before. */
-    reveal: (name: string, screen: string) => inTurn(() => letGo(keptBy(screen, name))),
+    /** From now on this screen shows the newest version. Whether it did not before, or that one did not work. */
+    reveal: (name: string, screen: string) => inTurn(async () => await letGo(keptBy(screen, name)) || failing.has(keptBy(screen, name))),
     /** The version that this screen gets when it opens the dashboard now, and whether that is instead of one that does not work. */
     versionOn: (name: string, screen: string) => inTurn(async () => {
       await known(name)

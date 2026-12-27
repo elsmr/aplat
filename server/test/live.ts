@@ -14,7 +14,7 @@ import { BrowserWindow, app, nativeImage, session } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { seal } from '../../firmware/sign.ts'
-import { blank, pasteColours } from '../src/areas.ts'
+import { blank, cutOut, paste, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
@@ -356,8 +356,8 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
     const [newest] = (await command('dashboards/guarded/versions')).body
     assert.equal((await command('dashboards/guarded', { version: newest?.version ?? null, files })).code, 200)
   }
-  const troubles = async () => [['screens', 'right'], ['dashboards', 'guarded']].map(async ([all, id]) => (await command(all)).body.find((one: { id: string }) => one.id === id).trouble)
-  const trouble = async () => (await Promise.all(await troubles()))[0] as string | null
+  const find = async (all: string, id: string) => (await command(all)).body.find((one: { id: string }) => one.id === id)
+  const trouble = async (): Promise<string | null> => (await find('dashboards', 'guarded')).trouble
   const shown = async () => pageOf('right')?.mainFrame.executeJavaScript('globalThis.shown').catch(() => null)
   const shows = (text: string, most = 5000) => until(`the screen shows ${text}`, async () => await shown() === text, most)
   /** What was sent to the screen, below the line at the top. */
@@ -368,7 +368,7 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
   console.log = (...text) => { said.push(text.join(' ')); log(...text) }
 
   await save(content('One'))
-  await command('screens/right', { dashboard: 'guarded' })
+  await command('screens/right', { dashboards: ['guarded'] })
   await shows('One')
   const offered: Buffer[] = []
   /** Says of each page to keep that it has all of it. */
@@ -384,7 +384,8 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
 
   await save({ 'app.js': `import { text, batteryOf } from './things.js'; globalThis.shown = document.body.textContent = text` })
   await until('it is said', trouble, 5000)
-  for (const words of await Promise.all(await troubles())) assert.match(words, /new version.*batteryOf.*app\.js, line 1/)
+  assert.match((await trouble())!, /new version.*batteryOf.*app\.js, line 1/)
+  assert.deepEqual((await find('screens', 'right')).troubles, { guarded: await trouble() })
   assert.ok(said.some((line) => line.includes('right') && line.includes('batteryOf')), 'it is in the log')
   assert.equal(pageOf('right'), page, 'the page that works goes on')
   await wait(1500)
@@ -428,12 +429,18 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
   await shows('Five')
   offered.length = 0
   const screen = connected()
-  await until('a page that works is kept', () => offered.some((data) => data.readUInt32LE(2) > 0), 20_000)
+  /** The size and name of the first page that it was given. */
+  const first = () => offered.findLast((data) => data[1] === 1)?.subarray(2)
+  await wait(1500)
+  const older = first()?.toString('hex')
+  await until('a page that works is kept', () => first() && first()!.toString('hex') !== older, 20_000)
+  const five = first()!
+  assert.ok(five.readUInt32LE() > 0)
   await save({ 'app.js': `${APP}; if (location.search) undefined.x` })
   await wait(1500)
-  const count = offered.length
-  await until('the page to keep breaks', () => said.some((line) => /stay as they are: TypeError/.test(line)), 20_000)
-  assert.deepEqual([offered.length, await trouble()], [count, null], 'a page that breaks is not kept')
+  await until('the page to keep breaks', () => said.some((line) => /the page before stays: TypeError/.test(line)), 20_000)
+  await wait(1000)
+  assert.deepEqual([first()!.toString('hex'), await trouble()], [five.toString('hex'), null], 'a page that breaks does not take its place')
   await command('screens/right', { dashboard: null })
   console.log = log
   await screen
@@ -493,7 +500,96 @@ const alone = async (command: Command, key: Buffer) => {
   assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
   const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
   assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 0]], 'one that nobody knows is replaced without a flash')
+
+  await command('dashboards/plain', { version: null, files: { 'dashboard.json': '{ "name": "Plain" }', 'index.html': '<body style="background:#fff">Plain' } })
+  await command('screens/left', { dashboards: ['clock', 'plain'] })
+  const names = () => [1, 2, 3].map((place) => pages.get(place)!.name.toString('hex'))
+  const [first, more] = names()
+  await back(0, [glass(1)], 12_000)
+  assert.deepEqual(names().slice(0, 2), [first, more])
+  const plain = pages.get(3)!
+  assert.ok(plain.bytes.length > 0, 'the other dashboard is kept too')
+  await back(0, [glass(2, plain.name)], 9000)
+  assert.equal((await command('screens')).body.find(({ id }: { id: string }) => id === 'left').dashboard, 'plain', 'who turned while it was alone stays there')
+  assert.deepEqual(names(), [plain.name.toString('hex'), first, more], 'what is on the glass is in front')
   console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
+}
+
+/** Three dashboards on the pretend screen, the first with three pages of its own. The last of those is black. */
+const several = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow, smallKey: string) => {
+  const files = (name: string, count: number) => ({
+    'dashboard.json': JSON.stringify({ name }),
+    'index.html': `<body style="margin:0;font:400px serif"><script>
+      heard = []
+      const show = (to) => { document.body.style.background = to === 2 ? '#000' : '#fff'; document.body.textContent = shown = '${name} ' + to; ${count > 1 ? `aplat.pages(${count}, to, show)` : ''} }
+      show(0)
+      addEventListener('gesture', ({ detail }) => heard.push(detail.direction))
+      addEventListener('keydown', ({ key }) => heard.push(key))
+    </script>`,
+  })
+  for (const [name, count] of [['first', 3], ['second', 1], ['third', 1]] as const) await command(`dashboards/${name}`, { version: null, files: files(name, count) })
+  const inPage = (code: string, id = 'pretend') => pageOf(id)?.mainFrame.executeJavaScript(code).catch(() => null)
+  const shows = (wanted: string, id?: string) => until(`it shows ${wanted}`, async () => await inPage(`typeof shown === 'string' && shown`, id) === wanted)
+  const looks = () => window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.looks`)
+  const press = (keyCode: string) => window.webContents.sendInputEvent({ type: 'keyDown', keyCode })
+  const swipe = (by: number) => fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify([
+    ...[0, 1, 2, 3, 4].map((i) => ({ ms: 25, fingers: [0, 1].map((id) => ({ id, x: 900 + id * 180 + i * by, y: 700, size: 20 })) })), { ms: 20, fingers: [] },
+  ]) })
+  /** All but the dots. */
+  const isInk = async () => {
+    const [ink, page] = [await canvasOf(window), await truth(pageOf('pretend'))]
+    const dots = { x: 840, y: 1339, width: 192, height: 41 }
+    return !ink.equals(page) && paste(PANEL, ink, dots, cutOut(PANEL, page, dots)).equals(page)
+  }
+  const listOf = async () => (({ dashboard, dashboards }) => [dashboard, dashboards])((await command('screens')).body.find(({ id }: { id: string }) => id === 'pretend'))
+
+  await command('screens/pretend', { dashboards: ['first', 'second', 'third'] })
+  await shows('first 0')
+  await until('the ink is the page, with dots', isInk)
+  for (const [key, wanted] of [['Right', 'first 1'], ['Right', 'first 2'], ['Right', 'second 0'], ['Left', 'first 2'], ['Right', 'second 0'], ['Right', 'third 0']]) {
+    press(key)
+    await shows(wanted)
+    await until(`${wanted} is on the ink`, isInk)
+    await wait(1200)
+  }
+  const before = await looks()
+  await swipe(-60)
+  await shows('first 0')
+  await until('the first is on the ink', isInk)
+  await wait(1500)
+  assert.equal(await looks(), before, 'the black page that it had before was never seen')
+  assert.deepEqual(await inPage('heard'), [])
+  await inPage(`addEventListener('fingers', ({ detail }) => heard.push(detail.phase)); 0`)
+  await fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify([...[0, 1, 2].map((i) => ({ ms: 20, fingers: [0, 1].map((id) => ({ id, x: 900 + id * 180 + i * 28, y: 700, size: 20 })) })), { ms: 10, fingers: [] }]) })
+  await shows('third 0')
+  press('Right')
+  await shows('first 0')
+  assert.deepEqual(await inPage('heard'), ['start', 'end'], 'a page that is left hears that the fingers are gone')
+  press('Left')
+  await shows('third 0')
+  assert.deepEqual(await listOf(), ['third', ['first', 'second', 'third']])
+
+  await command('screens/pretend', { dashboards: ['third', 'first'] })
+  assert.deepEqual([await inPage('shown'), await listOf()], ['third 0', ['third', ['third', 'first']]])
+  await command('screens/pretend', { dashboards: ['first'] })
+  await shows('first 0')
+  press('Left')
+  await shows('first 2')
+  await command('screens/pretend', { dashboard: 'second' })
+  await shows('second 0')
+  assert.deepEqual(await listOf(), ['second', ['first', 'second']])
+
+  const minute = new Date().toTimeString().slice(0, 5)
+  await command('screens/small', { dashboards: ['second', 'third'], dashboard: 'second' })
+  await shows('second 0', 'small')
+  await command('screens/small', { turns: { from: { third: minute } } })
+  const fetched = () => fetch(`http://127.0.0.1:${PORT}/screens/small/picture.png?key=${smallKey}`)
+  await until('a picture', async () => (await fetched()).status === 200)
+  assert.equal(await inPage('shown', 'small'), 'second 0', 'who chose after that time keeps it')
+  for (const id of ['small', 'pretend']) await command(`screens/${id}`, { dashboard: null })
+  await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
+  await inPage('storm = false; 0')
+  console.log('ok: the buttons and a swipe turn the pages of a dashboard and then the next dashboard, and never show another page between')
 }
 
 type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
@@ -911,6 +1007,7 @@ const run = async () => {
   for (let y = 0; y < 800; y++) for (let x = 0; x < 480; x++) assert.equal(after90[(x * 800 + 799 - y) * 4], before90[(y * 480 + x) * 4])
   console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
 
+  await several(command, pageOf, window, small.key.toString('hex'))
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
   await alone(command, left.key)
