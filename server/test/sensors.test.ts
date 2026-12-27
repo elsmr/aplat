@@ -79,8 +79,10 @@ test('after a restart it is the same device, and a removed one comes back only a
 
   home.phones.clear()
   home.sensors.clear()
-  now.sensed = { ...ROOM, air: null }
-  await until(() => sensors().connection, 10_000)
+  await wait(EVERY * 5)
+  assert.equal(home.phones.size, 0, 'nothing changed, so nobody noticed')
+  now.sensed = { ...ROOM, air: { celsius: 18, humidity: 50 } }
+  await until(() => sensors().connection)
   assert.notDeepEqual([...home.phones.keys()], [hook])
   assert.ok(!said.join().match(new RegExp([TOKEN, hook].join('|'))), 'the log has no secrets')
 })
