@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Can this browser talk to the screen?</title>
+<style>
+body{font:17px/1.45 system-ui;max-width:44em;margin:3em auto;padding:0 1em}
+button{font:inherit;padding:.5em 1em;margin-right:.5em}
+output{display:block;margin:1em 0 2em;font-weight:600}
+</style>
+<h1>Can this browser talk to the screen?</h1>
+<p>Plug in the screen, switch it to ON and press the green button. Then try both ways, one after the other. Nothing is written to its memory, but it starts again each time.</p>
+<button id="serial">Web Serial</button><output for="serial">Not tried.</output>
+<button id="usb">WebUSB</button><output for="usb">Not tried.</output>
+<p id="browser"></p>
+<script type="module">
+import { ESPLoader, Transport, WebUSBSerialPort } from 'esptool-js'
+
+const WCH = 0x1a86
+/** The partition table: no password in it, and known enough to see that the bytes are right. */
+const TABLE = 0x8000
+const quiet = { clean() {}, writeLine() {}, write() {} }
+
+const ways = {
+  serial: { isThere: 'serial' in navigator, choose: () => navigator.serial.requestPort({ filters: [{ usbVendorId: WCH }] }) },
+  usb: { isThere: 'usb' in navigator, choose: async () => (await WebUSBSerialPort.requestPort()).asSerialPort() },
+}
+
+const read = async (port, say) => {
+  const transport = new Transport(port)
+  const steps = { done: 'found the USB chip' }
+  try {
+    const loader = new ESPLoader({ transport, baudrate: 921600, terminal: quiet })
+    say('Found the USB chip. Asking the screen for its name …')
+    await loader.detectChip()
+    const name = loader.chip.CHIP_NAME
+    steps.done += `, read the name "${name}"`
+    /** esptool-js 0.8.0 looks for the revision of an ESP32-S3 where only an older chip has it. */
+    loader.chip.getChipRevision = undefined
+    await loader.runStub()
+    await loader.changeBaud()
+    const started = performance.now()
+    const bytes = await loader.readFlash(TABLE, 4096)
+    const isTable = bytes[0] === 0xaa && bytes[1] === 0x50
+    steps.done += `, read ${bytes.length} bytes in ${Math.round(performance.now() - started)} ms (${isTable ? 'the right ones' : 'not what we expected'})`
+    await loader.after()
+    return `YES: ${steps.done}.`
+  } catch (error) {
+    return `NO: ${steps.done}, then: ${error.message}`
+  } finally {
+    await transport.disconnect().catch(() => {})
+  }
+}
+
+for (const [id, { isThere, choose }] of Object.entries(ways)) {
+  const button = document.getElementById(id)
+  const say = (text) => { button.nextElementSibling.value = text }
+  if (!isThere) say('NO: this browser does not have it.')
+  button.disabled = !isThere
+  button.onclick = async () => {
+    try {
+      const port = await choose()
+      const { usbVendorId, usbProductId } = port.getInfo()
+      say(`${await read(port, say)} [${[usbVendorId, usbProductId].map((one) => one?.toString(16)).join(':')}]`)
+    } catch (error) {
+      say(`NO: nothing was chosen, or nothing was in the list. ${error.message}`)
+    }
+  }
+}
+document.getElementById('browser').textContent = navigator.userAgent
+</script>
+</html>
