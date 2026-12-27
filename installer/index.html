@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer">
+<!-- The page can talk to the screen and to its own host, and to nobody else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Put Aplat on a screen</title>
+<style>
+body{font:17px/1.45 system-ui;max-width:38em;margin:3em auto;padding:0 1em;color-scheme:light dark}
+button,input{font:inherit;padding:.4em .8em}
+label{display:block;margin:1em 0}label input:not([type=checkbox]){display:block}
+progress{width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Put Aplat on a reTerminal E1003</h1>
+<p id="server"></p>
+<p>Plug the screen into this computer, slide the switch on its back to ON and press the green button on top.</p>
+<p><button id="connect">Choose the screen</button> <button id="other-way" hidden>My screen is not in the list</button></p>
+<form id="form" hidden>
+  <p id="found"></p>
+  <label id="sure"><input type="checkbox" name="isSure"> The glass is 10.3 inches, about as large as a sheet of paper.</label>
+  <p id="known">It keeps its Wi-Fi: <b id="wifi"></b>. <button type="button" id="another">Take another one</button></p>
+  <fieldset id="ask">
+    <label>Wi-Fi <input name="wifi" autocomplete="off" required></label>
+    <label>Password <input name="password" type="password" autocomplete="off" required></label>
+  </fieldset>
+  <button>Install</button>
+</form>
+<p id="step" role="status"></p>
+<progress id="progress" max="1" value="0" hidden></progress>
+<div id="stuck" role="alert"></div>
+<ul id="help" hidden></ul>
+<p><small id="back"></small></p>
+<script type="module" src="./page.ts"></script>
+</body>
+</html>

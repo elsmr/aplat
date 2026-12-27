@@ -32,8 +32,13 @@ const read = async (port, say) => {
   try {
     const loader = new ESPLoader({ transport, baudrate: 921600, terminal: quiet })
     say('Found the USB chip. Asking the screen for its name …')
-    const name = await loader.main()
+    await loader.detectChip()
+    const name = loader.chip.CHIP_NAME
     steps.done += `, read the name "${name}"`
+    /** esptool-js 0.8.0 looks for the revision of an ESP32-S3 where only an older chip has it. */
+    loader.chip.getChipRevision = undefined
+    await loader.runStub()
+    await loader.changeBaud()
     const started = performance.now()
     const bytes = await loader.readFlash(TABLE, 4096)
     const isTable = bytes[0] === 0xaa && bytes[1] === 0x50

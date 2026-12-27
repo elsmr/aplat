@@ -5,8 +5,9 @@
   "exports": "./src/install.ts",
   "scripts": {
     "dev": "vite",
+    "build": "vite build",
     "check": "tsc",
-    "test": "node --test 'test/*.test.ts'"
+    "test": "node --test --test-force-exit 'test/*.test.ts'"
   },
   "dependencies": {
     "esptool-js": "0.8.0"

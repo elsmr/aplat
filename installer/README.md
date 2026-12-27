@@ -1,0 +1,61 @@
+# Installer
+
+A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a public https address and works the same from `localhost`. It uses [esptool-js](https://github.com/espressif/esptool-js) and knows no server.
+
+- `src/install.ts`: the steps, for any page: `ways`, `choose`, `look`, `install`, `leave`, `takeLink`. Every failure is a `Stuck` with what is true and what to do next.
+- `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
+- `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `node one-file.ts` makes one file of it, for another computer.
+
+## What it does
+
+| Step | |
+|---|---|
+| The link | Aplat opens the page with `#server=192.168.1.10:4180&id=kitchen&key=...&version=1.2.0`. The page takes that out of the address bar at once |
+| Find | The person chooses the screen in a list of the browser. Only an ESP32-S3 with 32 MB, not locked, goes on. Software that names the E1003 is enough, else the person has to say that it is one |
+| Copy | Everything before the old software, 576 KB from Seeed's. It holds the Wi-Fi password, so it only goes to the person, as a file. The rest of the 32 MB is public |
+| Wi-Fi | Taken from that copy, or from our own settings. It asks only when there is none, or when it does not work. `battery=none` stays too |
+| Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each |
+| Start | Restarts it and reads its log: runs, joined, server found and key proven |
+
+It never writes to the flash of the display chip: that is a chip of its own, which this cable does not reach. The way back is the page of Seeed, https://sensecraft.seeed.cc/hmi/tools/firmware.
+
+**Interrupted?** Starting again always works, because the chip itself takes programs over USB, and the page knows a half written screen. Meanwhile the glass keeps its picture. In the first half the old software still starts, after that the screen restarts again and again (tried in the emulator with Seeed's software).
+
+After looking, the screen waits and does not fall asleep. If the person goes away then, it does nothing until its switch goes off and on, or `leave` is called.
+
+## The link and the key
+
+What is behind the `#` never goes to the host of the page, and the page may only talk to its own host (`Content-Security-Policy`). But the browser can keep the whole address in its history, and whoever changes the hosted page can read keys and passwords. Whoever sends someone a false link can make a screen talk to another server, so the page names the server.
+
+## Trying it
+
+Build the image, then open `http://127.0.0.1:5173/#server=...&id=...&key=...&version=dev`:
+
+```sh
+mkdir -p public/firmware
+IMAGE=../installer/public/firmware/dev.bin ../firmware/run screen
+npm ci && npm run dev
+```
+
+Without a screen: `QEMU=... npm run dev` and an address with `?pretend` before the `#`. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
+
+```sh
+QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin npm test
+```
+
+One test gives the settings to the Rust code that the firmware uses.
+
+## What the emulator cannot show
+
+The USB chip and its speed, the size of the flash (the emulator has 16 MB, the test changes the answer), Wi-Fi, the real `screen`, WebUSB, and what the browser says when a cable is pulled out.
+
+## For the list of networks (INK-77)
+
+Not built. The installer would need from the firmware, over the same cable at 460,800:
+
+1. A line that says it takes commands, after `BOOT`, also without settings.
+2. "Which networks do you hear": for each its name, strength, and whether the screen can join it.
+3. "Try this name and password": joined, or why not (not found, wrong password, no address), without writing and without a restart.
+4. "Keep these settings": it checks them with `Settings::parse`, writes them, and says that it did. Never in the log.
+
+Then the firmware goes on first and the Wi-Fi is asked after it, and a wrong password takes seconds instead of a new install.
