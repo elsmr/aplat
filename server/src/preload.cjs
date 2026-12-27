@@ -95,12 +95,14 @@ const facts = process.argv.find((one) => one.startsWith('--aplat='))
 if (facts) {
   const hearers = new Map()
   let count = 0
+  let turner = null
   const wished = (connection, action, input) => {
     const copy = small(input ?? {}, MOST_FOR_INPUT)
     check(isShort(connection) && isShort(action, 128) && copy !== undefined)
     return copy
   }
   ipcRenderer.send('aplat:start')
+  ipcRenderer.on('aplat:turn', (_, to) => { turner?.(to) })
   ipcRenderer.on('aplat', (_, number, told) => { hearers.get(number)?.(told) })
 
   contextBridge.exposeInMainWorld('aplat', {
@@ -116,6 +118,15 @@ if (facts) {
       hearers.set(number, fn)
       ipcRenderer.send('aplat:follow', number, connection, action, copy, every)
       return () => { if (hearers.delete(number)) ipcRenderer.send('aplat:end', number) }
+    },
+    /**
+     * Says that this page has `count` pages of its own and shows the one at `at`, from 0. Again at every change. The buttons and a swipe turn those before
+     * the next dashboard: `turn` is called with the page to show. While `at` is null they come to the page itself, as `gesture` and arrow keys.
+     */
+    pages: (count, at, turn) => {
+      check(Number.isInteger(count) && (at === null || Number.isInteger(at)))
+      turner = turn
+      ipcRenderer.send('aplat:pages', count, at)
     },
     /** Does it once. Gives the answer, or fails with the reason. */
     call: async (connection, action, input) => answerOf(await ipcRenderer.invoke('aplat:call', connection, action, wished(connection, action, input))),

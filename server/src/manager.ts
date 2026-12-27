@@ -122,20 +122,24 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const read = (text: string) => readSettings(text, dirname(file))
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
-    if (name === undefined && dashboard === undefined) throw new Error('Give a "name", a "dashboard" or both.')
+  const change = (id: string, { name, dashboard, dashboards, turns }: Record<string, any>) => inTurn(async () => {
+    if ([name, dashboard, dashboards, turns].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards" or "turns".')
+    if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
-    if (dashboard) await store.read(dashboard)
-    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard })
+    const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
+    const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
+    for (const one of chosen) await store.read(one)
+    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns })
     const settings = read(text)
     const next = [...settings.screens, settings.pretend].find((one) => one?.id === id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
     await replace(file, text)
-    const isNewer = typeof dashboard === 'string' && await store.reveal(dashboard, id) && screen.state().dashboard === dashboard
-    screen.become(next)
-    if (isNewer) screen.reload()
+    const newer = []
+    for (const one of chosen) if (await store.reveal(one, id) && before.includes(one)) newer.push(one)
+    screen.become(next, dashboard !== undefined)
+    newer.forEach(screen.reload)
     return screen.state()
   })
 
@@ -151,7 +155,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** Loads a dashboard again where it is shown, when there is something new. */
   const saved = async (id: string, base: unknown, saving: Promise<string>) => {
     const version = await saving
-    if (version !== base) for (const screen of screens) if (screen.state().dashboard === id) screen.reload()
+    if (version !== base) for (const screen of screens) if (screen.state().dashboards.includes(id)) screen.reload(id)
     return { version }
   }
 

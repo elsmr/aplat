@@ -15,7 +15,7 @@ pnpm start
 | Setting | What it is |
 |---|---|
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
-| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard` or `url` for what it shows. With both it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
+| `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `src/panels/panel.ts` has the list |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
@@ -94,8 +94,8 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
-| `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
+| `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -104,11 +104,23 @@ These commands work only on the computer that runs the server. They answer with 
 
 What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
 
+### Several dashboards
+
+```json
+{ "id": "kitchen", "dashboards": ["home", "week", "cook"], "turns": { "every": 10 } }
+```
+
+- The left and right button and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
+- `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
+- A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
+- `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.
+- The one that is shown and those next to it are open, so at most three. The others open when they come next to it.
+
 ## When the server is away
 
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
-- It keeps up to three pages in its flash, also without power. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
 - The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
 - After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
 - In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. `clock`, `countdown` and `until` of the kit do this.

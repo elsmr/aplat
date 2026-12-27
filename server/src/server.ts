@@ -14,6 +14,7 @@ import type { Samples } from './actions/visit.ts'
 import { marksOf, openDrawer } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
+import type { Packed } from './alone/pack.ts'
 import { withLine } from './alone/line.ts'
 import { blank, countDifferent, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, pasteColours, plan, resume, wholePage } from './areas.ts'
 import type { Area, Picture } from './areas.ts'
@@ -35,7 +36,10 @@ import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
+import { withDots } from './screens/dots.ts'
 import { holds, openPictures } from './screens/picture.ts'
+import { after, dueNow, keptOf, openRound, turnFrom } from './screens/round.ts'
+import type { Direction } from './screens/round.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
 import { connect } from './things/allowed.ts'
@@ -63,6 +67,12 @@ const MOST_FOR_MESSAGE = 10_000
 const KEEP_EVERY = 10 * MINUTE
 const KEEP_SOON = 5000
 const MARKS_EVERY = 1000
+const MOST_KEPT = 2 * PAGES
+/** A page to keep that was drawn before is good for so long, so that turning draws none again. */
+const KEEP_FOR = KEEP_EVERY / 2
+const LOOK_FOR_TURN = 5000
+/** A screen that fetches comes about as often as it has to turn, and not to the second. */
+const NEARLY = 30_000
 /** Where the page of a message is. No dashboard can have this name. */
 const COVER = '_message'
 /** For pictures of the newest version. No screen can have this id. */
@@ -154,23 +164,35 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   let keepAt: NodeJS.Timeout | undefined
   let marksAt: NodeJS.Timeout | undefined
   let looks = 0
+  /** What was being drawn before the last one is old. */
+  let reloads = 0
+  /** Pages to keep that were drawn, the newest last. */
+  let kept: readonly { dashboard: string | null, address: string, page: Packed | null, at: number }[] = []
   const keeper = openKeeper(say, () => isStill(ink) && hand.is === 'up')
 
   const keepPages = async () => {
     clearTimeout(keepAt)
     if (!keeper.isOn()) return
     keepAt = setTimeout(keepPages, KEEP_EVERY)
-    const of = screen
+    const [of, shown, before] = [screen, round.shown(), reloads]
     try {
+      const all = round.all().map((_, i, all) => on(after(all, shown, i)))
+      const lists = await Promise.all(all.map(async (one) => (await aloneOf(one).catch(() => [])).map((address) => ({ one, address }))))
+      if (!lists.flat().length) throw new Error('No dashboard can be read.')
       const names = new Set<string>()
       const pages = []
-      for (const address of (await aloneOf(of)).slice(0, PAGES)) {
-        const page = await drawer.page(of, address)
-        if (of !== screen) return
+      for (const { one, address } of keptOf(lists, PAGES)) {
+        const known = kept.find((other) => other.dashboard === one.dashboard && other.address === address && Date.now() - other.at < KEEP_FOR)
+        const page = known ? known.page : await drawer.page(one, address).catch(({ message }) => say(`"${one.dashboard ?? one.url}" is not kept for when it is alone: ${message}`))
+        if (before !== reloads) return
+        if (page === undefined) continue
+        if (!known) kept = [...kept.filter((other) => other.dashboard !== one.dashboard || other.address !== address), { dashboard: one.dashboard, address, page, at: Date.now() }].slice(-MOST_KEPT)
+        if (of !== screen || shown !== round.shown()) return
         const name = page?.name.toString('hex') ?? ''
         if (page && !names.has(name)) pages.push(page)
         names.add(name)
       }
+      if (!names.size) return
       for (let i = 0; i < PAGES; i++) keeper.keep(i + 1, pages[i] ?? null)
     } catch (error) {
       say(`The pages for when it is alone stay as they are: ${(error as Error).message}`)
@@ -181,9 +203,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     if (keeper.isOn()) keepAt = setTimeout(keepPages, KEEP_SOON)
   }
   const partsNow = async () => {
-    const [contents, seen] = [cover ? null : page.contents(), picture]
+    const [contents, seen] = [cover ? null : round.page().contents(), picture]
     const marks = contents && seen ? await marksOf(contents) : []
-    return marks.length && seen ? drawer.parts(screen, seen, marks) : null
+    return marks.length && seen ? drawer.parts(on(round.shown()), seen, marks) : null
   }
   /** Finds the clocks on the page that is on the glass now. A newer look counts more than one that took long. */
   const readMarks = async () => {
@@ -228,31 +250,60 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   const isLow = () => { const now = battery.state().battery; return now?.power === 'battery' && now.percent !== null && now.percent < LOW }
   const show = (newest: Picture) => {
     bare = newest
-    picture = isLow() ? withLine(screen.panel, newest, 'Battery low') : newest
+    const dotted = cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
+    picture = isLow() ? withLine(screen.panel, dotted, 'Battery low') : dotted
     update()
     lookForMarks()
   }
-  const openIt = () => open(screen, (newest) => {
+  const on = (dashboard: string | null): Screen => ({ ...screen, dashboard })
+  const allOf = ({ dashboards }: Screen): readonly (string | null)[] => (dashboards.length ? dashboards : [null])
+  const round = openRound<string | null, Page>({ all: allOf(first), shown: first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain), (newest) => {
     below = newest
     if (!cover) show(newest)
-  }, say, below !== null)
-  let page = openIt()
+  })
   battery.listen(() => { if (bare) show(bare) })
-  const reload = () => {
-    page.close()
-    page = openIt()
+  const reload = (dashboard: string | null) => {
+    reloads += 1
+    kept = kept.filter((one) => one.dashboard !== dashboard)
+    round.reload(dashboard)
     keepSoon()
   }
+  let turnedAt = first.turns && 'every' in first.turns ? Date.now() : 0
+  const goTo = (dashboard: string | null, by: Direction = 1, among = round.all()) => {
+    turnedAt = Date.now()
+    if (dashboard !== round.shown()) {
+      if (!cover) move(cut(hand, performance.now()))
+      looks += 1
+      keeper.shows(null)
+    }
+    round.go(dashboard, by, among)
+    keepSoon()
+  }
+  /** For the left and right button and a swipe. Whether there was something to turn to. */
+  const turn = (by: Direction) => {
+    const to = turnFrom(round.page().pages(), round.all().length, by)
+    if (to === 'next') goTo(after(round.all(), round.shown(), by), by)
+    else if (to !== null) round.page().turnTo(to)
+    return to !== null
+  }
+  const turnWhenDue = (early = 0) => {
+    const due = dueNow(screen.turns, round.all(), round.shown(), { turnedAt, touchedAt: lastTouched?.getTime() ?? 0 }, new Date(Date.now() + early))
+    if (due !== null) goTo(due)
+  }
+  setInterval(() => { if (socket) turnWhenDue() }, LOOK_FOR_TURN).unref()
   const move = (next: ReturnType<typeof follow>) => {
     clearTimeout(held)
     hand = next.hand
     if (hand.is === 'pending') held = setTimeout(() => move(hold(hand)), hand.since + HOLD - performance.now())
+    /** Also what comes after a turn is still about the page that was there. */
+    const to = top()
     for (const act of next.acts) {
       if (act.kind === 'ended') say(`Touch: ${act.became}. At most ${act.most} at once, largest ${act.largest}, ${act.ms} ms`)
-      else top().act(act)
+      else if (!cover && act.kind === 'gesture' && (act.direction === 'left' || act.direction === 'right') && turn(act.direction === 'left' ? 1 : -1)) continue
+      else to.act(act)
     }
   }
-  const top = () => cover?.page ?? page
+  const top = () => cover?.page ?? round.page()
   /** The page below stays open and hears nothing. */
   const take = (next: Cover | null) => {
     move(cut(hand, performance.now()))
@@ -321,16 +372,26 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     turn: screen.turn,
     mac: screen.mac,
     battery,
-    page: () => page.contents(),
+    page: () => round.page().contents(),
     reload,
-    /** Takes another name or page. With only another name the page stays as it is. */
-    become: ({ name, dashboard, url, home }: Screen) => {
-      const isOther = dashboard !== screen.dashboard || url !== screen.url || home !== screen.home
-      screen = { ...screen, name, dashboard, url, home }
-      if (isOther) reload()
+    /** Takes another name or other dashboards. What is shown stays, unless it is gone or `dashboard` `isChosen` now. */
+    become: ({ name, dashboard, dashboards, turns, url, home }: Screen, isChosen: boolean) => {
+      const before = screen
+      screen = { ...screen, name, dashboard, dashboards, turns, url, home }
+      const all = allOf(screen)
+      const shown = round.shown()
+      kept = kept.filter((one) => all.includes(one.dashboard))
+      if (JSON.stringify(turns) !== JSON.stringify(before.turns) && turns && 'every' in turns) turnedAt = Date.now()
+      if (isChosen || !all.includes(shown)) goTo(dashboard, 1, all)
+      else if (dashboards.join() !== before.dashboards.join()) {
+        round.go(shown, 1, all)
+        keepSoon()
+      }
+      if (bare && !cover && shown === round.shown()) show(bare)
+      if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state() }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state() }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -349,6 +410,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     },
     /** Null while there is no page, or while it is still loading. What hangs for ever does not count for ever. */
     capture: async () => {
+      turnWhenDue(NEARLY)
       const { contents: contentsOf, isFresh } = top()
       const contents = contentsOf()
       if (coming || !contents || (isFresh() && contents.isLoading())) return null
@@ -388,6 +450,12 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       if (said.kind === 'glass' && isUntold) {
         isUntold = false
         if (said.below !== 'white') ink = foundAgain(ink, said.below === 'page' ? keeper.find(said.name) : isKnown ? 'same' : null, said.drew)
+        const found = said.below === 'page' ? kept.find(({ page }) => page?.name.equals(said.name)) : undefined
+        if (found && found.dashboard !== round.shown() && round.all().includes(found.dashboard)) {
+          below = found.page?.picture ?? below
+          if (!cover) bare = picture = below
+          goTo(found.dashboard)
+        }
         if (said.below === 'page' || said.drew.length) say(`It went on alone, with ${said.below === 'page' ? 'a page that it kept' : 'the page that it had'}`)
         if (said.canStore) {
           keeper.start((message) => from.send(message))
@@ -407,7 +475,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
       }
       if (said.kind === 'touch') touch(said.fingers)
       if (said.kind === 'read') answer(said)
-      if (said.kind === 'button' && said.which !== 'green' && !cover) page.act({ kind: 'press', which: said.which })
+      if (said.kind === 'button' && said.which !== 'green' && !cover && !turn(said.which === 'right' ? 1 : -1)) round.page().act({ kind: 'press', which: said.which })
       if (said.kind === 'button' && said.which === 'green' && cover) mail.seen(cover.message)
       if (said.kind === 'button' && said.which === 'green' && !cover) {
         mustFlash = true

@@ -26,7 +26,7 @@ const home = () => {
   const shows: Record<string, string | null> = { hall: null, bed: null }
   const tools = openTools({
     store,
-    screens: Object.keys(shows).map((id) => ({ id, panel: panels.trmnl, every: 15, state: () => ({ name: id, dashboard: shows[id], isOnline: true }) })),
+    screens: Object.keys(shows).map((id) => ({ id, panel: panels.trmnl, every: 15, state: () => ({ name: id, dashboard: shows[id], dashboards: shows[id] ? [shows[id]] : [], isOnline: true }) })),
     actions: { list: async () => [HA], call: async (...call) => { done.push(call); return null } },
     look: async (id, { width, height, dpi, touch }, answers) => { done.push([id, width, height, dpi, touch, answers]); return { picture: Buffer.from('png'), problems: ['"x" is cut off.'] } },
     show: async (screen, id) => { await store.reveal(id, screen); shows[screen] = id },
