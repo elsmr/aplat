@@ -55,7 +55,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 | http://127.0.0.1:4180/screens/kitchen/sent.png | what the server believes the screen shows |
 | http://127.0.0.1:4180/screens/kitchen/chip.png | read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs from `sent.png`. The screen gets nothing new while this runs |
 
-`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"fingers": [{"id": 0, "x": 300, "y": 200, "size": 20}], "ms": 0}, {"fingers": [], "ms": 50}]`: all fingers that are on the screen at that moment, and in `ms` the pause before it. `pnpm look kitchen 5` taps through the prototype for five minutes and compares the three pictures after each rest.
+`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"fingers": [{"id": 0, "x": 300, "y": 200, "size": 20}], "ms": 0}, {"fingers": [], "ms": 50}]`: all fingers that are on the screen at that moment, and in `ms` the pause before it. `pnpm look kitchen 5` taps through Home for five minutes and compares the three pictures after each rest.
 
 `POST /screens/kitchen/flash` cleans the whole page now, like at night. With the text `left` only the left half, to see whether it makes a difference.
 
