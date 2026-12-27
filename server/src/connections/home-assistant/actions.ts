@@ -1,6 +1,6 @@
 import type { Connection } from 'home-assistant-js-websocket'
-import { afterService } from '../../rehearse/changes.ts'
 import type { KnownAction, Offer } from '../../things/kinds.ts'
+import { afterService } from './after.ts'
 import { readEntities } from './data.ts'
 import type { HomeData } from './data.ts'
 import { reasonOf } from './follow.ts'

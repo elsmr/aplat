@@ -63,6 +63,11 @@ const SENTENCES = lines(`Bring a towel and something to drink.
 /** The first that fits what is asked, what is around it and the name of the field. */
 const TOPICS: readonly (readonly [RegExp, readonly string[]])[] = [
   [/(person|people|author|user|assignee|owner|organi[sz]er|attendee|creator|sender|member|contact|artist|actor|director|by)[\w ]*$/i, PEOPLE],
+  [/recipe.*(step|instruction)s?$/i, lines(`Chop the onions and the garlic. Small pieces, 5 minutes.
+    Heat the oil in a large pan and fry them until they are soft, about 10 minutes.
+    Add the rest and stir. Low heat, 20 minutes.
+    Season with salt, pepper and a little lemon.
+    Let it rest with the lid on for 5 minutes.`)],
   [/(description|overview|body|message|content|comment|plot|note|notes|text|steps?|instructions?)$/i, SENTENCES],
   [/(status|state)$/i, ['New', 'Open', 'Done']],
   [/(city|place|location|address|street|station|stop|direction|destination|area|room|region|country)$/i, lines('Kitchen garden\nMarket Square\nOld Town\nRiver Street 12\nLibrary\nCentral Station\nMill Lane 4\nHarbour')],

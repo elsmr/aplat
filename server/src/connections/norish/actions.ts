@@ -1,5 +1,5 @@
-import { afterAdding, afterTick } from '../../rehearse/changes.ts'
 import type { KnownAction } from '../../things/kinds.ts'
+import { afterAdding, afterTick } from './after.ts'
 
 const DAY = { type: 'string', format: 'date', description: 'Like 2026-12-26.' }
 const ID = { type: 'string' }

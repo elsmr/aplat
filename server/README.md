@@ -111,7 +111,7 @@ The server speaks MCP at `http://127.0.0.1:4180/mcp`, only on the computer that 
 - The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
 - **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
-- While an agent looks or tries, nothing in your home changes.
+- While an agent looks or tries, nothing in your home changes, see Try a dashboard.
 
 **For agents on other computers** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name. A key in a header, like that of an app for messages, would be much less work, but not every agent can send one.
 
@@ -236,6 +236,29 @@ The address of an app is kept as secret as its key, because some addresses have 
 **Apps that want a sign-in** (OAuth) cannot be connected yet. That needs: finding out where to sign in from the answer 401 of the app, making ourselves known there, a page on this server that the browser comes back to with a code, PKCE, a place for the tokens next to the keys, and a new one each time that one runs out. The browser has to run on the computer of the server, or the server needs an address with https.
 
 `catalog.json` has the catalog. `src/connections/app/` speaks to the apps, `src/actions/` shares the answers.
+
+## Try a dashboard
+
+While someone makes or tries a dashboard, its connections can be replaced. The page does not notice it.
+
+| Way | Reading | Changing |
+|---|---|---|
+| `live` | real | real |
+| `look` | real, and made up where an app is not connected | pretended |
+| `made-up` | made up | pretended |
+
+- **A real screen is always live**, and nothing can set it otherwise. An agent gets `look`, can choose `made-up`, and never `live`. The preview in the app is `look` until you choose something else for that dashboard.
+- **Made-up data** comes from `sample.json` where that says something, else from the form of earlier real answers, else from the schema that the app gives for its answer. Without any of those the page is told what to do. The same `seed` gives the same data. `state` makes it `empty`, `many`, `long`, `missing` or `away`.
+- **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries. It ends there. Scenes, scripts, history and all other apps: the call succeeds, with the example answer if there is one, and nothing else changes. We do not guess.
+- **What would have happened** is in a list: the agent gets it with `look` and `try_action`.
+
+What is remembered of an answer is in `screens.json.tries` next to the settings, that only you can read: the names of its fields, how long lists and texts are, what sort of text it is, numbers and dates rounded to a range, and words like `open` or `in_progress`. Not what was in it. Two things to know: a field called `type`, `status`, `category` or alike keeps its words when they are short and look like code, and when an app uses names of people in small letters as names of fields, they can be taken for that. It is deleted with the connection, and when that gets another address or key.
+
+**What can still happen when it only looks.** A real question is a real question. It counts for limits and for what an app costs, it is in the log of the app, and some apps mark something as read or seen when it is asked for. We believe what an app says: an MCP tool that says `readOnlyHint` and changes something all the same, or an API that changes something on a `GET`, does so. With `made-up` no action is asked, only the list of what an app can do.
+
+The Home dashboard with its `window.home` is not part of this yet: in `look` its things are real and a change is dropped without being seen. It would take the same wrapper around `visit` and `act` of `src/things/things.ts`: remember a pretended `act` and lay it over the next view (10 kinds, but only `light`, `scene` and `list` can change), and made-up things for each kind, whose fields are all known in `src/things/kinds.ts`.
+
+`src/rehearse/` does this: `rehearse.ts` is the wrapper, `shape.ts` learns, `make.ts` makes data. What the changes of an app do is with its connection, in `after.ts`.
 
 ## Messages
 
