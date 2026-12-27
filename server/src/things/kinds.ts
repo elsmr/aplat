@@ -34,9 +34,15 @@ export type Meal = { day: string, moment: Word<'meals'>, title: string, people: 
 /** The answer to the question "recipe". Ingredients have their amount in the text, for as many people as the meal says. */
 export type Recipe = { title: string, ingredients: readonly string[], steps: readonly string[], minutes: number | null, picture: string | null }
 
+/** `level` is 0 on the ground floor, and null when nobody filled it in. */
+export type Floor = { name: string, level: number | null }
+
 type Fields = {
-  /** `level` from 0 to 100, 0 when it is off. */
-  light: { isOn: boolean, level: number }
+  /**
+   * `level` from 0 to 100, 0 when it is off. One that is not `isDimmable` can only be 0 or 100. `area` and `floor` are where it is, null when the source does not say.
+   * `members` is null for one lamp. For a group it has what is in it: the ids of the source, and for a page the names of those that the page has.
+   */
+  light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null }
   /** `position` from 0, closed, to 100, open. */
   cover: { state: Word<'cover'>, position: number | null }
   /** Temperatures in the unit of the home. */

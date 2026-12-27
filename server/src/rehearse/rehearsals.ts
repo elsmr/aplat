@@ -84,4 +84,3 @@ export const openRehearsals = ({ live, kept, keep, nameOf }: Parts) => {
     open: (how: How) => rehearse(live(), shapeFor, how),
   }
 }
-export type Rehearsals = ReturnType<typeof openRehearsals>

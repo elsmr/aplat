@@ -55,7 +55,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 | http://127.0.0.1:4180/screens/kitchen/sent.png | what the server believes the screen shows |
 | http://127.0.0.1:4180/screens/kitchen/chip.png | read back from the display chip. The log and the header `x-different-pixels` say in how many pixels it differs from `sent.png`. The screen gets nothing new while this runs |
 
-`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"fingers": [{"id": 0, "x": 300, "y": 200, "size": 20}], "ms": 0}, {"fingers": [], "ms": 50}]`: all fingers that are on the screen at that moment, and in `ms` the pause before it. `pnpm look kitchen 5` taps through the prototype for five minutes and compares the three pictures after each rest.
+`POST /screens/kitchen/touch` acts as if someone touched the screen. It takes a list like `[{"fingers": [{"id": 0, "x": 300, "y": 200, "size": 20}], "ms": 0}, {"fingers": [], "ms": 50}]`: all fingers that are on the screen at that moment, and in `ms` the pause before it. `pnpm look kitchen 5` taps through Home for five minutes and compares the three pictures after each rest.
 
 `POST /screens/kitchen/flash` cleans the whole page now, like at night. With the text `left` only the left half, to see whether it makes a difference.
 
@@ -194,7 +194,7 @@ Nothing outside the list reaches a page, and the server refuses everything else 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }

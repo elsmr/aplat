@@ -13,7 +13,7 @@
 import { openDevice } from '/emulator/canvas.js'
 
 const LOAD = 10
-const KINDS = ['plain', 'refresh', 'flash']
+const FLASH = 2
 const BUTTONS = ['left', 'right', 'green']
 const TOUCH = { many: ' Mouse is touch, with Shift two fingers. A touch screen works too.', one: ' Mouse is touch. A touch screen works too.', none: '' }
 /** Stands for the memory of the display chip: an area can be in it and not on the screen. */
@@ -110,7 +110,7 @@ const takeArea = (from, view) => work(from, view, async (area) => {
 
 const show = (from, view) => work(from, view, async (area) => {
   device.canvas.dataset.looks = `${device.canvas.dataset.looks ?? ''}${view.getUint8(13)}`
-  await showFromMemory(area, KINDS[view.getUint8(13)] ?? 'plain')
+  await showFromMemory(area, view.getUint8(13) === FLASH ? 'flash' : 'plain')
 })
 
 const readBack = (view) => {

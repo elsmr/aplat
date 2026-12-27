@@ -44,14 +44,13 @@ const checked = ({ server, id, key }: Link): Link => {
   return { server, id, key }
 }
 
-/**
- * Reads what comes behind the `#` of the address: `#server=192.168.1.10:4180&id=kitchen&key=...&version=1.2.0`. A
- * browser never sends that part to the host of the page. The version is that of Aplat, and says which firmware fits.
- */
-export const linkIn = (hash: string): (Link & { version: string }) | null => {
-  if (hash.length < 2) return null
-  const { server = '', id = '', key = '', version = '' } = Object.fromEntries(new URLSearchParams(hash.slice(1)))
-  if (!/^\w[\w.-]{0,31}$/.test(version)) throw new Stuck('link')
+/** What Aplat gives this page. The version is its own, and says which firmware fits. */
+export type Given = Link & { version: string }
+
+/** @param message from another page, so it can be anything */
+export const givenIn = (message: unknown): Given => {
+  const { server, id, key, version } = Object(message)
+  if (![server, id, key, version].every((one) => typeof one === 'string') || !/^\w[\w.-]{0,31}$/.test(version)) throw new Stuck('link')
   return { ...checked({ server, id, key }), version }
 }
 
