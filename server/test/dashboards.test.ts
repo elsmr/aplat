@@ -65,6 +65,28 @@ test('what was changed by hand is kept as a version', async () => {
   assert.equal(await textOf(store), 'by hand')
 })
 
+test('a screen gets the last version that worked while the new one does not, and the next save at once', async () => {
+  const root = folder()
+  const store = openStore(root)
+  const on = async (store: ReturnType<typeof openStore>, screen = 'hall') => (await store.on(screen).file('clock', 'index.html'))?.bytes.toString()
+  const one = await store.save('clock', null, files('one'))
+  await store.works('clock', 'hall', one)
+  assert.equal(store.fails('clock', 'hall', one), false, 'there is nothing older')
+  store.tryAgain('clock', 'hall')
+  writeFileSync(join(root, 'clock/index.html'), 'two')
+  const { version: two, isInstead } = await store.versionOn('clock', 'hall')
+  assert.deepEqual([two === one, isInstead, store.hasOlder('clock', 'hall', two!), store.hasOlder('clock', 'bed', two!)], [false, false, true, true])
+  for (const again of [store, openStore(root)]) {
+    await again.ready
+    assert.equal(await on(again), 'two')
+    assert.equal(again.fails('clock', 'hall', two!), true)
+    assert.deepEqual([await on(again), await on(again, 'bed'), await again.versionOn('clock', 'hall'), again.isBehind('clock', 'hall')], ['one', 'two', { version: one, isInstead: true }, true])
+  }
+  await store.save('clock', two, files('three'), { keepFor: ['hall', 'bed'] })
+  store.tryAgain('clock', 'hall')
+  assert.deepEqual([await on(store), await on(store, 'bed')], ['three', 'two'], 'a screen that waits for a repair gets it')
+})
+
 test('what git ignores for the owner is kept too, and a save that is refused leaves nothing of it', async (t) => {
   const [root, home] = [folder(), folder()]
   writeFileSync(join(home, 'ignore'), '*.log\n')

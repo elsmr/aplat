@@ -67,7 +67,9 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
-- After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
+- When a screen gets another dashboard, the old picture stays until the new page has drawn its first things. After a save the old page itself goes on until then.
+- **A new version that does not work never takes the place of one that does.** It does not work when it has an error that nobody caught before it is shown (about a second), or when it is still empty (one colour) after ten seconds. Then the last version that drew something stays, also after a restart of the server, with "The new version does not work" at the top of a large screen. `trouble` of the screen and of the dashboard says what is wrong with file and line, and so does the log. The new version is tried again as soon as a file changes, also by hand, and every five minutes.
+- An empty page that waits for an app or a thing is not broken: the old page stays until it draws. An error later on is only in the log, unless it leaves the page empty: then the last picture stays and the page opens again. When there is no older version, one with an error is shown all the same if it draws something.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
 
 ## Dashboards
@@ -94,21 +96,21 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard`, `isOnline`, `lastSeen`, `lastStatus`, `trouble` (what is wrong with its dashboard, see Pages, or `null`), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | `{ "dashboard": "kitchen", "name": "Hall" }`, or only one of them. `"dashboard": null` goes back to the `url` in the settings |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, and `trouble` when a screen shows it and it does not work |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version |
 
-What you change in the folder yourself is kept as a version of its own at the next save, or when the versions are listed.
+What you change in the folder yourself is kept as a version of its own at the next save, when the versions are listed or when a screen opens it. A screen opens it after a save, when you choose the dashboard for it again after a problem, and by itself only while the version before does not work.
 
 ## When the server is away
 
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
-- It keeps up to three pages in its flash, also without power. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- It keeps up to three pages in its flash, also without power. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
 - The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
 - After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
 - In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. `clock`, `countdown` and `until` of the kit do this.

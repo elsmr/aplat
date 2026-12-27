@@ -331,8 +331,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return messagesOf(id, asked)
   }
 
+  /** Of the screens that show it. */
+  const troubleOf = (id: string) => screens.map((screen) => screen.state()).find(({ dashboard, trouble }) => dashboard === id && trouble)?.trouble ?? null
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id) }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')

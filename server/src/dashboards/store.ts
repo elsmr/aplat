@@ -56,6 +56,7 @@ const whyOf = (line: string): Pick<Version, 'asked' | 'by'> => {
   }
 }
 const KEPT = 'refs/shown/'
+const WORKED = 'refs/worked/'
 const keptBy = (screen: string, name: string) => `${name}/${screen}`
 
 /** All dashboards: a folder for each, in one git repository. Every save is a commit. */
@@ -65,13 +66,19 @@ export const openStore = (root: string) => {
   const git = (...args: string[]) => run([...here, ...args])
   /** For each dashboard and screen the version that it keeps while there are newer ones. In git too, for after a restart. */
   let kept: ReadonlyMap<string, string> = new Map()
+  /** The last version of each that drew something. In git too. */
+  let worked: ReadonlyMap<string, string> = new Map()
+  /** Where the version that should be shown does not work, with the one that is shown instead, null without one. */
+  let failing: ReadonlyMap<string, string | null> = new Map()
+  const versionOn = (key: string) => failing.get(key) ?? kept.get(key)
 
   const make = async () => {
     await mkdir(root, { recursive: true })
     if (!await lstat(join(root, '.git')).catch(() => null)) await run(['init', '-q', root])
     if (!await git('rev-parse', '-q', '--verify', 'HEAD').catch(() => '')) await git('commit', '-q', '--allow-empty', '-m', 'Start')
-    const refs = await git('for-each-ref', '--format=%(refname) %(objectname)', KEPT)
-    kept = new Map(refs.split('\n').filter(Boolean).map((line) => line.slice(KEPT.length).split(' ') as [string, string]))
+    const refsIn = async (start: string) => new Map((await git('for-each-ref', '--format=%(refname) %(objectname)', start)).split('\n').filter(Boolean).map((line) => line.slice(start.length).split(' ') as [string, string]))
+    kept = await refsIn(KEPT)
+    worked = await refsIn(WORKED)
   }
   const ready = make()
   ready.catch(() => {})
@@ -92,7 +99,7 @@ export const openStore = (root: string) => {
   /** The same of the version that this screen shows. */
   const fileOn = (screen: string) => async (name: string, path: string) => {
     await ready
-    const version = kept.get(keptBy(screen, name))
+    const version = versionOn(keptBy(screen, name))
     if (!version) return newestFile(name, path)
     return path.split('/').some((part) => part.startsWith('.')) ? null : runRaw([...here, 'cat-file', 'blob', `${version}:${name}/${path}`]).catch(() => null)
   }
@@ -142,19 +149,26 @@ export const openStore = (root: string) => {
     return true
   }
 
+  /** Another version that drew something, first of all on this screen. */
+  const olderThan = (name: string, screen: string, version: string) => {
+    const own = worked.get(keptBy(screen, name))
+    return own === version ? null : own ?? [...worked].find(([key, one]) => key.startsWith(keptBy('', name)) && one !== version)?.[1] ?? null
+  }
+
   /** All or nothing: a dashboard that cannot be shown is never saved. */
   const change = (name: string, base: unknown, text: string, { asked = null, by = null, keepFor = [] }: Why, work: () => Promise<unknown>) => inTurn(async () => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
     if (before !== base) throw new Outdated(`"${name}" was changed after the version that you started from. Look at the newest version first.`)
-    const first = before === null ? [] : keepFor.map((screen) => keptBy(screen, name)).filter((key) => !kept.has(key))
+    const wanted = keepFor.map((screen) => keptBy(screen, name))
+    const first = before === null ? [] : wanted.filter((key) => !kept.has(key) && !failing.has(key))
     try {
       for (const key of first) await keep(key, before!)
       await work()
       await read(name)
       if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by ? ['-m', JSON.stringify({ asked, by })] : []), '--', name)
-      if (!keepFor.length) for (const key of kept.keys()) if (key.startsWith(keptBy('', name))) await letGo(key)
+      for (const key of kept.keys()) if (key.startsWith(keptBy('', name)) && (!keepFor.length || failing.has(key))) await letGo(key)
     } catch (error) {
       for (const key of first) await letGo(key)
       await git('reset', '-q', '--', name)
@@ -176,9 +190,37 @@ export const openStore = (root: string) => {
       file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await fileOn(screen)(name, path)) : null),
     }),
     /** Whether this screen still shows an older version. */
-    isBehind: (name: string, screen: string) => kept.has(keptBy(screen, name)),
+    isBehind: (name: string, screen: string) => versionOn(keptBy(screen, name)) !== undefined,
     /** From now on this screen shows the newest version. Whether it did not before. */
     reveal: (name: string, screen: string) => inTurn(() => letGo(keptBy(screen, name))),
+    /** The version that this screen gets when it opens the dashboard now, and whether that is instead of one that does not work. */
+    versionOn: (name: string, screen: string) => inTurn(async () => {
+      await known(name)
+      const key = keptBy(screen, name)
+      if (!versionOn(key)) await keepChanges(name)
+      return { version: versionOn(key) ?? await newest(name), isInstead: !!failing.get(key) }
+    }),
+    hasOlder: (name: string, screen: string, version: string) => olderThan(name, screen, version) !== null,
+    /** Remembers that this version drew something on this screen. */
+    works: (name: string, screen: string, version: string) => inTurn(async () => {
+      const key = keptBy(screen, name)
+      if (worked.get(key) === version) return
+      worked = new Map([...worked, [key, version]])
+      await git('update-ref', WORKED + key, version)
+    }),
+    /** From now on this screen gets the last version that worked, until `tryAgain`, and also the next save. Whether there is one. */
+    fails: (name: string, screen: string, version: string) => {
+      const older = olderThan(name, screen, version)
+      failing = new Map([...failing, [keptBy(screen, name), older]])
+      return older !== null
+    },
+    tryAgain: (name: string, screen: string) => { failing = new Map([...failing].filter(([key]) => key !== keptBy(screen, name))) },
+    /** Another text after any change of a file. */
+    marksOf: async (name: string) => {
+      const folder = join(root, name)
+      const paths = await readdir(folder, { recursive: true }).catch(() => [])
+      return (await Promise.all(paths.toSorted().map((path) => stat(join(folder, path)).then(({ mtimeMs, size }) => `${path} ${mtimeMs} ${size}`, () => path)))).join('\n')
+    },
     /** All files of the newest version. */
     open: (name: string) => inTurn(async () => {
       await known(name)

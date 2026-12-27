@@ -21,6 +21,7 @@ import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
+import { judgeOnce, openGuarded } from './dashboards/guard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
@@ -33,6 +34,7 @@ import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
+import type { Judge } from './page.ts'
 import { png } from './png.ts'
 import { TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
@@ -116,8 +118,10 @@ const readManager = async (address: string) => {
 }
 
 type Page = ReturnType<typeof openPage>
-/** `isAgain` when it takes the place of a page that showed something. */
-type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean) => Page
+type Guarded = ReturnType<typeof openGuarded>
+/** `isAgain` when it takes the place of a page that showed something. `changed` when something else about it is new. Only a dashboard is guarded. */
+type Open = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, changed: () => void) => Omit<Guarded, OnlyGuarded> & Partial<Pick<Guarded, OnlyGuarded>>
+type OnlyGuarded = 'trouble' | 'sign' | 'tryAgain'
 type OpenCover = (screen: Screen, message: string, show: (picture: Picture) => void, say: (text: string) => void) => Page
 type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
@@ -231,19 +235,29 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
   const isLow = () => { const now = battery.state().battery; return now?.power === 'battery' && now.percent !== null && now.percent < LOW }
   const show = (newest: Picture) => {
     bare = newest
-    picture = isLow() ? withLine(screen.panel, newest, 'Battery low') : newest
+    const line = isLow() ? 'Battery low' : cover ? null : page.sign?.()
+    picture = line ? withLine(screen.panel, newest, line) : newest
     update()
     lookForMarks()
   }
   const openIt = () => open(screen, (newest) => {
     below = newest
     if (!cover) show(newest)
-  }, say, below !== null)
+  }, say, below !== null, () => {
+    if (bare) show(bare)
+    keepSoon()
+  })
   let page = openIt()
   battery.listen(() => { if (bare) show(bare) })
-  const reload = () => {
+  const openAnew = () => {
     page.close()
     page = openIt()
+    keepSoon()
+  }
+  /** The old page of a dashboard stays until the new one works. */
+  const reload = () => {
+    if (!page.tryAgain) return openAnew()
+    page.tryAgain()
     keepSoon()
   }
   const move = (next: ReturnType<typeof follow>) => {
@@ -330,10 +344,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, openC
     become: ({ name, dashboard, url, home }: Screen) => {
       const isOther = dashboard !== screen.dashboard || url !== screen.url || home !== screen.home
       screen = { ...screen, name, dashboard, url, home }
-      if (isOther) reload()
+      if (isOther) openAnew()
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state() }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: screen.dashboard, trouble: page.trouble?.() ?? null, isOnline: socket !== null, lastSeen, lastStatus, ...updates.state(), ...battery.state() }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -511,7 +525,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       return {}
     }
   }
-  const open: Open = (screen, show, say, isAgain) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, aplat: null } : null
@@ -523,16 +537,20 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, aplat: null }
     }
-  }, isAgain)
+  }, isAgain, undefined, judge)
+  const open: Open = (screen, show, say, isAgain, changed) => (!screen.dashboard ? openLive(screen, show, say, isAgain)
+    : openGuarded({ dashboard: screen.dashboard, screen: screen.id, versions: store, say, changed, open: (judge) => openLive(screen, show, say, isAgain, judge) }))
   const openCover: OpenCover = ({ id, panel }, message, show, say) =>
     openPage({ id, panel, dashboard: COVER, url: `http://${hostOf(COVER)}:${port}/${message}?shades=${panel.shades}` }, show, say, async () => null)
+  /** With an error that the page of the screen has too, a page is still worth keeping. */
+  const troubleOn = (id: string) => all.find((one) => one.id === id)?.state().trouble
   /** What a screen would show, where nothing that the page does has an effect. Messages and the battery would soon be wrong there. */
-  const drawer = openDrawer((screen, address, changed) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
+  const drawer = openDrawer((screen, address, changed, broke) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
     const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter() }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
@@ -540,7 +558,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const { needs, uses } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
     return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { uses, actions: rehearsals.open({ way: 'look', samples }) } }
-  }))
+  }, false, undefined, screen.dashboard ? judgeOnce(() => !troubleOn(screen.id), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, openCover, drawer, aloneOf)
   const real = screens.map(start)

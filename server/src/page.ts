@@ -9,6 +9,7 @@ import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
+import { EMPTY, inShades, isEmpty } from './screens/picture.ts'
 import type { Screen } from './settings.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
@@ -18,6 +19,11 @@ const TOO_LONG = 30_000
 const STEADY = 60_000
 /** For the things of a page to arrive and be drawn. */
 const MOST_FOR_DRAWING = 1000
+/** What is still empty then stays empty, unless it waits for an app. */
+const MOST_FOR_FIRST = 10_000
+const LOOK_AGAIN = 250
+const LOOK_AGAIN_LATE = 5000
+const MOST_REMEMBERED = 10
 const KEYS = { left: 'Left', right: 'Right' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
@@ -26,9 +32,28 @@ const LIKE_A_FINGER = `
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
   0`
 
-/** What a page gets from us. `aplat` is only for dashboards. */
-export type Gets = { home: Home, mail: Mail, battery: Meter, aplat: Grant | null }
+/** What a page gets from us. `aplat` is only for dashboards. `needs` are the names of things that it cannot do without. */
+export type Gets = { home: Home, mail: Mail, battery: Meter, aplat: Grant | null, needs?: readonly string[] }
+/** Hears how a dashboard does. Nothing of a page goes to the screen before it `works`. */
+export type Judge = {
+  /** Comes before each opening. */
+  begin: () => Promise<void>
+  /** Whether an error before the first drawing is enough to not show it. */
+  isStrict: () => boolean
+  /** It has drawn something, with an error or without. */
+  works: (error: string | null) => void
+  /** It throws or stays empty. True when there is another version to open now. */
+  broke: (problem: string) => boolean
+  /** It is empty, but maybe only until an app answers. */
+  waits: (reason: string) => void
+  /** It worked, and then an error left it empty. It opens again by itself. */
+  fell: (problem: string) => void
+}
 type Press = { kind: 'press', which: keyof typeof KEYS }
+
+const isEmptyNow = async (panel: Panel, page: WebContents) => isEmpty(inShades(panel, 0, (await page.capturePage()).toBitmap()).pixels)
+/** An error that nobody caught, or a script that is not there. */
+const isThrown = (message: string, file: string) => message.startsWith('Uncaught ') || (message.startsWith('Failed to load') && /\.m?js$/.test(file))
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
@@ -80,8 +105,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
+export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -98,15 +123,62 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   let isHeld = isAgain
   let heldFor: NodeJS.Timeout | undefined
   let isWaiting = () => false
+  let isJudging = false
+  /** Since this window opened. */
+  let hasDrawn = false
+  let isTold = false
+  /** The first one since the last good picture. */
+  let error: string | null = null
+  /** All errors, also missing files and the like. */
+  let notes: readonly string[] = []
+  /** Why apps did not do or answer something. A page that fails because of that is not broken. */
+  let refusals: readonly string[] = []
+  let lacking: readonly string[] = []
 
-  const letGo = () => {
-    clearTimeout(heldFor)
-    if (!isHeld || isClosed) return
+  const release = () => {
     isHeld = false
+    error = null
+    notes = []
     if (isWhole) show(picture)
   }
+  /** Whether another version opens now. */
+  const isReplaced = (problem: string) => {
+    if (!judge || isTold) return false
+    isTold = true
+    if (!judge.broke(problem)) return false
+    clearTimeout(timer)
+    state = 'waiting'
+    timer = setTimeout(load)
+    return true
+  }
+  const letGo = async () => {
+    clearTimeout(heldFor)
+    if (!isHeld || isClosed) return
+    if (!judge) return release()
+    const page = contents()
+    if (!page || isJudging) return
+    isJudging = true
+    const isNothing = !isWhole || await isEmptyNow(panel, page).catch(() => true)
+    isJudging = false
+    if (!isHeld || page !== contents()) return
+    if (hasDrawn && isNothing && error) {
+      judge.fell(error)
+      return lost(error)
+    }
+    if (!hasDrawn && error && (isNothing || judge.isStrict()) && isReplaced(error)) return
+    if (hasDrawn || !isNothing) {
+      if (!hasDrawn) judge.works(error)
+      hasDrawn = true
+      return release()
+    }
+    const isLate = performance.now() - openSince > MOST_FOR_FIRST
+    const reasons = [...lacking.map((name) => `"${name}" is not there.`), ...refusals, ...(isWaiting() ? ['No answer yet.'] : [])]
+    if (isLate && !error && reasons.length) judge.waits(reasons[0])
+    else if (isLate && isReplaced([EMPTY, ...notes].join(' '))) return
+    heldFor = setTimeout(letGo, isLate ? LOOK_AGAIN_LATE : LOOK_AGAIN)
+  }
   const lost = (why: string) => {
-    if (state === 'waiting') return
+    if (state === 'waiting' || (!hasDrawn && isReplaced(why))) return
     clearTimeout(timer)
     const wasSteady = state === 'open' && performance.now() - openSince > STEADY
     const before = wasSteady ? 0 : failures
@@ -120,10 +192,16 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = async () => {
     window?.destroy()
+    clearTimeout(heldFor)
+    hasDrawn = isTold = isJudging = false
+    error = null
+    notes = refusals = lacking = []
+    if (judge) isHeld = true
     await sealed
+    await judge?.begin()
     const gets = await getsOf()
     if (isClosed) return
-    if (!gets) isHeld = false
+    if (!gets && !judge) isHeld = false
     window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined, gets?.aplat ? [factsOf(name, panel)] : [])
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
@@ -149,10 +227,26 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
       if (area.width <= 0 || area.height <= 0) return
       isWhole = true
       picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
-      if (!isHeld) show(picture)
+      if (isHeld) return
+      if (judge && error && isEmpty(picture)) {
+        isHeld = true
+        heldFor = setTimeout(letGo, LOOK_AGAIN)
+        return
+      }
+      error = null
+      show(picture)
     })
     page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
-      if (level === 'error') hear(`${message} (${sourceId.replace(/^https?:\/\/[^/]*\//, '') || 'index.html'}, line ${lineNumber})`)
+      if (level !== 'error') return
+      const file = sourceId.replace(/^https?:\/\/[^/]*\//, '') || 'index.html'
+      const where = `(${file}, line ${lineNumber})`
+      hear(`${message} ${where}`)
+      const problem = `${message.replace(/^Uncaught (\(in promise\) )?/, '')} ${where}`
+      const isNew = notes.length < MOST_REMEMBERED && !notes.includes(problem)
+      if (isNew) notes = [...notes, problem]
+      if (!isThrown(message, file) || refusals.some((why) => message.includes(why))) return
+      error ??= problem
+      if (isNew && (!judge || hasDrawn)) say(`Error in the page: ${problem}`)
     })
     page.on('dom-ready', () => {
       page.insertCSS(NO_SELECTING).catch(() => {})
@@ -199,7 +293,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = ({ home, mail, battery, aplat }: Gets, page: WebContents) => {
+  const offer = ({ home, mail, battery, aplat, needs = [] }: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -209,19 +303,25 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     }
     const tell = (what: 'home' | 'messages' | 'battery', news: View | Line[] | Battery) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
     const refused = 'This page may not do that.'
+    const noted = <T>(answer: T): T => {
+      const why = typeof answer === 'string' ? answer : Object(answer).problem
+      if (why) refusals = [...refusals.filter((one) => one !== why), why].slice(-MOST_REMEMBERED)
+      return answer
+    }
     const visit = home.visit()
     let stop = () => {}
     page.ipc.on('home:listen', ({ senderFrame }) => {
       if (!isOurs(senderFrame)) return
       stop()
       stop = visit.listen((view) => {
+        lacking = needs.filter((name) => view.things[name]?.oldSince ?? !view.things[name])
         tell('home', view)
         if (isHeld) drawn(page).then(letGo, () => {})
       })
     })
-    page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value) : refused))
-    page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value) : { problem: refused }))
-    page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id) : { problem: refused }))
+    page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value).then(noted) : refused))
+    page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value).then(noted) : { problem: refused }))
+    page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id).then(noted) : { problem: refused }))
     let stopMail = () => {}
     page.ipc.on('messages:listen', ({ senderFrame }) => {
       if (!isOurs(senderFrame)) return
@@ -243,7 +343,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
       stopBattery = battery.listen((newest) => tell('battery', newest))
     })
     const apps = aplat && openVisit(aplat, (number, told) => {
-      if (told.problem) hear(told.problem)
+      if (told.problem) hear(noted(told).problem!)
       if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('aplat', number, told)
       if (isHeld && apps?.isWhole()) drawn(page).then(letGo, () => {})
     })
@@ -252,7 +352,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     page.ipc.on('aplat:follow', ({ senderFrame }, number, connection, action, input, every) => { if (isOurs(senderFrame)) apps?.follow(number, connection, action, input, every) })
     page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
     page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
-      ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
+      ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return noted({ problem: message }) }) : { problem: refused }))
     page.on('destroyed', () => { stop(); stopMail(); stopBattery(); apps?.close() })
   }
 
