@@ -177,6 +177,10 @@ export const openStore = (root: string) => {
     }),
     /** Whether this screen still shows an older version. */
     isBehind: (name: string, screen: string) => kept.has(keptBy(screen, name)),
+    /** The version that this screen shows, or the newest one. Null when it was never saved. */
+    versionOn: async (name: string, screen: string | null) => (screen && kept.get(keptBy(screen, name))) ?? newest(name),
+    /** Older versions that screens still show. */
+    keptOf: (name: string) => [...kept].filter(([key]) => key.startsWith(keptBy('', name))).map(([, version]) => version),
     /** From now on this screen shows the newest version. Whether it did not before. */
     reveal: (name: string, screen: string) => inTurn(() => letGo(keptBy(screen, name))),
     /** All files of the newest version. */

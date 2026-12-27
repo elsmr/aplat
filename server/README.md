@@ -301,11 +301,15 @@ It cannot know everything: a plan from last month, a street, a number that is a 
 
 **What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
 
+**What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the file. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
+
+**The mark "from others" stays.** A page that takes over text or files from one of others gets it too, and waits for a yes of its own. Its versions before that stay ours, so a screen goes on until the new one is shown. What an agent writes again in its own words, or copies from an older version, is not noticed.
+
 **What a bad one can still do after your yes:**
-- All that you said yes to, at any time, also at night and without a touch. `call_service` of Home Assistant is everything: locks, alarms, scripts. Nothing is refused by itself yet.
+- All that you said yes to, at any time, also at night and without a touch. A garage door counts as a blind, so it can be opened. And we cannot see it when a lock hangs on something else: a switch that opens a door, an automation of yours that follows a lamp, a speaker that takes orders, or a Home Assistant that you connected as a plain API or MCP server.
 - Pass on what it reads through an app that it may change or ask freely: a message from Home Assistant, a `request` to an app on the internet. It cannot reach the internet itself.
 - Show something that is not true, like "type your password at ...".
-- Talk to your agent in its files, when the agent reads them. That is why the yes is not a tool. But an agent that was talked into it can write the same files as a new dashboard of its own, and that one needs no yes. Or say yes itself, if it can use a terminal. So let it only take over what you want to have.
+- Talk to your agent in its files, when the agent reads them. That is why the yes is not a tool. But an agent that was talked into it can write the page again in its own words, and that one is yours and needs no yes. Or say yes itself, if it can use a terminal. So let it only take over what you want to have.
 
 **Another app for the same thing.** `uses` names an app. Is that one not there, then the page stays made up, and says so before the yes. Your agent can rewrite it for the app that you have. Nothing translates by itself, because answers differ too much.
 

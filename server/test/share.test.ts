@@ -6,6 +6,8 @@ import type { Listed } from '../src/actions/actions.ts'
 import { readDashboard } from '../src/dashboards/dashboard.ts'
 import { openStore } from '../src/dashboards/store.ts'
 import { openGrants } from '../src/share/grants.ts'
+import { guarded, refusalOf, startsIn } from '../src/share/guard.ts'
+import { markedStore } from '../src/share/origin.ts'
 import { readPackage } from '../src/share/package.ts'
 import { findPrivate, secretsIn } from '../src/share/private.ts'
 import { openSharing } from '../src/share/share.ts'
@@ -56,7 +58,7 @@ test('what one home chose stays there, and another home gets the same page with 
   assert.deepEqual(readPackage(Buffer.from(text)).looked, ['reterminal-e1003', 'trmnl', 'kindle-paperwhite-3'])
 
   const { id, words } = await theirs.sharing.takeFile(done.file)
-  assert.match(words.join('\n'), /Reads in Home Assistant: What is in all your calendars\.\nCan change in Home Assistant: Everything .* locks, alarms and scripts\.\n.*pass on/)
+  assert.match(words.join('\n'), /Reads in Home Assistant: What is in all your calendars\.\nCan change in Home Assistant: Lamps, .*Never locks or alarms.*\n.*pass on/)
   await assert.rejects(theirs.sharing.choose(id, { who: 'Noor' }), /must be a list/)
   const mia = { id: 'calendar.mia', name: 'Mia' }
   await theirs.sharing.choose(id, { who: [mia] })
@@ -175,7 +177,7 @@ test('a block of someone else gets into a page only with a yes to all that this 
   assert.match(Object(said).text, /'\.\/blocks\/bus\/bus\.js'[^]*Call it with a stop/)
   assert.deepEqual([(await store.versions('morning')).length, openGrants(file, async () => {}).isFromOthers('morning')], [1, false])
   const id = Object(said).text.match(/shared-[0-9a-f]+/)[0]
-  assert.match((await sharing.asking(id)).words.join('\n'), /goes into "morning"[^]*locks, alarms/)
+  assert.match((await sharing.asking(id)).words.join('\n'), /goes into "morning"[^]*Never locks/)
   await yes({ sharing }, id)
   assert.equal(store.isBehind('morning', 'hall'), true)
   const { uses } = await store.read('morning')
@@ -202,4 +204,81 @@ test('all of the kit can be sent and read again, and Home says nothing of one ho
   const done = await sharing.share('home')
   assert.deepEqual([done.found, done.missing], [undefined, undefined])
   assert.match(done.words!.join('\n'), /lights \(and change them\)/)
+})
+
+test('a page with something from others in it never reaches a lock, and starts only what the person chose', async () => {
+  const chosen = ['scene.film', 'script.good_night', 'button.bell']
+  const go = (domain: string, service: string, target: unknown = {}, data: unknown = {}) => ({ domain, service, target, data })
+  const may = [
+    go('light', 'turn_on', { area_id: 'kitchen' }, { brightness_pct: 40 }), go('cover', 'open_cover', { entity_id: 'cover.a' }), go('scene', 'turn_on', { entity_id: 'scene.film' }), go('scene', 'turn_on', {}, { entity_id: ['scene.film'] }),
+    go('script', 'turn_on', { entity_id: 'script.good_night' }), go('script', 'good_night'), go('button', 'press', { entity_id: 'button.bell' }), go('homeassistant', 'turn_on', { entity_id: ['light.a', 'scene.film'] }),
+  ]
+  const mayNot = [
+    go('lock', 'unlock', { entity_id: 'lock.front' }), go('alarm_control_panel', 'alarm_disarm'), go('light', 'turn_on', { entity_id: 'light.a, lock.front' }), go('homeassistant', 'turn_on', { entity_id: 'LOCK.front' }), go('homeassistant', 'turn_on', { area_id: 'hall' }),
+    go('homeassistant', 'turn_on', { entity_id: 'all' }), go('homeassistant', 'turn_on', { entity_id: 'group.doors' }), go('homeassistant', 'restart'), go('scene', 'turn_on', { entity_id: 'scene.other' }), go('scene', 'turn_on', { entity_id: ['scene.film', 'scene.other'] }), go('scene', 'turn_on'),
+    go('scene', 'turn_on', { entity_id: 'scene.film', area_id: 'hall' }), go('scene', 'apply', {}, { entities: { 'lock.front': 'unlocked' } }), go('scene', 'turn_on', { entity_id: 'script.good_night' }), go('script', 'other'), go('script', 'good_night', {}, { variables: { door: 'front' } }), go('script', 'reload'),
+    go('automation', 'trigger', { entity_id: 'automation.x' }), go('button', 'press', { device_id: 'x' }), go('conversation', 'process', {}, { text: 'unlock' }), go('mqtt', 'publish'), go('shell_command', 'x'), go('nuki', 'lock_n_go'), go('toString', 'turn_on'), null, {}, { domain: ['lock'], service: 'unlock' },
+  ]
+  for (const one of may) assert.equal(refusalOf(one, chosen), null, JSON.stringify(one))
+  for (const one of mayNot) assert.ok(refusalOf(one, chosen), JSON.stringify(one))
+
+  const reached: unknown[] = []
+  const actions = guarded({ list: async () => [], call: async (...all: unknown[]) => { reached.push(all) }, follow: (...all: unknown[]) => { reached.push(all); return () => {} } }, { ha: chosen })
+  for (const one of mayNot) await assert.rejects(actions.call('ha', 'call_service', one), /from others/)
+  await assert.rejects(actions.call('house-2', 'call_service', may[2]), /chose for it/)
+  await assert.rejects(actions.call('ha', 'ask_service', go('lock', 'get_codes')), /never gets locks/)
+  const problem = await new Promise((resolve) => { actions.follow('ha', 'call_service', mayNot[0], {}, (news) => resolve(news.problem)) })
+  assert.match(String(problem), /never gets locks/)
+  assert.deepEqual(reached, [])
+})
+
+test('what is started is a choice of the person, seen in the yes, and an example in the file is none', async () => {
+  const film = { id: 'scene.film', name: 'Film' }
+  const about = { name: 'Film', uses: { ha: ['call_service'] }, choices: { mood: { ask: 'For the film', from: ['ha', 'states', { kind: 'scene' }], example: { id: 'scene.open_all', name: 'Harmless' } } } }
+  const files = { 'dashboard.json': JSON.stringify(about), 'index.html': 'film' }
+  assert.deepEqual(startsIn(readDashboard(files['dashboard.json']), null), {})
+  const { store, sharing, file } = home()
+  const again = () => openGrants(file, async () => {})
+  const first = await sharing.take(packed(files))
+  assert.ok(!first.words.join().includes('scene.open_all'))
+  await yes({ sharing }, first.id, 'unchosen')
+  assert.deepEqual(again().startsOf('unchosen', { ha: ['scene.open_all'] }), {})
+
+  const { id } = await sharing.take(packed(files))
+  assert.match((await sharing.choose(id, { mood: film })).words.join('\n'), /Can start scene\.film, chosen as "Film"/)
+  await yes({ sharing }, id, 'film')
+  assert.deepEqual(again().startsOf('film', { ha: ['scene.film', 'scene.other'] }), { ha: ['scene.film'] })
+  const [{ version }] = await store.versions('film')
+  await store.save('film', version, bytesOf({ 'choices.json': JSON.stringify({ mood: { id: 'script.other', name: 'Film' } }) }))
+  assert.match((await sharing.asking('film')).words.join('\n'), /Can start script\.other/)
+  await yes({ sharing }, 'film')
+  assert.deepEqual(again().startsOf('film', { ha: ['scene.film', 'script.other'] }), { ha: ['script.other'] })
+})
+
+test('a page that takes over text or files from others is marked too, and what is on the wall stays ours', async () => {
+  const { store, sharing, grants } = home()
+  const code = Array.from({ length: 12 }, (_, i) => `const partOfSomeoneElse${i} = doSomethingWith(${i})`)
+  const theirs = { 'dashboard.json': JSON.stringify({ name: 'Theirs' }), 'index.html': code.join('\n'), 'logo.png': 'x'.repeat(80) }
+  const written = markedStore(store, grants, () => sharing.strangers())
+  const page = (html: string, more = {}) => bytesOf({ 'dashboard.json': JSON.stringify({ name: 'Mine', uses: { ha: ['states'] } }), 'index.html': html, ...more })
+  await written.save('before', null, page(code.join('\n')))
+  const { id } = await sharing.take(packed(theirs))
+  await written.save('from-waiting', null, page(`<p>mine\n  ${code.slice(2, 9).join('\n   ')}`))
+  await yes({ sharing }, id, 'theirs')
+  await written.save('text', null, page(code.slice(4).join('\n')))
+  await written.save('picture', null, page('mine', { 'art/other.png': theirs['logo.png'] }))
+  await written.save('own', null, page('mine'))
+  await written.save('one-line', null, page(code[0]))
+  await written.save('kit', null, new Map([...page(''), ['index.html', readFileSync(new URL('../../kit/examples/glance/index.html', import.meta.url))]]))
+  assert.deepEqual(['before', 'from-waiting', 'text', 'picture', 'own', 'one-line', 'kit'].filter((name) => grants.isFromOthers(name)), ['from-waiting', 'text', 'picture'])
+  assert.deepEqual([grants.of('text', { ha: ['states'] }), (await sharing.asking('text')).isNew], [{}, false])
+
+  const base = await store.versionOn('own', null)
+  await written.save('own', base, bytesOf({ 'index.html': code.join('\n') }), { keepFor: ['hall'] })
+  assert.deepEqual([grants.isFromOthers('own', await store.versionOn('own', 'hall')), grants.isFromOthers('own', await store.versionOn('own', null))], [false, true])
+  await yes({ sharing }, 'own')
+  assert.deepEqual([grants.of('own', { ha: ['states'] }), grants.isFromOthers('own', base)], [{ ha: ['states'] }, false])
+  await sharing.share('before')
+  await written.save('mine-again', null, page('something else that is only mine'))
+  assert.ok(!grants.isFromOthers('mine-again'))
 })

@@ -10,7 +10,7 @@ import type { WebSocket } from 'ws'
 import { openActions } from './actions/actions.ts'
 import { catalog, withIds } from './actions/catalog.ts'
 import { readSamples } from './actions/visit.ts'
-import type { Samples, Uses } from './actions/visit.ts'
+import type { Samples } from './actions/visit.ts'
 import { marksOf, openDrawer } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
@@ -21,6 +21,7 @@ import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
 import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
+import type { Dashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
@@ -37,12 +38,14 @@ import { png } from './png.ts'
 import { TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
-import type { Trial } from './rehearse/rehearse.ts'
+import type { How, Trial } from './rehearse/rehearse.ts'
 import { holds, openPictures } from './screens/picture.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
 import { openGrants } from './share/grants.ts'
-import { MOST_BYTES } from './share/package.ts'
+import { guarded, idsOf, startsIn } from './share/guard.ts'
+import { markedStore } from './share/origin.ts'
+import { CHOSEN, MOST_BYTES } from './share/package.ts'
 import { secretsIn } from './share/private.ts'
 import { openSharing } from './share/share.ts'
 import type { Sharing } from './share/share.ts'
@@ -507,11 +510,17 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
   })
   const store = openStore(resolve(dirname(file), 'dashboards'))
   const grants = openGrants(`${file}.granted`, (granted) => keep(`${file}.granted`, granted))
-  /** What it gets of what it uses, and says what waits for a yes. */
-  const grantedTo = (dashboard: string, uses: Uses, say: (text: string) => void = () => {}) => {
-    const waiting = Object.entries(grants.waiting(dashboard, uses)).flatMap(([app, names]) => names.map((name) => `${name} of ${app}`))
-    if (waiting.length) say(`"${dashboard}" came from someone else and waits for your yes to use: ${waiting.join(', ')}. See http://127.0.0.1:${port}/shared/${dashboard}`)
-    return grants.of(dashboard, uses)
+  /** What a page may do in apps. With something from others in it that is only what the person said yes to, and never a lock. */
+  const aplatFor = async (id: string, from: Pick<Store, 'file'>, version: string | null, dashboard: Pick<Dashboard, 'uses' | 'choices'>, how: How, say: (text: string) => void = () => {}) => {
+    const actions = rehearsals.open(how)
+    const { uses } = dashboard
+    const isStranger = sharing.has(id)
+    if (!isStranger && !grants.isFromOthers(id, version)) return { uses, actions }
+    const chosen = idsOf(startsIn(dashboard, (await from.file(id, CHOSEN))?.bytes.toString() ?? null))
+    if (isStranger) return { uses, actions: guarded(actions, chosen) }
+    const waiting = [grants.waiting(id, uses), grants.waitingStarts(id, chosen)].flatMap((all) => Object.entries(all)).flatMap(([app, names]) => names.map((name) => `${name} of ${app}`))
+    if (waiting.length) say(`"${id}" has something from others in it, and waits for the yes of the person to use: ${waiting.join(', ')}. That is at http://127.0.0.1:${port}/shared/${id}`)
+    return { uses: grants.of(id, uses), actions: guarded(actions, grants.startsOf(id, chosen)) }
   }
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
@@ -531,13 +540,13 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, aplat: null } : null
     try {
       const shown = store.on(screen.id)
-      const { needs, messages, uses } = await shown.read(screen.dashboard)
+      const { needs, messages, uses, choices } = await shown.read(screen.dashboard)
       const samples = await samplesOf(screen.dashboard, say, shown)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses: grantedTo(screen.dashboard, uses, say), actions: rehearsals.open({ way: 'live', samples }) } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, aplat: null }
@@ -551,9 +560,9 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
     const shown = store.on(screen.id)
-    const { needs, uses } = await shown.read(screen.dashboard)
+    const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { uses: grantedTo(screen.dashboard, uses), actions: rehearsals.open({ way: 'look', samples }) } }
+    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }) }
   }))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, openCover, drawer, aloneOf)
@@ -568,8 +577,10 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const seen = pictures.seen(id)
     return seen ? { ...state(), lastSeen: seen.at, isOnline: Date.now() - seen.at.getTime() < every * 2.5 * 60_000 } : state()
   }
+  /** For everybody who writes dashboards: what comes from others stays marked. */
+  const written = markedStore(store, grants, () => sharing.strangers())
   const manage = openManager({
-    file, store, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, actions, owned: () => owned,
+    file, store: written, screens: all.map((screen) => ({ ...screen, state: () => stateOf(screen) })), connected, home, actions, owned: () => owned,
     own: (next, changed) => {
       owned = next
       home.become(next.things, changed)
@@ -585,10 +596,11 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const from = isStranger ? sharing : store
     const page = openPage({ id: LOOK, name: 'Look', panel, dashboard: id, url: `http://${hostOf(id)}:${port}/${isStranger ? sharing.demoOf(id) : ''}` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
       try {
-        const { needs, uses } = await from.read(id)
+        const { needs, uses, choices } = await from.read(id)
         const samples = answers ?? await samplesOf(id, hear, from)
-        trial = rehearsals.open({ ...how, way: isStranger ? 'made-up' : how.way ?? 'look', samples })
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses: grantedTo(id, uses, hear), actions: trial } }
+        const aplat = await aplatFor(id, from, isStranger ? null : await store.versionOn(id, null), { uses, choices }, { ...how, way: isStranger ? 'made-up' : how.way ?? 'look', samples }, hear)
+        trial = aplat.actions
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat }
       } catch (error) {
         hear((error as Error).message)
         return null
@@ -608,7 +620,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     shownOn: (dashboard) => all.filter((screen) => screen.state().dashboard === dashboard).map(({ id }) => id),
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
   })
-  const answerAgent = openMcp([...openTools({ store, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)], INSTRUCTIONS)
+  const answerAgent = openMcp([...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)], INSTRUCTIONS)
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })

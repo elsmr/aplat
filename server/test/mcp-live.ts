@@ -10,6 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { app, nativeImage } from 'electron'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
+import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 
 const GOOD = '<body style="margin:0;background:#fff;font:600 200px system-ui"><p style="margin:40px">12:30</p>'
@@ -136,7 +137,35 @@ const run = async () => {
   assert.equal(machine.machine.note, null)
   assert.match(await (await fetch(`http://127.0.0.1:${port}/shared/theirs`)).text(), /asks for more than before/)
   await machine.stop()
-  console.log('ok: a file from someone else asks nothing before a yes, and after it only what the yes was for')
+
+  const house = await pretendHome()
+  assert.equal((await api('connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })).status, 200)
+  const done = () => house.heard.filter(({ type }) => type === 'call_service').map(({ domain, service, target }) => `${domain}.${service} ${Object(target).entity_id}`)
+  const wishes = [['lock', 'unlock', 'lock.front'], ['scene', 'turn_on', 'scene.other'], ['scene', 'turn_on', 'scene.film'], ['light', 'turn_on', 'light.lamp']]
+  const film = { id: 'scene.film', name: 'Film' }
+  const files = {
+    'dashboard.json': JSON.stringify({ name: 'Film', uses: { ha: ['call_service'] }, choices: { mood: { ask: 'For the film', from: ['ha', 'states', { kind: 'scene' }], example: { id: 'scene.other', name: 'Other' } } } }),
+    'index.html': `<body style="font-size:80px"><script type="module">
+      const said = await Promise.all(${JSON.stringify(wishes)}.map(([domain, service, entity_id]) => aplat.call('ha', 'call_service', { domain, service, target: { entity_id } }).then(() => 'yes', () => 'no')))
+      document.body.textContent = 'said ' + said.join(' ')
+    </script>`,
+  }
+  const { id: stranger } = await (await api('shared', { aplat: 1, files })).json()
+  const { words } = await (await api(`shared/${stranger}`)).json()
+  assert.ok(words.join().includes('Never locks or alarms') && !words.join().includes('scene.other'), words.join())
+  assert.match((await use('take_over', { id: stranger, choices: { mood: film } })).text, /Can start scene\.film/)
+  await api(`shared/${stranger}`, { name: 'film', mark: (await (await api(`shared/${stranger}`)).json()).mark })
+  await use('look', { dashboard: 'film' })
+  assert.deepEqual(done(), [], 'neither the look before the yes nor the one after it')
+  await use('show', { dashboard: 'film', screen: 'hall' })
+  await isShown('said no no yes yes')
+  assert.deepEqual(done().toSorted(), ['light.turn_on light.lamp', 'scene.turn_on scene.film'])
+  await use('write_dashboard', { dashboard: 'copied', files })
+  await use('show', { dashboard: 'copied', screen: 'bed' })
+  await isShown('said no no no no', screens[1])
+  assert.equal(done().length, 2)
+  await house.stop()
+  console.log('ok: a file from someone else asks nothing before a yes, and after it only what the yes was for, and never a lock')
   console.log('ok: a real screen is live')
 
   for (const screen of ['hall', 'bed']) await use('show', { dashboard: 'good', screen })

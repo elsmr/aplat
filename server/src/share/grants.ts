@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 import type { Uses } from '../actions/visit.ts'
 
-type Granted = Readonly<Record<string, Uses>>
+/** `starts` are the ids of scenes, scripts and the like. `ours` are versions from before there was something from others in it. */
+type Grant = { uses: Uses, starts: Uses, ours: readonly string[] }
+type Granted = Readonly<Record<string, Grant>>
+const NOTHING: Grant = { uses: {}, starts: {}, ours: [] }
 
 /** Without the file nothing was taken over yet. With a broken one it stops: else every dashboard of a stranger would count as our own. */
 const read = (file: string): Granted => {
@@ -19,23 +22,31 @@ const only = (uses: Uses, isIn: (app: string, action: string) => boolean): Uses 
 export const join = (a: Uses, b: Uses): Uses =>
   Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((app) => [app, [...new Set([...a[app] ?? [], ...b[app] ?? []])]]))
 
-/** What the person said yes to, for each dashboard with something from a stranger in it. Our own dashboards are not in it and get all that they use. */
+/**
+ * What the person said yes to, for each dashboard with something from others in it. Our own dashboards are not in it and get all that they use.
+ * A page of ours that took something over is still ours in the versions before that, so what hangs on the wall goes on until the new one is shown.
+ */
 export const openGrants = (file: string, keep: (granted: Granted) => Promise<unknown>) => {
   let granted = read(file)
-  const has = (dashboard: string, app: string, action: string) => Object.hasOwn(granted[dashboard], app) && granted[dashboard][app].includes(action)
-  const isFromOthers = (dashboard: string) => Object.hasOwn(granted, dashboard)
+  const of = (dashboard: string): Grant => (Object.hasOwn(granted, dashboard) ? granted[dashboard] : NOTHING)
+  const isIn = (all: Uses) => (app: string, one: string) => Object.hasOwn(all, app) && all[app].includes(one)
+  const isFromOthers = (dashboard: string, version: string | null = null) => Object.hasOwn(granted, dashboard) && !(version && of(dashboard).ours.includes(version))
+  const set = async (dashboard: string, grant: Grant) => {
+    const next = { ...granted, [dashboard]: grant }
+    await keep(next)
+    granted = next
+  }
   return {
     isFromOthers,
-    /** What it gets of what it uses. */
-    of: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, action) => has(dashboard, app, action)) : uses),
-    /** What it uses now and nobody said yes to. */
-    waiting: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, action) => !has(dashboard, app, action)) : {}),
-    /** All that it may do from now on. It counts once it is saved. */
-    give: async (dashboard: string, uses: Uses) => {
-      const next = { ...granted, [dashboard]: uses }
-      await keep(next)
-      granted = next
-    },
+    /** What it gets of what it uses, and of what was chosen to be started. */
+    of: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, isIn(of(dashboard).uses)) : uses),
+    startsOf: (dashboard: string, chosen: Uses): Uses => only(chosen, isIn(of(dashboard).starts)),
+    /** What nobody said yes to. */
+    waiting: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, one) => !isIn(of(dashboard).uses)(app, one)) : {}),
+    waitingStarts: (dashboard: string, chosen: Uses): Uses => (isFromOthers(dashboard) ? only(chosen, (app, one) => !isIn(of(dashboard).starts)(app, one)) : {}),
+    /** All that it may do from now on. It counts once it is saved. `before` are the versions of now. */
+    give: (dashboard: string, uses: Uses, starts: Uses, before: readonly string[] = []) =>
+      set(dashboard, { uses, starts, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),
   }
 }
 export type Grants = ReturnType<typeof openGrants>
