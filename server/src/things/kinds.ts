@@ -107,13 +107,13 @@ export const rightsOf = (kind: Kind): readonly string[] => [...Object.keys(ACTIO
 export const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
 export const MOST_FOR_PICTURE = 5_000_000
 export const typeOf = ({ headers }: Response) => (headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-/** Stops as soon as it is more than a picture can be. */
-export const bytesOf = async ({ body }: Response) => {
+/** Stops as soon as it is more than a picture can be, or than `most`. */
+export const bytesOf = async ({ body }: Response, most = MOST_FOR_PICTURE) => {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const part of body ?? []) {
     size += part.length
-    if (size > MOST_FOR_PICTURE) throw new Error('This is too much to load.')
+    if (size > most) throw new Error('This is too much to load.')
     parts.push(part)
   }
   return Buffer.concat(parts)
@@ -195,8 +195,8 @@ export type Connection = {
 /** The file with the secret of a connection, for one that gets a new secret while it is used. It is in the secret as `file`. */
 export type SecretFile = { name: string, read: () => unknown, write: (secret: object) => Promise<void> }
 
-/** What the owner fills in for a connection. An `address` starts with http:// or https://. */
-export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }
+/** What the owner fills in for a connection. An `address` starts with http:// or https://. `addresses` are several, each under a name: { "Noor": "https://..." }. */
+export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address' | 'addresses', isSecret: boolean, isOptional?: boolean }
 
 export type Source<Settings = any> = {
   /** Its name in the settings. */

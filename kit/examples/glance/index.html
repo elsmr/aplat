@@ -14,20 +14,15 @@ main { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; gap: 0 }
 <script type="module">
 import { clock, clockOf, dateOf, dayOf, html, notice, number, page, screen, until } from '/kit/blocks.js'
 
-/** What they are called in this home. The washing machine says `complete` when it is done, its door is `on` while it is open. */
-const WASHER = 'sensor.washing_machine_state'
-const WASHER_DOOR = 'binary_sensor.washing_machine_door'
-const DOORS = ['binary_sensor.front_door', 'binary_sensor.garden_door']
-const BINS = 'calendar.bins'
 const isNight = (now) => now.getHours() >= 22 || now.getHours() < 6
 
-/** What needs someone, the most urgent first. */
-const needs = (states, bins, now) => {
+/** What needs someone, the most urgent first. The washing machine says `complete` when it is done, its door is `on` while it is open. */
+const needs = (states, bins, choices, now) => {
   const of = (id) => states?.find(({ entity_id }) => entity_id === id)
   const nameOf = ({ attributes }) => attributes.friendly_name
-  const [washer, door] = [of(WASHER), of(WASHER_DOOR)]
-  const open = isNight(now) ? DOORS.map(of).filter((one) => one?.state === 'on') : []
-  const tomorrow = now.getHours() >= 17 ? bins?.[BINS]?.filter(({ start }) => start.slice(0, 10) === dayOf(now, 1)) ?? [] : []
+  const [washer, door] = [of(choices.washer.id), of(choices.washerDoor.id)]
+  const open = isNight(now) ? choices.doors.map(({ id }) => of(id)).filter((one) => one?.state === 'on') : []
+  const tomorrow = now.getHours() >= 17 ? bins?.[choices.bins.id]?.filter(({ start }) => start.slice(0, 10) === dayOf(now, 1)) ?? [] : []
   return [
     ...open.map((one) => ({ sign: 'door-open', title: `${nameOf(one)} is open`, text: `Since ${clockOf(one.last_changed)}` })),
     ...tomorrow.map(({ summary }) => ({ sign: 'trash-2', title: `${summary} out tonight`, text: 'They come early in the morning' })),
@@ -36,13 +31,13 @@ const needs = (states, bins, now) => {
 }
 
 page({
-  asks: () => ({
-    states: ['ha', 'states', { ids: [WASHER, WASHER_DOOR, ...DOORS] }, 60],
-    bins: ['ha', 'calendar', { ids: [BINS] }, 3600],
+  asks: ({ choices }) => ({
+    states: ['ha', 'states', { ids: [choices.washer, choices.washerDoor, ...choices.doors].map(({ id }) => id) }, 60],
+    bins: ['ha', 'calendar', { ids: [choices.bins.id] }, 3600],
   }),
-  draw: ({ states, bins, now }) => {
+  draw: ({ states, bins, choices, now }) => {
     const [day, ...date] = dateOf(now).split(' ')
-    const [first, ...others] = needs(states.answer, bins.answer, now)
+    const [first, ...others] = needs(states.answer, bins.answer, choices, now)
     return html`
       ${screen.isLive ? clock({ now, after: until(dayOf(now, 1), dateOf(now)), isGiant: true }) : number({ value: day, after: date.join(' '), isGiant: true })}
       ${notice({ from: states, ...first, text: others.length ? `Also: ${others.map(({ title }) => title.charAt(0).toLowerCase() + title.slice(1)).join(', ')}` : first?.text })}`

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import { api, mcp } from './connections/app/source.ts'
+import { calendar } from './connections/calendar/source.ts'
 import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
@@ -10,18 +11,22 @@ import { panels } from './panels/panel.ts'
 import type { Panel } from './panels/panel.ts'
 import { CLICKS } from './protocol.ts'
 import type { Turn } from './screens/picture.ts'
+import type { Turns } from './screens/round.ts'
 import { readAllowed } from './things/allowed.ts'
 import type { Allowed, Right } from './things/allowed.ts'
 import type { Source } from './things/kinds.ts'
 import type { ThingsSettings } from './things/things.ts'
 
-/** Shows its dashboard, or the page at `url` when that is null. `home` is only about that page. */
+/** Shows its `dashboards` in turn, first `dashboard`, or the page at `url` when that is null. `home` is only about that page. */
 export type Screen = {
   id: string, name: string, key: Buffer, dashboard: string | null, url: string | null, home: boolean, model: string
   /** Only for live screens: may the whole page flash once a night, against traces? */
   deepClean: boolean
   /** Only for live screens: the number of the click for a tap, 0 for none, and by how many °C the device warms its own sensor. */
   click: number, tooWarm: number
+  dashboards: readonly string[]
+  /** When it goes to the next one by itself. */
+  turns: Turns | null
   /** As the page sees it: turned like the screen. */
   panel: Panel
   /** Only for screens that fetch a picture: every so many minutes, turned clockwise, and the address of a TRMNL device. */
@@ -36,7 +41,7 @@ export type Senders = { from: readonly string[], apps: readonly { name: string, 
 /** `sensors` are the connections that hear what the screens measure. */
 export type Settings = { port: number, screens: readonly Screen[], pretend: Screen | null, messages: Senders, sensors: readonly string[] } & Owned
 
-export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo]
+export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo, calendar]
 /** Any app at an address. They have actions, but no things. */
 export const APPS: readonly Source[] = [mcp, api]
 const PRETEND = 'pretend'
@@ -76,9 +81,29 @@ const readFetching = (who: string, panel: Panel, { every, turn, mac }: Record<st
   }
 }
 
-const readPage = (who: string, { dashboard, url, home = false, deepClean = true, model = USUAL, click = 0, tooWarm = 0, ...more }: Record<string, unknown>) => {
-  need(dashboard !== undefined || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
+const MOST_DASHBOARDS = 12
+/** With only a `dashboard` that is all there is, with only `dashboards` it starts with the first. */
+const readRound = (who: string, { dashboard, dashboards = dashboard === undefined ? [] : [dashboard], turns = null }: Record<string, unknown>) => {
   need(dashboard === undefined || isDashboard(dashboard), `"dashboard" of ${who} must be the name of a folder with a dashboard, in small letters, digits and dashes.`)
+  if (!Array.isArray(dashboards) || !dashboards.every(isDashboard)) throw new Error(`"dashboards" of ${who} must be a list of names of dashboards.`)
+  need(new Set(dashboards).size === dashboards.length && dashboards.length <= MOST_DASHBOARDS, `"dashboards" of ${who} must have at most ${MOST_DASHBOARDS}, each only once.`)
+  need(dashboard === undefined || dashboards.includes(dashboard as string), `"dashboard" of ${who} must be one of its "dashboards".`)
+  return { dashboard: (dashboard ?? dashboards[0] ?? null) as string | null, dashboards, turns: turns === null ? null : readTurns(who, Object(turns), dashboards) }
+}
+const readTurns = (who: string, { every, from, ...more }: Record<string, unknown>, dashboards: readonly string[]): Turns => {
+  need((every === undefined) !== (from === undefined) && !Object.keys(more).length, `"turns" of ${who} must be { "every": 10 } in minutes, or { "from": { "week": "20:00" } }.`)
+  if (every !== undefined) {
+    need(Number.isInteger(every) && Number(every) >= 1 && Number(every) <= 1440, `"every" in "turns" of ${who} must be a number of minutes, from 1 to 1440.`)
+    return { every: every as number }
+  }
+  const times = Object.entries(Object(from))
+  need(times.length && times.every(([name, time]) => dashboards.includes(name) && typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)), `"from" in "turns" of ${who} must have a time like "20:00" for some of its dashboards.`)
+  return { from: Object.fromEntries(times) as Record<string, string> }
+}
+
+const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, click = 0, tooWarm = 0, ...more }: Record<string, unknown>) => {
+  const round = readRound(who, { dashboard, dashboards, turns })
+  need(round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
   need(url === undefined || isWebPage(url), `"url" of ${who} must start with http:// or https://.`)
   need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
   need(typeof deepClean === 'boolean', `"deepClean" of ${who} must be true or false.`)
@@ -86,7 +111,7 @@ const readPage = (who: string, { dashboard, url, home = false, deepClean = true,
   need(panel.listens === 'always' || (!click && !tooWarm), `Leave out "click" and "tooWarm" of ${who}, because it has no buzzer or thermometer that we know.`)
   need(Number.isInteger(click) && Number(click) >= 0 && Number(click) <= CLICKS, `"click" of ${who} must be a number from 1 to ${CLICKS}, or 0 for none.`)
   need(typeof tooWarm === 'number' && Math.abs(tooWarm) <= MOST_TOO_WARM, `"tooWarm" of ${who} must be a number of degrees, like 1.5.`)
-  return { dashboard: (dashboard ?? null) as string | null, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number, ...readFetching(who, panel, more) }
+  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number, ...readFetching(who, panel, more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
@@ -174,11 +199,23 @@ export const readSettings = (text: string, folder = '.'): Settings => {
 
 const textOf = (settings: object) => `${JSON.stringify(settings, null, 2)}\n`
 
-/** The text of screens.json with another name, dashboard, click or correction for one screen. `null` takes it out: without a dashboard it shows its url again. */
-export const changeScreen = (text: string, id: string, { name, ...more }: { name?: string, dashboard?: string | null, click?: unknown, tooWarm?: unknown }) => {
+type Round = { dashboard?: string | null, dashboards?: readonly string[], turns?: Turns | null }
+/** A `dashboard` that is not in the list yet comes at its end. A list of one is written as only a `dashboard`. */
+const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round => {
+  const list = dashboard === null ? [] : dashboards ?? old.dashboards ?? (old.dashboard ? [old.dashboard] : [])
+  const all = dashboard && !list.includes(dashboard) ? [...list, dashboard] : list
+  const shown = [dashboard, old.dashboard].find((one) => one && all.includes(one)) ?? all[0]
+  const next = turns === undefined ? old.turns : turns
+  const from = Object(next).from && Object.entries(Object(next).from).filter(([name]) => turns || all.includes(name))
+  return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
+}
+
+/** The text of screens.json with another name, other dashboards, another click or correction for one screen. Without a dashboard it shows its url again. */
+export const changeScreen = (text: string, id: string, { name, click, tooWarm, ...round }: { name?: string, click?: unknown, tooWarm?: unknown } & Round) => {
   const settings = parse(text)
-  const given = Object.entries({ name, ...more }).filter(([, value]) => value !== undefined)
-  const change = (one: object) => ({ ...one, ...Object.fromEntries(given.map(([what, value]) => [what, value ?? undefined])) })
+  /** `null` takes one out. */
+  const plain = Object.fromEntries(Object.entries({ name, click, tooWarm }).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
+  const change = (one: object) => ({ ...one, ...plain, ...(Object.values(round).every((value) => value === undefined) ? {} : changeRound(one, round)) })
   const { screens, pretend } = settings
   const isPretend = id === PRETEND && pretend !== undefined
   need(isPretend || (Array.isArray(screens) && screens.some((one) => Object(one).id === id)), `There is no screen "${id}" in the settings.`)

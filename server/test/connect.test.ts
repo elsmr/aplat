@@ -14,6 +14,7 @@ import type { Owned } from '../src/settings.ts'
 import { connect } from '../src/things/allowed.ts'
 import type { News } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
+import { pretendCalendars } from './pretend-calendars.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendApi, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish } from './pretend-norish.ts'
@@ -54,7 +55,7 @@ test('a connection is tried, saved with its secret apart, changed and removed', 
   const { folder, file, heard, call, saved } = start()
   const before = readFileSync(file, 'utf8')
   const { kinds, connections } = (await call('GET', 'connections')).body
-  assert.deepEqual([connections, kinds.map(({ kind }: { kind: string }) => kind)], [[], ['home-assistant', 'norish', 'open-meteo']])
+  assert.deepEqual([connections, kinds.map(({ kind }: { kind: string }) => kind)], [[], ['home-assistant', 'norish', 'open-meteo', 'calendar']])
   assert.ok(kinds.every(({ label, fields }: { label: string, fields: { label: string, help: string }[] }) => label && fields.length && fields.every((one) => one.label && one.help)))
 
   const add = (fields: object, name = 'house', kind = 'home-assistant') => call('POST', `connections/${name}`, { kind, fields })
@@ -239,4 +240,29 @@ test('an app is connected by its address, and its key and address never come bac
   await assert.rejects(actions.call('washing-machine', 'get_washing', {}), /not connected/)
   const all = heard.join()
   for (const secret of [MCP_KEY, TOKEN, 'wrong-key', 'hidden', washing.origin, plain.url]) assert.ok(!all.includes(secret), secret)
+})
+
+test('calendars are added and taken away by name, and an address never comes back', async (t) => {
+  const { url, stop } = await pretendCalendars()
+  t.after(stop)
+  const { folder, heard, actions, call, saved } = start()
+  const connect = (calendars: unknown) => call('POST', 'connections', { app: 'calendar', fields: { calendars } })
+  for (const [wrong, problem] of [
+    [{}, /Fill this in too: Calendars/], [{ Noor: 'hidden.example' }, /"Noor" needs an address/], [{ Noor: 'https://me:hidden@127.0.0.1/' }, /without a password/], [{ ' ': `${url}/hidden-sam` }, /The name of a calendar/],
+    [{ Noor: `${url}/hidden-nope` }, /"Noor": There is no calendar at this address/], [{ Noor: `${url}/hidden-away` }, /do not follow/], [{ Noor: `${url}/hidden-round` }, /do not follow/],
+    [{ Noor: `${url}/hidden-large` }, /too much/], [{ Noor: 'http://127.0.0.1:1/hidden' }, /no connection/], [{ Noor: 'webcal://127.0.0.1:1/hidden' }, /no connection/],
+  ] as const) assert.match((await connect(wrong)).body.problem ?? 'none', problem, JSON.stringify(wrong))
+  assert.match((await call('POST', 'connections', { app: 'calendar', address: `${url}/hidden-sam` })).body.problem, /Fill this in too: Calendars/)
+
+  const { body } = await connect({ Noor: `${url}/hidden-noor?export` })
+  assert.deepEqual([body.id, body.title, body.fields], ['calendar', 'Calendar', { calendars: ['Noor'] }])
+  const secret = `${folder}/screens.json.calendar.secret`
+  assert.equal(statSync(secret).mode & 0o777, 0o600)
+  assert.deepEqual((await connect({ Sam: `${url}/hidden-sam` })).body.fields, { calendars: ['Noor', 'Sam'] })
+  assert.deepEqual(saved().connections, { calendar: { kind: 'calendar', access: 'screens.json.calendar.secret' } })
+  assert.deepEqual(Object(await actions.call('calendar', 'list_events', { start: '2026-12-26' })).events.map(({ who }: { who: string }) => who), ['Noor', 'Sam'])
+  assert.deepEqual((await connect({ Noor: null })).body.fields, { calendars: ['Sam'] })
+  await call('DELETE', 'connections/calendar')
+  assert.equal(existsSync(secret), false)
+  assert.ok(!heard.join().includes('hidden'))
 })

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Time</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { grid-template: minmax(0, 1fr) / minmax(0, 1fr) } .dark { background: #000; color: #fff } .giant { height: auto; align-self: center; gap: calc(4 * var(--mm)) } .giant .value { flex: none; height: 32vw; max-height: 66vh } .giant > p { font-size: 1.9em; font-weight: 650; letter-spacing: -.025em }
+</style>
+<main></main>
+<script type="module">
+import { clock, dateOf, dayOf, html, number, page, screen, until } from '/kit/blocks.js'
+
+const wordsFor = (choice, now) => ({ 'Day and date': dateOf(now), 'Only the day': dateOf(now).split(' ')[0] })[choice]
+
+page({
+  draw: ({ choices, now }) => {
+    document.querySelector('main').classList.toggle('dark', choices.colours === 'White on black')
+    if (!screen.isLive) {
+      const [day, ...date] = dateOf(now).split(' ')
+      return number({ value: day, after: choices.below === 'Day and date' && date.join(' '), isGiant: true })
+    }
+    const words = wordsFor(choices.below, now)
+    return clock({ now, after: words && until(dayOf(now, 1), words), isGiant: true })
+  },
+})
+</script>
+</html>
