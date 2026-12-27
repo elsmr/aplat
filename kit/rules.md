@@ -56,7 +56,9 @@ In this order: leave out the second line, then the least important block, then s
 
 - Every block gets `from`, the answer it is made of. Then it says "from 10:40" when that is old, and why when there is none. A wrong time is worse than none.
 - Check `answer?.` before you use it, and what stands there when a list is empty: "Nothing planned", not a blank.
-- `"alone": ["", "?page=week"]` in `dashboard.json` names up to three addresses of the page that are useful without the server. The screen keeps them, and its left and right button turn them while the server is away. Leave it out for only the start.
+- A person turns from one dashboard to the next with the buttons, or two fingers left or right, and the server draws the dots: leave the middle of the lowest 10 mm free.
+- Does your page have pages of its own? `aplat.pages(count, at, (to) => show(to))` at the start and at every change of page (`at` counts from 0): then those turn first.
+- `"alone": ["", "?page=week"]` in `dashboard.json` names up to three addresses of the page that are useful without the server. The screen keeps three pages of all its dashboards together, the first of each before the others, and its left and right button turn them while the server is away. Leave it out for only the start.
 - The time goes in `clock` and `countdown`: they go on without the server. What is wrong later goes in `until`: the date, "today", "tonight".
 - What differs in each home, like names, a lamp or a town, is a choice and never in the page: `"choices": { "lamp": { "ask": "Which lamp", "from": ["ha", "states", { "kind": "light" }], "example": { "id": "light.desk", "name": "Desk" } } }` in `dashboard.json`, and `choices.lamp.id` in `asks`, `draw` and `does`. Others are `"of": ["Monday", "Sunday"]` (the first is the usual one), `"files": "image"` for own pictures, and only an `"example"` for a text. `ask` is a few words that anyone understands.
 - `sample.json` has true-looking answers, with long names, and `at`, the moment they belong to.

@@ -142,11 +142,11 @@ test('commands change the file in one step and only the screens concerned, and n
   writeFileSync(file, JSON.stringify({ port: 1, mine: 'stays', screens: ['a', 'b'].map((id) => ({ id, name: id, key: id === 'a' ? key : 'cd'.repeat(32), url: 'http://127.0.0.1/' })) }), { mode: 0o600 })
   const done: unknown[] = []
   const screen = (id: string) => {
-    let dashboard: string | null = null
+    let [dashboard, dashboards] = [null as string | null, [] as readonly string[]]
     return {
       id,
-      state: () => ({ id, name: id, model: 'trmnl', dashboard, isOnline: false, lastSeen: null, lastStatus: null }),
-      become: (next: { dashboard: string | null }) => { dashboard = next.dashboard; done.push([id, dashboard]) },
+      state: () => ({ id, name: id, model: 'trmnl', dashboard, dashboards, isOnline: false, lastSeen: null, lastStatus: null }),
+      become: (next: { dashboard: string | null, dashboards: readonly string[] }) => { ({ dashboard, dashboards } = next); done.push([id, dashboard]) },
       reload: () => { done.push([id, 'reload']) },
     }
   }
@@ -169,10 +169,14 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.equal((await post('dashboards/clock', { version, files: { 'index.html': 'three' } })).code, 409)
   assert.equal((await post('dashboards/clock/back', { version: next.body.version, to: version })).code, 200)
   assert.equal(done.length, 4)
+  assert.equal((await post('dashboards/week', { version: null, files: content })).code, 200)
+  assert.deepEqual((await post('screens/a', { dashboards: ['week', 'clock'], turns: { every: 10 } })).body.dashboards, ['week', 'clock'])
+  assert.equal((await post('screens/a', { dashboards: ['week', 'nope'] })).code, 400)
   const settings = JSON.parse(readFileSync(file, 'utf8'))
+  assert.deepEqual([settings.screens[0].dashboards, settings.screens[0].turns], [['week', 'clock'], { every: 10 }])
   assert.deepEqual([settings.mine, settings.screens[0].dashboard, settings.screens[1].name, statSync(file).mode & 0o777, existsSync(`${file}.new`)], ['stays', 'clock', 'Bed', 0o600, false])
   const lists = await Promise.all(['screens', 'dashboards', 'dashboards/clock/versions'].map((path) => manage('GET', `/api/${path}`, '')))
-  assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 1], [200, 3]])
+  assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 2], [200, 3]])
   assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
   for (const [method, path] of [['GET', 'nope'], ['DELETE', 'screens/a'], ['POST', 'dashboards'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
