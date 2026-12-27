@@ -28,8 +28,6 @@ export type Ink = {
   shown: Picture
   /** One byte per step of the panel, 1 where nobody knows what the screen shows. */
   unknown: Uint8Array
-  /** The same steps, 1 where something changed without a refresh and may have left traces. */
-  traces: Uint8Array
   underWay: readonly (Sending | Showing)[]
   round: Round | null
   /** Nothing of ours was ever shown. */
@@ -171,7 +169,7 @@ export const wholePage = (panel: Panel) => toAreas(panel)(pageOf(panel))
 
 export const newInk = (panel: Panel): Ink => ({
   panel, standing: blank(panel), shown: blank(panel),
-  unknown: new Uint8Array(columnsOf(panel) * rowsOf(panel)).fill(1), traces: new Uint8Array(columnsOf(panel) * rowsOf(panel)), underWay: [], round: null, isNew: true, next: 1,
+  unknown: new Uint8Array(columnsOf(panel) * rowsOf(panel)).fill(1), underWay: [], round: null, isNew: true, next: 1,
 })
 
 /** The same screen after a dropout: what was under way may or may not have arrived. */
@@ -229,20 +227,11 @@ const goOn = (ink: Ink, round: Round): Plan => {
     ink: {
       ...ink, underWay: [show], next: numberAfter(ink.next, 1), isNew: false,
       shown: pasteAll(ink.panel, ink.shown, round.page, round.areas), unknown: fill(ink.panel, ink.unknown, round.areas.map(toBox(ink.panel)), 0),
-      traces: fill(ink.panel, ink.traces, [toBox(ink.panel)(show)], round.look === 'plain' ? 1 : 0),
     },
   }
 }
 
 export type Plan = { ink: Ink, send: readonly (Sending | Showing)[] }
-
-/** Refreshes where traces may be, when nothing else is going on. */
-export const clean = (ink: Ink): Plan => {
-  if (!isStill(ink)) return { ink, send: [] }
-  const dirty = boxes(ink.panel, ink.traces).slice(0, MOST)
-  const send = dirty.map((box, i): Showing => ({ ...toArea(ink.panel)(box), kind: 'show', number: numberAfter(ink.next, i), look: 'refresh' }))
-  return { send, ink: { ...ink, underWay: send, next: numberAfter(ink.next, send.length), traces: fill(ink.panel, ink.traces, dirty, 0) } }
-}
 
 /** The strongest cleaning there is: the page goes to black, to white and back, all of it or a `share` from the left. */
 export const deepClean = (ink: Ink, share = 1): Plan => {
@@ -250,7 +239,7 @@ export const deepClean = (ink: Ink, share = 1): Plan => {
   const page = pageOf(ink.panel)
   const part = { ...page, right: Math.ceil(page.right * share) }
   const show: Showing = { ...toArea(ink.panel)(part), kind: 'show', number: ink.next, look: 'flash' }
-  return { send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1), traces: fill(ink.panel, ink.traces, [part], 0) } }
+  return { send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1) } }
 }
 
 /** Once a day, at night, when nobody touched the screen for a while. One that `flashed` today, for any reason, is clean. */
@@ -286,7 +275,7 @@ export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
   if (!now.length) return { ink, send: [] }
   const sent = sendAreas(ink, page, now, false)
   const sentBoxes = now.map(toBox(panel))
-  return { ...sent, ink: { ...sent.ink, shown: pasteAll(panel, ink.shown, page, now), unknown: fill(panel, ink.unknown, sentBoxes, 0), traces: fill(panel, ink.traces, sentBoxes, 1) } }
+  return { ...sent, ink: { ...sent.ink, shown: pasteAll(panel, ink.shown, page, now), unknown: fill(panel, ink.unknown, sentBoxes, 0) } }
 }
 
 /** 1 when a pixel (blue in the low byte, then green and red) is at least half as bright as white. */
