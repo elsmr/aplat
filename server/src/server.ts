@@ -146,7 +146,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|examples\/[a-z0-9-]+|asked\/[a-z0-9-]+|data|agent)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "npm install" and "npm run build" in the folder "app".')
@@ -160,6 +160,8 @@ const homeAddress = (port: number) => {
   return `${own?.address ?? '127.0.0.1'}:${port}`
 }
 
+/** Of a panel only what the app needs. */
+const shapeOf = ({ width, height, dpi, shades, touch, listens }: Panel) => ({ width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' })
 /** What the device has, when its page is turned. */
 const glassOf = ({ model, panel }: Screen): Panel => (panel.listens === 'always' ? { ...panels[model as keyof typeof panels], touch: panel.touch } : panel)
 
@@ -479,7 +481,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: screen.panel, turn: screen.turn, isOnline: socket !== null, since, lastSeen, lastStatus, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, isOnline: socket !== null, since, lastSeen, lastStatus, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)

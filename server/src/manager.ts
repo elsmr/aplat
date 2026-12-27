@@ -13,7 +13,9 @@ import { findOut } from './connections/app/find.ts'
 import { openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
 import type { SignedIn } from './connections/app/sign-in.ts'
 import { Refused, doorOf } from './connections/app/web.ts'
-import { readChanges } from './dashboards/dashboard.ts'
+import { choicesFor, readChanges } from './dashboards/dashboard.ts'
+import type { Picked } from './dashboards/dashboard.ts'
+import { CHOSEN } from './share/package.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
@@ -36,7 +38,7 @@ type Parts = {
   screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
-  actions: Pick<Actions, 'list'>
+  actions: Pick<Actions, 'list' | 'call'>
   owned: () => Owned
   /** Uses this from now on. `changed` is the connection that got another secret. */
   own: (next: Owned, changed?: string) => void
@@ -196,15 +198,25 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     take(id)
     return { id }
   })
+  const cableScreen = async (id: string) => {
+    const text = await readFile(file, 'utf8')
+    const screen = read(text).screens.find((one) => one.id === id)
+    need(screen?.model === 'reterminal-e1003', 'Only a reTerminal E1003 gets our firmware.')
+    return { key: screen!.key.toString('hex'), installer: parse(text).installer }
+  }
+  /** What the page that installs over USB has to know. It has the key, so the app gives it to that page and never puts it into an address. */
+  const forInstaller = async (id: string) => {
+    const { key, installer } = await cableScreen(id)
+    return { installer: isWebPage(installer) ? installer : null, given: { server: near().address, id, key, version: process.env.APLAT_VERSION ?? 'dev' } }
+  }
   /** Writes down what a reTerminal has to know, and says how to put that and our firmware on it. */
   const prepareCable = async (id: string, { wifi, password }: Record<string, unknown>) => {
-    const screen = read(await readFile(file, 'utf8')).screens.find((one) => one.id === id)
-    need(screen?.model === 'reterminal-e1003', 'Only a reTerminal E1003 gets our firmware.')
+    const { key } = await cableScreen(id)
     const isLine = (value: unknown, least: number, most: number) => typeof value === 'string' && !/[\r\n]/.test(value) && Buffer.byteLength(value) >= least && Buffer.byteLength(value) <= most
     need(isLine(wifi, 1, 32), 'The name of a Wi-Fi has 1 to 32 letters.')
     need(isLine(password, 8, 63), 'The password of a Wi-Fi has 8 to 63 letters.')
     const path = cableFileOf(file, id)
-    await replace(path, [`wifi=${wifi}`, `password=${password}`, `server=${near().address}`, `id=${id}`, `key=${screen!.key.toString('hex')}`, ''].join('\n'), 0o600)
+    await replace(path, [`wifi=${wifi}`, `password=${password}`, `server=${near().address}`, `id=${id}`, `key=${key}`, ''].join('\n'), 0o600)
     const quoted = [FIRMWARE, path].map((one) => `'${one.replaceAll("'", `'\\''`)}'`)
     return { command: `cd ${quoted[0]} && ./settings ${quoted[1]} && rm ${quoted[1]} && BOOTLOADER=bootloader.bin ./run screen` }
   }
@@ -265,9 +277,13 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const id = [example, ...taken.map((_, i) => `${example}-${i + 2}`)].find((one) => !taken.includes(one))!
     return { id, version: await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about }) }
   }
+  const backTo = async (id: string, to: unknown) => {
+    const { asked } = (await store.versions(id)).find(({ version }) => version === to) ?? {}
+    return asked ? (asked.startsWith('Back to “') ? asked : `Back to “${asked}”`) : null
+  }
   /** With `keep`, screens go on with what they have until someone shows them the newest. */
   const goBack = async (id: string, { version, to, keep }: Record<string, unknown>) =>
-    (keep ? { version: await store.goBack(id, version, to, { keepFor: keepFor(id) }) } : saved(id, version, store.goBack(id, version, to)))
+    (keep ? { version: await store.goBack(id, version, to, { asked: await backTo(id, to), keepFor: keepFor(id) }) } : saved(id, version, store.goBack(id, version, to)))
 
   const changeOwned = (change: Parameters<typeof changeHome>[1], changed?: string) => inTurn(async () => {
     const text = changeHome(await readFile(file, 'utf8'), change)
@@ -463,6 +479,22 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return needsOf(id, needs)
   }
 
+  /** Things of an app under the names that people gave them, whatever its answer looks like. */
+  const pickedFrom = (answer: unknown): Picked[] => (Array.isArray(answer) ? answer : Object.values(Object(answer)).find(Array.isArray) ?? []).flatMap((one: unknown) => {
+    const { id, entity_id, uid, name, title, attributes } = Object(one)
+    const own = id ?? entity_id ?? uid
+    return own ? [{ id: String(own), name: String(name ?? title ?? Object(attributes).friendly_name ?? own) }] : []
+  })
+  /** What someone can choose for this dashboard, with what is chosen now, and for each choice from an app what that has. */
+  const choicesOf = async (id: string) => {
+    const [{ choices }, chosen] = [await store.read(id), await store.file(id, CHOSEN)]
+    const asked = await Promise.all(Object.entries(choices).map(async ([name, choice]) => {
+      if (!('from' in choice)) return null
+      return [name, await actions.call(...choice.from, { pretend: true }).then(pickedFrom, () => null)] as const
+    }))
+    return { choices, chosen: choicesFor(choices, chosen?.bytes.toString() ?? null), offers: Object.fromEntries(asked.filter((one) => one !== null)) }
+  }
+
   const startPreview = ({ dashboard, example, version, way, state, ...size }: Record<string, unknown>) => {
     const what = example ? `_example.${example}` : version ? `${version}.${dashboard}` : String(dashboard)
     need(/^([a-z0-9_-]+\.)?[a-z0-9-]+$/.test(what), 'Say which "dashboard" or "example" to open.')
@@ -481,18 +513,19 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   const list = async () => (await store.list()).map(({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem }))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/cable|\/offers|\/need|\/way)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/cable|\/installer|\/offers|\/need|\/way|\/choices)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens') return add(parse(body))
     if (route === 'POST screens/id') return changeAll(id, parse(body))
     if (route === 'DELETE screens/id') return removeOne(id)
     if (route === 'POST screens/id/invite') return { address: invite(stateOf(id).id) }
+    if (route === 'POST screens/id/installer') return forInstaller(id)
     if (route === 'POST screens/id/cable') return prepareCable(id, parse(body))
     if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware }))
     if (route === 'GET examples') return listExamples()
@@ -506,6 +539,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'GET previews/id') return { pretended: previews.pretended(id) }
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'POST dashboards') return startFrom(String(parse(body).example))
+    if (route === 'GET dashboards/id/choices') return choicesOf(id)
     if (route === 'GET dashboards/id/offers') return offersFor(id)
     if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
     if (route === 'POST screens/id/update') return startUpdate(id)
