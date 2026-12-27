@@ -66,6 +66,7 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
+- A dashboard can say how things are, as a phone does in its corner: `aplat.status.listen(({ since, wifi, apps }) => ...)`. `since` is when the screen connected, `wifi` is `{ bars, name }` with 1 to 4 bars and the name when the screen tells it, or null, and `apps` are those that this dashboard uses: `[{ name, isAway, awaySince, things }]`, with the names of their things on this page. `aplat.clean()` lets the whole screen flash once, against traces, at most every ten seconds.
 - A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
 - After a save, or when a screen gets another dashboard, the old picture stays until the new page has drawn its first things, at most a second after it opened.
 - When a page crashes or does not load, the screen keeps the last picture and the server tries again, after 1 second first and later every minute.
@@ -94,7 +95,7 @@ These commands work only on the computer that runs the server. They answer with 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages. Both are `null` while nothing is known |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, `"turns": null` stops turning by itself |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, and `problem` when it cannot be shown |
@@ -121,6 +122,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
 - It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing.
+- What one can touch may have `data-fails="Cooking did not start"`: what the screen has to say there when someone touches it without the server. The screen does not use it yet.
 - The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
 - After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
 - In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. `clock`, `countdown` and `until` of the kit do this.
@@ -206,7 +208,7 @@ Nothing outside the list reaches a page, and the server refuses everything else 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members, others }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
@@ -216,6 +218,8 @@ img.src = await home.picture('dinners', recipe.picture)
 `listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `src/things/kinds.ts` has the fields, units and words of every kind.
 
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
+
+A light is where Home Assistant says: `area` is a name and `floor` is `{ name, level }`, 0 on the ground floor, both null when nobody filled it in. One with `isDimmable` false is always at 0 or 100. `members` is null for one lamp; for a group it has the names of its lamps on this page, and `others` is how many more there are.
 
 `ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
 
@@ -308,6 +312,49 @@ What is remembered of an answer is in `screens.json.tries` next to the settings,
 The Home dashboard with its `window.home` is not part of this yet: in `look` its things are real and a change is dropped without being seen. It would take the same wrapper around `visit` and `act` of `src/things/things.ts`: remember a pretended `act` and lay it over the next view (10 kinds, but only `light`, `scene` and `list` can change), and made-up things for each kind, whose fields are all known in `src/things/kinds.ts`.
 
 `src/rehearse/` does this: `rehearse.ts` is the wrapper, `shape.ts` learns, `make.ts` makes data. What the changes of an app do is with its connection, in `after.ts`.
+
+## Share a dashboard
+
+A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: one file, `<name>.aplat`, with made-up data. You send it yourself. An agent makes it (`share`) and opens it (`take_over`). A person can open one at `http://127.0.0.1:4180/shared`.
+
+**What goes out.** The newest files, made-up data and on which kinds of screens it looks right. Never the versions, what was asked for, what you chose (`choices.json`), or what you connected. The server looks for what is of your home and makes no file while there is any:
+
+| Found | What happens |
+|---|---|
+| Keys, addresses of apps and computers, mail addresses, folders with your name | never goes, only a key of a form that nobody knows gets through |
+| Ids of things, where you live | becomes a choice, or you say that it may go |
+| Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the file, or you say that it may go |
+
+It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
+
+**Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
+
+**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+
+**What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the file. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
+
+**The mark "from others" stays.** A page that takes over text or files from one of others gets it too, and waits for a yes of its own. Its versions before that stay ours, so a screen goes on until the new one is shown. What an agent writes again in its own words, or copies from an older version, is not noticed.
+
+**What a bad one can still do after your yes:**
+- All that you said yes to, at any time, also at night and without a touch. A garage door counts as a blind, so it can be opened. And we cannot see it when a lock hangs on something else: a switch that opens a door, an automation of yours that follows a lamp, a speaker that takes orders, or a Home Assistant that you connected as a plain API or MCP server.
+- Pass on what it reads through an app that it may change or ask freely: a message from Home Assistant, a `request` to an app on the internet. It cannot reach the internet itself.
+- Show something that is not true, like "type your password at ...".
+- Talk to your agent in its files, when the agent reads them. That is why the yes is not a tool. But an agent that was talked into it can write the page again in its own words, and that one is yours and needs no yes. Or say yes itself, if it can use a terminal. So let it only take over what you want to have.
+
+**Another app for the same thing.** `uses` names an app. Is that one not there, then the page stays made up, and says so before the yes. Your agent can rewrite it for the app that you have. Nothing translates by itself, because answers differ too much.
+
+| Command | What it does |
+|---|---|
+| `POST /api/shared` | the file as the body. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, and in `seen` a picture for each kind of screen. Nothing is saved |
+| `GET /api/shared/<id>` | the same again. With the name of a dashboard: what it waits for, with `isNew` false |
+| `POST /api/shared/<id>` | the yes, with the `mark` of the words that the person saw, and a `name` like `"our-morning"` for a new one |
+
+**By link, or from a gallery on our website, later:**
+1. A place for files under https that checks each with `readPackage`, and draws the pictures itself.
+2. A link `/shared?from=<address>` that only fills in the page: the server loads the file itself, only from that place, at most 10 MB, and then all is as above.
+3. A name for each maker, a signature on the file, and a newer version that shows what it wants more.
+4. A person who looks before something is listed, a way to report one, and a list of those taken back that each Aplat asks for.
+5. Terms and a licence for what people give, because photos and fonts are in it too.
 
 ## Messages
 

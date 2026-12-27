@@ -58,6 +58,8 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   const results: Record<string, (message: Message) => unknown> = {
     get_services: () => ({
       light: { turn_on: { name: 'Turn on' }, turn_off: {} },
+      lock: { unlock: {} },
+      scene: { turn_on: {} },
       calendar: { get_events: { response: { optional: false } } },
     }),
     'history/history_during_period': ({ entity_ids }) => Object.fromEntries(entity_ids!.map((id) => [id, [{ s: 'off', lu: 1782000000 }, { s: 'on', lc: 1782000060, lu: 1782000061 }]])),

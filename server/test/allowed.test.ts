@@ -19,7 +19,7 @@ const allowed = read({
   'weather': { id: 'weather.town' },
   'anna': { id: 'calendar.anna' },
 })
-const where = { isDimmable: true, area: null, floor: null, members: null }
+const where = { isDimmable: true, area: null, floor: null, members: null, others: 0 }
 const home = (entities: Record<string, Entity>): HomeData => ({ ...nothingKnown, isAway: false, at: new Date(0), entities })
 const see = (data: HomeData) =>
   viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]]), true).things
@@ -64,8 +64,8 @@ test('a lamp says where it is and whether it can be dimmed, and a group what the
   const modes = (...supported_color_modes: string[]) => ({ state: 'on', attributes: { supported_color_modes } })
   const floor = { name: 'Ground floor', level: 0 }
   const things = thingsOf(ids, { ...home({ 'light.sofa': modes('color_temp'), 'light.tree': modes('onoff'), 'light.all': { state: 'on', attributes: { entity_id: ['light.sofa', 'light.hidden', 'light.tree', 7] } } }), places: new Map([['light.sofa', { area: 'Living', floor }]]) })
-  const seen = Object.values(viewOf(known, new Map([['home', { isAway: false, at: null, things }]]), true).things).map((one) => (one.kind === 'light' ? [one.isDimmable, one.area, one.floor, one.members] : []))
-  assert.deepEqual(seen, [[true, 'Living', floor, null], [false, null, null, null], [true, null, null, ['sofa', 'tree']]])
+  const seen = Object.values(viewOf(known, new Map([['home', { isAway: false, at: null, things }]]), true).things).map((one) => (one.kind === 'light' ? [one.isDimmable, one.area, one.floor, one.members, one.others] : []))
+  assert.deepEqual(seen, [[true, 'Living', floor, null, 0], [false, null, null, null, 0], [true, null, null, ['sofa', 'tree'], 1]])
 })
 
 test('while a source is away its things say since when, those of others do not', () => {
