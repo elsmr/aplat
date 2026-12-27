@@ -10,7 +10,7 @@ import type { Look } from '../mcp/look.ts'
 import { panels } from '../panels/panel.ts'
 import { join } from './grants.ts'
 import type { Grants } from './grants.ts'
-import { CHOSEN, MOST_BYTES, isText, kindOf, readPackage, writePackage } from './package.ts'
+import { CHOSEN, MOST_BYTES, isForPages, isText, kindOf, readPackage, writePackage } from './package.ts'
 import type { Files, Package } from './package.ts'
 import { findPrivate, swap, swapChosen, textsIn } from './private.ts'
 import type { Found, Known } from './private.ts'
@@ -106,7 +106,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
     const own = Object.entries(chosen).flatMap(([choice, value]) => ('files' in dashboard.choices[choice] ? value as readonly string[] : []))
     need(Object.values(replace).every((word) => typeof word === 'string' && PLAIN.test(word)), 'In "replace" the new words may only have letters, digits, spaces, dots and dashes.')
     const words = new Map(Object.entries(replace) as [string, string][])
-    const swapped = [...without(all, (path) => path === CHOSEN || own.includes(path))].map(([path, bytes]) =>
+    const swapped = [...without(all, (path) => path === CHOSEN || own.includes(path) || !isForPages(path))].map(([path, bytes]) =>
       [path, isText(path) ? Buffer.from(swap(path === MADE_UP ? swapChosen(bytes.toString(), dashboard.choices, chosen) : bytes.toString(), words)) : bytes] as const)
     const about = readDashboard(textIn(new Map(swapped), 'dashboard.json'))
     const sent = withFile(new Map(swapped), 'dashboard.json', aboutFor(about))

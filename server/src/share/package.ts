@@ -26,6 +26,8 @@ const need = (ok: unknown, message: string) => {
 }
 
 export const isText = (path: string) => [...CODE, ...WORDS, '.json', '.txt'].includes(extname(path).toLowerCase())
+/** Not the tools and tests of its maker. */
+export const isForPages = (path: string) => [...Object.keys(TYPES), ...WORDS].includes(extname(path).toLowerCase())
 /** All three are the same thing: with choices it is a template, and with a part for others a block. */
 export const kindOf = ({ block, choices }: Dashboard) => (block ? 'block' : Object.keys(choices).length ? 'template' : 'dashboard')
 
@@ -45,7 +47,7 @@ export const readPackage = (bytes: Buffer): Package => {
   need(changes.length <= MOST_FILES, `There are too many files in it: at most ${MOST_FILES}.`)
   const files = new Map(changes.map(([path, content]) => {
     if (!content) throw new Error(`The file "${path}" is empty.`)
-    need(Object.hasOwn(TYPES, extname(path).toLowerCase()) || WORDS.includes(extname(path).toLowerCase()), `"${path}" is not a kind of file that a page can have.`)
+    need(isForPages(path), `"${path}" is not a kind of file that a page can have.`)
     const elsewhere = CODE.includes(extname(path).toLowerCase()) && content.toString().match(ELSEWHERE)?.[0]
     need(!elsewhere, `"${path}" has an address in it: ${elsewhere}. A page only has its own files, and may not say where else to go.`)
     return [path, content] as const
