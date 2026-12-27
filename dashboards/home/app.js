@@ -1,4 +1,4 @@
-import { ageOf, batteryOf, clockOf, dateOf, homeOf, messageOf, stepsOf, withWishes } from './things.js'
+import { ageOf, batteryOf, clockOf, dateOf, homeOf, isClose, isGroup, levelAt, levelOfAll, levelsFor, messageOf, stepsOf, withWishes } from './things.js'
 import { icon as drawIcon } from './icons.js'
 import './cat/cat.js'
 
@@ -7,8 +7,16 @@ const { home: source = window.home, samples: earlier = [] } = new URLSearchParam
 const asked = new URLSearchParams(location.search).get('page')
 
 const LEAVING = 60_000
-/** A lamp needs a moment to tell what it did. Until then the page shows what was asked. */
+/** Something needs a moment to tell what it did. Until then the page shows what was asked. */
 const SETTLE = 1000
+/** A lamp that brightens slowly says every level on the way. One that never says what was asked shows after this what it has. */
+const LAMP_SETTLES = 6000
+/** Between two orders to the lamps while a finger moves. More would be refused in a room with many lamps, and the last order is the one that counts. */
+const SEND_EVERY = 300
+/** After a finger lifts, for as long as it can still turn out to be one of a gesture. */
+const SURE_AFTER = 60
+/** For a lamp that nobody saw on before. */
+const USUAL_LEVEL = 70
 const RETRY = 60_000
 const PROBLEM_STAYS = 10_000
 /** A first finger that turns out to be a gesture within this time did not mean the slider. */
@@ -17,6 +25,8 @@ const LATE = 500
 let things = {}
 /** What was asked and is not there yet: `{ value }` by the name of a light, or by "list item". */
 let wishes = {}
+/** What each lamp had when it was last on. */
+let lastLevels = {}
 let samples = earlier
 /** The messages for this screen, the newest first. */
 let mail = []
@@ -54,7 +64,7 @@ const old = (oldSince, text = '') => { const age = ageOf(oldSince, new Date()); 
 /** A text, and since when it is old if it is. */
 const aged = (text, oldSince) => html`${text}${old(oldSince, text)}`
 
-const lampsOn = () => home.lamps.filter(({ level }) => level > 0).length
+const lampsOn = (lamps = home.lamps) => lamps.filter((lamp) => lamp.level > 0 && !isGroup(lamp)).length
 const lampsStatus = () => (lampsOn() ? `${plural(lampsOn(), 'lamp')} on` : 'Lights off')
 const isGone = () => state.leaving?.before != null
 const isTimeUp = () => state.timerEnd !== null && state.timerEnd <= Date.now()
@@ -133,12 +143,12 @@ const focus = () => {
   const { when, what, then } = home.focus
   if (isGone()) return { when: '', what: 'See you later', then: lampsOn() ? `${plural(lampsOn(), 'lamp')} still on` : 'All lamps are off', actions: [['I am back', 'leave', 'stop', true]] }
   if (state.leaving) return { when: '', what: html`Leaving in ${ticking(state.leaving.end, countdown(state.leaving.end))}`, then: lampsOn() ? `${plural(lampsOn(), 'lamp')} will go off` : 'All lamps are off', actions: [['Leave now', 'leave', 'now', true], ['Stay', 'leave', 'stop']] }
-  if (home.part === 'Night' && lampsOn() && home.mood !== 'Bed') {
+  if (home.part === 'Night' && lampsOn(home.ground) && home.mood !== 'Bed') {
     const toBed = home.moods.some(({ name }) => name === 'Bed') && ['To bed', 'mood', 'Bed', true]
-    return { when, what, then: `${plural(lampsOn(), 'lamp')} still on`, actions: [toBed, ['All off', 'mood', 'Off', !toBed]].filter(Boolean) }
+    return { when, what, then: `${plural(lampsOn(home.ground), 'lamp')} still on${home.ground.length < home.lamps.length ? ' downstairs' : ''}`, actions: [toBed, ['All off', 'mood', 'Off', !toBed]].filter(Boolean) }
   }
   const light = home.moods.find(({ name }) => name === (home.part === 'Cooking' ? 'Cooking' : 'Dining'))
-  if (home.part !== 'Night' && home.isDark && light && !lampsOn()) return { when: '', what: 'It is dark', then: when ? `${what} ${when === 'Tonight' ? 'tonight' : when === 'Now' ? 'now' : `at ${when}`}` : '', actions: [['Lights on', 'mood', light.name, true]], oldSince: home.focus.oldSince }
+  if (home.part !== 'Night' && home.isDark && light && !lampsOn(home.ground)) return { when: '', what: 'It is dark', then: when ? `${what} ${when === 'Tonight' ? 'tonight' : when === 'Now' ? 'now' : `at ${when}`}` : '', actions: [['Lights on', 'mood', light.name, true]], oldSince: home.focus.oldSince }
   return { ...home.focus, actions: [] }
 }
 const button = ([text, key, value, isMain]) => html`<button class="${isMain ? 'main' : 'plain'}" data-${key}="${value}">${text}</button>`
@@ -187,8 +197,8 @@ const views = {
 
   Rooms: () => html`<ul class="rows ${home.rooms.length > 4 && 'many'}">${home.rooms.map(({ id, name, status, oldSince }) => html`<li><button data-open="Room:${id}"><b>${name}</b><span>${aged(status, oldSince)}</span>${icon('chevron-right')}</button></li>`)}</ul>${moods()}`,
 
-  Room: () => html`<ul class="devices">${room().lights.map(({ name, label, level, isThere, canChange, oldSince }) => html`<li>${canChange
-    ? lamp(name, label, level) : reading('lamp', label, isThere ? (level ? `${level}%` : 'Off') : 'Away', oldSince)}</li>`)}${room().devices.map(({ sign, label, text, oldSince }) => html`<li>${reading(sign, label, text, oldSince)}</li>`)}</ul>`,
+  Room: () => html`<ul class="devices">${room().lights.map(({ name, label, level, isDimmable, isThere, canChange, oldSince }) => html`<li>${canChange
+    ? lamp(name, label, level, isDimmable) : reading('lamp', label, isThere ? (level ? `${level}%` : 'Off') : 'Away', oldSince)}</li>`)}${room().devices.map(({ sign, label, text, oldSince }) => html`<li>${reading(sign, label, text, oldSince)}</li>`)}</ul>`,
 
   Recipe: () => { const { steps } = recipe(); const { title, text, minutes } = steps[state.step]; return html`<section class="step"><p>Step ${state.step + 1} of ${steps.length}</p>${title && html`<h1>${title}</h1>`}<p>${text}</p>
       ${(minutes > 0 || state.timerEnd !== null) && html`<div>${state.timerEnd === null ? html`<button class="plain" data-timer="${minutes}">${icon('timer')}Start ${minutes} min</button>` : html`<button class="main" data-timer="off">${icon('timer')}${timerText()}</button>`}</div>`}</section>
@@ -247,14 +257,15 @@ const onlyRead = () => {
     <ul>${facts().map(([sign, text, since]) => html`<li><b>${sign}</b><span>${text}</span>${old(since)}</li>`)}</ul></div>`
 }
 
-const lamp = (target, label, level) => html`<button class="switch" role="switch" aria-checked="${level > 0}" aria-label="${label}" data-lamp="${target}"><i></i></button><b>${label}</b>
-  <div class="slide" data-slide="${target}" role="slider" tabindex="0" aria-label="${label} brightness" aria-valuenow="${level}" aria-valuemin="0" aria-valuemax="100" style="--level:${level}%"><i></i></div><output>${level ? `${level}%` : 'Off'}</output>`
+/** Without a level that can be chosen it has only the switch. */
+const lamp = (target, label, level, isDimmable) => html`<button class="switch" role="switch" aria-checked="${level > 0}" aria-label="${label}" data-lamp="${target}"><i></i></button><b>${label}</b>
+  ${isDimmable ? html`<div class="slide" data-slide="${target}" role="slider" tabindex="0" aria-label="${label} brightness" aria-valuenow="${level}" aria-valuemin="0" aria-valuemax="100" style="--level:${level}%"><div class="track"><i></i></div></div><output>${level ? `${level}%` : 'Off'}</output>` : html`<output>${level ? 'On' : 'Off'}</output>`}`
 const reading = (sign, label, text, oldSince) => html`${icon(sign, 64)}<b>${label}</b><p>${aged(text, oldSince)}</p>`
 
 /** The first rooms, and the way to the others. Covers the page whole: a page cut in two looks broken on e-ink. */
 const quick = () => {
-  const rooms = home.rooms.map(({ id, name, lights }) => ({ id, name, levels: lights.filter(({ canChange }) => canChange).map(({ level }) => level) })).filter(({ levels }) => levels.length)
-  return html`<section class="quick" role="dialog" aria-label="Quick settings"><ul class="devices">${rooms.slice(0, 3).map(({ id, name, levels }) => html`<li>${lamp(id, name, Math.max(...levels))}</li>`)}</ul>
+  const rooms = home.rooms.map(({ id, name, lights }) => ({ id, name, lamps: lights.filter(({ canChange }) => canChange) })).filter(({ lamps }) => lamps.length)
+  return html`<section class="quick" role="dialog" aria-label="Quick settings"><ul class="devices">${rooms.slice(0, 3).map(({ id, name, lamps }) => html`<li>${lamp(id, name, levelOfAll(lamps), lamps.some(({ isDimmable }) => isDimmable))}</li>`)}</ul>
   <div class="choices"><button class="plain" data-open="Rooms">${icon('lamp')}All rooms</button><button class="plain" data-quick="close">${icon('check')}Done</button></div>${dock()}${power(true)}</section>`
 }
 
@@ -301,13 +312,14 @@ const set = (change) => { state = { ...state, ...change }; draw() }
 const failed = (text) => set({ problem: { text, end: Date.now() + PROBLEM_STAYS } })
 
 /** Shows it at once and asks for it. Resolves with false when it failed and nothing newer was asked. */
-const wish = async (key, value, ask) => {
+const wish = async (key, value, ask, settle = SETTLE) => {
   const made = { value }
   const drop = () => { if (wishes[key] === made) wishes = Object.fromEntries(Object.entries(wishes).filter(([other]) => other !== key)) }
   wishes = { ...wishes, [key]: made }
   try {
     await ask()
-    setTimeout(() => { drop(); draw() }, SETTLE)
+    made.isDone = true
+    setTimeout(() => { drop(); draw() }, settle)
     return true
   } catch {
     const isNewest = wishes[key] === made
@@ -315,15 +327,13 @@ const wish = async (key, value, ask) => {
     return !isNewest
   }
 }
-/** Takes levels by the name of the lamp. */
-const dim = async (levels) => {
-  const changed = home.lamps.filter(({ name, level }) => name in levels && levels[name] !== level)
-  const asked = changed.map(({ name }) => wish(name, levels[name], () => source.act(name, 'dim', levels[name])))
+/** Takes levels by the name of the lamp. `isSure` asks also for what the lamp has already, as far as we know. */
+const dim = async (levels, isSure = false) => {
+  const changed = home.lamps.filter(({ name, level }) => name in levels && (isSure || levels[name] !== level))
+  const asked = changed.map(({ name }) => wish(name, levels[name], () => source.act(name, 'dim', levels[name]), LAMP_SETTLES))
   draw()
   const refused = (await Promise.all(asked)).flatMap((isRight, i) => (isRight ? [] : [changed[i].label]))
-  if (!refused.length) return
-  held = null
-  failed(`${refused.length > 1 ? plural(refused.length, 'lamp') : refused[0]} did not change`)
+  if (refused.length) failed(`${refused.length > 1 ? plural(refused.length, 'lamp') : refused[0]} did not change`)
 }
 const tick = async (id) => {
   const { text, done } = home.groceries.items.find((item) => item.id === id)
@@ -333,9 +343,13 @@ const tick = async (id) => {
 }
 /** `target` is the name of a lamp, or a room for all its lamps. */
 const lampsOf = (target) => home.lamps.filter(({ name }) => name === target || name.split('.')[0] === target)
-const dimTo = (target, level) => dim(Object.fromEntries(lampsOf(target).map(({ name }) => [name, level])))
-const levelsNow = () => Object.fromEntries(home.lamps.map(({ name, level }) => [name, level]))
-const levelOf = (target) => Math.max(0, ...lampsOf(target).map(({ level }) => level))
+const isOneLamp = (target) => home.lamps.some(({ name }) => name === target)
+const levelsAt = (target, level) => (isOneLamp(target) ? { [target]: level } : levelsFor(lampsOf(target), level))
+/** Of a group only when it is asked for by name: its level is the middle of its lamps, and would make them all the same. */
+const levelsNow = (target) => Object.fromEntries(home.lamps.filter((lamp) => (target && isOneLamp(target) ? lamp.name === target : !isGroup(lamp) && (!target || lampsOf(target).includes(lamp)))).map(({ name, level }) => [name, level]))
+const levelOf = (target) => (isOneLamp(target) ? lampsOf(target)[0].level : levelOfAll(lampsOf(target)))
+/** All off, or each as it was when it was last on. */
+const turnOver = (target) => dim(levelOf(target) ? levelsAt(target, 0) : Object.fromEntries(Object.keys(levelsAt(target, 100)).map((name) => [name, lastLevels[name] ?? (lampsOf(name)[0].isDimmable ? USUAL_LEVEL : 100)])))
 const setMood = async (name) => {
   const mood = home.moods.find((one) => one.name === name)
   if (!mood?.scene) return dim(mood?.levels ?? {})
@@ -349,7 +363,7 @@ const leave = (what) => {
   if (what === 'start') return set({ stack: [], slide: 0, isQuick: false, leaving: { end: Date.now() + LEAVING, before: null } })
   if (what === 'now') {
     set({ leaving: { ...state.leaving, before: levelsNow() } })
-    return setMood('Off')
+    return dim(levelsFor(home.lamps, 0))
   }
   const before = state.leaving?.before
   set({ leaving: null })
@@ -371,30 +385,53 @@ const gesture = ({ direction }) => {
 addEventListener('gesture', ({ detail }) => gesture(detail))
 /** What a slider changed before it turned out that the finger was the first of a gesture. */
 let undo = null
+/** For the next order while a finger moves, and for the last one after it lifted. */
+let sending = null
+const stopSending = () => { clearTimeout(sending); sending = null }
 addEventListener('fingers', ({ detail }) => {
   if (detail.phase !== 'start') return
   held = null
-  if (undo && performance.now() - undo.at < LATE) dim(undo.levels)
+  stopSending()
+  if (undo && performance.now() - undo.at < LATE) {
+    wishes = undo.wishes
+    if (undo.isSent) dim(undo.levels, true)
+    else draw()
+  }
   undo = null
 })
 
+/** Orders on the way may fail: the last one tells. */
+const sendOnTheWay = () => {
+  sending = null
+  if (!held) return
+  undo = { ...undo, isSent: true }
+  for (const [name, level] of Object.entries(levelsAt(held.target, held.level))) source.act(name, 'dim', level).catch(() => {})
+}
 const drag = ({ clientX }) => {
-  const box = screen.querySelector(`[data-slide="${held}"]`)?.getBoundingClientRect()
-  if (!box) return
-  const level = Math.round(between(0, (clientX - box.left) / box.width, 1) * 20) * 5
-  if (level !== levelOf(held)) dimTo(held, level)
+  const line = screen.querySelector(`[data-slide="${held.target}"] .track`)?.getBoundingClientRect()
+  const level = line && levelAt(clientX, line)
+  if (!line || level === held.level) return
+  held = { ...held, level }
+  wishes = { ...wishes, ...Object.fromEntries(Object.entries(levelsAt(held.target, level)).map(([name, value]) => [name, { value }])) }
+  draw()
+  sending ??= setTimeout(sendOnTheWay, SEND_EVERY)
 }
 document.addEventListener('pointerdown', (event) => {
   isPressed = true
   const slide = event.target.closest('[data-slide]')
   if (!slide) return
   event.preventDefault()
-  held = slide.dataset.slide
-  undo = { at: performance.now(), levels: levelsNow() }
+  held = { target: slide.dataset.slide, level: null }
+  undo = { at: performance.now(), levels: levelsNow(held.target), wishes, isSent: false }
   drag(event)
 })
-document.addEventListener('pointermove', (event) => held !== null && drag(event))
+document.addEventListener('pointermove', (event) => held && drag(event))
 for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => {
+  if (held && held.level !== null) {
+    const { target, level } = held
+    stopSending()
+    sending = setTimeout(() => { sending = null; dim(levelsAt(target, level), true) }, SURE_AFTER)
+  }
   held = null
   isPressed = false
   setTimeout(draw)
@@ -408,7 +445,7 @@ document.addEventListener('click', ({ target }) => {
   if (d.slideTo) set({ slide: Number(d.slideTo) })
   if (d.step) set(d.step === 'done' ? { step: 0, timerEnd: null, stack: state.stack.slice(0, -1) } : { step: state.step + Number(d.step), timerEnd: null })
   if (d.mood) setMood(d.mood)
-  if (d.lamp) dimTo(d.lamp, levelOf(d.lamp) ? 0 : 70)
+  if (d.lamp) turnOver(d.lamp)
   if (d.tick) tick(d.tick)
   if (d.part) set({ part: Number(d.part) })
   if (d.timer) set({ timerEnd: d.timer === 'off' ? null : Date.now() + Number(d.timer) * 60_000 })
@@ -420,7 +457,7 @@ document.addEventListener('click', ({ target }) => {
 })
 document.addEventListener('keydown', ({ key, target }) => {
   const slide = target.closest?.('[data-slide]')?.dataset.slide
-  if (slide && ['ArrowUp', 'ArrowDown'].includes(key)) { dimTo(slide, between(0, levelOf(slide) + (key === 'ArrowUp' ? 5 : -5), 100)); screen.querySelector(`[data-slide="${slide}"]`).focus() }
+  if (slide && ['ArrowUp', 'ArrowDown'].includes(key)) { dim(levelsAt(slide, between(0, levelOf(slide) + (key === 'ArrowUp' ? 5 : -5), 100))); screen.querySelector(`[data-slide="${slide}"]`).focus() }
   press[{ ArrowLeft: 'left', ArrowRight: 'right' }[key]]?.()
 })
 
@@ -453,6 +490,9 @@ setInterval(() => {
 
 source?.listen((newest) => {
   things = newest.things
+  const isThere = ([name, { value, isDone }]) => isDone && things[name]?.kind === 'light' && isClose(things[name].level, value)
+  wishes = Object.fromEntries(Object.entries(wishes).filter((one) => !isThere(one)))
+  lastLevels = { ...lastLevels, ...Object.fromEntries(Object.entries(things).filter(([name, { kind, level }]) => kind === 'light' && level > 0 && !(name in wishes)).map(([name, { level }]) => [name, level])) }
   draw()
   fetchRecipe()
 })
