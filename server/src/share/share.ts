@@ -127,7 +127,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, grants
     await mkdir(folder, { recursive: true })
     const file = pathOf(folder, `${name}.aplat`)
     await writeFile(file, writePackage({ files: sent, looked }))
-    return { file, kind: kindOf(about), seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn(samples).filter((text) => !MOMENT.test(text)))], words: say(about, await actions.list()) }
+    return { file, kind: kindOf(about), demo: about.demo, seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn(samples).filter((text) => !MOMENT.test(text)))], words: say(about, await actions.list()) }
   }
 
   const markOf = (words: readonly string[]) => createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 16)

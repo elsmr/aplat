@@ -55,6 +55,7 @@ export const shareTools = (sharing: Sharing, origin: string): readonly Tool[] =>
         return [text(
           `The ${done.kind} is in ${done.file}`, `To download it in a browser: ${origin}/shared/files/${dashboard}.aplat`,
           `In it: ${done.goes.join(', ')}.`, ...left, ...unsure, 'It tells others:', ...list(done.words),
+          ...(done.demo ? [`This page makes up its data itself, at "${done.demo}". Read that too: it is not in the list below.`] : []),
           'Show the person these texts of the made-up data and ask whether anything is true. Numbers are not among them, so say too if one is a place, an age or an amount. If anything is true, call share again with "replace":', cut(done.texts.join(' | ')),
         ), ...pictures(done.seen)]
       },
