@@ -17,7 +17,9 @@ use esp_hal::{flash::Flash as Chip, peripherals::FLASH};
 use log::{info, warn};
 use protocol::{
     FromServer, Level, ToServer,
-    alone::{Action, Alone, Flash, Glass, Moment, Now, Order as Next, SECTOR, Shelf, Ticking},
+    alone::{
+        Action, Alone, Flash, Glass, Moment, Now, Order as Next, Owner, SECTOR, Shelf, Ticking,
+    },
 };
 use static_cell::StaticCell;
 
@@ -178,7 +180,9 @@ pub struct Keeper {
 }
 
 impl Keeper {
+    /// * `owner` - missing without settings, then no page is kept or shown
     pub fn new(
+        owner: Option<Owner>,
         frames: Frames,
         chip: &Clock,
         time: &'static Time,
@@ -188,7 +192,10 @@ impl Keeper {
     ) -> Self {
         static ALONE: StaticCell<Alone<Pages>> = StaticCell::new();
         let started = Instant::now();
-        let alone = ALONE.init_with(|| Alone::new(Pages::find().map(Shelf::open)));
+        let alone = ALONE.init_with(|| {
+            let pages = owner.and_then(|owner| Some((Pages::find()?, owner)));
+            Alone::new(pages.map(|(pages, owner)| Shelf::open(pages, owner)))
+        });
         let moment = alone.sure(chip.read());
         let took = started.elapsed().as_millis();
         info!(

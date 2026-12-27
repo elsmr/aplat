@@ -11,6 +11,9 @@ const HEAD: usize = 48;
 /// What is under the check at the end of the head.
 const CHECKED: usize = 40;
 
+/// Made from the key of a screen, which it says nothing about. See `Key::owner`.
+pub type Owner = [u8; 4];
+
 /// The first bytes of the hash of a page.
 pub type Name = [u8; 8];
 
@@ -43,8 +46,11 @@ pub struct Record {
 ///
 /// A page gets its head last, so one that a power cut stopped does not count, and the older one is
 /// written over only after the newer one is there.
+///
+/// Pages of another owner do not count, so whoever sets up a used screen never sees them.
 pub struct Shelf<F> {
     flash: F,
+    owner: Owner,
     newest: [Option<Record>; PLACES],
     coming: Option<(Record, u32)>,
 }
@@ -58,7 +64,7 @@ pub enum Step {
 }
 
 impl Record {
-    fn head(&self) -> [u8; HEAD] {
+    fn head(&self, owner: Owner) -> [u8; HEAD] {
         let mut head = [0xFF; HEAD];
         head[..4].copy_from_slice(&MAGIC);
         head[4..8].copy_from_slice(&self.sequence.to_le_bytes());
@@ -67,16 +73,18 @@ impl Record {
         head[16..24].copy_from_slice(&self.name);
         head[24..32].copy_from_slice(&self.zone.to_bytes());
         head[32] = self.place;
+        head[36..40].copy_from_slice(&owner);
         let check = Sha256::digest(&head[..CHECKED]);
         head[CHECKED..].copy_from_slice(&check[..HEAD - CHECKED]);
         head
     }
 
-    fn read(at: u32, head: &[u8; HEAD]) -> Option<Self> {
+    fn read(at: u32, head: &[u8; HEAD], owner: Owner) -> Option<Self> {
         let number = |from: usize| {
             u32::from_le_bytes([head[from], head[from + 1], head[from + 2], head[from + 3]])
         };
         let is_ours = head.starts_with(&MAGIC)
+            && head[36..40] == owner
             && Sha256::digest(&head[..CHECKED])[..HEAD - CHECKED] == head[CHECKED..]
             && usize::from(head[32]) < PLACES;
         is_ours.then(|| Self {
@@ -102,11 +110,11 @@ const fn sectors(size: u32) -> u32 {
 
 impl<F: Flash> Shelf<F> {
     /// Looks for the newest page of every place that is whole.
-    pub fn open(mut flash: F) -> Self {
+    pub fn open(mut flash: F, owner: Owner) -> Self {
         let mut newest = [None; PLACES];
         let mut below = [u32::MAX; PLACES];
         loop {
-            find(&mut flash, below, &mut newest);
+            find(&mut flash, owner, below, &mut newest);
             let damaged = (0..PLACES)
                 .find(|&place| newest[place].is_some_and(|record| !is_whole(&mut flash, record)));
             let Some(place) = damaged else { break };
@@ -116,6 +124,7 @@ impl<F: Flash> Shelf<F> {
         }
         Self {
             flash,
+            owner,
             newest,
             coming: None,
         }
@@ -213,7 +222,12 @@ impl<F: Flash> Shelf<F> {
             0 => self.flash.erase(record.at).is_some(),
             _ => is_whole(&mut self.flash, record),
         };
-        if !is_ready || self.flash.write(record.at, &record.head()).is_none() {
+        if !is_ready
+            || self
+                .flash
+                .write(record.at, &record.head(self.owner))
+                .is_none()
+        {
             return Step::Failed;
         }
         self.newest[usize::from(record.place)] = Some(record);
@@ -248,13 +262,18 @@ fn count(size: u32, at: u32) -> u16 {
 }
 
 /// Fills every place that is empty with the newest record that is older than `below`.
-fn find(flash: &mut impl Flash, below: [u32; PLACES], newest: &mut [Option<Record>; PLACES]) {
+fn find(
+    flash: &mut impl Flash,
+    owner: Owner,
+    below: [u32; PLACES],
+    newest: &mut [Option<Record>; PLACES],
+) {
     let is_missing = newest.map(|record| record.is_none());
     for at in (0..flash.size() / SECTOR).map(|sector| sector * SECTOR) {
         let mut head = [0; HEAD];
         let found = flash
             .read(at, &mut head)
-            .and_then(|()| Record::read(at, &head));
+            .and_then(|()| Record::read(at, &head, owner));
         let Some(record) = found.filter(|record| record.end() <= flash.size()) else {
             continue;
         };
@@ -284,6 +303,8 @@ pub(crate) mod tests {
     use std::{cell::RefCell, rc::Rc};
 
     use super::*;
+
+    pub(crate) const OWNER: Owner = [1, 2, 3, 4];
 
     /// Flash in memory that others can look into, and whose power can be cut.
     #[derive(Clone)]
@@ -382,7 +403,7 @@ pub(crate) mod tests {
     #[test]
     fn pages_are_there_after_a_restart_and_the_same_one_is_not_written_again() {
         let chip = Chip::new(64);
-        let mut shelf = Shelf::open(chip.clone());
+        let mut shelf = Shelf::open(chip.clone(), OWNER);
         assert_eq!((shelf.find(1), shelf.last()), (None, None));
         for (place, size) in [(1, 13_001), (2, 4048), (3, 4049), (0, 1)] {
             assert_eq!(
@@ -394,7 +415,7 @@ pub(crate) mod tests {
         assert_eq!(store(&mut shelf, 1, &page(1, 13_001), 6), Step::Stored);
         assert_eq!(chip.erased.borrow().iter().sum::<u32>(), worn);
 
-        let mut again = Shelf::open(chip);
+        let mut again = Shelf::open(chip, OWNER);
         assert_eq!(read(&mut again, 1), Some(page(1, 13_001)));
         assert_eq!(read(&mut again, 2), Some(page(2, 4048)));
         assert_eq!(read(&mut again, 3), Some(page(3, 4049)));
@@ -403,18 +424,33 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn pages_of_an_owner_before_are_never_seen_and_written_over() {
+        let chip = Chip::new(8);
+        store(&mut Shelf::open(chip.clone(), [9; 4]), 1, &page(1, 9000), 5);
+        let mut shelf = Shelf::open(chip.clone(), OWNER);
+        assert_eq!((shelf.find(1), shelf.last()), (None, None));
+        assert_eq!(store(&mut shelf, 1, &page(2, 9000), 5), Step::Stored);
+        assert_eq!(shelf.find(1).unwrap().at, 0);
+        assert_eq!(
+            read(&mut Shelf::open(chip.clone(), OWNER), 1),
+            Some(page(2, 9000))
+        );
+        assert_eq!(Shelf::open(chip, [9; 4]).find(1), None);
+    }
+
+    #[test]
     fn a_power_cut_at_any_moment_leaves_the_older_page_or_the_newer_one() {
         let (old, new, other) = (page(1, 9000), page(2, 6001), page(3, 500));
         let full = 2 * SECTOR as usize + 6004 + HEAD;
         for power in (0..full + 40).step_by(37) {
             let chip = Chip::new(12);
-            let mut shelf = Shelf::open(chip.clone());
+            let mut shelf = Shelf::open(chip.clone(), OWNER);
             store(&mut shelf, 2, &other, 0);
             store(&mut shelf, 1, &old, 0);
             *chip.power.borrow_mut() = power;
             let step = store(&mut shelf, 1, &new, 1);
             *chip.power.borrow_mut() = usize::MAX;
-            let mut again = Shelf::open(chip);
+            let mut again = Shelf::open(chip, OWNER);
             let right = if step == Step::Stored { &new } else { &old };
             assert_eq!(read(&mut again, 1).as_ref(), Some(right), "{power}");
             assert_eq!(read(&mut again, 2).as_ref(), Some(&other));
@@ -426,34 +462,37 @@ pub(crate) mod tests {
     #[test]
     fn a_page_that_was_damaged_later_makes_room_for_the_one_before() {
         let chip = Chip::new(32);
-        let mut shelf = Shelf::open(chip.clone());
+        let mut shelf = Shelf::open(chip.clone(), OWNER);
         (0..3).for_each(|number| {
             store(&mut shelf, 1, &page(number, 5000), number);
         });
         let newest = shelf.find(1).unwrap();
         chip.bytes.borrow_mut()[newest.at as usize + 3000] ^= 4;
-        assert_eq!(read(&mut Shelf::open(chip.clone()), 1), Some(page(1, 5000)));
+        assert_eq!(
+            read(&mut Shelf::open(chip.clone(), OWNER), 1),
+            Some(page(1, 5000))
+        );
         chip.bytes.borrow_mut()[newest.at as usize + 9] ^= 4;
-        assert_eq!(read(&mut Shelf::open(chip), 1), Some(page(1, 5000)));
+        assert_eq!(read(&mut Shelf::open(chip, OWNER), 1), Some(page(1, 5000)));
     }
 
     #[test]
     fn an_emptied_place_stays_empty() {
         let chip = Chip::new(16);
-        let mut shelf = Shelf::open(chip.clone());
+        let mut shelf = Shelf::open(chip.clone(), OWNER);
         store(&mut shelf, 2, &page(0, 100), 0);
         assert_eq!(shelf.begin(2, [0; 8], 0, 1, Zone::default()), Step::Stored);
         (0..40).for_each(|number| {
             store(&mut shelf, 1, &page(number, 5000), number);
         });
         assert_eq!(shelf.find(2), None);
-        assert_eq!(Shelf::open(chip).find(2), None);
+        assert_eq!(Shelf::open(chip, OWNER).find(2), None);
     }
 
     #[test]
     fn every_sector_wears_the_same_and_no_page_is_lost() {
         let chip = Chip::new(300);
-        let mut shelf = Shelf::open(chip.clone());
+        let mut shelf = Shelf::open(chip.clone(), OWNER);
         store(&mut shelf, 3, &page(9, 20_000), 0);
         let largest = 11 * 32_800;
         for number in 0..400 {
@@ -473,7 +512,7 @@ pub(crate) mod tests {
 
     #[test]
     fn refuses_what_does_not_fit_or_is_not_what_it_says() {
-        let mut shelf = Shelf::open(Chip::new(4));
+        let mut shelf = Shelf::open(Chip::new(4), OWNER);
         let zone = Zone::default();
         assert_eq!(shelf.begin(4, [0; 8], 1, 0, zone), Step::Failed);
         assert_eq!(shelf.begin(1, [0; 8], 5 * SECTOR, 0, zone), Step::Failed);

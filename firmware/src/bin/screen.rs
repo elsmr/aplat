@@ -166,7 +166,15 @@ async fn main(spawner: Spawner) -> ! {
     if meter.is_some() || !has_battery {
         spawner.spawn(watch_battery(meter).expect("started once"));
     }
-    let mut keeper = Keeper::new(frames, &radio.clock, &TIME, &EVENTS, &FINGERS, &LEFT);
+    let mut keeper = Keeper::new(
+        settings.ok().map(|settings| settings.key.owner()),
+        frames,
+        &radio.clock,
+        &TIME,
+        &EVENTS,
+        &FINGERS,
+        &LEFT,
+    );
     spawner.spawn(watch_clock(radio.clock).expect("started once"));
     let work = async {
         match settings {

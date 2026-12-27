@@ -393,11 +393,12 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   const turned = await back(0, [glass(2, pages.get(1)!.name, clock)])
   assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
   const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
-  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 1]], 'one that nobody knows is replaced without a flash')
+  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 0]], 'one that nobody knows is replaced without a flash')
   await command('dashboards/counting', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Counting' }),
     'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="countdown"></b><p style="position:absolute;left:300px;top:900px;font-size:80px"></p>
-      <script>const end = Math.floor(Date.now() / 1000) * 1000 + 3000_000, clock = document.querySelector('b')
+      <script>let end = Math.floor(Date.now() / 1000) * 1000 + 3000_000
+      const clock = document.querySelector('b')
       clock.dataset.end = new Date(end).toISOString()
       const tick = () => { const left = Math.ceil((end - Date.now()) / 1000); clock.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') }
       tick()
@@ -420,7 +421,7 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   await inPage("document.querySelector('p').textContent = 'Something else'; 0")
   await until('the rest of the page still changes', () => heard.length > from)
   assert.ok(heard.slice(from).every(({ kind, y }) => kind === 4 && y > 800), 'without the digits')
-  await inPage("clock.dataset.end = new Date(end + 60_000).toISOString(); 0")
+  await inPage("end += 60_000; clock.dataset.end = new Date(end).toISOString(); 0")
   await until('the server sees at once that the same place counts something else', () => last(false), 3000)
   await until('the screen goes on with that', () => last(true))
   await inPage("document.body.style.background = '#000'; document.body.style.color = '#fff'; 0")

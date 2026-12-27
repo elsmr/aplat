@@ -21,7 +21,7 @@ use it8951::Area;
 pub use page::Room;
 use page::{Face, MOST_PARTS, Part, Source, parts, strip};
 use shelf::Step;
-pub use shelf::{Flash, Name, PLACES, Record, SECTOR, Shelf};
+pub use shelf::{Flash, Name, Owner, PLACES, Record, SECTOR, Shelf};
 pub use time::{Moment, Ticking, Zone, from_chip, to_chip};
 
 use crate::{FromServer, HEIGHT, Level, Look, ToServer, WIDTH};
@@ -608,7 +608,7 @@ mod tests {
     use std::{format, string::ToString, vec, vec::Vec};
 
     use super::{
-        shelf::tests::{Chip, name_of, store},
+        shelf::tests::{Chip, OWNER, name_of, store},
         *,
     };
 
@@ -818,7 +818,7 @@ mod tests {
 
     fn kept(pages: &[Vec<u8>]) -> (Chip, Alone<Chip>) {
         let chip = Chip::new(200);
-        let mut alone = Alone::new(Some(Shelf::open(chip.clone())));
+        let mut alone = Alone::new(Some(Shelf::open(chip.clone(), OWNER)));
         time(&mut alone);
         for (place, page) in (1..).zip(pages) {
             assert!(keep(&mut alone, place, page, at(0)) > 0);
@@ -829,7 +829,7 @@ mod tests {
     #[test]
     fn after_a_power_cut_the_first_page_comes_back_with_the_right_time() {
         let (chip, _) = kept(&[page(0xF0, &[part(0, 0)]), page(0, &[])]);
-        let mut alone = Alone::new(Some(Shelf::open(chip)));
+        let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
         let later = at(3600);
         assert_eq!(alone.sure(later.moment), later.moment);
         assert_eq!(alone.sure(Some(NOW - 1)), None);
@@ -852,7 +852,7 @@ mod tests {
     #[test]
     fn without_a_sure_time_there_is_no_clock() {
         let (chip, _) = kept(&[page(0xF0, &[part(0, 0)])]);
-        let mut alone = Alone::new(Some(Shelf::open(chip)));
+        let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
         let mut panel = Panel::new();
         let unsure = Now {
             up: 9,
@@ -1078,7 +1078,7 @@ mod tests {
     #[test]
     fn a_server_that_does_not_know_what_we_drew_gets_a_new_session() {
         let chip = Chip::new(50);
-        let mut alone = Alone::new(Some(Shelf::open(chip.clone())));
+        let mut alone = Alone::new(Some(Shelf::open(chip.clone(), OWNER)));
         alone.server_draws();
         assert_eq!(alone.session(7), 7);
         alone.lose(at(0));
@@ -1124,8 +1124,8 @@ mod tests {
                 broken[at] = value;
             });
             let chip = Chip::new(20);
-            store(&mut Shelf::open(chip.clone()), 1, &broken, 0);
-            let mut alone = Alone::new(Some(Shelf::open(chip)));
+            store(&mut Shelf::open(chip.clone(), OWNER), 1, &broken, 0);
+            let mut alone = Alone::new(Some(Shelf::open(chip, OWNER)));
             Panel::new().settle(&mut alone, at(0));
         }
     }
