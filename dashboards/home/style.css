@@ -4,7 +4,7 @@ ul, ol { list-style: none }
 button { font: inherit; color: inherit; background: none; border: 0; text-align: left; cursor: pointer }
 body { background: #fff; overflow: hidden }
 
-/* White, one thin line, one thing at a time. The cat sits on the line. */
+/* White, one thin line, one thing at a time. The line is an edge: the cat lies on it, and what hangs over it needs 44px below. */
 #screen { position: absolute; left: 0; top: 0; width: 1872px; height: 1404px; background: #fff; color: #000; overflow: hidden; user-select: none; font: 450 48px/1.32 Inter; letter-spacing: -.012em; font-variant-numeric: tabular-nums }
 #screen text { font: 450 40px Inter; text-anchor: middle }
 svg { display: block; flex: none } b { font-weight: 600 }
@@ -70,8 +70,8 @@ footer { position: absolute; inset: 1092px 112px auto; display: flex; gap: 28px 
 .read .power { position: static; display: inline-flex; height: auto; gap: .2em; margin-left: .7em; font-size: 1em; vertical-align: bottom } .read .low { font-weight: 700 }
 .read header { white-space: nowrap } .read header > :first-child { flex: 1; min-width: 0 } .day { font-size: 2.5em; font-weight: 600; line-height: 1; letter-spacing: -.045em; margin-left: -.05em }
 .weather { text-align: right } .weather p:first-child { display: flex; align-items: center; justify-content: flex-end; gap: .3em; font-size: 2em; line-height: 1.25 } .weather b { letter-spacing: -.045em }
-.read section { margin-top: auto; min-height: 6em; max-width: 13.6em; display: flex; flex-direction: column; justify-content: flex-end } .read h1 { font-size: 1.7em }
-.read .line { position: relative; inset: auto; height: .08em; margin-top: .3em }
+.read section { margin-top: auto; min-height: 5.8em; max-width: 13.6em; display: flex; flex-direction: column; justify-content: flex-end } .read h1 { font-size: 1.7em }
+.read .line { position: relative; inset: auto; height: .08em; margin: .3em 0 12px }
 .read ul { flex: 0 1 auto; min-height: 0; display: flex; flex-flow: column wrap; overflow: hidden } .read li { display: flex; flex-wrap: wrap; width: 100%; padding-top: .3em } .read li b { width: 3.25em } .read li span:not(.old) { max-width: calc(100% - 3.25em); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } .read li .old { margin-left: auto }
 /* What does not fit goes to a second column, out of sight. This lets the first one go there too. */
 .read ul::before { content: ''; width: 100% }
