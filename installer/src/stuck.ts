@@ -14,11 +14,10 @@ const WORDS = {
   locked: ['This screen is locked by the software that is on it.', 'It takes no other software. Nothing was changed.'],
   another: ['This is not the screen from before.', 'Connect only one, and start again.'],
   unsure: ['This does not say which screen it is.', 'Is the glass 10.3 inches, about as large as a sheet of paper? Then say yes. Aplat does not work on the smaller and larger ones.'],
-  'not-kept': ['The copy of the old settings could not be saved.', 'So nothing was changed on the screen. Is the disk full?'],
   'not-running': ['Aplat is on the screen, but it does not start.', `${WAKE} If the picture does not change within a minute, install it again.`],
   'wifi-name': ['The name of a Wi-Fi has 1 to 32 letters.', 'Type it as your router shows it.'],
   'wifi-password': ['The password of a Wi-Fi has 8 to 63 letters.', 'A Wi-Fi without a password does not work with this screen.'],
-  link: ['The address that brought you here is not complete.', 'Go back to Aplat and press "Add a screen" again.'],
+  link: ['Aplat did not say what the screen has to know.', 'Go back to Aplat and press "Add a screen" again.'],
   image: ['The software for the screen is damaged.', 'Load this page again. Nothing was changed on the screen.'],
 } as const satisfies Record<string, readonly [say: string, next: string]>
 
@@ -55,6 +54,7 @@ export const REACHED = {
   server: ['It works.', ''],
   'no-wifi': ['Aplat is on the screen, but it cannot join the Wi-Fi.', 'Is the password right? The screen hears only 2.4 GHz and cannot do WPA3 alone. Install again with the right one.'],
   'no-server': ['The screen is in the Wi-Fi, but it does not find Aplat.', 'Is it the same Wi-Fi as the one of this computer, not the guest one? If this computer has a firewall, let Aplat through.'],
+  empty: ['Aplat is on the screen, but its battery is empty.', 'Leave it on a charger for a while. Then slide the switch on its back to OFF and to ON again.'],
   refused: ['The screen found Aplat, but Aplat does not know it.', 'Install it again: then both get a new key.'],
 } as const satisfies Record<string, readonly [say: string, next: string]>
 export type Reached = keyof typeof REACHED

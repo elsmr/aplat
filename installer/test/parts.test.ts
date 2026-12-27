@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
-import { TABLE, firmwareAt, hasBatteryOn, linkIn, partsOf, runsOn, settingsPart, wifiOn } from '../src/parts.ts'
+import { TABLE, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, settingsPart, wifiOn } from '../src/parts.ts'
 import { reachedIn } from '../src/install.ts'
 import { nvsWith, seeedFlash } from './flash.ts'
 
@@ -48,12 +48,11 @@ test('nothing can smuggle in a line', () => {
   assert.throws(() => settingsPart({ ...good, wifi: { ...wifi, password: '12345678\rid=x' } }), why('wifi-password'))
 })
 
-test('a link is whole, or absent, or an error that does not show it', () => {
-  assert.equal(linkIn(''), null)
-  assert.equal(linkIn('#'), null)
-  assert.deepEqual(linkIn(`#server=192.168.1.10%3A4180&id=kitchen&key=${KEY}&version=1.2.0`), { ...link, version: '1.2.0' })
-  assert.throws(() => linkIn(`#server=192.168.1.10:4180&id=kitchen&key=${KEY}&version=../x`), why('link'))
-  assert.throws(() => linkIn(`#server=192.168.1.10:4180&version=1&key=${KEY}`), (error: Error) => !`${error.stack}${error.cause}`.includes(KEY))
+test('what Aplat gives is whole, or an error that does not show it', () => {
+  const given = { ...link, version: '1.2.0' }
+  assert.deepEqual(givenIn({ aplat: 'screen', ...given }), given)
+  for (const wrong of [null, 'text', {}, { ...given, id: undefined }, { ...given, key: 5 }, { ...given, version: '../x' }, { ...given, server: 'http://a:1' }]) assert.throws(() => givenIn(wrong), why('link'))
+  assert.throws(() => givenIn({ ...given, id: '' }), (error: Error) => !`${error.stack}${error.cause}`.includes(KEY))
 })
 
 test('finds the Wi-Fi of the old software, the newest one, and only a usable one', () => {
@@ -99,6 +98,7 @@ test('refuses an image that is not ours', async () => {
 test('the log says how far the screen got', () => {
   assert.equal(reachedIn('INFO - Wi-Fi joined\n'), null)
   assert.equal(reachedIn('INFO - Wi-Fi joined\nINFO - connected\n'), 'server')
+  assert.equal(reachedIn('WARN - the battery is empty\n'), 'empty')
   assert.equal(reachedIn('WARN - no connection: NoWifi\n'), null)
   assert.equal(reachedIn('WARN - no connection: NoWifi\nWARN - no connection: NoWifi\n'), 'no-wifi')
   assert.equal(reachedIn('WARN - no connection: NoWifi\nWARN - no connection: WrongKey\n'), 'refused')

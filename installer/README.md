@@ -2,7 +2,7 @@
 
 A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a public https address and works the same from `localhost`. It uses [esptool-js](https://github.com/espressif/esptool-js) and knows no server.
 
-- `src/install.ts`: the steps, for any page: `ways`, `choose`, `look`, `install`, `leave`, `takeLink`. Every failure is a `Stuck` with what is true and what to do next.
+- `src/install.ts`: the steps, for any page: `ways`, `choose`, `look`, `install`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
 - `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `node one-file.ts` makes one file of it, for another computer.
 
@@ -10,9 +10,9 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 
 | Step | |
 |---|---|
-| The link | Aplat opens the page with `#server=192.168.1.10:4180&id=kitchen&key=...&version=1.2.0`. The page takes that out of the address bar at once |
+| Ask Aplat | Aplat opens this page in a new window and tells it the address of the server, the id and key of the screen, and its own version, which says which firmware fits |
 | Find | The person chooses the screen in a list of the browser. Only an ESP32-S3 with 32 MB, not locked, goes on. Software that names the E1003 is enough, else the person has to say that it is one |
-| Copy | Everything before the old software, 576 KB from Seeed's. It holds the Wi-Fi password, so it only goes to the person, as a file. The rest of the 32 MB is public |
+| Copy | Everything before the old software, 576 KB from Seeed's. It holds the Wi-Fi password, so it stays in the page. Who wants to go back can save it as a file. The rest of the 32 MB is public |
 | Wi-Fi | Taken from that copy, or from our own settings. It asks only when there is none, or when it does not work. `battery=none` stays too |
 | Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each |
 | Start | Restarts it and reads its log: runs, joined, server found and key proven |
@@ -23,13 +23,21 @@ It never writes to the flash of the display chip: that is a chip of its own, whi
 
 After looking, the screen waits and does not fall asleep. If the person goes away then, it does nothing until its switch goes off and on, or `leave` is called.
 
-## The link and the key
+## How it gets the key
 
-What is behind the `#` never goes to the host of the page, and the page may only talk to its own host (`Content-Security-Policy`). But the browser can keep the whole address in its history, and whoever changes the hosted page can read keys and passwords. Whoever sends someone a false link can make a screen talk to another server, so the page names the server.
+The key is never in an address. `test/aplat.html` is what Aplat has to do:
+
+1. A click opens this page with `window.open`, without `noopener`.
+2. This page sends its opener `{ aplat: 'installer' }`.
+3. Aplat answers once, only to that window and only to the exact origin of the installer: `{ aplat: 'screen', server, id, key, version }`.
+
+Loaded again, the page gets nothing and sends the person back to Aplat. Neither of the two may be served with `Cross-Origin-Opener-Policy: same-origin`, which would cut them apart.
+
+The page may only talk to its own host (`Content-Security-Policy`). Still, whoever changes the hosted page can read keys and passwords. And any page can open this one and name a false server, so it shows which server it is.
 
 ## Trying it
 
-Build the image, then open `http://127.0.0.1:5173/#server=...&id=...&key=...&version=dev`:
+Build the image, then open `http://127.0.0.1:5173/test/aplat.html` and press the button. It has a made-up key, so the screen runs but its server does not know it:
 
 ```sh
 mkdir -p public/firmware
@@ -37,7 +45,7 @@ IMAGE=../installer/public/firmware/dev.bin ../firmware/run screen
 npm ci && npm run dev
 ```
 
-Without a screen: `QEMU=... npm run dev` and an address with `?pretend` before the `#`. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
+Without a screen: `QEMU=... npm run dev` and `/test/aplat.html?pretend`. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
 
 ```sh
 QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin npm test
