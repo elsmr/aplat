@@ -152,14 +152,14 @@ What you change in the folder yourself is kept as a version of its own at the ne
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
 - It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
-- What one can touch may have `data-fails="Cooking did not start"`: what the screen has to say there when someone touches it without the server. The screen does not use it yet.
-- The left and right button turn these pages, the green one cleans the screen. A finger does nothing: then it says "Needs the server" for five seconds.
-- After a minute it says at the top since when nothing is new, on a page that it kept since when that page was right.
+- When someone touches a button, a link or a slider, the screen says there for eight seconds that it did nothing, and that there is no Wi-Fi or no connection to Aplat. `data-fails="Cooking did not start"` gives the words, else they are made of its name: "Cooking did not work". At most 40 letters, without accents, and 24 of these on a page.
+- The left and right button turn these pages, the green one cleans the screen.
+- After a minute small signs stand at the top right: "Updated 16:22" and what is missing. On a page that it kept that is when the page was last right. Touched, they say more.
 - In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. `clock`, `countdown` and `until` of the kit do this.
 - It shows no clock when it is not sure of the time: after the battery and USB were both away, until the server is back.
 - When the server is back, the screen says what is on its glass, and gets only what differs. There is a flash only after a start without a page.
 
-Below 20% of the battery every page says so at the top. At 3.3 V the screen writes "Battery empty", takes the voltage off the panel and sleeps, until a button is pressed or, looking every five minutes, there is USB power.
+Below 20% of the battery every page says so at the top, except one that listens to `aplat.status` and shows it itself. At 3.3 V the screen writes "Battery empty", takes the voltage off the panel and sleeps, until a button is pressed or, looking every five minutes, there is USB power.
 
 `src/alone/` packs the pages, `../protocol/src/alone/` decides what the screen does with them.
 
