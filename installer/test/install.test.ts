@@ -39,7 +39,7 @@ const portOn = (t: TestContext, ...given: Parameters<typeof pretendPort>) => {
   t.after(unplug)
   return port
 }
-const workFor = (found: Found, more: Partial<Work> = {}): Work => ({ image: new Uint8Array(readFileSync(IMAGE!)), found, link, keep: () => {}, ...more })
+const workFor = (found: Found, more: Partial<Work> = {}): Work => ({ image: new Uint8Array(readFileSync(IMAGE!)), found, link, ...more })
 const isInstalled = async (file: string) => {
   const flash = readFileSync(file)
   const parts = await partsOf(new Uint8Array(readFileSync(IMAGE!)), { ...link, wifi: { name: 'Kastanje', password: PASSWORD } })
@@ -66,11 +66,10 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
     assert.deepEqual([found.runs, found.wifi], ['other', 'Kastanje'])
     assert.ok(readFileSync(file).equals(before), 'looking writes nothing')
 
-    const kept: Uint8Array[] = []
-    const { version, reached } = await install(port, workFor(found, { keep: (copy) => { kept.push(copy) } }), tell)
+    assert.ok(before.subarray(0, 0x90000).equals(found.copy))
+    const { version, reached } = await install(port, workFor(found), tell)
     assert.match(version, /^\w+\+? \d{4}-\d\d-\d\d \d\d:\d\d$/)
     assert.equal(reached, 'server')
-    assert.ok(before.subarray(0, 0x90000).equals(kept[0]))
     assert.deepEqual(steps, ['find', 'copy', 'write', 'start', 'join'])
     await isInstalled(file)
 
@@ -90,14 +89,14 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
       const next = await look(port)
       assert.equal(next.wifi, 'Kastanje')
       assert.ok(['half', 'other'].includes(next.runs), next.runs)
-      const { reached } = await install(port, workFor(next, { keep: () => assert.equal(next.runs, 'other') }))
+      const { reached } = await install(port, workFor(next))
       stages.push(next.runs)
       assert.equal(reached, 'server')
       await isInstalled(file)
       })
   }
 
-  test('writes nothing to what is not an E1003, may be another one, or cannot be saved', async (t) => {
+  test('writes nothing to what is not an E1003 or may be another one', async (t) => {
     const small = newScreen('small')
     const one = portOn(t, small, { isSmall: true })
     await assert.rejects(look(one), why('other-device'))
@@ -111,7 +110,6 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
     await assert.rejects(install(port, workFor(found, { wifi })), why('unsure'))
     await assert.rejects(install(port, workFor(found, { isSure: true })), why('wifi-name'))
     await assert.rejects(install(port, workFor({ ...found, mac: '11:22:33:44:55:66' }, { wifi, isSure: true })), why('another'))
-    await assert.rejects(install(port, workFor(found, { wifi, isSure: true, keep: () => { throw new Error('full') } })), why('not-kept'))
     assert.ok(readFileSync(file).equals(before))
   })
 

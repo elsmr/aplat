@@ -1,6 +1,6 @@
 /** A plain page around the installer, to try it and to copy from. Another page draws it for people. */
-import { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK, choose, install, look, takeLink, ways } from './src/install.ts'
-import type { Found, Step, Tell, Way } from './src/install.ts'
+import { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK, askAplat, choose, install, look, ways } from './src/install.ts'
+import type { Found, Given, Step, Tell, Way } from './src/install.ts'
 
 const STEPS: Record<Step, string> = {
   find: 'Looking at the screen',
@@ -19,7 +19,7 @@ const anchor = (words: string, address: string) => Object.assign(document.create
 let isBusy = false
 let port: SerialPort | null = null
 let found: Found | null = null
-let link: ReturnType<typeof takeLink> = null
+let given: Given | null = null
 
 const askForWifi = (isAsked: boolean) => {
   $('known').hidden = isAsked
@@ -61,6 +61,7 @@ const connect = (way: Way) => during(async () => {
   port = pretend ? (await import('./test/pretend-in-page.ts')).pretendPort() : await choose(way)
   found = await look(port, tell)
   $('found').textContent = found.runs === 'aplat' ? 'This screen has Aplat already. This puts the newest one on it.' : 'This is a reTerminal E1003. Aplat takes the place of what is on it now.'
+  $('save').hidden = found.runs === 'aplat' || found.runs === 'half'
   $('sure').hidden = found.runs !== 'unknown'
   $('wifi').textContent = found.wifi
   askForWifi(!found.wifi)
@@ -68,8 +69,9 @@ const connect = (way: Way) => during(async () => {
   say('')
 })
 
-/** A file in the downloads of the person. The page keeps nothing. */
-const save = (copy: Uint8Array, mac: string) => {
+/** Only when the person asks for it, because the file has the password of the Wi-Fi in it. */
+$('save').onclick = () => {
+  const { copy, mac } = found!
   const address = URL.createObjectURL(new Blob([new Uint8Array(copy)]))
   Object.assign(document.createElement('a'), { href: address, download: `old-settings-${mac.replaceAll(':', '')}.bin` }).click()
   setTimeout(() => URL.revokeObjectURL(address), 60_000)
@@ -78,15 +80,14 @@ const save = (copy: Uint8Array, mac: string) => {
 form.onsubmit = (event) => {
   event.preventDefault()
   void during(async () => {
-    const answer = await fetch(`./firmware/${link!.version}.bin`)
+    const answer = await fetch(`./firmware/${given!.version}.bin`)
     if (!answer.ok) throw new Stuck('image')
     const { reached } = await install(port!, {
       image: await answer.bytes(),
       found: found!,
       wifi: $('ask').hidden ? undefined : { name: field('wifi').value, password: field('password').value },
-      link: link!,
+      link: given!,
       isSure: field('isSure').checked,
-      keep: save,
     }, tell)
     say(REACHED[reached][0], REACHED[reached][1])
     const isWifiWrong = reached === 'no-wifi'
@@ -106,12 +107,9 @@ $('help').append(...NOT_IN_THE_LIST.map((one) => {
   return row
 }))
 $('back').append(`${WAY_BACK.say} `, anchor('Their page', WAY_BACK.link))
-try {
-  link = takeLink()
-  $('server').textContent = link ? `The screen will talk to Aplat at ${link.server}.` : 'Open your Aplat and press "Add a screen". That brings you here again, with what the screen has to know.'
-  $<HTMLButtonElement>('connect').disabled = !link
+$<HTMLButtonElement>('connect').disabled = true
+void during(async () => {
   if (!ways().length && !import.meta.env.DEV) throw new Stuck('no-browser')
-} catch (error) {
-  $('stuck').textContent = error instanceof Stuck ? `${error.say} ${error.next}` : ''
-  $<HTMLButtonElement>('connect').disabled = true
-}
+  given = await askAplat()
+  $('server').textContent = given ? `The screen will talk to Aplat at ${given.server}.` : 'Open your Aplat and press "Add a screen". It opens this page and tells it what the screen has to know.'
+}).then(() => { $<HTMLButtonElement>('connect').disabled = !given })

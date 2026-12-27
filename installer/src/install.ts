@@ -4,12 +4,12 @@
  * Nothing in here writes to a log. The settings hold a password and a key, and so does the copy of the old ones.
  */
 import { ESPLoader, Transport, WebUSBSerialPort } from 'esptool-js'
-import { TABLE, TABLE_BYTES, firmwareAt, hasBatteryOn, linkIn, partsOf, runsOn, wifiOn } from './parts.ts'
-import type { Link, Runs, Wifi } from './parts.ts'
+import { TABLE, TABLE_BYTES, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, wifiOn } from './parts.ts'
+import type { Given, Link, Runs, Wifi } from './parts.ts'
 import { Stuck } from './stuck.ts'
 import type { Reached } from './stuck.ts'
 
-export type { Link, Runs, Wifi } from './parts.ts'
+export type { Given, Link, Runs, Wifi } from './parts.ts'
 export { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK } from './stuck.ts'
 export type { Reached, Why } from './stuck.ts'
 
@@ -22,7 +22,7 @@ export type Found = {
   mac: string
   /** The name of the Wi-Fi that the screen knows already, to show it. Null: ask for one. */
   wifi: string | null
-  /** The flash up to the end of the old settings, with passwords in it. */
+  /** The flash up to the end of the old settings, with passwords in it. After `half` it no longer has the old ones. */
   copy: Uint8Array
 }
 export type Work = {
@@ -35,8 +35,6 @@ export type Work = {
   link: Link
   /** The person said that it is an E1003, when `look` found `unknown`. */
   isSure?: boolean
-  /** Has to save the old settings. When it fails, nothing is written. Not called when an earlier try has overwritten them. */
-  keep: (copy: Uint8Array, mac: string) => Promise<void> | void
 }
 
 const USB_CHIP = { vendor: 0x1a86, product: 0x7522 }
@@ -44,6 +42,7 @@ const FAST = 921_600
 /** How fast our firmware writes its log, `LOG_BAUD` in `firmware/src/board.rs`. */
 const LOG = 460_800
 const ENOUGH_TO_KNOW_IT = 0x10000
+const ANSWERS_WITHIN = 5_000
 const STARTS_WITHIN = 15_000
 /** Twice what the screen itself waits for the Wi-Fi, because the first try can fail in a good Wi-Fi. */
 const JOINS_WITHIN = 45_000
@@ -112,12 +111,34 @@ const over = async <Result>(port: SerialPort, work: (line: Line) => Promise<Resu
   }
 }
 
-/** Takes the server and the key out of the address of the page, so that nobody sees or shares them. Call it before anything else. */
-export const takeLink = () => {
-  const { hash, pathname, search } = location
-  if (hash) history.replaceState(history.state, '', pathname + search)
-  return linkIn(hash)
-}
+/**
+ * Asks the page of Aplat that opened this one what the screen has to know, so that the key is never in an address. Null
+ * when no Aplat opened it, or when it does not answer: it does so only once for each window.
+ */
+export const askAplat = () => new Promise<Given | null>((resolve, reject) => {
+  const aplat: Window | null = window.opener
+  if (!aplat) return resolve(null)
+  const stop = () => {
+    clearTimeout(patience)
+    removeEventListener('message', hear)
+  }
+  const hear = ({ source, data }: MessageEvent) => {
+    if (source !== aplat || Object(data).aplat !== 'screen') return
+    stop()
+    try {
+      resolve(givenIn(data))
+    } catch (error) {
+      reject(error)
+    }
+  }
+  const patience = setTimeout(() => {
+    stop()
+    resolve(null)
+  }, ANSWERS_WITHIN)
+  addEventListener('message', hear)
+  /** To any address, because nobody knows that of a home. It says nothing but that this page is ready. */
+  aplat.postMessage({ aplat: 'installer' }, '*')
+})
 
 /**
  * Says what is on the other end and copies its settings. Writes nothing. The screen then waits with its old picture and
@@ -169,15 +190,15 @@ const reasonFor = (lost: string): Reached => (lost === 'NoWifi' ? 'no-wifi' : ['
 /** The firmware says `connected` only after both sides proved the key. */
 export const reachedIn = (log: string): Reached | null => {
   if (/- connected\b/.test(log)) return 'server'
+  if (/ is empty\b/.test(log)) return 'empty'
   const lost = [...log.matchAll(/no connection: (\w+)/g)]
   return lost.length > 1 ? reasonFor(lost.at(-1)![1]) : null
 }
 
 /** Writes everything and waits until it runs. After any `Stuck` it can start again, also with another port. */
-export const install = (port: SerialPort, { image, found, wifi, link, isSure = false, keep }: Work, tell: Tell = () => {}): Promise<{ version: string, reached: Reached }> => over(port, async (line) => {
+export const install = (port: SerialPort, { image, found, wifi, link, isSure = false }: Work, tell: Tell = () => {}): Promise<{ version: string, reached: Reached }> => over(port, async (line) => {
   if (found.runs === 'unknown' && !isSure) throw new Stuck('unsure')
   const parts = await partsOf(image, { server: link.server, id: link.id, key: link.key, hasBattery: hasBatteryOn(found.copy), wifi: wifi ?? wifiOn(found.copy) ?? { name: '', password: '' } })
-  if (found.runs !== 'half') await Promise.try(keep, found.copy, found.mac).catch((cause) => { throw new Stuck('not-kept', { cause }) })
   const { loader } = line
   await connect(line)
   if (await loader.chip.readMac(loader) !== found.mac) throw new Stuck('another')
