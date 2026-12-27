@@ -108,6 +108,23 @@ Local paths are under `.scratch/research/src/hw/`. Nothing here was tested on a 
 - Support: ESPHome (up to 5 touches), Zephyr, Seeed `E1003_TouchDraw`, and the Rust firmware. Seeed's example polls every 30 ms, about 33 Hz (`oshw/examples/base/E1003_TouchDraw/E1003_TouchDraw.ino:61`); use INT instead for low latency. ESPHome needs `mirror_x: true` to match the display: https://wiki.seeedstudio.com/reterminal_e10xx_with_esphome_advanced/
 - Known issues: GT911 left running costs about 4 mA in deep sleep (4.5 mA down to 0.46 mA when held in reset): https://github.com/usetrmnl/trmnl-firmware/pull/938. GPIO48 loses power in deep sleep, so touch-to-wake needs a workaround: https://github.com/FrameOS/frameos/pull/1200. The Rust firmware re-validates touch after every panel refresh and resets it if needed (`reterminal-e1003-rs/docs/FIRMWARE.md:57`).
 
+## 7. Pins in deep sleep
+
+Our firmware has never slept with a meter on it. Measured by others: 0.17 mA for the whole board with touch asleep, 5.5 mA with touch listening ([tesserae 327](https://github.com/dmellok/tesserae/issues/327)); 0.46 mA with the touch controller held in reset ([TRMNL 938](https://github.com/usetrmnl/trmnl-firmware/pull/938)); below what a multimeter shows with all of these held ([ar0v3r](https://github.com/ar0v3r/reTerminal-E1003-ESPHome), [TRMNL 572](https://github.com/usetrmnl/trmnl-firmware/issues/572)).
+
+| GPIO | What | In `board::sleep` | While awake |
+|---|---|---|---|
+| 11, 21 | supply of the panel, of the IT8951 | low, held | on |
+| 38, 39, 45 | microphone, SD card, buzzer | low, held if that works, see below | low |
+| 2 | interrupt of the touch controller | low, held, because its sleep command needs that | input |
+| 48 | reset of the touch controller | not held: a pull-up on the board would take current. TRMNL holds it low instead of the command. Not both without a meter | high |
+| 40 | battery divider | low, not held | on to measure |
+| 3, 4, 5 | buttons | wake it, all three over `ext1`. `ext0` breaks when digital pins are held | input |
+| 16 | LED, on when low | never held | not used |
+
+- **No internal pull-up on a held pin**: it stays on in sleep. About 70 uA each, calculated by tesserae.
+- **Pins above 21 need `DG_PAD_AUTOHOLD_EN`, and with it esp-hal may stand still before it sleeps**, on a board with PSRAM like ours ([esp-hal 6617](https://github.com/esp-rs/esp-hal/issues/6617), open; someone else could not repeat it). A chip that stands still would empty the battery that the sleep protects. So the watchdog restarts it after 5 s, and from then on, until all power is gone, it sleeps without holding 38, 39 and 45.
+
 ## Open questions, cheapest first
 1. VCOM on your FPC label.
 2. Highest clean SPI clock on your unit: sweep 10 to 24 MHz with memory readback.

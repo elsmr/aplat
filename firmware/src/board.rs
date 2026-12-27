@@ -109,6 +109,8 @@ pub struct Power {
     controller: Output<'static>,
     reset: Output<'static>,
     _sd_card_cs: Output<'static>,
+    /// The switches of the microphone, the SD card and the buzzer, all off.
+    _unused: [Output<'static>; 3],
 }
 
 impl Board {
@@ -128,6 +130,7 @@ impl Board {
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
         start_log(peripherals.UART0, peripherals.GPIO43);
+        hold_digital(false);
         pause_between_crashes();
         let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
             .expect("SPI clock out of range")
@@ -163,6 +166,11 @@ impl Board {
                 controller: output(peripherals.GPIO21, Level::Low),
                 reset: output(peripherals.GPIO12, Level::High),
                 _sd_card_cs: output(peripherals.GPIO14, Level::High),
+                _unused: [
+                    output(peripherals.GPIO38, Level::Low),
+                    output(peripherals.GPIO39, Level::Low),
+                    output(peripherals.GPIO45, Level::Low),
+                ],
             },
             celsius: thermometer.measure(),
         };
@@ -344,19 +352,52 @@ pub fn has_slept() -> bool {
     reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreDeepSleep)
 }
 
+/// Returns whether pins outside of the low-power domain may be held during the next deep sleep.
+///
+/// For that, esp-hal disconnects all others, also those of the flash that it still runs from. On a
+/// board like ours the chip then stood still, awake (<https://github.com/esp-rs/esp-hal/issues/6617>).
+/// The watchdog ends that, and from then on it sleeps without.
+fn may_hold_digital() -> bool {
+    const TRIED: u32 = 0x5EE9_0001;
+    const FAILED: u32 = 0x5EE9_0002;
+    #[ram(unstable(rtc_fast, persistent))]
+    static mut LAST_SLEEP: u32 = 0;
+
+    let last_sleep = &raw mut LAST_SLEEP;
+    let may_hold = match unsafe { last_sleep.read() } {
+        TRIED => reset_reason(Cpu::ProCpu) != Some(SocResetReason::CoreRtcWdt),
+        FAILED => false,
+        _ => true,
+    };
+    unsafe { last_sleep.write(if may_hold { TRIED } else { FAILED }) };
+    may_hold
+}
+
 /// Sleeps until someone presses a button, or for a while, and then starts from the beginning. The
 /// panel has to be without voltage.
+///
+/// What is held here is let go when `Board` takes the pin again. The LED at GPIO16 is on when low, so
+/// it is never held.
 pub fn sleep(bus: &Bus) -> ! {
     let peripherals = unsafe { Peripherals::steal() };
     output(peripherals.GPIO12, Level::Low);
-    output(peripherals.GPIO11, Level::Low);
-    output(peripherals.GPIO21, Level::Low);
     output(peripherals.GPIO40, Level::Low);
-    output(peripherals.GPIO2, Level::Low);
+    let interrupt = output(peripherals.GPIO2, Level::Low);
     touch::sleep(bus);
-    LPWR::regs()
-        .pad_hold()
-        .modify(|_, w| w.touch_pad2().set_bit());
+    let panel = output(peripherals.GPIO11, Level::Low);
+    let controller = output(peripherals.GPIO21, Level::Low);
+    [interrupt, panel, controller]
+        .iter_mut()
+        .for_each(|pin| pin.set_pad_hold(true));
+
+    let microphone = output(peripherals.GPIO38, Level::Low);
+    let sd_card = output(peripherals.GPIO39, Level::Low);
+    let buzzer = output(peripherals.GPIO45, Level::Low);
+    let may_hold = may_hold_digital();
+    [microphone, sd_card, buzzer]
+        .iter_mut()
+        .for_each(|pin| pin.set_pad_hold(may_hold));
+    hold_digital(may_hold);
 
     let input = InputConfig::default();
     let config = WakeupConfig::default().with_low_power_path(true);
@@ -369,10 +410,18 @@ pub fn sleep(bus: &Bus) -> ! {
         button.listen(Event::LowLevel);
         let _ = button.apply_wakeup_config(&config);
     });
+    start_watchdog();
     let mut power = LowPower::new(peripherals.LPWR);
     power.set_wakeup_deadline(Instant::now() + LOOK_FOR_POWER);
     power.sleep_deep_with_rejection(RtcSleepConfig::deep());
     software_reset()
+}
+
+/// Lets the pins outside of the low-power domain that are held stay so in deep sleep.
+fn hold_digital(on: bool) {
+    LPWR::regs()
+        .dig_iso()
+        .modify(|_, w| w.dg_pad_autohold_en().bit(on));
 }
 
 fn pause_between_crashes() {

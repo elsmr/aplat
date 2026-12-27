@@ -311,12 +311,7 @@ impl Page {
         Ok((bytes, usize::from(row.width / 8)))
     }
 
-    fn add(
-        &mut self,
-        area: Area,
-        ticket: Option<Ticket>,
-        next: &'static [Layer],
-    ) -> Result<()> {
+    fn add(&mut self, area: Area, ticket: Option<Ticket>, next: &'static [Layer]) -> Result<()> {
         if !next.is_empty() {
             self.wake()?;
         }

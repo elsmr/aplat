@@ -33,6 +33,7 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 - [IT8951 firmware](docs/05-it8951-firmware.md): why it runs one update at a time, and a way around it
 - [60 Hz on an ESP32](docs/06-60hz-on-an-esp32.md): smarter algorithms for driving the panel directly
 - [Ghosting and waveforms](docs/07-ghosting-and-waveforms.md): what the chip's own tables do, and ideas to beat them
+- [When the screen wakes](docs/11-when-the-screen-wakes.md): one design for cable and battery, and who draws the clock
 - [Trying the driver on the device](docs/09-driver-on-the-device.md): which tests, in which order, and what to look at
 
 Paths in these files that start with a project name point to source clones in `.scratch/research/src/`, which is not in git.
