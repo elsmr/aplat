@@ -38,6 +38,8 @@ type Parts = {
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
 /** Which keys devices have used, not the keys themselves. */
 export const usedFileOf = (file: string) => `${file}.used-keys`
+/** How dashboards are tried, and what answers of apps look like. */
+export const triesFileOf = (file: string) => `${file}.tries`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 

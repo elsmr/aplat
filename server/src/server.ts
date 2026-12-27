@@ -23,7 +23,7 @@ import { signedInPage } from './connections/app/sign-in.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { keptFileOf, openManager, parse, usedFileOf } from './manager.ts'
+import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
 import { NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -36,6 +36,8 @@ import { openPage } from './page.ts'
 import { png } from './png.ts'
 import { TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
+import { openRehearsals } from './rehearse/rehearsals.ts'
+import type { Trial } from './rehearse/rehearse.ts'
 import { holds, openPictures } from './screens/picture.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
@@ -486,8 +488,14 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     withdraw: (tag, phone) => desk.withdraw({ name, phone }, tag),
   })
   const home = openThings(things, log, postFor)
+  const apps = () => withIds(home.offers())
+  const rehearsals = openRehearsals({
+    live: () => actions, kept: keptIn(triesFileOf(file)), keep: (kept) => keep(triesFileOf(file), kept), nameOf: (id) => apps().find((one) => one.id === id)?.name,
+  })
+  rehearsals.forget((name) => !things.connections.has(name))
   const actions = openActions({
-    connected: () => withIds(home.offers()).map(({ id, title, offer, problem }) => ({ id, name: title, offer, problem })),
+    heard: rehearsals.heard,
+    connected: () => apps().map(({ id, title, offer, problem }) => ({ id, name: title, offer, problem })),
     others: () => catalog.map(({ id, name, connect }) => ({ id, name, actions: SOURCES.find(({ kind }) => kind === connect)?.offers ?? [] })),
   })
   const store = openStore(resolve(dirname(file), 'dashboards'))
@@ -515,7 +523,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, samples, actions, pretend: false, onlySamples: false } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, aplat: { uses, actions: rehearsals.open({ way: 'live', samples }) } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, aplat: null }
@@ -531,7 +539,7 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     const shown = store.on(screen.id)
     const { needs, uses } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { uses, samples, actions, pretend: true, onlySamples: false } }
+    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { uses, actions: rehearsals.open({ way: 'look', samples }) } }
   }))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const start = (screen: Screen) => openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, openCover, drawer, aloneOf)
@@ -551,28 +559,32 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
     own: (next, changed) => {
       owned = next
       home.become(next.things, changed)
+      rehearsals.forget((name) => name === changed || !next.things.connections.has(name))
       actions.refresh()
       desk.tell()
     },
   })
   /** Sees what a screen would see, and changes nothing. */
-  const look = openLook((id, panel, answers, changed, hear) => {
-    return openPage({ id: LOOK, name: 'Look', panel, dashboard: id, url: `http://${hostOf(id)}:${port}/` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
+  const look = openLook((id, panel, { answers, ...how }, changed, hear) => {
+    let trial: Trial | null = null
+    const page = openPage({ id: LOOK, name: 'Look', panel, dashboard: id, url: `http://${hostOf(id)}:${port}/` }, changed, (text) => log('look', `${id}: ${text}`), async () => {
       try {
         const { needs, uses } = await store.read(id)
         const samples = answers ?? await samplesOf(id, hear)
-        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses, samples, actions, pretend: true, onlySamples: answers !== null } }
+        trial = rehearsals.open({ ...how, way: how.way ?? 'look', samples })
+        return { home: { ...home.only(() => connected(id, needs).allowed), act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), aplat: { uses, actions: trial } }
       } catch (error) {
         hear((error as Error).message)
         return null
       }
     }, false, hear)
+    return { ...page, trial: () => trial }
   })
   const show = async (screen: string, dashboard: string) => {
     const { code, body } = await manage('POST', `/api/screens/${screen}`, JSON.stringify({ dashboard }))
     if (code !== 200) throw new Error((body as { problem: string }).problem)
   }
-  const answerAgent = openMcp(openTools({ store, screens: all, actions, look, show }), INSTRUCTIONS)
+  const answerAgent = openMcp(openTools({ store, screens: all, actions, rehearse: rehearsals.open, look, show }), INSTRUCTIONS)
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })

@@ -304,13 +304,13 @@ const saves = async (command: Command, pageOf: (id: string) => WebContents, key:
   console.log(`ok: a save changes only what is different on the screen, also without things, after ${took} ms`)
 }
 
-const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
+const apps = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const washing = await pretendMcp()
   const inPage = async (code: string) => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
   await command('dashboards/washing', { version: null, files: {
-    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
+    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
     'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { list_stores: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
-    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one))</script>`,
+    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
   } })
   await command('screens/right', { dashboard: 'washing' })
   await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
@@ -330,6 +330,8 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
   assert.match(failed[1], /may not use "states"/)
   assert.deepEqual(failed.slice(2), ['This page may not do that.', 'Failed to fetch'])
   assert.deepEqual([washing.calls('leak'), washing.machine.starts], [0, 1])
+  await knock('right', key, {}, 9000, 0, [], { speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  assert.equal(washing.machine.starts, 1, 'a page that is drawn to be kept changes nothing')
   await inPage('end(); location.reload()')
   await until('it follows again after it loaded itself', () => inPage('told.length === 1 && told[0].answer.left === 9'))
   assert.equal(await pageOf('touched').mainFrame.executeJavaScript('typeof aplat'), 'undefined')
@@ -811,7 +813,7 @@ const run = async () => {
   await updates(command, file, left.key)
   await alone(command, left.key)
   await saves(command, pageOf, right.key)
-  await apps(command, pageOf)
+  await apps(command, pageOf, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()
