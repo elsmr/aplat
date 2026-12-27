@@ -75,10 +75,10 @@ export const openRehearsals = ({ live, kept, keep, nameOf }: Parts) => {
       write()
     },
     wayOf: (dashboard: string): Way => WAYS.find(({ id }) => Object.hasOwn(known.ways, dashboard) && id === known.ways[dashboard])?.id ?? 'look',
-    /** How the preview of this dashboard is from now on. */
+    /** How the preview of this dashboard is from now on. Live is not remembered: who opens it again later must not change something at home by accident. */
     choose: (dashboard: string, way: unknown): Way => {
       const next = readWay(way)
-      change({ ways: { ...known.ways, [dashboard]: next } })
+      if (next !== 'live') change({ ways: { ...known.ways, [dashboard]: next } })
       return next
     },
     open: (how: How) => rehearse(live(), shapeFor, how),

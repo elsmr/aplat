@@ -1,6 +1,6 @@
 import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
-import type { Offer } from '../../things/kinds.ts'
-import { Refused, ask, readText, withoutKey } from './web.ts'
+import type { Action, KnownAction, Offer } from '../../things/kinds.ts'
+import { Refused, ask, pictureText, readText, withoutKey } from './web.ts'
 import type { Door } from './web.ts'
 
 /** Until this version a client greets first and may get a session. */
@@ -10,6 +10,12 @@ const EACH_ALONE = '2026-07-28'
 const CLIENT = { name: 'Aplat', version: '1' }
 const MOST_PAGES = 20
 const MOST_FOR_NAME = 40
+const MOST_NAMED = 5000
+const GET_PICTURE: Action = {
+  name: 'get_picture', changes: false,
+  what: 'A picture that an answer of this app names with an address of the app itself, like a poster "/images/1". Gives it as the address for an img.',
+  input: { type: 'object', properties: { address: { type: 'string', description: 'As it is in the answer.' } }, required: ['address'] },
+}
 
 /** How to talk to this server. */
 type Talk = { version: string, session: string | null, isAlone: boolean, name: string }
@@ -45,6 +51,10 @@ const answerIn = async (door: Door, response: Response, id: number): Promise<Jso
   return isOurs(message) ? message : null
 }
 
+/** Every address in an answer that can be one of the app itself. */
+const addressesIn = (value: unknown, origin: string): string[] => (typeof value === 'string' ? (/^\/(?!\/)/.test(value) || value.startsWith(`${origin}/`) ? [value] : [])
+  : typeof value === 'object' && value !== null ? Object.values(value).flatMap((one) => addressesIn(one, origin)) : [])
+
 /** One of the parts that a tool answers with. */
 const partOf = (door: Door, { type, text, data, mimeType, resource, uri, name }: Json) => {
   if (type === 'text') return readText(door, String(text))
@@ -58,6 +68,8 @@ const partOf = (door: Door, { type, text, data, mimeType, resource, uri, name }:
 export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () => Promise<string> } => {
   let talking: Promise<Talk> | null = null
   let count = 0
+  let named: ReadonlySet<string> = new Set()
+  let hasOwnPictures = false
 
   const send = async (talk: Talk | null, method: string, params: Json = {}, isNotice = false) => {
     const id = ++count
@@ -125,21 +137,37 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
     return nextCursor && page < MOST_PAGES ? [...some, ...await tools(nextCursor, page + 1)] : some
   }
 
+  /** Only what the app named itself: a page may not look around in the app with our key. */
+  const picture = async (address: unknown) => {
+    if (typeof address !== 'string' || !named.has(address)) throw new Error('No answer of this app named this picture.')
+    const answer = await ask(door, new URL(address, door.url), { headers: { accept: PICTURES.join(', ') }, signal })
+    if (answer.ok && PICTURES.includes(typeOf(answer))) return pictureText(typeOf(answer), await bytesOf(answer))
+    await answer.body?.cancel()
+    throw new Error('This is not a picture that a page can show.')
+  }
+
   return {
     name: async () => (await (talking ?? start())).name,
-    actions: async () => (await tools()).map(({ name, title, description, inputSchema, outputSchema, annotations }) => {
-      const { readOnlyHint } = Object(annotations)
-      return {
-        name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true, ...(outputSchema && { output: outputSchema }),
-        effect: () => (readOnlyHint === true ? 'looks' : readOnlyHint === false ? 'changes' : 'unknown'),
-      }
-    }),
+    actions: async () => {
+      const own = (await tools()).map(({ name, title, description, inputSchema, outputSchema, annotations }): KnownAction => {
+        const { readOnlyHint } = Object(annotations)
+        return {
+          name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true, ...(outputSchema && { output: outputSchema }),
+          effect: () => (readOnlyHint === true ? 'looks' : readOnlyHint === false ? 'changes' : 'unknown'),
+        }
+      })
+      hasOwnPictures = own.some(({ name }) => name === GET_PICTURE.name)
+      return hasOwnPictures ? own : [...own, GET_PICTURE]
+    },
     call: async (action, input) => {
+      if (action === GET_PICTURE.name && !hasOwnPictures) return picture(Object(input).address)
       const { content, structuredContent, isError, resultType } = await request('tools/call', { name: action, arguments: Object(input) })
       if (resultType === 'input_required') throw new Error('The app asks something back, and a page cannot answer that.')
       const parts = (Array.isArray(content) ? content : []).map((one) => partOf(door, Object(one)))
       if (isError) throw new Error(withoutKey(door, parts.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).join(' ')).slice(0, 300) || 'The app could not do this.')
-      return structuredContent ?? (parts.length > 1 ? parts : parts[0] ?? null)
+      const answer = structuredContent ?? (parts.length > 1 ? parts : parts[0] ?? null)
+      named = new Set([...named, ...addressesIn(answer, new URL(door.url).origin)].slice(-MOST_NAMED))
+      return answer
     },
   }
 }

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
+import { realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { questionFor, viewOf, wishFor } from './allowed.ts'
 import type { Allowed, View, Wish } from './allowed.ts'
 import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
-import type { Connection, News, Post, Source } from './kinds.ts'
+import type { Connection, News, Post, SecretFile, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }
@@ -73,6 +74,20 @@ export const secretIn = (file: string): unknown => {
   }
 }
 
+/** Whoever reads the file sees the old text or the new one, never a part. A new file needs a `mode`. */
+export const replace = async (file: string, text: string, mode?: number) => {
+  const real = await realpath(file).catch(() => file)
+  await rm(`${real}.new`, { force: true })
+  await writeFile(`${real}.new`, text, { mode: mode ?? (await stat(real)).mode, flush: true })
+  await rename(`${real}.new`, real)
+}
+
+const accessIn = (name: string | null) => {
+  if (!name) return null
+  const file: SecretFile = { name, read: () => secretIn(name), write: (secret) => replace(name, JSON.stringify(secret), 0o600) }
+  return { ...Object(secretIn(name)), file }
+}
+
 export const reasonOf = (error: unknown) => String(Object(error).message ?? error)
 
 /** Every text in a field `picture`, however deep. */
@@ -135,7 +150,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       say(name, text)
     }
     try {
-      self.connection = source.open(settings, access && secretIn(access), wanted, hear, tellLog, postFor(name))
+      self.connection = source.open(settings, accessIn(access), wanted, hear, tellLog, postFor(name))
       if (listeners.size) self.connection.listening?.(true)
     } catch (error) {
       tellLog(`This connection does not work: ${reasonOf(error)}`)
@@ -184,7 +199,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   /** What there is to choose from in one connection. */
   const offer = async (name: string) => {
     const { source, settings, access } = current.connections.get(name)!
-    return inTime(source.list(settings, access && secretIn(access)), MOST_FOR_TRYING)
+    return inTime(source.list(settings, accessIn(access)), MOST_FOR_TRYING)
   }
 
   const connectionOf = (name: unknown, from: string): Connection => {

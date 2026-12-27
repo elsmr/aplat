@@ -206,7 +206,7 @@ test('what answers look like is learned from real ones, kept, and gone with the 
   const { open, saved, heard, forget, choose, wayOf } = await house(t)
   await open({ way: 'look' }).call('norish', 'list_groceries', {})
   await open({ way: 'live' }).call('app', 'request', { path: '/echo' })
-  assert.deepEqual([wayOf('kitchen'), choose('kitchen', 'live'), wayOf('kitchen'), wayOf('toString')], ['look', 'live', 'live', 'look'])
+  assert.deepEqual([wayOf('kitchen'), choose('kitchen', 'made-up'), wayOf('kitchen'), choose('hall', 'live'), wayOf('hall'), wayOf('toString')], ['look', 'made-up', 'made-up', 'live', 'look', 'look'])
   assert.throws(() => choose('kitchen', 'odd'), /"way" must be one of: look, made-up, live/)
   heard('ha', { name: 'x', what: '', input: {}, changes: false, sort: () => '/users/elias' }, {}, { a: 1 })
   const groceries = await open({ way: 'made-up' }).call('norish', 'list_groceries', {}) as object[]
@@ -219,5 +219,5 @@ test('what answers look like is learned from real ones, kept, and gone with the 
   const text = JSON.stringify(saved.at(-1))
   assert.deepEqual([text.includes('my-app'), text.includes('my-norish'), text.includes('elias'), text.includes('echo')], [true, false, false, false])
   const later = memory(() => assert.fail(), JSON.parse(text))
-  assert.equal(later.wayOf('kitchen'), 'live')
+  assert.equal(later.wayOf('kitchen'), 'made-up')
 })

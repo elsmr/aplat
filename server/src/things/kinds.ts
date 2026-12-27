@@ -173,6 +173,9 @@ export type Connection = {
   close: () => void
 }
 
+/** The file with the secret of a connection, for one that gets a new secret while it is used. It is in the secret as `file`. */
+export type SecretFile = { name: string, read: () => unknown, write: (secret: object) => Promise<void> }
+
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }
 

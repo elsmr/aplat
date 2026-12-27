@@ -101,12 +101,13 @@
   {
     "id": "skoop", "name": "Skoop", "what": "Films and series to pick and play on the TV", "isPopular": false,
     "connect": "sign-in", "address": "{address}/mcp", "key": null,
-    "docs": "https://github.com/elsmr/skoop", "sure": "high", "why": "Its README: it is an MCP server that only lets apps in after a sign-in."
+    "signIn": { "resource": "{address}", "scope": "library:read media:read downloads:write follows:write" },
+    "docs": "https://github.com/elsmr/skoop", "sure": "high", "why": "Its README and code: it is an MCP server that only lets apps in after a sign-in. Tried with a pretend one."
   },
   {
     "id": "notion", "name": "Notion", "what": "Pages and databases of your workspace", "isPopular": false,
-    "connect": "mcp", "address": "https://mcp.notion.com/mcp",
-    "key": { "label": "MCP token", "help": "Only with the Business or Enterprise plan. The owner of the workspace makes it in the Developer portal: New MCP token. Other plans need a sign-in, which does not work here yet." },
-    "docs": "https://developers.notion.com/guides/mcp/get-started-with-mcp", "sure": "high", "why": "In its documentation."
+    "connect": "sign-in", "address": "https://mcp.notion.com/mcp",
+    "key": { "label": "MCP token", "help": "Not needed when you sign in. Only with the Business or Enterprise plan: the owner of the workspace makes it in the Developer portal, New MCP token." },
+    "docs": "https://developers.notion.com/guides/mcp/get-started-with-mcp", "sure": "medium", "why": "The address is in its documentation. It says that apps can make themselves known and sign in, but nobody tried it with Aplat."
   }
 ]

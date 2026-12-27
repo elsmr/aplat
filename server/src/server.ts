@@ -19,10 +19,11 @@ import { blank, clean, countDifferent, deepClean, finish, isDeepCleanDue, isInTh
 import type { Area, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
+import { signedInPage } from './connections/app/sign-in.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { keptFileOf, openManager, parse, replace, triesFileOf, usedFileOf } from './manager.ts'
+import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -43,7 +44,7 @@ import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
 import { connect } from './things/allowed.ts'
 import type { Post } from './things/kinds.ts'
-import { openThings, secretIn } from './things/things.ts'
+import { openThings, replace, secretIn } from './things/things.ts'
 import { HOLD, cut, follow, hold, letGo, noHand, readTouches } from './touch.ts'
 import type { Finger } from './touch.ts'
 import { openUpdates } from './update.ts'
@@ -619,6 +620,12 @@ export const serve = async ({ port, screens, pretend, messages, things, rights, 
       if (request.url === '/api/messages' && !isFromOtherPage) {
         const { code, body } = await receive(request)
         return answer(code, 'application/json', JSON.stringify(body))
+      }
+      if (isLocal(request, port) && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
+        const { body } = await manage('GET', `/api${request.url}`, '')
+        const { title, problem } = body as { title?: string, problem?: string }
+        const page = signedInPage(problem ? 'That did not work' : `${title} is connected`, problem ?? 'You can close this page.')
+        return answer(problem ? 400 : 200, 'text/html; charset=utf-8', page, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer' })
       }
       if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
       if (request.url === '/mcp') {
