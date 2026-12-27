@@ -1,5 +1,5 @@
 import { meaningOf, turnOf, watchTurns } from '/kit/turn.js'
-import { ageOf, batteryOf, clockOf, conditionOf, dateOf, homeOf, isClose, isGroup, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, whenOf, withWishes } from './things.js'
+import { ageOf, batteryOf, clockOf, conditionOf, dateOf, homeOf, isClose, isGroup, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, withWishes } from './things.js'
 import { icon as drawIcon } from './icons.js'
 import './cat/cat.js'
 
@@ -105,7 +105,6 @@ const isOpenable = (page) => {
   if (name === 'Group') return home.rooms.some(({ lights }) => lights.some((one) => one.name === about && isGroup(one)))
   if (name === 'Messages') return mail.length > 0
   if (name === 'Status') return condition.rows.length > 0
-  if (name === 'Rooms') return home.rooms.length > 0
   if (name === QUICK) return home.lamps.length > 0
   return name === 'Room' ? roomNamed(about) !== undefined : name === 'Recipe' ? recipe() !== null : apps().some(([app]) => app === name)
 }
