@@ -35,6 +35,11 @@ impl Hand {
         self.contacts().count()
     }
 
+    pub(crate) fn shares_finger_with(&self, other: &Self) -> bool {
+        self.contacts()
+            .any(|contact| other.find(contact.id).is_some())
+    }
+
     fn has_same_fingers(&self, other: &Self) -> bool {
         self.count() == other.count()
             && self

@@ -3,15 +3,17 @@ import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { openVisit } from './actions/visit.ts'
 import type { Grant } from './actions/visit.ts'
+import type { Sniffer, Told } from './air.ts'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
 import type { Battery, Meter } from './battery.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
-import type { Turn } from './screens/picture.ts'
-import { actOnPage, areaOnGlass, coloursOnGlass } from './screens/turned.ts'
+import { ONE_PAGE } from './screens/round.ts'
+import type { Pages } from './screens/round.ts'
 import type { Screen } from './settings.ts'
+import type { State, Status } from './status.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
 import type { Act } from './touch.ts'
@@ -20,6 +22,8 @@ const TOO_LONG = 30_000
 const STEADY = 60_000
 /** For the things of a page to arrive and be drawn. */
 const MOST_FOR_DRAWING = 1000
+/** Dots for more would not fit. */
+const MOST_PAGES = 12
 const KEYS = { left: 'Left', right: 'Right' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
@@ -29,7 +33,7 @@ const LIKE_A_FINGER = `
   0`
 
 /** What a page gets from us. `aplat` is only for dashboards. */
-export type Gets = { home: Home, mail: Mail, battery: Meter, aplat: Grant | null }
+export type Gets = { home: Home, mail: Mail, battery: Meter, air: Sniffer, status: Status, aplat: Grant | null }
 type Press = { kind: 'press', which: keyof typeof KEYS }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
@@ -82,18 +86,15 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. `panel` is as the page sees it, and the pictures are turned by `turn`. */
-export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, turn?: Turn }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it. `hear` gets the errors of the page. */
+export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
   let window: BrowserWindow | undefined
   let state: 'loading' | 'open' | 'waiting' = 'waiting'
   let isClosed = false
-  const glass = turn % 180 ? { width: panel.height, height: panel.width } : panel
-  /** Eight pixels in a row on the glass share a byte, and those of a page that stands upright are above each other. */
-  const [across, down] = turn % 180 ? [15, 15] : [15, 0]
-  let picture = blank(glass)
+  let picture = blank(panel)
   let isWhole = false
   let isLeaving = false
   let failures = 0
@@ -103,6 +104,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
   let isHeld = isAgain
   let heldFor: NodeJS.Timeout | undefined
   let isWaiting = () => false
+  let pages = ONE_PAGE
 
   const letGo = () => {
     clearTimeout(heldFor)
@@ -125,6 +127,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
   /** Always in a new window, so that nothing a page did to the old one stays. */
   const load = async () => {
     window?.destroy()
+    pages = ONE_PAGE
     await sealed
     const gets = await getsOf()
     if (isClosed) return
@@ -147,13 +150,13 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
     page.on('paint', (_, dirty, image) => {
       const size = image.getSize()
       if (state !== 'open' || isLeaving || size.width !== panel.width || size.height !== panel.height) return
-      const [x, y] = isWhole ? [dirty.x & ~across, dirty.y & ~down] : [0, 0]
+      const x = isWhole ? dirty.x & ~15 : 0
       const area = isWhole
-        ? { x, y, width: Math.min(panel.width, (dirty.x + dirty.width + across) & ~across) - x, height: Math.min(panel.height, (dirty.y + dirty.height + down) & ~down) - y }
+        ? { x, y: dirty.y, width: Math.min(panel.width, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(panel.height, dirty.y + dirty.height) - dirty.y }
         : { x, y: 0, width: panel.width, height: panel.height }
       if (area.width <= 0 || area.height <= 0) return
       isWhole = true
-      picture = pasteColours(glass, picture, areaOnGlass(panel, turn, area), coloursOnGlass(area, turn, image.crop(area).toBitmap()))
+      picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
       if (!isHeld) show(picture)
     })
     page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
@@ -204,7 +207,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = ({ home, mail, battery, aplat }: Gets, page: WebContents) => {
+  const offer = ({ home, mail, battery, air, status, aplat }: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -212,7 +215,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
         return false // A frame that just died throws at every question.
       }
     }
-    const tell = (what: 'home' | 'messages' | 'battery', news: View | Line[] | Battery) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
+    const tell = (what: 'home' | 'messages' | 'battery' | 'air' | 'status', news: View | Line[] | Battery | Told | State) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
     const refused = 'This page may not do that.'
     const visit = home.visit()
     let stop = () => {}
@@ -247,18 +250,42 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
       stopBattery()
       stopBattery = battery.listen((newest) => tell('battery', newest))
     })
+    let stopAir = () => {}
+    page.ipc.on('air:listen', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      stopAir()
+      stopAir = air.listen((newest) => tell('air', newest))
+    })
+    let stopStatus = () => {}
+    page.ipc.on('status:listen', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      stopStatus()
+      stopStatus = status.listen((newest) => tell('status', newest))
+    })
+    page.ipc.on('screen:clean', ({ senderFrame }) => { if (isOurs(senderFrame)) status.clean() })
     const apps = aplat && openVisit(aplat, (number, told) => {
       if (told.problem) hear(told.problem)
       if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('aplat', number, told)
       if (isHeld && apps?.isWhole()) drawn(page).then(letGo, () => {})
     })
     isWaiting = () => apps?.isWhole() === false
-    page.ipc.on('aplat:start', ({ senderFrame }) => { if (isOurs(senderFrame)) apps?.close() })
+    /** The dots go with the picture of that page, because a small change on its way holds up a large one. */
+    const has = (next: Pages) => {
+      if (next.count === pages.count && next.at === pages.at) return
+      pages = next
+      drawn(page).then(() => { if (isWhole && !isHeld && !isClosed) show(picture) }, () => {})
+    }
+    page.ipc.on('aplat:start', ({ senderFrame }) => {
+      if (!isOurs(senderFrame)) return
+      apps?.close()
+      has(ONE_PAGE)
+    })
+    page.ipc.on('aplat:pages', ({ senderFrame }, count, at) => { if (isOurs(senderFrame) && count >= 1 && count <= MOST_PAGES && (at === null || (at >= 0 && at < count))) has({ count, at }) })
     page.ipc.on('aplat:follow', ({ senderFrame }, number, connection, action, input, every) => { if (isOurs(senderFrame)) apps?.follow(number, connection, action, input, every) })
     page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
     page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
       ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
-    page.on('destroyed', () => { stop(); stopMail(); stopBattery(); apps?.close() })
+    page.on('destroyed', () => { stop(); stopMail(); stopBattery(); stopAir(); stopStatus(); apps?.close() })
   }
 
   refuseEverything(own)
@@ -279,8 +306,23 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
     if (page) runIn(page, `dispatchEvent(new CustomEvent('${event}', { detail: ${JSON.stringify(detail)} })); 0`)
   }
 
+  const turnTo = (to: number) => contents()?.send('aplat:turn', to)
+
   return {
     contents,
+    pages: () => pages,
+    /** Shows another page of its own. */
+    turnTo,
+    /** The same for a page that nobody sees yet. Its next picture comes when that is drawn. */
+    startAt: (to: number) => {
+      const page = contents()
+      if (!page) return
+      isHeld = true
+      clearTimeout(heldFor)
+      heldFor = setTimeout(letGo, MOST_FOR_DRAWING)
+      turnTo(to)
+      drawn(page).then(letGo, () => {})
+    },
     /** For the first answers of apps. */
     isWaiting: () => isWaiting(),
     /** It may still miss pictures or things. */
@@ -290,8 +332,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, turn = 0 }: Pic
       app.off('before-quit', stop)
       window?.destroy()
     },
-    act: (given: Act | Press) => {
-      const act = given.kind === 'press' ? given : actOnPage(panel, turn, given)
+    act: (act: Act | Press) => {
       if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
       // Released outside the page, so that nothing on it is clicked.
       if (act.kind === 'cancel') mouse('up', -1, -1)

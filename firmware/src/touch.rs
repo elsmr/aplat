@@ -12,6 +12,8 @@ use crate::{
 };
 
 const ADDRESSES: [u8; 2] = [0x5D, 0x14];
+const COMMAND: u16 = 0x8040;
+const SLEEP: u8 = 5;
 const RANGE: u16 = 0x8048;
 const MOST_CONTACTS: u16 = 0x804C;
 const REPORT_PERIOD: u16 = 0x8056;
@@ -21,6 +23,18 @@ const IS_NEW: u8 = 0x80;
 const LOW_HALF: u8 = 0x0F;
 const CONTACT_BYTES: usize = 8;
 const REPORT_BYTES: usize = 1 + MOST_FINGERS * CONTACT_BYTES;
+
+/// Makes the controller sleep until its next reset; else it takes 5 mA. Its interrupt line has to be
+/// low before that and stay so.
+pub fn sleep(bus: &Bus) {
+    let [high, low] = COMMAND.to_be_bytes();
+    let is_asleep = ADDRESSES
+        .iter()
+        .any(|&address| bus.borrow_mut().write(address, &[high, low, SLEEP]).is_ok());
+    if !is_asleep {
+        log::warn!("the touch controller does not sleep");
+    }
+}
 
 /// GT911 touch controller.
 pub struct Touch {

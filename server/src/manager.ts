@@ -17,7 +17,7 @@ import { readChanges } from './dashboards/dashboard.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { OpenScreen } from './server.ts'
-import type { Rehearsals } from './rehearse/rehearsals.ts'
+import type { openRehearsals } from './rehearse/rehearsals.ts'
 import { STATES, WAYS, readState, readWay } from './rehearse/ways.ts'
 import { APPS, SOURCES, addScreen, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
 import type { Owned, Screen } from './settings.ts'
@@ -48,7 +48,7 @@ type Parts = {
   /** A short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
-  rehearsals: Pick<Rehearsals, 'wayOf' | 'choose'>
+  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose'>
   previews: ReturnType<typeof openPreviews>
 }
 
@@ -103,7 +103,8 @@ const withoutPassword = (address: unknown) => {
 }
 const shownOf = (one: Configured) => {
   const values = valuesOf(one)
-  return Object.fromEntries(one.source.fields.filter(({ isSecret }) => !isSecret).map(({ name, type }) => [name, (type === 'address' ? withoutPassword(values[name]) : values[name]) ?? null]))
+  return Object.fromEntries(one.source.fields.filter(({ isSecret, type }) => !isSecret || type === 'addresses').map(({ name, type }) =>
+    [name, (type === 'addresses' ? Object.keys(Object(values[name])) : type === 'address' ? withoutPassword(values[name]) : values[name]) ?? null]))
 }
 
 const isAddress = (value: unknown) => isWebPage(value) && withoutPassword(value)!.replace(/\/$/, '') === new URL(value as string).href.replace(/\/$/, '')
@@ -117,12 +118,19 @@ const addressFor = (app: App | null, given: unknown) => {
   return start.replace(/\/+$/, '').endsWith(end) ? start : start.replace(/\/+$/, '') + end
 }
 
+/** Those that were there and the new ones. Null takes one away. */
+const addressesOf = (old: unknown, given: unknown) => {
+  const all = Object.entries({ ...Object(old), ...Object(given) }).filter(([, address]) => address !== null)
+  return all.length ? Object.fromEntries(all) : undefined
+}
+
 /** What is left empty stays as it was. Not a secret when the address changes: it would go to someone else. */
 const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values => {
   const all = Object(given)
   for (const name of Object.keys(all)) need(fields.some((one) => one.name === name), `There is no field "${name}".`)
   const filled = fields.map((field) => {
     const value = typeof all[field.name] === 'string' ? all[field.name].trim() : all[field.name]
+    if (field.type === 'addresses') return { ...field, value: addressesOf(old[field.name], value) }
     return { ...field, value: [undefined, null, ''].includes(value) ? old[field.name] : value }
   })
   const isMoved = filled.some(({ name, type, value }) => type === 'address' && old[name] !== undefined && withoutPassword(value) !== withoutPassword(old[name]))
@@ -132,7 +140,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
   need(!empty.length, `Fill this in too: ${empty.join(', ')}.`)
   for (const { label, type, value } of filled.filter(({ value }) => value !== undefined)) {
     if (type === 'number') need(Number.isFinite(value), `"${label}" must be a number.`)
-    else need(typeof value === 'string', `"${label}" must be a text.`)
+    else if (type !== 'addresses') need(typeof value === 'string', `"${label}" must be a text.`)
     if (type === 'address') need(isAddress(value), `"${label}" must start with http:// or https://, without a password or anything after a ? or #.`)
   }
   return Object.fromEntries(filled.filter(({ value }) => value !== undefined).map(({ name, value }) => [name, value]))
@@ -202,19 +210,23 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard }: Record<string, unknown>) => inTurn(async () => {
-    if (name === undefined && dashboard === undefined) throw new Error('Give a "name", a "dashboard" or both.')
+  const change = (id: string, { name, dashboard, dashboards, turns, click, tooWarm }: Record<string, any>) => inTurn(async () => {
+    if ([name, dashboard, dashboards, turns, click, tooWarm].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", a "click" or "tooWarm".')
+    if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
-    if (dashboard) await store.read(dashboard)
-    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard })
+    const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
+    const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
+    for (const one of chosen) await store.read(one)
+    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns, click, tooWarm })
     const next = nextIn(text, id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
     await replace(file, text)
-    const isNewer = typeof dashboard === 'string' && await store.reveal(dashboard, id) && screen.state().dashboard === dashboard
-    screen.become(next)
-    if (isNewer) screen.reload()
+    const newer = []
+    for (const one of chosen) if (await store.reveal(one, id) && before.includes(one)) newer.push(one)
+    screen.become(next, dashboard !== undefined)
+    newer.forEach(screen.reload)
     return screen.state()
   })
 
@@ -230,7 +242,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** Loads a dashboard again where it is shown, when there is something new. */
   const saved = async (id: string, base: unknown, saving: Promise<string>) => {
     const version = await saving
-    if (version !== base) for (const screen of screens) if (screen.state().dashboard === id) screen.reload()
+    if (version !== base) for (const screen of screens) if (screen.state().dashboards.includes(id)) screen.reload(id)
     return { version }
   }
 
@@ -245,7 +257,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Every screen that shows this dashboard keeps the version that it has. */
-  const keepFor = (id: string) => screens.filter((one) => one.state().dashboard === id).map((one) => one.id)
+  const keepFor = (id: string) => screens.filter((one) => one.state().dashboards.includes(id)).map((one) => one.id)
   const startFrom = async (example: string) => {
     const known = (await listExamples()).find((one) => one.id === example)
     if (!known) throw new Error(`There is no example "${example}".`)
@@ -325,17 +337,18 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
    * Connects an app of the catalog, again when it is connected already, or finds out by itself what is at an address.
    * An app that wants a sign-in is saved after it. Until then the answer has only the address where the person signs in.
    */
-  const connectApp = ({ app: id, address, key: given = '', send }: Record<string, unknown>) => connectionsInTurn(async () => {
+  const connectApp = ({ app: id, address, key: given = '', send, fields }: Record<string, unknown>) => connectionsInTurn(async () => {
     const before = id === undefined ? undefined : apps().find((one) => one.id === id)
     const old = address === undefined && !given && before ? Object(secretOf(before)) : {}
     const again = signInOf(old) ? String(old.url) : null
     const app = id === undefined ? null : appWith(id) ?? (again ? null : undefined)
     if (app === undefined) throw new Error(`The catalog has no app "${id}". Give only its "address".`)
+    const known = before?.name
+    const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
+    if (builtIn && fields !== undefined) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, before ? valuesOf(before) : {}, fields))
     const key = typeof given === 'string' ? given.trim() : given
     need(!app?.key || key || app.connect === 'sign-in', `Give the "key" too. ${app?.key?.help}`)
     const url = again ?? addressFor(app, address)
-    const known = before?.name
-    const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
     if (builtIn) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, {}, Object.fromEntries(builtIn.fields.map(({ name, isSecret }) => [name, isSecret ? key : url]))))
     const door = doorOf({ url, key, send: app?.key?.send ?? send })
     const connect = async (signIn?: SignedIn) => {

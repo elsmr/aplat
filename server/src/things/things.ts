@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { questionFor, viewOf, wishFor } from './allowed.ts'
 import type { Allowed, View, Wish } from './allowed.ts'
 import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
-import type { Connection, News, Post, SecretFile, Source } from './kinds.ts'
+import type { Connection, News, Screens, SecretFile, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }
@@ -119,8 +119,8 @@ type Opened = { like: string, wanted: readonly string[], connection: Connection 
 export type Things = ReturnType<typeof openThings>
 export type Home = Pick<Things, 'visit' | 'act'>
 
-/** All things for all pages: what they may see, and what they may change. `postFor` is for connections that may send messages. */
-export const openThings = (first: ThingsSettings, say: (who: string, text: string) => void, postFor: (name: string) => Post | undefined = () => undefined) => {
+/** All things for all pages: what they may see, and what they may change. `screensFor` is what a connection may do for the screens. */
+export const openThings = (first: ThingsSettings, say: (who: string, text: string) => void, screensFor: (name: string) => Screens = () => ({})) => {
   const listeners = new Set<() => void>()
   let current = first
   let opened: ReadonlyMap<string, Opened> = new Map()
@@ -150,7 +150,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       say(name, text)
     }
     try {
-      self.connection = source.open(settings, accessIn(access), wanted, hear, tellLog, postFor(name))
+      self.connection = source.open(settings, accessIn(access), wanted, hear, tellLog, screensFor(name))
       if (listeners.size) self.connection.listening?.(true)
     } catch (error) {
       tellLog(`This connection does not work: ${reasonOf(error)}`)

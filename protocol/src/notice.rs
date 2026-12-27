@@ -13,16 +13,15 @@ pub enum Notice {
     Connecting,
     Wifi,
     Server,
-    /// Small, over a page that is still there.
-    Sign,
 }
 
+/// Enough for a page that was kept to come first.
+const QUIET_S: u64 = 2;
 const HOPEFUL_S: u64 = 15;
-const UNNOTICED_S: u64 = 60;
 
 /// * `trouble` - what is wrong now, if anything is
 /// * `seconds` - how long there has been no connection
-/// * `has_page` - whether the panel shows a page from the server
+/// * `has_page` - whether the panel shows a page; what is over that is up to `alone`
 /// * `shown` - what is on the panel now
 ///
 /// Returns what should be on the panel.
@@ -34,9 +33,9 @@ pub fn notice(
 ) -> Option<Notice> {
     match trouble {
         Some(Trouble::NoSettings) => Some(Notice::Setup),
-        None if has_page => None,
+        _ if has_page => None,
         None => shown,
-        Some(_) if has_page => (seconds >= UNNOTICED_S).then_some(Notice::Sign),
+        Some(_) if seconds < QUIET_S => shown,
         Some(_) if seconds < HOPEFUL_S => Some(Notice::Connecting),
         Some(Trouble::NoWifi) => Some(Notice::Wifi),
         Some(Trouble::NoServer) => Some(Notice::Server),
@@ -50,20 +49,18 @@ mod tests {
     #[test]
     fn says_what_is_wrong_after_a_while() {
         let start = |trouble, seconds| notice(Some(trouble), seconds, false, None);
-        assert_eq!(start(Trouble::NoServer, 0), Some(Notice::Connecting));
+        assert_eq!(start(Trouble::NoServer, 0), None);
+        assert_eq!(start(Trouble::NoServer, 2), Some(Notice::Connecting));
         assert_eq!(start(Trouble::NoServer, 15), Some(Notice::Server));
         assert_eq!(start(Trouble::NoWifi, 15), Some(Notice::Wifi));
         assert_eq!(start(Trouble::NoSettings, 0), Some(Notice::Setup));
     }
 
     #[test]
-    fn a_short_dropout_goes_unnoticed() {
-        let lost = |seconds| notice(Some(Trouble::NoWifi), seconds, true, None);
-        assert_eq!(
-            [lost(0), lost(59), lost(60)],
-            [None, None, Some(Notice::Sign)]
-        );
-        assert_eq!(notice(None, 0, true, Some(Notice::Sign)), None);
+    fn a_page_takes_the_place_of_a_notice() {
+        let shown = Some(Notice::Server);
+        assert_eq!(notice(Some(Trouble::NoServer), 99, true, shown), None);
+        assert_eq!(notice(None, 0, true, shown), None);
     }
 
     #[test]

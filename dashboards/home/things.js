@@ -2,11 +2,12 @@
  * Turns the things of a home into what the page draws. Pure: the same things at the same moment always give the same.
  * What is not connected is null or missing here, and then the page does not show it.
  */
+import { arrange } from './groups.js'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-/** Brightness per lamp. A lamp that is not named here is left alone, only "Off" is for every lamp. */
+/** Brightness per lamp. A lamp that is not named here is left alone, and so is every lamp on another floor than the ground floor. Only the way to bed goes further. */
 export const MOODS = {
   Cooking: { icon: 'cooking-pot', levels: { 'kitchen.ceiling': 100, 'kitchen.counter': 100, 'dining.table': 40, 'dining.wall': 0, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 0, 'hallway.ceiling': 30 } },
   Dining: { icon: 'utensils', levels: { 'kitchen.ceiling': 0, 'kitchen.counter': 30, 'dining.table': 60, 'dining.wall': 30, 'living.ceiling': 0, 'living.sofa': 0, 'living.shelf': 20, 'hallway.ceiling': 20 } },
@@ -16,6 +17,8 @@ export const MOODS = {
 }
 /** A lamp rounds its brightness, so it is seldom exactly what was asked. */
 const CLOSE = 3
+const FULL = 98
+export const isClose = (a, b) => Math.abs(a - b) <= CLOSE
 const SCENE_STAYS = 6 * HOUR
 
 const SKIES = {
@@ -41,25 +44,27 @@ const dayOf = (at) => [at.getFullYear(), at.getMonth() + 1, at.getDate()].map((p
 const midnight = (at, later = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + later)
 
 const oldest = (...moments) => moments.filter(Boolean).toSorted()[0] ?? null
-/** How to say since when something is old, or null when it is right. */
-const canNow = ({ isThere, oldSince, can }, action) => isThere && !oldSince && can.includes(action)
+/** Also while its app is away: a button that disappears says less than one that says why it does not work. */
+const canNow = ({ isThere, can }, action) => isThere && can.includes(action)
 
-export const ageOf = (oldSince, now) => {
-  if (!oldSince) return null
-  const at = new Date(oldSince)
-  if (!at.getTime()) return 'old'
-  if (at >= midnight(now)) return `from ${clockOf(at)}`
-  return at >= midnight(now, -1) ? 'from yesterday' : `from ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
+/** Null for a moment that nobody knows. */
+export const whenOf = (moment, now) => {
+  const at = new Date(moment ?? 0)
+  if (!at.getTime()) return null
+  if (at >= midnight(now)) return clockOf(at)
+  return at >= midnight(now, -1) ? 'yesterday' : at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
 }
+/** What to say of something that is old, or null when it is right. */
+export const ageOf = (oldSince, now) => (!oldSince ? null : whenOf(oldSince, now) ? `Updated ${whenOf(oldSince, now)}` : 'Not updated')
 
 /** The newest message, and how many more there are. A text that the page does not show is a reason to open it too. */
 export const messageOf = ([newest, ...others], now) => (!newest ? null : {
   id: newest.id, title: newest.title, text: newest.text, canOpen: newest.hasMore || newest.text !== '',
-  when: [ageOf(newest.at, now), others.length > 0 && `${others.length} more`].filter(Boolean).join(', '),
+  when: [whenOf(newest.at, now), others.length > 0 && `${others.length} more`].filter(Boolean).join(', '),
 })
 
 const LOW = 20
-const RUNS_ON = { none: 'On USB, no battery', battery: 'On the battery', usb: 'On USB, not charging', charging: 'Charging', full: 'On USB, full' }
+const RUNS_ON = { none: 'No battery', battery: 'On the battery', usb: 'Not charging', charging: 'Charging', full: 'Full, on USB' }
 /** What this screen runs on, null while nobody knows. */
 export const batteryOf = (battery) => {
   const words = RUNS_ON[battery?.power]
@@ -67,7 +72,41 @@ export const batteryOf = (battery) => {
   const { power, percent } = battery
   const level = percent === null ? '' : `${percent}%`
   const sign = power === 'charging' ? 'battery-charging' : power !== 'battery' ? 'plug' : percent < 40 ? 'battery-low' : percent < 75 ? 'battery-medium' : 'battery-full'
-  return { sign, level, words: [words, level].filter(Boolean).join(', '), isLow: power === 'battery' && percent < LOW }
+  return { sign, level, words, isLow: power === 'battery' && percent < LOW, isCharging: power === 'charging' }
+}
+
+const SIGNALS = [['wifi-low', 'Weak'], ['wifi-high', 'Fair'], ['wifi', 'Good'], ['wifi', 'Strong']]
+const NO_ANSWER = 'Does not answer'
+/**
+ * What the screen and its apps are like: `signs` for the corner of every page, only what is worth knowing, and all of it in `rows`.
+ * `status` is null while nobody told, then nothing is said about it.
+ */
+export const conditionOf = (status, battery, now) => {
+  const [power, wifi, apps] = [batteryOf(battery), status?.wifi && SIGNALS[status.wifi.bars - 1], status?.apps ?? []]
+  const away = apps.filter(({ isAway }) => isAway)
+  return {
+    signs: [away.length > 0 && ['unplug'], status?.wifi?.bars === 1 && ['wifi-low', 'Weak'], power && (power.isLow || power.isCharging) && [power.sign, power.level]].filter(Boolean),
+    wifi: wifi && { sign: wifi[0], name: status.wifi.name ?? 'Wi-Fi', text: wifi[1] },
+    power,
+    apps: apps.length > 0 && {
+      sign: away.length ? 'unplug' : 'plug-zap', name: plural(apps.length, 'app'),
+      text: !away.length ? 'Connected' : `${away.length} away`,
+    },
+    away: away.length === 0 ? null : away.length === 1 ? `${away[0].name} does not answer` : `${away.length} apps do not answer`,
+    rows: [
+      wifi && [wifi[0], status.wifi.name ?? 'Wi-Fi', wifi[1]],
+      status?.since && ['server', 'Aplat', `Connected since ${whenOf(status.since, now)}`],
+      power && [power.sign, 'Battery', [power.words, power.level].filter(Boolean).join(', ')],
+      ...apps.map(({ name, isAway, awaySince }) => (isAway ? ['unplug', name, whenOf(awaySince, now) ? `${NO_ANSWER} since ${whenOf(awaySince, now)}` : NO_ANSWER] : ['plug-zap', name, 'Connected'])),
+    ].filter(Boolean),
+  }
+}
+/** Why something did not work, for someone who just touched it. `thing` is its name on the page. */
+export const reasonOf = (message, thing, status) => {
+  const app = status?.apps.find(({ things }) => things.includes(thing))
+  if (app?.isAway || /is away|no answer/i.test(message)) return `No answer from ${app?.name ?? 'the app'}`
+  if (/switched off/i.test(message)) return 'Changes are switched off in Aplat'
+  return `${app?.name ?? 'The app'} refused it`
 }
 
 /** What was asked and is not there yet, shown as if it is. A wish is a level for a light, or whether an item is done under "list item". */
@@ -94,25 +133,35 @@ const readings = {
   media: ({ state, title }) => ['music', !ON_SCREEN.includes(state) ? 'Off' : title ? `${title}${state === 'paused' ? ', paused' : ''}` : capital(state)],
 }
 
-const roomOf = ([id, named]) => {
-  const lights = named.filter(([, { kind }]) => kind === 'light').map(([name, thing]) => (
-    { name, label: labelOf(name, thing), level: thing.level, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince }))
+const lightOf = ([name, thing]) => (
+  { name, room: name.split('.')[0], label: labelOf(name, thing), level: thing.level >= FULL ? 100 : thing.level, isDimmable: thing.isDimmable !== false, floor: thing.floor ?? null, members: thing.members ?? null, others: thing.others ?? 0, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince })
+/** `lamps` are all single lamps of a room, `rows` what to show of them, and `group` has all of them in one. */
+const roomOf = (groups, lightNamed) => ([id, named]) => {
+  const lamps = groups.lamps.map(lightNamed).filter(({ room }) => room === id)
+  const group = groups.wholeRoom(id)
+  const rows = (group ? groups.inGroup(group) : groups.inRoom(id)).map(lightNamed)
   const devices = named.filter(([, { kind }]) => kind !== 'light').map(([name, thing]) => {
     const [sign, text] = readings[thing.kind](thing)
     return { sign, label: labelOf(name, thing), text: thing.isThere ? text : 'Away', oldSince: thing.oldSince }
   })
   const heat = named.map(([, thing]) => thing).find(({ kind, isThere }) => kind === 'climate' && isThere)
   const warmth = heat?.current ?? heat?.target ?? null
-  const on = lights.filter(({ isThere, level }) => isThere && level > 0).length
+  const on = lamps.filter((light) => light.isThere && light.level > 0).length
   return {
-    id, name: capital(id), lights, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
-    status: [lights.length > 0 && (on ? `${plural(on, 'lamp')} on` : 'Lights off'), warmth !== null && `${warmth}°`].filter(Boolean).join(', '),
+    id, name: capital(id), lamps, rows, group, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
+    status: [lamps.length > 0 && (on ? `${plural(on, 'lamp')} on` : 'Lights off'), warmth !== null && `${warmth}°`].filter(Boolean).join(', '),
   }
 }
 /** The room is the first part of the name, so every name of a dashboard works. TVs have their own place. */
 const roomsOf = (things) => {
   const named = Object.entries(things).filter(([name, { kind }]) => name.includes('.') && !name.endsWith('.tv') && ['light', ...Object.keys(readings)].includes(kind))
-  return Object.entries(Object.groupBy(named, ([name]) => name.split('.')[0])).map(roomOf)
+  const lights = named.filter(([, { kind }]) => kind === 'light').map(lightOf)
+  const byName = new Map(lights.map((light) => [light.name, light]))
+  /** Without a group that does not work now, its lamps are shown themselves. */
+  const groups = arrange(lights.filter(({ members, isThere, canChange }) => !members?.length || (isThere && canChange)))
+  const lightNamed = (name) => (!groups.isGroup(name) ? byName.get(name) : { ...byName.get(name), isGroup: true, count: groups.lampsIn(name).length + groups.othersIn(name), others: groups.othersIn(name) })
+  const all = Object.entries(Object.groupBy(named, ([name]) => name.split('.')[0])).map(roomOf(groups, lightNamed)).filter(({ lamps, rows, devices }) => lamps.length + rows.length + devices.length)
+  return { rooms: all, lightNamed, groups }
 }
 
 /** Late, going to bed takes the place of cooking. */
@@ -122,14 +171,20 @@ const sceneOf = (things, name) => {
   const key = `mood.${name.toLowerCase()}`
   return things[key]?.kind === 'scene' && canNow(things[key], 'start') ? { key, startedAt: things[key].startedAt } : null
 }
-/** Only moods that light at least one lamp, and "Off". */
-const moodsOf = (things, lamps, now) => {
-  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
-    { name, icon, scene: sceneOf(things, name), levels: Object.fromEntries(lamps.filter((lamp) => lamp.name in levels).map((lamp) => [lamp.name, levels[lamp.name]])) }))
-  const off = { name: 'Off', icon: 'power', scene: null, levels: Object.fromEntries(lamps.map(({ name }) => [name, 0])) }
-  return lamps.length ? [...known.filter(({ scene, levels }) => scene || Object.values(levels).some((level) => level > 0)), off] : []
+/** The lamps on the lowest floor that is not under the ground. All of them in a home that says nothing about floors. */
+const groundOf = (lamps) => {
+  const floors = lamps.flatMap(({ floor }) => floor ?? [])
+  const ground = Math.min(...floors.flatMap(({ level }) => (level >= 0 && level !== null ? level : [])))
+  return floors.length ? lamps.filter(({ floor }) => floor?.level === ground) : lamps
 }
-const hasLevels = (lamps) => ({ levels }) => lamps.every(({ name, level }) => !(name in levels) || (levels[name] === 0 ? level === 0 : Math.abs(level - levels[name]) <= CLOSE))
+/** Only moods that light at least one lamp, and "Off". */
+const moodsOf = (things, all, ground, now) => {
+  const known = Object.entries(MOODS).filter(([name]) => name !== (isBedtime(now) ? 'Cooking' : 'Bed')).map(([name, { icon, levels }]) => (
+    { name, icon, scene: sceneOf(things, name), levels: Object.fromEntries((name === 'Bed' ? all : ground).filter((lamp) => lamp.name in levels).map(({ name: lamp, isDimmable }) => [lamp, levels[lamp] && !isDimmable ? 100 : levels[lamp]])) }))
+  const off = { name: 'Off', icon: 'power', scene: null, levels: Object.fromEntries(ground.map(({ name }) => [name, 0])) }
+  return ground.length ? [...known.filter(({ scene, levels }) => scene || Object.values(levels).some((level) => level > 0)), off] : []
+}
+const hasLevels = (lamps) => ({ levels }) => lamps.every(({ name, level }) => !(name in levels) || (levels[name] === 0 ? level === 0 : isClose(level, levels[name])))
 /** Only the home knows what is in a scene, so the last one that started counts while a lamp is on, but not for ever. */
 const moodNow = (moods, lamps, now) => {
   const levels = moods.find((mood) => !mood.scene && hasLevels(lamps)(mood))
@@ -246,9 +301,10 @@ const FIXED = { weather: 'weather', meals: 'meals', groceries: 'list' }
 export const homeOf = (given, now) => {
   const things = Object.fromEntries(Object.entries(given).filter(([name, { kind }]) => (FIXED[name] ?? kind) === kind))
   const all = Object.values(things)
-  const rooms = roomsOf(things)
-  const lamps = rooms.flatMap(({ lights }) => lights).filter(({ canChange }) => canChange)
-  const moods = moodsOf(things, lamps, now)
+  const { rooms, lightNamed, groups } = roomsOf(things)
+  const lamps = groups.lamps.map(lightNamed).filter(({ canChange }) => canChange)
+  const ground = groundOf(lamps)
+  const moods = moodsOf(things, lamps, ground, now)
   const calendars = all.filter(({ kind }) => kind === 'calendar')
   const calendar = calendars.length ? { oldSince: oldest(...calendars.map(({ oldSince }) => oldSince)) } : null
   const events = eventsOf(calendars)
@@ -257,7 +313,7 @@ export const homeOf = (given, now) => {
   const dark = isDark(things, now)
   const part = partOf(now)
   return {
-    part, isDark: dark, rooms, lamps, moods, mood: moodNow(moods, lamps, now),
+    part, isDark: dark, rooms, lamps, ground, groups, lightNamed, moods, mood: moodNow(moods, lamps, now),
     outside: outsideOf(things, now, dark), rain: rainOf(things, now),
     calendar, days: calendar || things.weather?.daily.length ? daysOf(things, events, now) : null,
     /** What is today, the whole day. */
@@ -267,6 +323,21 @@ export const homeOf = (given, now) => {
     next: coming.length ? `${clockOf(coming[0].start)} ${coming[0].title}` : null,
   }
 }
+
+/** In pixels, about 5 mm. The middle of a finger does not come easily to the very end of a line, and moves back a little when it lifts. */
+const END = 44
+/** The level under a finger on a slider, in steps of 5. */
+export const levelAt = (x, { left, width }) => Math.round(Math.min(1, Math.max(0, (x - left - END) / (width - 2 * END))) * 20) * 5
+
+/** What a room or another set of lamps shines with, from those that can be dimmed. The others are always at 100 and would hide the rest. */
+export const levelOfAll = (lamps) => {
+  const on = lamps.filter(({ level }) => level > 0)
+  const dimmed = on.filter(({ isDimmable }) => isDimmable)
+  return !on.length ? 0 : !dimmed.length ? 100 : Math.round(dimmed.reduce((sum, { level }) => sum + level, 0) / dimmed.length)
+}
+/** One level for a set of lamps. At 0 all go off and at 100 all go on. In between, one that cannot be dimmed stays as it is, else it would light the room. */
+export const levelsFor = (lamps, level) => Object.fromEntries(lamps
+  .filter(({ isDimmable }) => isDimmable || level === 0 || level === 100).map(({ name }) => [name, level]))
 
 /** Puts as many parts together as fit. */
 const fill = (parts, most) => parts.reduce((lines, part) => {

@@ -34,9 +34,15 @@ export type Meal = { day: string, moment: Word<'meals'>, title: string, people: 
 /** The answer to the question "recipe". Ingredients have their amount in the text, for as many people as the meal says. */
 export type Recipe = { title: string, ingredients: readonly string[], steps: readonly string[], minutes: number | null, picture: string | null }
 
+/** `level` is 0 on the ground floor, and null when nobody filled it in. */
+export type Floor = { name: string, level: number | null }
+
 type Fields = {
-  /** `level` from 0 to 100, 0 when it is off. */
-  light: { isOn: boolean, level: number }
+  /**
+   * `level` from 0 to 100, 0 when it is off. One that is not `isDimmable` can only be 0 or 100. `area` and `floor` are where it is, null when the source does not say.
+   * `members` is null for one lamp. For a group it has what is in it: the ids of the source, and for a page the names of those that the page has. `others` is how many more there are.
+   */
+  light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null, others: number }
   /** `position` from 0, closed, to 100, open. */
   cover: { state: Word<'cover'>, position: number | null }
   /** Temperatures in the unit of the home. */
@@ -101,13 +107,13 @@ export const rightsOf = (kind: Kind): readonly string[] => [...Object.keys(ACTIO
 export const PICTURES: readonly string[] = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']
 export const MOST_FOR_PICTURE = 5_000_000
 export const typeOf = ({ headers }: Response) => (headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-/** Stops as soon as it is more than a picture can be. */
-export const bytesOf = async ({ body }: Response) => {
+/** Stops as soon as it is more than a picture can be, or than `most`. */
+export const bytesOf = async ({ body }: Response, most = MOST_FOR_PICTURE) => {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const part of body ?? []) {
     size += part.length
-    if (size > MOST_FOR_PICTURE) throw new Error('This is too much to load.')
+    if (size > most) throw new Error('This is too much to load.')
     parts.push(part)
   }
   return Buffer.concat(parts)
@@ -122,16 +128,29 @@ export type Sender = {
   picture: (address: string) => Promise<Picture>
   seen: (message: { id: string, title: string, tag: string | null }, button: string | null) => Promise<void>
 }
-/** What a connection gets that may send messages to screens. `src/messages/messages.ts` has what is in one. */
-export type Post = {
+/** For a connection that signs in somewhere for every screen. */
+export type SignIn = {
   screens: readonly { id: string, name: string }[]
   /** What it remembered with `keep`, also after a restart. Both treat it as a secret. */
   kept: unknown
   keep: (value: unknown) => Promise<void>
+}
+/** What the buzzer of a screen can play, counted from 1. `Sound` in `protocol/src/sound.rs` has the notes. */
+export const SOUNDS = ['bell', 'timer'] as const
+export type Sound = typeof SOUNDS[number]
+/** What a connection gets that may send messages to screens. `src/messages/messages.ts` has what is in one. */
+export type Post = SignIn & {
   /** Fails with the reason when the message is refused. */
   send: (input: unknown, sender: Omit<Sender, 'name'>) => void
   withdraw: (tag: string, phone?: string) => void
 }
+
+/** What a screen measures. `air` is that of the device until `isRoom`. It and `percent`, of its battery, are null while nobody knows or when it has none. */
+export type Sensed = { isOnline: boolean, air: { celsius: number, humidity: number, isRoom: boolean } | null, percent: number | null }
+/** What a connection gets that hears what the screens measure. `read` gives null while nothing is known of a screen. */
+export type Senses = SignIn & { read: (screen: string) => Sensed | null }
+/** What the owner lets a connection do for the screens. */
+export type Screens = { post?: Post, senses?: Senses }
 
 /** Something an app can do or answer. `input` is a JSON Schema. */
 export type Action = { name: string, what: string, input: object, changes: boolean }
@@ -176,8 +195,8 @@ export type Connection = {
 /** The file with the secret of a connection, for one that gets a new secret while it is used. It is in the secret as `file`. */
 export type SecretFile = { name: string, read: () => unknown, write: (secret: object) => Promise<void> }
 
-/** What the owner fills in for a connection. An `address` starts with http:// or https://. */
-export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address', isSecret: boolean, isOptional?: boolean }
+/** What the owner fills in for a connection. An `address` starts with http:// or https://. `addresses` are several, each under a name: { "Noor": "https://..." }. */
+export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address' | 'addresses', isSecret: boolean, isOptional?: boolean }
 
 export type Source<Settings = any> = {
   /** Its name in the settings. */
@@ -194,6 +213,6 @@ export type Source<Settings = any> = {
   kindOf: (id: string) => Kind | null
   /** What there is to choose from, before anything is chosen. */
   list: (settings: Settings, secret: unknown) => Promise<{ id: string, kind: Kind, label: string }[]>
-  /** `secret` is what is in the file that the settings name in "access", or null. Errors never show it. `post` is there when the owner lets this source send messages. */
-  open: (settings: Settings, secret: unknown, wanted: readonly string[], news: (news: News) => void, say: (text: string) => void, post?: Post) => Connection
+  /** `secret` is what is in the file that the settings name in "access", or null. Errors never show it. */
+  open: (settings: Settings, secret: unknown, wanted: readonly string[], news: (news: News) => void, say: (text: string) => void, screens?: Screens) => Connection
 }

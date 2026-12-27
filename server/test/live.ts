@@ -13,11 +13,12 @@ import { BrowserWindow, app, nativeImage, session } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { seal } from '../../firmware/sign.ts'
-import { blank, pasteColours } from '../src/areas.ts'
+import { blank, cutOut, paste, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
+import { isNight } from '../src/speaker.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
@@ -83,11 +84,13 @@ const until = async (what: string, isTrue: () => unknown, most = 10_000) => {
 }
 
 const truth = async (page: WebContents) => pasteColours(PANEL, blank(PANEL), WHOLE, (await page.capturePage()).toBitmap())
+/** Black and white, once the ink is at rest. */
 const canvasOf = async (window: BrowserWindow) => {
-  const bits: string = await window.webContents.executeJavaScript(`(() => {
+  const bits: string = await window.webContents.executeJavaScript(`(async () => {
+    while (Number(document.querySelector('canvas').dataset.moving)) await new Promise((resolve) => setTimeout(resolve, 5))
     const pixels = new Uint32Array(ink.getImageData(0, 0, ${WIDTH}, ${HEIGHT}).data.buffer)
     const bits = new Uint8Array(pixels.length / 8)
-    pixels.forEach((pixel, i) => { if (pixel & 0xff) bits[i >> 3] |= 0x80 >> (i & 7) })
+    pixels.forEach((pixel, i) => { if ((pixel & 0xff) > 112) bits[i >> 3] |= 0x80 >> (i & 7) })
     return bits.toBase64()
   })()`.replace('ink.getImageData', `document.querySelector('canvas').getContext('2d').getImageData`))
   return Buffer.from(bits, 'base64')
@@ -218,7 +221,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
 
 const battery = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const stateOf = async () => { const { volts, battery } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'right'); return { volts, battery } }
-  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; home.battery.listen((one) => heard.push(one))</script>' } })
+  await command('dashboards/power', { version: null, files: { 'dashboard.json': '{ "name": "Power" }', 'index.html': '<body><script>heard = []; air = []; home.battery.listen((one) => heard.push(one)); home.air.listen((one) => air.push(one))</script>' } })
   await command('screens/right', { dashboard: 'power' })
   await until('the page is there', () => pageOf('right')?.getURL().includes('power'))
   const inPage = (code: string) => pageOf('right').mainFrame.executeJavaScript(code)
@@ -230,7 +233,27 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   assert.deepEqual(await inPage('heard'), [{ power: 'charging', percent: 85 }], 'only a change reaches the page')
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
-  console.log('ok: a screen tells how its battery does, and its page hears only what changes')
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
+  const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
+  assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49, isRoom: true }, 1.5, 0])
+  assert.deepEqual(await inPage('air'), [{ celsius: 21.5, humidity: 45, isRoom: false }, { celsius: 20, humidity: 49, isRoom: true }], 'a correction reaches the page at once')
+  console.log('ok: a screen tells how its battery does and the air around it, and its page hears only what changes')
+}
+
+/** The screen stays for as long as the server needs to tell the home. */
+const senses = async (home: Awaited<ReturnType<typeof pretendHome>>, key: Buffer) => {
+  const kinds: number[] = []
+  const staying = knock('away', key, {}, 15_000, 0, kinds, { speaks: 4, says: [[12, 3, 172, 15], [20, 102, 8, 148, 17]] })
+  await until('the screen is there', () => kinds.includes(3))
+  const message = { title: 'Eggs', sound: 'timer', screens: ['away'] }
+  const answer = await fetch(`http://127.0.0.1:${PORT}/api/messages`, { method: 'POST', body: JSON.stringify(message), headers: { authorization: `Bearer ${APP}` } })
+  assert.equal(answer.status, 200)
+  await until('the timer rings by day', () => kinds.includes(24) || isNight(new Date()))
+  const sensors = () => home.sensors.get('screen-away') ?? {}
+  await until('Home Assistant has the sensors', () => sensors().connection, 14_000)
+  assert.deepEqual(['temperature', 'humidity', 'battery', 'connection'].map((name) => sensors()[name]?.state), [21.5, 45, 85, true])
+  await staying
+  console.log('ok: a message can ring on a screen, and Home Assistant gets what the screen measures')
 }
 
 /** A page that is white until its things are there. */
@@ -304,13 +327,13 @@ const saves = async (command: Command, pageOf: (id: string) => WebContents, key:
   console.log(`ok: a save changes only what is different on the screen, also without things, after ${took} ms`)
 }
 
-const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
+const apps = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const washing = await pretendMcp()
   const inPage = async (code: string) => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
   await command('dashboards/washing', { version: null, files: {
-    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
+    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
     'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { list_stores: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
-    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one))</script>`,
+    'index.html': `<body><script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
   } })
   await command('screens/right', { dashboard: 'washing' })
   await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
@@ -330,12 +353,227 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents) => {
   assert.match(failed[1], /may not use "states"/)
   assert.deepEqual(failed.slice(2), ['This page may not do that.', 'Failed to fetch'])
   assert.deepEqual([washing.calls('leak'), washing.machine.starts], [0, 1])
+  await knock('right', key, {}, 9000, 0, [], { speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  assert.equal(washing.machine.starts, 1, 'a page that is drawn to be kept changes nothing')
   await inPage('end(); location.reload()')
   await until('it follows again after it loaded itself', () => inPage('told.length === 1 && told[0].answer.left === 9'))
   assert.equal(await pageOf('touched').mainFrame.executeJavaScript('typeof aplat'), 'undefined')
   await washing.stop()
   await until('the page hears that the app is away, and keeps the last answer', () => inPage('told.length === 2 && told[1].problem !== null && told[1].answer.left === 9'))
   console.log('ok: a page follows and calls the actions of an MCP server that it lists, and nothing else')
+}
+
+/** A page from someone else that is drawn to be kept. There a change is only pretended, so it tells what it was refused in the one thing that it may ask for real. */
+const strangers = async (command: Command, key: Buffer) => {
+  const home = await pretendHome()
+  assert.equal((await command('connections/house', { fields: { url: home.url, token: TOKEN } })).code, 200)
+  const wishes = [['lock', 'unlock', 'lock.front'], ['scene', 'turn_on', 'scene.other'], ['light', 'turn_on', 'light.lamp']]
+  const { body: { id } } = await command('shared', { aplat: 1, files: {
+    'dashboard.json': JSON.stringify({ name: 'Theirs', alone: ['?kept'], uses: { ha: ['call_service', 'ask_service'] } }),
+    'index.html': `<body><script type="module">
+      const said = await Promise.all(${JSON.stringify(wishes)}.map(([domain, service, entity_id]) => aplat.call('ha', 'call_service', { domain, service, target: { entity_id } }).then(() => 'yes', () => 'no')))
+      if (location.search) aplat.call('ha', 'ask_service', { domain: 'calendar', service: 'get_events', target: { entity_id: ['calendar.' + said.join('_')] } })
+    </script>`,
+  } })
+  const { mark } = (await command(`shared/${id}`)).body
+  assert.equal((await command(`shared/${id}`, { name: 'theirs', mark })).code, 200)
+  const heard = () => home.heard.filter(({ type }) => type === 'call_service').map(({ domain, service, target }) => `${domain}.${service} ${Object(target).entity_id}`)
+  await command('screens/right', { dashboard: 'theirs' })
+  await until('the light that it may change is on', () => heard().length > 0)
+  assert.deepEqual(heard(), ['light.turn_on light.lamp'])
+  const screen = knock('right', key, {}, 15_000, 0, [], { speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  await until('the page is drawn to be kept', () => heard().length > 1, 15_000)
+  await screen
+  assert.deepEqual(heard().slice(1), ['calendar.get_events calendar.no_no_yes'])
+  await home.stop()
+  console.log('ok: a page from someone else that is drawn to be kept is refused a lock and a scene that nobody chose')
+}
+
+/** The pages that a screen keeps, and what it gets when it comes back after it went on alone. */
+const alone = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
+  await command('dashboards/clock', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Clock', alone: ['', '?page=more', '?page=more'] }),
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="clock"></b><h1 style="position:absolute;left:300px;top:900px">Page</h1>
+      <script>const tick = () => { document.querySelector('b').textContent = new Date().toTimeString().slice(0, 5) }; tick(); setInterval(tick, 200)
+      if (location.search) document.querySelector('h1').textContent = 'More'</script>`,
+  } })
+  await command('screens/left', { dashboard: 'clock' })
+  await wait(1500)
+  const glass = (below: number, name = Buffer.alloc(8), drew: readonly number[] = []) => [...Buffer.from([17, 1, below]), ...name, drew.length / 4, ...Buffer.from(Uint16Array.from(drew).buffer)]
+  const [pages, shown] = [new Map<number, { name: Buffer, bytes: Buffer }>(), [] as Buffer[]]
+  /** Takes every page that is offered, 4 KB at a time. */
+  const keeping = () => {
+    let offer = { place: 0, size: 0, name: Buffer.alloc(8), parts: [] as Buffer[] }
+    return (data: Buffer) => {
+      if (data[0] === 21) shown.push(data.subarray(1))
+      if (data[0] !== 17 && data[0] !== 18) return []
+      if (data[0] === 17) offer = { place: data[1], size: data.readUInt32LE(2), name: data.subarray(6), parts: [] }
+      if (data[0] === 18) offer.parts.push(data.subarray(5))
+      const bytes = Buffer.concat(offer.parts)
+      if (bytes.length === offer.size) pages.set(offer.place, { name: offer.name, bytes })
+      const wants = Buffer.alloc(7)
+      wants.writeUInt8(18, 0)
+      wants.writeUInt32LE(bytes.length, 1)
+      wants.writeUInt16LE(Math.min(4096, offer.size - bytes.length), 5)
+      return [wants]
+    }
+  }
+  const back = async (last: number, says: number[][], after = 900) => {
+    const pictures: Buffer[] = []
+    const keep = keeping()
+    const { kinds, session, isOpen } = await knock('left', key, {}, after, last, [], { speaks: 6, says, hears: (data) => {
+      if (data[0] === 4 || data[0] === 11) pictures.push(data)
+      return keep(data)
+    } })
+    assert.ok(isOpen)
+    return { kinds, session, pictures: pictures.map((data) => [data[0], ...[5, 7, 9, 11].map((at) => data.readUInt16LE(at)), data[13]]) }
+  }
+  assert.deepEqual((await back(0, [])).kinds, [1, 3], 'nothing is drawn before the screen says what is there')
+  // A minute that passes before the screen has the clock is one more picture.
+  while (new Date().getSeconds() > 40) await wait(1000)
+  const { session, pictures } = await back(0, [glass(1)], 16_000)
+  assert.deepEqual(pictures.map(([kind]) => kind), [...Array(11).fill(4), 11])
+  const isOf = (place: number) => pages.get(place)!.name.equals(createHash('sha256').update(pages.get(place)!.bytes).digest().subarray(0, 8))
+  assert.deepEqual([...pages.keys()].toSorted(), [0, 1, 2, 3])
+  assert.deepEqual([isOf(0), isOf(1), isOf(2), pages.get(3)!.bytes.length], [true, true, true, 0], 'the same page twice is kept once')
+  assert.ok(shown.at(-1)!.equals(pages.get(0)!.name), 'the clock on the glass goes on too')
+  assert.ok(pages.get(0)!.bytes.length < pages.get(1)!.bytes.length)
+
+  const clock = [272, 192, 640, 256]
+  assert.deepEqual((await back(session, [glass(0, undefined, clock)])).pictures, [[4, ...clock, 0]], 'only what the screen drew itself')
+  const turned = await back(0, [glass(2, pages.get(1)!.name, clock)])
+  assert.deepEqual(turned.pictures, [[4, ...clock, 0]], 'a page that it kept is known')
+  const unknown = await back(0, [glass(2, Buffer.alloc(8, 1), clock)])
+  assert.deepEqual([unknown.pictures.length, unknown.pictures.at(-1)], [12, [11, 0, 0, WIDTH, HEIGHT, 0]], 'one that nobody knows is replaced without a flash')
+  await command('dashboards/plain', { version: null, files: { 'dashboard.json': '{ "name": "Plain" }', 'index.html': '<body style="background:#fff">Plain' } })
+  await command('screens/left', { dashboards: ['clock', 'plain'] })
+  const names = () => [1, 2, 3].map((place) => pages.get(place)!.name.toString('hex'))
+  const [first, more] = names()
+  await back(0, [glass(1)], 12_000)
+  assert.deepEqual(names().slice(0, 2), [first, more])
+  const plain = pages.get(3)!
+  assert.ok(plain.bytes.length > 0, 'the other dashboard is kept too')
+  await back(0, [glass(2, plain.name)], 9000)
+  assert.equal((await command('screens')).body.find(({ id }: { id: string }) => id === 'left').dashboard, 'plain', 'who turned while it was alone stays there')
+  assert.deepEqual(names(), [plain.name.toString('hex'), first, more], 'what is on the glass is in front')
+  await command('dashboards/counting', { version: null, files: {
+    'dashboard.json': JSON.stringify({ name: 'Counting' }),
+    'index.html': `<body style="background:#fff;margin:0"><b style="position:absolute;left:300px;top:200px;font:200px monospace" data-live="countdown"></b><p style="position:absolute;left:300px;top:900px;font-size:80px"></p>
+      <script>let end = Math.floor(Date.now() / 1000) * 1000 + 3000_000
+      const clock = document.querySelector('b')
+      clock.dataset.end = new Date(end).toISOString()
+      const tick = () => { const left = Math.ceil((end - Date.now()) / 1000); clock.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') }
+      tick()
+      setInterval(tick, 100)</script>`,
+  } })
+  await command('screens/left', { dashboard: 'counting' })
+  await wait(1500)
+  const inPage = (code: string) => pageOf('left').mainFrame.executeJavaScript(code)
+  const heard: { kind: number, runs: boolean, at: number, y: number }[] = []
+  const keep = keeping()
+  const last = (runs: boolean) => heard.findLast((one) => one.kind === 21)?.runs === runs
+  const watching = knock('left', key, {}, 35_000, 0, [], { speaks: 6, says: [glass(1)], hears: (data) => {
+    if ([4, 11, 21].includes(data[0])) heard.push({ kind: data[0], runs: data[0] === 21 && data.some((byte, i) => i > 0 && byte !== 0), at: performance.now(), y: data[0] === 4 ? data.readUInt16LE(7) : -1 })
+    return keep(data)
+  } })
+  await until('the screen draws the digits', () => last(true), 25_000)
+  const from = heard.length
+  await wait(3500)
+  assert.deepEqual(heard.slice(from), [], 'three seconds pass and nothing is sent')
+  await inPage("document.querySelector('p').textContent = 'Something else'; 0")
+  await until('the rest of the page still changes', () => heard.length > from)
+  assert.ok(heard.slice(from).every(({ kind, y }) => kind === 4 && y > 800), 'without the digits')
+  /** The screen can have the new ones a moment later, so this looks at all that came. */
+  const takenBack = (since: number) => heard.slice(since).some(({ kind, runs }) => kind === 21 && !runs)
+  const before = heard.length
+  await inPage("end += 60_000; clock.dataset.end = new Date(end).toISOString(); 0")
+  await until('the server sees at once that the same place counts something else', () => takenBack(before))
+  await until('the screen goes on with that', () => last(true))
+  const beforeBlack = heard.length
+  await inPage("document.body.style.background = '#000'; document.body.style.color = '#fff'; 0")
+  await until('the server takes the digits back', () => takenBack(beforeBlack))
+  await until('and draws them itself', () => heard.slice(beforeBlack).some(({ kind, y }) => kind === 4 && y < 500))
+  await until('until the screen has the new ones', () => last(true))
+  await watching
+  console.log('ok: a connected screen draws the digits itself, and the server does when something around them changes')
+  console.log('ok: a screen keeps its pages and their clock, and after it was alone it gets only what is needed, without a flash')
+}
+
+/** Three dashboards on the pretend screen, the first with three pages of its own. The last of those is black. */
+const several = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow, smallKey: string) => {
+  const files = (name: string, count: number) => ({
+    'dashboard.json': JSON.stringify({ name }),
+    'index.html': `<body style="margin:0;font:400px serif"><script>
+      heard = []
+      const show = (to) => { document.body.style.background = to === 2 ? '#000' : '#fff'; document.body.textContent = shown = '${name} ' + to; ${count > 1 ? `aplat.pages(${count}, to, show)` : ''} }
+      show(0)
+      addEventListener('gesture', ({ detail }) => heard.push(detail.direction))
+      addEventListener('keydown', ({ key }) => heard.push(key))
+    </script>`,
+  })
+  for (const [name, count] of [['first', 3], ['second', 1], ['third', 1]] as const) await command(`dashboards/${name}`, { version: null, files: files(name, count) })
+  const inPage = (code: string, id = 'pretend') => pageOf(id)?.mainFrame.executeJavaScript(code).catch(() => null)
+  const shows = (wanted: string, id?: string) => until(`it shows ${wanted}`, async () => await inPage(`typeof shown === 'string' && shown`, id) === wanted)
+  const looks = () => window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.looks`)
+  const press = (keyCode: string) => window.webContents.sendInputEvent({ type: 'keyDown', keyCode })
+  const swipe = (by: number) => fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify([
+    ...[0, 1, 2, 3, 4].map((i) => ({ ms: 25, fingers: [0, 1].map((id) => ({ id, x: 900 + id * 180 + i * by, y: 700, size: 20 })) })), { ms: 20, fingers: [] },
+  ]) })
+  /** All but the dots. */
+  const isInk = async () => {
+    const [ink, page] = [await canvasOf(window), await truth(pageOf('pretend'))]
+    const dots = { x: 840, y: 1339, width: 192, height: 41 }
+    return !ink.equals(page) && paste(PANEL, ink, dots, cutOut(PANEL, page, dots)).equals(page)
+  }
+  const listOf = async () => (({ dashboard, dashboards }) => [dashboard, dashboards])((await command('screens')).body.find(({ id }: { id: string }) => id === 'pretend'))
+
+  await command('screens/pretend', { dashboards: ['first', 'second', 'third'] })
+  await shows('first 0')
+  await until('the ink is the page, with dots', isInk)
+  for (const [key, wanted] of [['Right', 'first 1'], ['Right', 'first 2'], ['Right', 'second 0'], ['Left', 'first 2'], ['Right', 'second 0'], ['Right', 'third 0']]) {
+    press(key)
+    await shows(wanted)
+    await until(`${wanted} is on the ink`, isInk)
+    await wait(1200)
+  }
+  const before = await looks()
+  await swipe(-60)
+  await shows('first 0')
+  await until('the first is on the ink', isInk)
+  await wait(1500)
+  assert.equal(await looks(), before, 'the black page that it had before was never seen')
+  assert.deepEqual(await inPage('heard'), [])
+  await inPage(`addEventListener('fingers', ({ detail }) => heard.push(detail.phase)); 0`)
+  await fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify([...[0, 1, 2].map((i) => ({ ms: 20, fingers: [0, 1].map((id) => ({ id, x: 900 + id * 180 + i * 28, y: 700, size: 20 })) })), { ms: 10, fingers: [] }]) })
+  await shows('third 0')
+  press('Right')
+  await shows('first 0')
+  assert.deepEqual(await inPage('heard'), ['start', 'end'], 'a page that is left hears that the fingers are gone')
+  press('Left')
+  await shows('third 0')
+  assert.deepEqual(await listOf(), ['third', ['first', 'second', 'third']])
+
+  await command('screens/pretend', { dashboards: ['third', 'first'] })
+  assert.deepEqual([await inPage('shown'), await listOf()], ['third 0', ['third', ['third', 'first']]])
+  await command('screens/pretend', { dashboards: ['first'] })
+  await shows('first 0')
+  press('Left')
+  await shows('first 2')
+  await command('screens/pretend', { dashboard: 'second' })
+  await shows('second 0')
+  assert.deepEqual(await listOf(), ['second', ['first', 'second']])
+
+  const minute = new Date().toTimeString().slice(0, 5)
+  await command('screens/small', { dashboards: ['second', 'third'], dashboard: 'second' })
+  await shows('second 0', 'small')
+  await command('screens/small', { turns: { from: { third: minute } } })
+  const fetched = () => fetch(`http://127.0.0.1:${PORT}/screens/small/picture.png?key=${smallKey}`)
+  await until('a picture', async () => (await fetched()).status === 200)
+  assert.equal(await inPage('shown', 'small'), 'second 0', 'who chose after that time keeps it')
+  for (const id of ['small', 'pretend']) await command(`screens/${id}`, { dashboard: null })
+  await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
+  await inPage('storm = false; 0')
+  console.log('ok: the buttons and a swipe turn the pages of a dashboard and then the next dashboard, and never show another page between')
 }
 
 type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
@@ -426,6 +664,8 @@ const messages = async (command: Command, home: Awaited<ReturnType<typeof preten
   assert.deepEqual(await inPage('felt.length'), 2)
 
   const fetched = () => fetch(`http://127.0.0.1:${PORT}/screens/shadow/picture.png?key=${slowKey}`)
+  // After 30 seconds a page that never finishes gives a picture too, and a busy computer is that slow.
+  pageOf('shadow').reload()
   await send({ title: 'Water in the kitchen', level: 'now', tag: 'leak', screens: ['shadow'] })
   await until('the message is in the next picture, while its page still loads', async () => (await fetched()).status === 200)
   await send({ title: 'Dry again', tag: 'leak', screens: ['shadow'] })
@@ -520,7 +760,7 @@ const run = async () => {
   const file = `${folder}/screens.json`
   writeFileSync(file, JSON.stringify({
     port: PORT, screens: [touched, down, escape, away, small, slow, left, right].map((one) => ({ ...one, key: one.key.toString('hex') })),
-    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
+    pretend: { url: url('storm'), home: true }, messages: { from: ['house'], apps: { cam: { key: APP } } }, sensors: ['house'], connections, things, mayChange: true, dashboards: { one: { light: { thing: 'lamp', can: ['dim'] } } },
   }))
   const started = performance.now()
   const { screens, seen } = await serve(readSettings(readFileSync(file, 'utf8')), file)
@@ -569,7 +809,7 @@ const run = async () => {
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
   await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
   assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
-    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50 }, 'undefined', 1])
+    [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50, isDimmable: true, area: 'Kitchen', floor: { name: 'Ground floor', level: 0 }, members: null, others: 0 }, 'undefined', 1])
   home.set('light.lamp', 'on', { brightness: 255 })
   await until('a change reaches the page', () => inPage('views.at(-1).things.lamp.level === 100'))
   const orders = () => home.heard.filter(({ type }) => type === 'call_service')
@@ -599,6 +839,7 @@ const run = async () => {
   console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
 
   await messages(command, home, APP, slow.key.toString('hex'), pageOf, window)
+  await senses(home, away.key)
 
   for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
     let worst = 0
@@ -751,10 +992,13 @@ const run = async () => {
   for (let y = 0; y < 800; y++) for (let x = 0; x < 480; x++) assert.equal(after90[(x * 800 + 799 - y) * 4], before90[(y * 480 + x) * 4])
   console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
 
+  await several(command, pageOf, window, small.key.toString('hex'))
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
+  await alone(command, pageOf, left.key)
   await saves(command, pageOf, right.key)
-  await apps(command, pageOf)
+  await apps(command, pageOf, right.key)
+  await strangers(command, right.key)
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()
@@ -781,6 +1025,8 @@ const run = async () => {
   await until('a page that closes itself comes back', isBack, 40_000)
   console.log('ok: a page cannot open windows, leave, change its size, stay closed, get permissions or use Node')
 
+  // On a busy computer their pictures leave the second server no time for anything else.
+  for (const id of ['pretend', 'down']) await pageOf(id).executeJavaScript('storm = false')
   pages.close()
   pages.closeAllConnections()
   await fromNothing(PAGES)

@@ -5,7 +5,7 @@ use core::{
 };
 
 use edge_ws::{FrameHeader, FrameType};
-use embassy_futures::select::{Either4, Either5, select, select4, select5};
+use embassy_futures::select::{Either5, select, select5};
 use embassy_net::{
     Stack,
     dns::DnsQueryType,
@@ -17,6 +17,7 @@ use embassy_sync::{
         raw::{CriticalSectionRawMutex, NoopRawMutex},
     },
     channel::Channel,
+    mutex::Mutex as Shared,
     pipe::Pipe,
     signal::Signal,
     zerocopy_channel::Sender,
@@ -32,7 +33,9 @@ use protocol::{
 };
 
 use crate::{
+    alone::{Keeper, Time},
     page::{Frame, Order, Ticket},
+    speaker::SPEAKER,
     update::{self, Updates},
     wifi,
 };
@@ -63,6 +66,8 @@ const REQUEST: [&str; 3] = [
 const ACCEPTED: &[u8] = b"HTTP/1.1 101 ";
 const LONGEST_ANSWER: usize = 1024;
 
+/// For what comes from the server and for the digits.
+type SharedKeeper<'a> = Shared<NoopRawMutex, &'a mut Keeper>;
 pub type Frames = Sender<'static, CriticalSectionRawMutex, Frame>;
 /// Room for every area that can be under way, and some touches.
 pub type Events = Channel<CriticalSectionRawMutex, Event, 32>;
@@ -95,7 +100,7 @@ impl Fingers {
     /// Returns the next picture of the hand to send.
     ///
     /// * `next_move` - when a hand that only moved may be sent
-    async fn next(&self, next_move: Instant) -> Hand {
+    pub async fn next(&self, next_move: Instant) -> Hand {
         loop {
             let may_move = Instant::now() >= next_move;
             let (hand, is_empty) = self.waiting.lock(|touches| {
@@ -183,11 +188,12 @@ pub struct Session<'a> {
     pub session: &'a mut u32,
     pub stack: Stack<'static>,
     pub settings: &'a Settings<'a>,
-    pub frames: &'a mut Frames,
+    pub keeper: &'a mut Keeper,
     pub events: &'a Events,
     pub fingers: &'a Fingers,
     pub copied: &'a Copied,
     pub updates: &'a RefCell<Updates>,
+    pub time: &'a Time,
 }
 
 impl Session<'_> {
@@ -200,7 +206,7 @@ impl Session<'_> {
     }
 
     async fn serve(
-        mut self,
+        self,
         buffers: &mut Buffers,
         welcomed: impl AsyncFnOnce(),
     ) -> Result<Infallible, Lost> {
@@ -209,12 +215,29 @@ impl Session<'_> {
             to_network,
             message,
         } = buffers;
-        with_timeout(JOIN_WITHIN, self.stack.wait_config_up())
+        let Self {
+            connection,
+            session,
+            stack,
+            settings,
+            keeper,
+            events,
+            fingers,
+            copied,
+            updates,
+            time,
+        } = self;
+        keeper
+            .until(with_timeout(JOIN_WITHIN, stack.wait_config_up()))
             .await
             .map_err(|_| Lost::NoWifi)?;
-        let mut socket = TcpSocket::new(self.stack, from_network, to_network);
+        let mut socket = TcpSocket::new(stack, from_network, to_network);
         socket.set_nagle_enabled(false);
-        with_timeout(ANSWER_WITHIN, self.connect(&mut socket))
+        keeper
+            .until(with_timeout(
+                ANSWER_WITHIN,
+                connect(stack, settings, &mut socket),
+            ))
             .await
             .unwrap_or(Err(Lost::NoServer))?;
 
@@ -226,29 +249,45 @@ impl Session<'_> {
             heard: &heard,
             pong: &pong,
         };
-        with_timeout(ANSWER_WITHIN, self.greet(&mut reader, &mut writer, message))
-            .await
-            .unwrap_or(Err(Lost::Silent))?;
-        self.events.clear();
-        self.fingers.clear();
-        self.updates.borrow_mut().stop();
+        let last = keeper.session(*session);
+        *session = with_timeout(
+            ANSWER_WITHIN,
+            greet(settings, last, &mut reader, &mut writer, message),
+        )
+        .await
+        .unwrap_or(Err(Lost::Silent))?;
+        events.clear();
+        fingers.clear();
+        updates.borrow_mut().stop();
         welcomed().await;
         info!("connected");
 
-        let Self {
-            connection,
-            frames,
-            events,
-            fingers,
-            copied,
-            updates,
-            ..
-        } = self;
-        let (Either4::First(end)
-        | Either4::Second(end)
-        | Either4::Third(end)
-        | Either4::Fourth(end)) = select4(
-            receive(&mut reader, message, frames, events, updates, connection),
+        let glass = keeper.meet();
+        info!("on the glass: {glass:?}");
+        for message in [Some(ToServer::Glass(&glass)), time.tell()]
+            .into_iter()
+            .flatten()
+        {
+            if let Err(lost) = send_message(&mut writer, message).await {
+                keeper.lose();
+                return Err(lost);
+            }
+        }
+        let (shared, has_news) = (Shared::new(&mut *keeper), Signal::new());
+        let (Either5::First(end)
+        | Either5::Second(end)
+        | Either5::Third(end)
+        | Either5::Fourth(end)
+        | Either5::Fifth(end)) = select5(
+            receive(
+                &mut reader,
+                message,
+                &shared,
+                &has_news,
+                events,
+                updates,
+                connection,
+            ),
             send(
                 &mut writer,
                 events,
@@ -260,66 +299,73 @@ impl Session<'_> {
             ),
             watch(&heard),
             prove(updates, events),
+            run_digits(&shared, &has_news),
         )
         .await;
+        keeper.lose();
         end
     }
+}
 
-    async fn connect(&self, socket: &mut TcpSocket<'_>) -> Result<(), Lost> {
-        let Settings { host, port, .. } = *self.settings;
-        let addresses = self
-            .stack
-            .dns_query(host, DnsQueryType::A)
+async fn connect(
+    stack: Stack<'static>,
+    settings: &Settings<'_>,
+    socket: &mut TcpSocket<'_>,
+) -> Result<(), Lost> {
+    let Settings { host, port, .. } = *settings;
+    let addresses = stack
+        .dns_query(host, DnsQueryType::A)
+        .await
+        .map_err(|_| Lost::NoServer)?;
+    let &address = addresses.first().ok_or(Lost::NoServer)?;
+    socket
+        .connect((address, port))
+        .await
+        .map_err(|_| Lost::NoServer)
+}
+
+/// Opens the WebSocket, then lets both sides prove that they have the key.
+///
+/// * `last` - the session to go on with
+///
+/// Returns the session that it is now.
+async fn greet(
+    settings: &Settings<'_>,
+    last: u32,
+    reader: &mut Reader<'_>,
+    writer: &mut TcpWriter<'_>,
+    buffer: &mut [u8],
+) -> Result<u32, Lost> {
+    let Settings { host, id, key, .. } = settings;
+    let [before_host, after_host, end] = REQUEST;
+    for part in [before_host, host, after_host, end] {
+        writer
+            .write_all(part.as_bytes())
             .await
-            .map_err(|_| Lost::NoServer)?;
-        let &address = addresses.first().ok_or(Lost::NoServer)?;
-        socket
-            .connect((address, port))
-            .await
-            .map_err(|_| Lost::NoServer)
+            .map_err(|_| Lost::Closed)?;
     }
+    reader.read_answer(&mut buffer[..LONGEST_ANSWER]).await?;
 
-    /// Opens the WebSocket, then lets both sides prove that they have the key.
-    async fn greet(
-        &mut self,
-        reader: &mut Reader<'_>,
-        writer: &mut TcpWriter<'_>,
-        buffer: &mut [u8],
-    ) -> Result<(), Lost> {
-        let Settings { host, id, key, .. } = self.settings;
-        let [before_host, after_host, end] = REQUEST;
-        for part in [before_host, host, after_host, end] {
-            writer
-                .write_all(part.as_bytes())
-                .await
-                .map_err(|_| Lost::Closed)?;
+    let FromServer::Challenge(server) = reader.next(buffer).await? else {
+        return Err(Invalid::Message.into());
+    };
+    let screen = random();
+    let hello = ToServer::Hello {
+        session: last,
+        id,
+        firmware: update::VERSION,
+        nonce: screen,
+        proof: key.screen_proof(&server, &screen),
+    };
+    send_message(writer, hello).await?;
+    match reader.next(buffer).await {
+        Ok(FromServer::Welcome { session, proof }) if key.is_server(&server, &screen, &proof) => {
+            Ok(session)
         }
-        reader.read_answer(&mut buffer[..LONGEST_ANSWER]).await?;
-
-        let FromServer::Challenge(server) = reader.next(buffer).await? else {
-            return Err(Invalid::Message.into());
-        };
-        let screen = random();
-        let hello = ToServer::Hello {
-            session: *self.session,
-            id,
-            firmware: update::VERSION,
-            nonce: screen,
-            proof: key.screen_proof(&server, &screen),
-        };
-        send_message(writer, hello).await?;
-        match reader.next(buffer).await {
-            Ok(FromServer::Welcome { session, proof })
-                if key.is_server(&server, &screen, &proof) =>
-            {
-                *self.session = session;
-                Ok(())
-            }
-            Ok(FromServer::Welcome { .. }) => Err(Lost::WrongKey),
-            Err(Lost::Closed) => Err(Lost::Refused),
-            Ok(_) => Err(Invalid::Message.into()),
-            Err(lost) => Err(lost),
-        }
+        Ok(FromServer::Welcome { .. }) => Err(Lost::WrongKey),
+        Err(Lost::Closed) => Err(Lost::Refused),
+        Ok(_) => Err(Invalid::Message.into()),
+        Err(lost) => Err(lost),
     }
 }
 
@@ -410,7 +456,8 @@ impl Reader<'_> {
 async fn receive(
     reader: &mut Reader<'_>,
     buffer: &mut [u8],
-    frames: &mut Frames,
+    keeper: &SharedKeeper<'_>,
+    has_news: &Signal<NoopRawMutex, ()>,
     events: &Events,
     updates: &RefCell<Updates>,
     connection: u32,
@@ -419,9 +466,18 @@ async fn receive(
         let answer = match reader.next(buffer).await? {
             FromServer::Offer(sealed) => Some(updates.borrow_mut().offer(sealed)),
             FromServer::Part { at, data } => updates.borrow_mut().take(at, data),
-            message => {
-                pass_on(message, frames, connection).await?;
+            message @ (FromServer::Area(_) | FromServer::Show { .. } | FromServer::ReadBack(_)) => {
+                pass_on(message, *keeper.lock().await, connection).await?;
                 None
+            }
+            message @ (FromServer::Click(_) | FromServer::Sound(_)) => {
+                SPEAKER.hear(message);
+                None
+            }
+            message => {
+                let answer = keeper.lock().await.hear(message);
+                has_news.signal(());
+                answer
             }
         };
         let Some(answer) = answer else { continue };
@@ -433,16 +489,36 @@ async fn receive(
     }
 }
 
+/// Draws the digits that the server leaves to us.
+async fn run_digits(
+    keeper: &SharedKeeper<'_>,
+    has_news: &Signal<NoopRawMutex, ()>,
+) -> Result<Infallible, Lost> {
+    loop {
+        let next_look = {
+            let mut keeper = keeper.lock().await;
+            keeper.draw().await;
+            keeper.next_look()
+        };
+        select(has_news.wait(), Timer::at(next_look)).await;
+    }
+}
+
 /// Gives an order to the display once there is room for it.
 async fn pass_on(
     message: FromServer<'_>,
-    frames: &mut Frames,
+    keeper: &mut Keeper,
     connection: u32,
 ) -> Result<(), Lost> {
+    let Keeper { frames, alone, .. } = keeper;
+    if !matches!(message, FromServer::ReadBack(_)) {
+        alone.server_draws();
+    }
     let mut frame = frames.send().await;
     let (order, area, number) = match message {
         FromServer::Area(picture) => {
             picture.unpack(&mut frame.bits)?;
+            alone.write_digits(picture.area, &mut frame.bits);
             let order = if picture.waits {
                 Order::Wait
             } else {
@@ -456,7 +532,7 @@ async fn pass_on(
     };
     frame.order = order;
     frame.area = area;
-    frame.ticket = Ticket { connection, number };
+    frame.ticket = Some(Ticket { connection, number });
     frame.send_done();
     Ok(())
 }
@@ -496,7 +572,13 @@ async fn send(
                 next_move = now + MOVE_PAUSE;
                 check = check.or(Some(now + CHECK_AFTER));
             }
-            Either5::Third(Event::Input(message)) => send_message(writer, message).await?,
+            Either5::Third(Event::Input(message)) => {
+                send_message(writer, message).await?;
+                if let ToServer::Button(_) = message {
+                    next_move = Instant::now();
+                    check = check.or(Some(next_move + CHECK_AFTER));
+                }
+            }
             Either5::Third(Event::Done(ticket)) if ticket.connection == connection => {
                 updates.borrow_mut().has_drawn();
                 let number = ticket.number;

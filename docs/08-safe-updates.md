@@ -28,6 +28,7 @@ The flash has two places for the firmware, `ota_0` and `ota_1` (`firmware/partit
 | The bootloader is one that cannot go back | Refused before anything is written |
 | The server is newer than the screen | It works. The server takes version 3 of the protocol and all later ones, and never sends version 3 something new |
 | The screen is newer than the server | From version 4 on that works. A server from before version 4 refuses it: the page stays, with the sign for no server, until the newer server is back. **So the server goes first** |
+| The screen goes from version 5 of the protocol back to 4 | It works, but does not go on alone. The pages in its flash stay there unused |
 | The key of the owner is lost | Screens go on, but need the cable once for a version with a new `owner.pub` |
 
 What still needs the cable:

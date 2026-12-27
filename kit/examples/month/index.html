@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Month</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: calc(7 * var(--mm)) } main > header { align-items: end; border-bottom: var(--line) solid; padding-bottom: calc(6 * var(--mm)) }
+.number strong { font-size: 6.4em } .day { text-align: right; line-height: 1.15 } .day h1, .day p { font-size: 1.6em; letter-spacing: -.025em } .only h1 { font-size: 3em }
+[data-shape=low] main { gap: calc(3 * var(--mm)) } [data-shape=low] main > header { padding-bottom: calc(3 * var(--mm)) } [data-shape=low] .number strong, [data-shape=low] .only h1 { font-size: 2.4em }
+[data-shape=tall] main { gap: calc(5 * var(--mm)) } [data-shape=tall] main > header { padding-bottom: calc(4 * var(--mm)) } [data-shape=tall] main > header { display: block } [data-shape=tall] .number strong { font-size: min(6.4em, 22vw) } [data-shape=tall] .only h1 { font-size: 14vw } [data-shape=tall] .day { text-align: left; margin-top: .4em }
+</style>
+<main></main>
+<script type="module">
+import { clock, dateOf, dayOf, html, month, number, page, screen, until } from '/kit/blocks.js'
+
+/** Where the time would be wrong, the day leads. */
+const head = (now) => {
+  const [day, ...date] = dateOf(now).split(' ')
+  const today = (words) => until(dayOf(now, 1), words)
+  return html`<header>${screen.isLive ? clock({ now }) : number({ value: day })}<div class="day">${screen.isLive && html`<h1>${today(day)}</h1>`}<p>${today(date.join(' '))}</p></div></header>`
+}
+
+page({
+  draw: ({ choices, now }) => html`
+    ${choices.top === 'Time and date' ? head(now) : html`<header class="only"><h1>${dateOf(now).split(' ')[2]}</h1></header>`}
+    ${month({ now, startsOn: choices.start, hasWeeks: choices.weeks === 'Yes' })}`,
+})
+</script>
+</html>

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
 import { panels } from '../src/panels/panel.ts'
-import { areaMessage, challenge, isGenuine, macOf, newNonce, offerMessage, partMessage, read as readFor, readBackMessage, showMessage, welcome } from '../src/protocol.ts'
+import { areaMessage, challenge, clickMessage, isGenuine, macOf, newNonce, offerMessage, partMessage, read as readFor, readBackMessage, showMessage, soundMessage, welcome } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']
 const read = (data: Buffer) => readFor(data, PANEL)
@@ -30,7 +30,7 @@ test('a screen may speak the version before, this one or a newer one', () => {
 })
 
 test('an unknown message is not a broken one', () => {
-  for (const bytes of [[1], [9, 1, 2], [17], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
+  for (const bytes of [[1], [9, 1, 2], [99], [255, 0]]) assert.deepEqual(read(Buffer.from(bytes)), { kind: 'unknown' })
   assert.equal(read(Buffer.alloc(0)), null)
 })
 
@@ -40,6 +40,12 @@ test('a new version is offered, sent in parts and judged', () => {
   assert.deepEqual(read(Buffer.of(15, 0, 16, 0, 0)), { kind: 'wants', at: 4096 })
   assert.deepEqual([0, 1, 7].map((code) => read(Buffer.of(16, code))), ['on trial', 'passed', 'not written'].map((verdict) => ({ kind: 'update', verdict })))
   for (const broken of [[15], [15, 0, 0, 0], [16], [16, 8], [16, 1, 0]]) assert.equal(read(Buffer.from(broken)), null)
+})
+
+test('a screen tells the air, and hears how to click and what to play', () => {
+  assert.deepEqual(read(Buffer.of(20, 106, 255, 198, 17)), { kind: 'air', celsius: -1.5, humidity: 45.5 })
+  assert.equal(read(Buffer.of(20, 1)), null)
+  assert.deepEqual([clickMessage(3), soundMessage('bell'), soundMessage('timer')].map((message) => [...message]), [[23, 3], [24, 1], [24, 2]])
 })
 
 test('challenge and welcome have the layout of the protocol', () => {
@@ -76,6 +82,9 @@ test('touch, button, done and status are read', () => {
 test('the battery is read', () => {
   assert.deepEqual(read(Buffer.of(12, 3, 172, 15)), { kind: 'battery', power: 'charging', volts: 4.012 })
   assert.deepEqual(read(Buffer.of(12, 0, 0, 0)), { kind: 'battery', power: 'none', volts: null })
+  assert.deepEqual(read(Buffer.of(19, 1, 0, 0, 0, 244, 1, 16, 14, 0, 0, 106, 255)), { kind: 'clock', shows: 1500, setFor: 3600, celsius: -1.5 })
+  assert.deepEqual(read(Buffer.of(19, 1, 0, 0, 0, 0, 0, 255, 255, 255, 255, 0, 128)), { kind: 'clock', shows: 1000, setFor: null, celsius: null })
+  assert.equal(read(Buffer.of(19, 1, 0, 0)), null)
   for (const broken of [[12], [12, 5, 172, 15], [12, 3, 172], [12, 3, 172, 15, 0]]) assert.equal(read(Buffer.from(broken)), null)
 })
 

@@ -3,25 +3,31 @@
 
 use core::{
     array,
-    cell::RefCell,
+    cell::{Cell, RefCell},
+    future::pending,
     sync::atomic::{AtomicBool, Ordering},
 };
 
 use e1003::{
-    board::{Board, COMMAND_CLOCK, Controls, Result, Thermometer, bus, still_alive},
+    alone::{Keeper, Left, Time},
+    board::{self, Board, COMMAND_CLOCK, Clock, Controls, Result, Thermometer, bus, still_alive},
+    buzzer::Buzzer,
     charger::{self, Meter},
     page::{Frame, Order, Page},
-    session::{Buffers, Copied, Event, Events, Fingers, Frames, Lost, Session},
+    session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
+    speaker::SPEAKER,
     touch::Touch,
     trial::Trial,
     update::{self, Updates},
     wifi,
 };
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either3, select, select_array, select3};
+use embassy_futures::select::{Either, Either3, select, select_array, select3};
 use embassy_sync::{
+    blocking_mutex::Mutex,
     blocking_mutex::raw::CriticalSectionRawMutex,
     channel,
+    signal::Signal,
     zerocopy_channel::{Channel, Receiver},
 };
 use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
@@ -39,7 +45,8 @@ use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
 use protocol::{
-    Battery, Hand, MAX_SETTINGS, Power, Settings, ToServer, Trouble, notice, pause_after,
+    Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, Power, Settings, Taps, ToServer, Trouble,
+    may_start, notice, pause_after,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -76,6 +83,12 @@ static IS_CHANGING: AtomicBool = AtomicBool::new(true);
 static EVENTS: Events = Events::new();
 static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
+static TIME: Time = Time::new();
+static LEFT: Left = Mutex::new(Cell::new(Level::Fine));
+static HAS_SERVER: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+static IS_EMPTY: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+/// The panel has no voltage any more.
+static IS_OFF: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static NEWS: channel::Channel<CriticalSectionRawMutex, News, 4> = channel::Channel::new();
 
 /// What the display has to know apart from pictures.
@@ -87,6 +100,8 @@ enum News {
     Lost(Trouble),
     /// Of the room in °C, missing if it cannot be measured.
     Temperature(Option<f32>),
+    /// The device sleeps once the ink rests.
+    Sleep,
 }
 
 #[esp_hal::main]
@@ -103,8 +118,18 @@ async fn main(spawner: Spawner) -> ! {
                 peripherals.GPIO20.reborrow(),
             ))
         });
-    let (board, controls, radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
+    let has_battery = settings.map_or(true, |settings| settings.has_battery);
+    let (board, controls, mut radio) = Board::with_radio(peripherals, COMMAND_CLOCK);
     info!("BOOT screen, version {}", update::VERSION);
+    let battery = radio
+        .meter
+        .as_mut()
+        .filter(|_| has_battery)
+        .and_then(Meter::battery);
+    if let Some(battery) = battery.filter(|&battery| !may_start(battery, board::has_slept())) {
+        warn!("{battery:?} is empty");
+        board::sleep(radio.bus);
+    }
     match charger {
         None => {}
         Some(Ok(state)) if state.is_right() => info!("charger off, 1000 mA from USB: {state:02x?}"),
@@ -135,27 +160,47 @@ async fn main(spawner: Spawner) -> ! {
         touch,
     } = controls;
     spawner.spawn(watch_buttons([left, right, green], timers.wdt).expect("started once"));
-    spawner.spawn(watch_temperature(radio.thermometer).expect("started once"));
+    spawner.spawn(watch_air(radio.thermometer).expect("started once"));
+    spawner.spawn(play(radio.buzzer).expect("started once"));
     if let Some(touch) = touch {
         spawner.spawn(watch_touch(touch).expect("started once"));
     }
 
-    match settings {
-        Ok(settings) => {
-            let meter = radio.meter.filter(|_| settings.has_battery);
-            if meter.is_some() || !settings.has_battery {
-                spawner.spawn(watch_battery(meter).expect("started once"));
-            }
-            let stack = wifi::join(spawner, radio.wifi, &settings);
-            let updates = Updates::new(trial, radio.flash);
-            stay_connected(stack, &settings, frames, updates).await
-        }
-        Err(name) => {
-            warn!("setting {name} is missing or wrong");
-            NEWS.send(News::Lost(Trouble::NoSettings)).await;
-            forget_events().await
-        }
+    let meter = radio.meter.filter(|_| has_battery);
+    if meter.is_some() || !has_battery {
+        spawner.spawn(watch_battery(meter).expect("started once"));
     }
+    let mut keeper = Keeper::new(
+        settings.ok().map(|settings| settings.key.owner()),
+        frames,
+        &radio.clock,
+        &TIME,
+        &EVENTS,
+        &FINGERS,
+        &LEFT,
+    );
+    spawner.spawn(watch_clock(radio.clock).expect("started once"));
+    let work = async {
+        match settings {
+            Ok(settings) => {
+                let stack = wifi::join(spawner, radio.wifi, &settings);
+                let updates = Updates::new(trial, radio.flash);
+                stay_connected(stack, &settings, &mut keeper, updates).await
+            }
+            Err(name) => {
+                warn!("setting {name} is missing or wrong");
+                NEWS.send(News::Lost(Trouble::NoSettings)).await;
+                forget_events().await
+            }
+        }
+    };
+    select(work, IS_EMPTY.wait()).await;
+    warn!("the battery is empty");
+    keeper.lose();
+    keeper.draw().await;
+    NEWS.send(News::Sleep).await;
+    IS_OFF.wait().await;
+    board::sleep(radio.bus)
 }
 
 fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
@@ -171,7 +216,7 @@ fn read_settings(flash: FLASH<'_>) -> &'static [u8] {
 async fn stay_connected(
     stack: embassy_net::Stack<'static>,
     settings: &Settings<'_>,
-    mut frames: Frames,
+    keeper: &mut Keeper,
     updates: Updates,
 ) -> ! {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
@@ -184,24 +229,27 @@ async fn stay_connected(
             session: &mut session,
             stack,
             settings,
-            frames: &mut frames,
+            keeper,
             events: &EVENTS,
             fingers: &FINGERS,
             copied: &COPIED,
             updates: &updates,
+            time: &TIME,
         }
         .run(buffers, async || {
             failures = 0;
+            HAS_SERVER.signal(());
             NEWS.send(News::Connected).await;
         })
         .await;
+        SPEAKER.lose_server();
         warn!("no connection: {lost:?}");
         if lost == Lost::Replaced {
             start_new_version();
         }
         NEWS.send(News::Lost(lost.trouble())).await;
         let pause = Timer::after_secs(pause_after(failures));
-        select(pause, forget_events()).await;
+        keeper.until(pause).await;
         failures += 1;
     }
     unreachable!()
@@ -212,7 +260,7 @@ fn start_new_version() -> ! {
     panic!("on purpose, to start the new version");
 }
 
-/// Nobody has to know what happens while there is no connection.
+/// Nobody has to know what happens on a screen without settings.
 async fn forget_events() -> ! {
     loop {
         EVENTS.receive().await;
@@ -237,8 +285,14 @@ async fn try_to_show(
         _ => Trouble::NoServer,
     });
     let mut since = Instant::now();
+    let mut must_sleep = false;
     loop {
         still_alive();
+        if must_sleep && !page.is_changing() {
+            page.stop()?;
+            IS_OFF.signal(());
+            return pending().await;
+        }
         for ticket in page.advance()?.into_iter().flatten() {
             EVENTS.send(Event::Done(ticket)).await;
         }
@@ -258,6 +312,7 @@ async fn try_to_show(
             Either3::First(_) => Timer::at(look).await,
             Either3::Second(News::Touched) => page.wake()?,
             Either3::Second(News::Temperature(celsius)) => page.set_temperature(celsius),
+            Either3::Second(News::Sleep) => must_sleep = true,
             Either3::Second(News::Connected) => trouble = None,
             Either3::Second(News::Lost(now)) => {
                 if trouble.is_none() {
@@ -272,7 +327,14 @@ async fn try_to_show(
 
 /// Reads an area from the display chip and passes it on row by row, to need no memory for it.
 async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
-    let Frame { area, ticket, .. } = *frame;
+    let Frame {
+        area,
+        ticket: Some(ticket),
+        ..
+    } = *frame
+    else {
+        return Ok(());
+    };
     COPIED.clear();
     let event = Event::Read {
         connection: ticket.connection,
@@ -298,6 +360,13 @@ async fn copy(page: &mut Page, frame: &Frame) -> Result<()> {
 #[embassy_executor::task]
 async fn watch_touch(mut touch: Touch) {
     let (mut count, mut reported) = (0, Instant::now());
+    let mut taps = Taps::default();
+    let mut push = |hand| {
+        if taps.hear(hand, Instant::now().as_millis()) {
+            SPEAKER.tap();
+        }
+        FINGERS.push(hand);
+    };
     loop {
         let quiet = if count == 0 {
             SIGN_OF_LIFE
@@ -310,11 +379,11 @@ async fn watch_touch(mut touch: Touch) {
                 NEWS.try_send(News::Touched).unwrap_or(());
             }
             (count, reported) = (hand.count(), Instant::now());
-            FINGERS.push(hand);
+            push(hand);
         } else if count > 0 && reported.elapsed() >= LONGEST_TOUCH_SILENCE {
             warn!("touch: no report, so {count} fingers count as lifted");
             count = 0;
-            FINGERS.push(Hand::NONE);
+            push(Hand::NONE);
         }
     }
 }
@@ -351,13 +420,38 @@ async fn watch_buttons(mut buttons: [Input<'static>; 3], mut watchdog: Wdt<TIMG0
 }
 
 #[embassy_executor::task]
-async fn watch_temperature(thermometer: Thermometer) {
+async fn watch_air(thermometer: Thermometer) {
+    let mut told = None;
     loop {
-        Timer::after(TEMPERATURE_EVERY).await;
+        let pause = Timer::after(TEMPERATURE_EVERY);
+        if let Either::First(()) = select(HAS_SERVER.wait(), pause).await {
+            told = None;
+        }
         thermometer.ask();
         Timer::after_millis(Thermometer::TAKES_MS.into()).await;
-        NEWS.send(News::Temperature(thermometer.answer())).await;
+        let air = thermometer.answer();
+        let celsius = air.map(Air::celsius);
+        TIME.set_celsius(celsius);
+        NEWS.send(News::Temperature(celsius)).await;
+        if let Some(air) = air.filter(|air| air.is_news(told))
+            && report(ToServer::Air(air))
+        {
+            told = Some(air);
+        }
     }
+}
+
+#[embassy_executor::task]
+async fn play(buzzer: Buzzer) {
+    SPEAKER.play(buzzer).await
+}
+
+#[embassy_executor::task]
+async fn watch_clock(clock: Clock) {
+    TIME.follow(clock, |told| {
+        report(told);
+    })
+    .await
 }
 
 /// * `meter` - missing if there is no battery
@@ -365,6 +459,7 @@ async fn watch_temperature(thermometer: Thermometer) {
 async fn watch_battery(mut meter: Option<Meter>) {
     let mut looks = Ticker::every(POWER_PAUSE);
     let (mut seen, mut told, mut millivolts) = (None, None, None);
+    let mut gauge = Gauge::default();
     loop {
         looks.next().await;
         let registers = meter.as_ref().and_then(|meter| meter.charger().ok());
@@ -378,6 +473,7 @@ async fn watch_battery(mut meter: Option<Meter>) {
         let Some(power) = power.filter(|_| is_sure) else {
             continue;
         };
+        SPEAKER.set_cable(power != Power::Battery);
         if told.is_some_and(|(last, at): (Power, Instant)| {
             last == power && at.elapsed() < BATTERY_EVERY
         }) {
@@ -400,6 +496,11 @@ async fn watch_battery(mut meter: Option<Meter>) {
         if report(ToServer::Battery(battery)) {
             info!("{battery:?}, charger {registers:02x?}");
             told = Some((power, Instant::now()));
+            let left = gauge.hear(battery);
+            LEFT.lock(|level| level.set(left));
+            if left == Level::Empty {
+                IS_EMPTY.signal(());
+            }
         }
     }
 }

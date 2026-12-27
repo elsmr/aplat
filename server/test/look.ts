@@ -1,4 +1,4 @@
-/** Taps through the prototype on a screen for some minutes. After each rest it compares the page, what was sent and what is in the chip. */
+/** Taps through Home on a screen for some minutes. After each rest it compares the page, what was sent and what is in the chip. */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -9,7 +9,7 @@ const [id = 'pretend', minutes = '5', server = 'http://127.0.0.1:4180'] = proces
 const { width: WIDTH, height: HEIGHT } = panels['reterminal-e1003']
 const folder = `${tmpdir()}/look-${id}`
 const ROW = WIDTH / 8
-/** Places in the prototype where there is something to touch: tiles, moods, sliders, tabs, Back and the large buttons below. */
+/** Places in Home where there is something to touch: tiles, moods, sliders, tabs, Back and the large buttons below. */
 const SPOTS = [[353, 928], [860, 928], [256, 1190], [536, 1190], [817, 1190], [1098, 1190], [1379, 1190], [1656, 1190], [880, 1349], [992, 1349], [184, 117], [184, 117], [184, 117], [926, 1130], [400, 400], [900, 400], [1400, 400], [400, 700], [1000, 700], [1500, 700]]
 
 type Step = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }

@@ -19,6 +19,7 @@ const allowed = read({
   'weather': { id: 'weather.town' },
   'anna': { id: 'calendar.anna' },
 })
+const where = { isDimmable: true, area: null, floor: null, members: null, others: 0 }
 const home = (entities: Record<string, Entity>): HomeData => ({ ...nothingKnown, isAway: false, at: new Date(0), entities })
 const see = (data: HomeData) =>
   viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]]), true).things
@@ -47,8 +48,8 @@ test('a page sees only allowed things, and of those only what it needs', () => {
     daily: { 'weather.town': { list: [{ datetime: '2026-12-25T00:00:00Z', condition: 'nonsense', temperature: 32, precipitation: 1, wind_speed: 5, secret: 1 }], at: new Date(0), isOld: true } },
   })
   assert.deepEqual(things, {
-    'kitchen.counter': { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50 },
-    'hall': { kind: 'light', label: 'hall', can: [], isThere: false, oldSince: null, isOn: false, level: 0 },
+    'kitchen.counter': { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50, ...where },
+    'hall': { kind: 'light', label: 'hall', can: [], isThere: false, oldSince: null, isOn: false, level: 0, ...where },
     'blind': { kind: 'cover', label: 'blind', can: [], isThere: true, oldSince: null, state: 'open', position: 40 },
     'music': { kind: 'media', label: 'music', can: [], isThere: true, oldSince: null, state: 'playing', title: 'Song', volume: 25 },
     'weather': { kind: 'weather', label: 'weather', can: [], isThere: true, state: 'rainy', temperature: 10, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', hourly: [], daily: [{
@@ -57,8 +58,18 @@ test('a page sees only allowed things, and of those only what it needs', () => {
   })
 })
 
+test('a lamp says where it is and whether it can be dimmed, and a group what the page has of it', () => {
+  const ids = ['light.sofa', 'light.tree', 'light.all', 'light.hidden']
+  const known = readAllowed({ sofa: { from: 'home', id: 'light.sofa' }, tree: { from: 'home', id: 'light.tree' }, all: { from: 'home', id: 'light.all' } }, new Map([['home', { source: homeAssistant }]]))
+  const modes = (...supported_color_modes: string[]) => ({ state: 'on', attributes: { supported_color_modes } })
+  const floor = { name: 'Ground floor', level: 0 }
+  const things = thingsOf(ids, { ...home({ 'light.sofa': modes('color_temp'), 'light.tree': modes('onoff'), 'light.all': { state: 'on', attributes: { entity_id: ['light.sofa', 'light.hidden', 'light.tree', 7] } } }), places: new Map([['light.sofa', { area: 'Living', floor }]]) })
+  const seen = Object.values(viewOf(known, new Map([['home', { isAway: false, at: null, things }]]), true).things).map((one) => (one.kind === 'light' ? [one.isDimmable, one.area, one.floor, one.members, one.others] : []))
+  assert.deepEqual(seen, [[true, 'Living', floor, null, 0], [false, null, null, null, 0], [true, null, null, ['sofa', 'tree'], 1]])
+})
+
 test('while a source is away its things say since when, those of others do not', () => {
-  const lamp = { kind: 'light', label: null, isThere: true, oldSince: null, isOn: true, level: 9 } as const
+  const lamp = { kind: 'light', label: null, isThere: true, oldSince: null, isOn: true, level: 9, ...where } as const
   const both = readAllowed({ a: { from: 'home', id: 'light.a' }, b: { from: 'other', id: 'light.a' }, c: { from: 'never', id: 'light.a' } },
     new Map(['home', 'other', 'never'].map((name) => [name, { source: homeAssistant }])))
   const { things } = viewOf(both, new Map([
@@ -73,7 +84,7 @@ test('a page sees what it can do now: no actions while nothing may change, but q
     new Map<string, { source: Source }>([['home', { source: homeAssistant }], ['food', { source: norish }]]))
   const common = { label: null, isThere: true, oldSince: null }
   const news = new Map<string, News>([
-    ['home', { isAway: false, at: new Date(), things: { 'light.a': { kind: 'light', ...common, isOn: true, level: 9 } } }],
+    ['home', { isAway: false, at: new Date(), things: { 'light.a': { kind: 'light', ...common, isOn: true, level: 9, ...where } } }],
     ['food', { isAway: false, at: new Date(), things: { meals: { kind: 'meals', ...common, meals: [] } } }],
   ])
   const can = (mayChange: boolean) => Object.values(viewOf(list, news, mayChange).things).map((thing) => thing.can)

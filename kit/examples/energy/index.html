@@ -12,8 +12,6 @@ main { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) } .nums { displa
 <script type="module">
 import { chart, clockOf, dayOf, html, momentOf, notice, number, page, screen } from '/kit/blocks.js'
 
-/** In watts. */
-const [ROOF, HOUSE] = ['sensor.solar_power', 'sensor.house_power']
 const [HOUR, TEN_MINUTES] = [3_600_000, 600_000]
 /** Tonight, for what can wait. The dishwasher needs two hours, the car takes the rest of the cheap ones. */
 const NIGHT = { from: 20, to: 6 }
@@ -29,12 +27,12 @@ const cheapest = (hours) => hours.map((_, i) => hours.slice(i, i + CHEAP_HOURS))
 const kilowatts = (points) => (points.length ? (points.at(-1).value / 1000).toFixed(1) : null)
 
 page({
-  asks: ({ now }) => ({
-    power: ['ha', 'history', { ids: [ROOF, HOUSE], start: `${dayOf(now)}T00:00:00` }, 300],
+  asks: ({ choices, now }) => ({
+    power: ['ha', 'history', { ids: [choices.roof.id, choices.house.id], start: `${dayOf(now)}T00:00:00` }, 300],
     prices: ['awattar', 'request', { method: 'GET', path: '/v1/marketdata', query: { start: at(now, 0, 0).getTime(), end: at(now, 1, NIGHT.to).getTime() } }, 1800],
   }),
-  draw: ({ power, prices, now }) => {
-    const [roof, house] = [ROOF, HOUSE].map((id) => calm(power.answer?.[id]))
+  draw: ({ power, prices, choices, now }) => {
+    const [roof, house] = [choices.roof, choices.house].map(({ id }) => calm(power.answer?.[id]))
     const coming = hoursOf(prices.answer).filter((hour) => hour.at.getTime() + HOUR > now)
     const best = cheapest(coming.filter((hour) => hour.at >= at(now, 0, NIGHT.from)))
     const until = best.length && new Date(best.at(-1).at.getTime() + HOUR)

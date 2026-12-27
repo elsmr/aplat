@@ -1,13 +1,13 @@
 # Pages for e-ink
 
-Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/blocks.js` the blocks: read the comment of each block you use. `kit/examples/` has eight whole pages.
+Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/blocks.js` the blocks: read the comment of each block you use. `kit/examples/` has twelve whole pages.
 **(not tried)**: reckoned, or from others. Nobody has looked at it on the device yet.
 
 ## First
 
 1. **One thing leads**, large enough to see from the door. Two or three things follow. The rest does not go on the page.
 2. **At most one black area**: what leads, or what needs someone now. Buttons do not count.
-3. **Never scroll.** What does not fit is left out, and the page says how much: "3 more". `list`, `timeline` and `days` do this.
+3. **Nothing glides.** What does not fit is left out, and the page says how much: "3 more". `list`, `timeline` and `days` do this. On a screen that one can touch, that is a button and `list` and `timeline` turn by whole parts, also with one finger up or down. For a list of your own: `/kit/turn.js`.
 4. A page stands on any screen. Set the layout for `[data-shape=wide]`, `low` (7.5 inch) and `tall`, and look at all three.
 
 ## Text
@@ -23,6 +23,9 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 - Sizes only in `em` or `calc(5 * var(--mm))`. Never in pixels: they are 0.11 mm on one screen and 0.2 on another.
 - Weight 500 for text, 650 for what matters. Thin letters break up in black and white. About 28 letters fit on a line of a 6 inch screen, 55 on 7.5 inch.
 
+- **What someone else wrote can be ten times as long.** The kit ends headings, `p`, `small`, `b` and the blocks with … after `--lines` lines: 2 or 3, set another number in the page where there is less room. The longest part gives way, so put a time or a name in an element of its own or first. Text that stands loose in a `div` is not shortened.
+- A title with something short at the right goes in `main > header`: `<header><h1>…</h1><p>Ready at 18:30</p></header>`.
+
 ## Black, white and grey
 
 - Text is black on white, or white on black. **Never grey text**: with two shades everything lighter than the middle disappears. Quiet text is smaller, not lighter.
@@ -37,7 +40,7 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 - **No motion**: no transitions, spinners, seconds or moving text. Something new is there at once.
 - Keep things in their place: rows of the same height, digits of the same width. Then little changes and little is redrawn.
 - **Where `screen.isLive` is false, the screen fetches a picture every 15 minutes or so.** No clock there and no "in 12 minutes": say the day, and "leave at 08:10".
-- Ask as seldom as the data changes: doors 30 to 60 seconds, a calendar 300, prices and weather 1800.
+- Ask as seldom as the data changes: doors 30 to 60 seconds, a calendar 600, prices and weather 1800.
 
 ## Touch
 
@@ -53,5 +56,11 @@ In this order: leave out the second line, then the least important block, then s
 
 - Every block gets `from`, the answer it is made of. Then it says "from 10:40" when that is old, and why when there is none. A wrong time is worse than none.
 - Check `answer?.` before you use it, and what stands there when a list is empty: "Nothing planned", not a blank.
+- A person turns from one dashboard to the next with the buttons, or two fingers left or right, and the server draws the dots: leave the middle of the lowest 10 mm free.
+- Does your page have pages of its own? `aplat.pages(count, at, (to) => show(to))` at the start and at every change of page (`at` counts from 0): then those turn first.
+- `"alone": ["", "?page=week"]` in `dashboard.json` names up to three addresses of the page that are useful without the server. The screen keeps three pages of all its dashboards together, the first of each before the others, and its left and right button turn them while the server is away. Leave it out for only the start.
+- The time goes in `clock` and `countdown`: they go on without the server. What is wrong later goes in `until`: the date, "today", "tonight".
+- What differs in each home, like names, a lamp or a town, is a choice and never in the page: `"choices": { "lamp": { "ask": "Which lamp", "from": ["ha", "states", { "kind": "light" }], "example": { "id": "light.desk", "name": "Desk" } } }` in `dashboard.json`, and `choices.lamp.id` in `asks`, `draw` and `does`. Others are `"of": ["Monday", "Sunday"]` (the first is the usual one), `"files": "image"` for own pictures, and only an `"example"` for a text. `ask` is a few words that anyone understands.
 - `sample.json` has true-looking answers, with long names, and `at`, the moment they belong to.
+- Look at it with nothing in the lists, with a lot, with very long texts, with things missing and with the app away.
 - Look at the pictures before you say that it is done. What do I see first? What would nobody miss?

@@ -13,7 +13,7 @@ type Message = { id: number, type: string, entity_ids?: string[], entity_id?: st
 type State = { s: string, a: Record<string, unknown> }
 
 /** The part of Home Assistant that we use, with a home that does not exist. */
-export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[] } = {}) => {
+export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[], areas?: { area_id: string, name: string, floor_id: string }[], places?: Record<string, string> } = {}) => {
   const states: Record<string, State> = {
     'light.lamp': { s: 'on', a: { friendly_name: 'Lamp', brightness: 128, supported_color_modes: ['brightness'] } },
     'light.other': { s: 'off', a: { friendly_name: 'Other lamp' } },
@@ -33,13 +33,29 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   /** The phones that signed in, by their secret id, and what they said. */
   const phones = new Map<string, Record<string, unknown>>()
   const events: unknown[] = []
+  /** The sensors of each phone, by its name and their unique_id, with how often they changed. */
+  const sensors = new Map<string, Record<string, any>>()
+  const hearHook = (from: string, { type, data }: Record<string, any>) => {
+    const known = sensors.get(from) ?? {}
+    const learn = (one: Record<string, any>) => { sensors.set(from, { ...sensors.get(from), [one.unique_id]: { ...known[one.unique_id], ...one, count: (known[one.unique_id]?.count ?? 0) + 1 } }) }
+    if (type === 'register_sensor') {
+      learn(data)
+      return { success: true }
+    }
+    if (type === 'update_sensor_states') return Object.fromEntries(data.map((one: Record<string, any>) => {
+      if (!known[one.unique_id]) return [one.unique_id, { success: false, error: { code: 'not_registered' } }]
+      learn(one)
+      return [one.unique_id, { success: true }]
+    }))
+    events.push({ from, type, data })
+    return {}
+  }
   const web = createServer(async (request, response) => {
     const answer = (code: number, body: object | Buffer = {}) => response.writeHead(code, { 'content-type': Buffer.isBuffer(body) ? 'image/png' : 'application/json' }).end(Buffer.isBuffer(body) ? body : JSON.stringify(body))
     const said = request.method === 'POST' ? Object(await json(request)) : null
     const hook = request.url!.match(/^\/api\/webhook\/(.+)$/)?.[1]
     if (hook) {
-      if (phones.has(hook)) events.push({ from: phones.get(hook)!.device_id, ...said })
-      return answer(200)
+      return answer(200, phones.has(hook) ? hearHook(String(phones.get(hook)!.device_id), said) : {})
     }
     if (request.headers.authorization !== `Bearer ${TOKEN}`) return answer(401)
     if (request.url === '/api/camera_proxy/camera.door') return answer(200, PHOTO)
@@ -58,17 +74,21 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   const results: Record<string, (message: Message) => unknown> = {
     get_services: () => ({
       light: { turn_on: { name: 'Turn on' }, turn_off: {} },
+      lock: { unlock: {} },
+      scene: { turn_on: {} },
       calendar: { get_events: { response: { optional: false } } },
     }),
     'history/history_during_period': ({ entity_ids }) => Object.fromEntries(entity_ids!.map((id) => [id, [{ s: 'off', lu: 1782000000 }, { s: 'on', lc: 1782000060, lu: 1782000061 }]])),
     call_service: ({ service, target, return_response: wants }) => ({ context: {}, ...(wants && service === 'get_events' && { response: Object.fromEntries((target as { entity_id: string[] }).entity_id.map((id) => [id, { events: holidays }])) }) }),
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
-    'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen' }],
+    'config/floor_registry/list': () => [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }],
+    'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' }, ...options.areas ?? []],
     'config/device_registry/list': () => [{ id: 'd1', area_id: 'kitchen' }],
     'config/entity_registry/list': () => [
       { entity_id: 'light.lamp', area_id: null, device_id: 'd1', hidden_by: null },
       { entity_id: 'light.other', area_id: null, device_id: null, hidden_by: 'user' },
       { entity_id: 'lock.front', area_id: 'kitchen', device_id: null, hidden_by: null },
+      ...Object.entries(options.places ?? {}).map(([entity_id, area_id]) => ({ entity_id, area_id, device_id: null, hidden_by: null })),
     ],
   }
   const first: Record<string, (message: Message) => object> = {
@@ -105,6 +125,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     phones,
+    sensors,
     events,
     /** Sends to a phone like an automation does. False when it does not listen. */
     notify: (device: string, content: object) => {

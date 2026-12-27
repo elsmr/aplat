@@ -4,9 +4,11 @@
 #[allow(dead_code)]
 mod panel;
 
-use it8951::{
-    Gray, Push, Pushes, REFRESHED, plain, plain_or_refresh, quick_step, refresh, step, still,
-};
+#[path = "../../firmware/src/care.rs"]
+mod care;
+
+use care::{Care, refresh, rule};
+use it8951::{Gray, Push, Pushes, plain, quick_step, step, still};
 use panel::PANEL;
 
 const LONGEST: usize = 256;
@@ -64,27 +66,6 @@ fn steps_are_balanced_on_every_detour() {
 }
 
 #[test]
-fn one_table_does_what_the_two_do() {
-    let [black, white] = REFRESHED;
-    let known = [Gray::BLACK, black, white, Gray::WHITE];
-    for pushes in all_pushes() {
-        let both = plain_or_refresh(pushes);
-        assert!(is_balanced(both), "{pushes:?}");
-        for (i, old) in known.into_iter().enumerate() {
-            for scan in 0..LONGEST {
-                let old_color = if i < 2 { Gray::BLACK } else { Gray::WHITE };
-                let is =
-                    |new, rule: Push| assert_eq!(both(old, new, scan), rule, "{old:?} {new:?}");
-                is(Gray::BLACK, plain(pushes)(old_color, Gray::BLACK, scan));
-                is(Gray::WHITE, plain(pushes)(old_color, Gray::WHITE, scan));
-                is(black, refresh(pushes)(old_color, Gray::BLACK, scan));
-                is(white, refresh(pushes)(old_color, Gray::WHITE, scan));
-            }
-        }
-    }
-}
-
-#[test]
 fn every_change_gets_all_its_pushes_before_the_engine_stops() {
     for pushes in all_pushes() {
         let full = i32::from(pushes.full);
@@ -97,6 +78,38 @@ fn every_change_gets_all_its_pushes_before_the_engine_stops() {
             })
         }));
     }
+}
+
+#[test]
+fn every_care_is_balanced_and_done_in_time() {
+    for pushes in all_pushes() {
+        let full = i32::from(pushes.full);
+        for (from, to) in Care::ALL.iter().flat_map(|a| Care::ALL.map(|b| (*a, b))) {
+            let (old, new) = (from.levels(), to.levels());
+            for (i, j, expected) in [(0, 0, 0), (0, 1, full), (1, 0, -full), (1, 1, 0)] {
+                let pair = (old[i], new[j]);
+                assert_eq!(
+                    net(rule(pushes), pair),
+                    expected,
+                    "{from:?} {to:?} {pushes:?}"
+                );
+                assert!(
+                    (to.length(pushes).into()..LONGEST)
+                        .all(|scan| rule(pushes)(pair.0, pair.1, scan) == Push::Nothing)
+                );
+            }
+        }
+    }
+}
+
+/// That mode pushes 96 times at 22 °C.
+#[test]
+fn no_care_pushes_more_often_than_the_clearing_mode_of_the_chip() {
+    let pushes = PANEL.pushes(None, None);
+    assert!(pairs().all(|(old, new)| {
+        let is_push = |&scan: &usize| rule(pushes)(old, new, scan) != Push::Nothing;
+        (0..LONGEST).filter(is_push).count() <= 96
+    }));
 }
 
 fn full(celsius: Option<f32>, in_use: Option<Pushes>) -> u8 {

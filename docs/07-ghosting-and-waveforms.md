@@ -24,7 +24,7 @@ Bands 16 to 21 have shorter DU, down to 11 pushes, because warm ink moves faster
 
 ### Following the temperature
 
-The live page has its own two tables, plain and refresh, for the temperature of the room (`firmware/src/panel.rs`). The number of pushes is that of DU in the chip's flash:
+The live page has its own table for the temperature of the room (`firmware/src/panel.rs`). The number of pushes is that of DU in the chip's flash:
 
 | From °C | 0 | 3 | 6 | 9 | 12 | 15 | 18 | 21 | 24 | 27 | 30 | 33 | 38 | 43 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -84,6 +84,35 @@ Sending at 20 MHz had no errors in 1.4 MB. Answers must be read at 10 MHz or slo
 | 10 and 10, every other pixel 10 scans later | darker, and it flashes |
 
 The video now uses the short pulse as soon as the picture is still. On the last frame itself, the long pulse made no visible difference.
+
+## White that gets grey
+
+After a day of use the page was grey and its margin, which is never pushed, still white. On 27 December `firmware/src/bin/traces.rs` did many changes in six minutes on twelve patches, at 21.5 °C. All ended white, next to paper that nobody touched. One person looked once, some minutes later, without knowing what each patch was.
+
+| Treatment of small numbers that change | Times | Looks |
+|---|---|---|
+| None | 0 | like the paper |
+| **Only what changes** | **600** | **like the paper** |
+| Refresh, 8 pushes away and 8 back, after each change | 50 | like the paper |
+| | 200 | slightly dark box |
+| | 600 | dark box, darker numbers |
+| The same, then a flash | 200 | like the paper |
+| | 600 | slightly dark box |
+| The same with 3.5 s between changes | 50 | not mentioned |
+| All the way and back, after each change | 200 | slightly light box |
+| 1 away and 1 back, twice, after each change | 600 | by far the darkest, light numbers |
+| 8 away and 8 back, only for what became white | 400 | dark numbers |
+| 1 away and 1 back, twice, only for what became white | 600 | light numbers |
+
+- **Our refresh made the grey.** It gets worse with each time, and it ran after every change of the clock. The rule now: every change moves only what changes, also a page turn. Seen on the wall on 27 December: with a refresh the old page stayed visible, inverted, and without one the ghosting was gone. The flash at night stays.
+- **Going away for less is worse.** So the reason is not only that 8 pushes back are too few for white. E Ink saw it too: small balanced pushes on white cost more than 3 L* after 24 updates at 45 °C ([US 2016/0133196](https://patents.google.com/patent/US20160133196A1/en)).
+- **One flash is not always enough** after very many refreshes.
+- **Also the chip does it all the way or not at all.** For white that stays white DU does nothing, and GC16 goes all the way to black and back. There is no mode like GL16 in this chip.
+
+Not known:
+
+- What the empty battery added on 26 December. The supply chip of the panel, TPS651851, is made for 3.0 V or more and typically cuts off at 2.9 V ([TI](https://www.ti.com/lit/ds/symlink/tps65185.pdf)). The battery went down to 2.33 V.
+- Why all the paper looked a bit more grainy after the test. The patch that was never pushed looked like the paper, so it is not the treatments. The flash at the start, six minutes of scanning with a common voltage that may not fit this glass, and the supply are all possible.
 
 ## Tricks under test
 

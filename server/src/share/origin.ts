@@ -1,0 +1,59 @@
+import { readFile, readdir } from 'node:fs/promises'
+import { extname } from 'node:path'
+import type { Changes } from '../dashboards/dashboard.ts'
+import type { Store } from '../dashboards/store.ts'
+import type { Grants } from './grants.ts'
+import { isText } from './package.ts'
+
+/** The files of a dashboard, or only those that change. */
+type Some = Changes
+
+/** Shorter lines are the same in many pages. */
+const LINE = 20
+/** Letters in lines that are the same. Less can be chance. */
+const MANY = 200
+const WHOLE_FILE = 64
+
+const isCompared = (path: string) => extname(path).toLowerCase() !== '.json'
+const linesIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) => (bytes && isCompared(path) && isText(path) ? bytes.toString().split('\n').map((line) => line.trim()).filter((line) => line.length >= LINE) : [])))
+const contentsIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) => (bytes && isCompared(path) && bytes.length >= WHOLE_FILE ? [bytes.toString('base64')] : [])))
+
+/** Everything of the kit. Pages that are made of it look alike, whoever made them. */
+const readKit = async (): Promise<Some> => {
+  const kit = new URL('../../../kit/', import.meta.url)
+  const all = (await readdir(kit, { recursive: true, withFileTypes: true })).filter((one) => one.isFile()).map((one) => `${one.parentPath}/${one.name}`)
+  return new Map(await Promise.all(all.map(async (path) => [path, await readFile(path)] as const)))
+}
+
+/** Whether the changes bring in text or files of a dashboard from others. What was there before, and what is of the kit, does not count. */
+const isTakenFrom = (theirs: Some, changes: Some, before: Some, kit: Some): boolean => {
+  const [lines, contents] = [linesIn, contentsIn].map((of) => {
+    const [known, other] = [new Set([...of(before), ...of(kit)]), of(theirs)]
+    return [...of(changes)].filter((one) => other.has(one) && !known.has(one))
+  })
+  return contents.length > 0 || lines.reduce((sum, line) => sum + line.length, 0) >= MANY
+}
+
+/**
+ * The same store, but a page that takes over text or files from one of others gets the mark of that one before it is saved, and
+ * nothing in apps until the person says yes. The versions before stay ours.
+ */
+export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'give'>, strangers: () => readonly Some[]): Store => {
+  const kit = readKit()
+  kit.catch(() => {})
+  const isTaken = async (name: string, changes: Changes) => {
+    const others = (await store.list()).map(({ id }) => id).filter((id) => id !== name && grants.isFromOthers(id))
+    const theirs = [...strangers(), ...await Promise.all(others.map(async (id) => (await store.open(id)).files))]
+    if (!theirs.length) return false
+    const before = await store.open(name).then(({ files }) => files, () => new Map())
+    const known = await kit
+    return theirs.some((one) => isTakenFrom(one, changes, before, known))
+  }
+  return {
+    ...store,
+    save: async (name, base, changes, why) => {
+      if (!grants.isFromOthers(name) && await isTaken(name, changes)) await grants.give(name, {}, {}, [...(typeof base === 'string' ? [base] : []), ...store.keptOf(name)])
+      return store.save(name, base, changes, why)
+    },
+  }
+}

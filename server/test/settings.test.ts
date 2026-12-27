@@ -10,7 +10,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, home: false, deepClean: true, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)
@@ -30,6 +30,21 @@ test('a screen may be another model', () => {
   }
 })
 
+test('a screen has a click and a correction of its thermometer, which can change without the rest', () => {
+  const [{ click, tooWarm }] = readSettings(text([{ ...good, click: 3, tooWarm: 1.5 }])).screens
+  assert.deepEqual([click, tooWarm], [3, 1.5])
+  for (const wrong of [{ click: 7 }, { click: -1 }, { click: '3' }, { tooWarm: '1' }, { tooWarm: 11 }]) assert.throws(() => readSettings(text([{ ...good, ...wrong }])), new RegExp(`"${Object.keys(wrong)[0]}" of screen "kitchen"`))
+  assert.throws(() => readSettings(text([{ ...good, model: 'trmnl', click: 1 }])), /no buzzer/)
+  const changed = changeScreen(text([good]), 'kitchen', { click: 2, tooWarm: 1 })
+  assert.deepEqual(JSON.parse(changed).screens, [{ ...good, click: 2, tooWarm: 1 }])
+  assert.deepEqual(JSON.parse(changeScreen(changed, 'kitchen', { click: null })).screens, [{ ...good, tooWarm: 1 }])
+})
+
+test('nobody hears what the screens measure until the settings say so', () => {
+  assert.deepEqual([readSettings(text([])).sensors, readSettings(text([], { sensors: ['house'] })).sensors], [[], ['house']])
+  assert.throws(() => readSettings(text([], { sensors: 'house' })), /"sensors"/)
+})
+
 test('a screen that fetches a picture says how often, how it hangs and which device it is', () => {
   const small = { ...good, model: 'trmnl' }
   const [{ every, turn, mac, panel }] = readSettings(text([{ ...small, every: 30, turn: 90, mac: '94:a9:90:00:00:01' }])).screens
@@ -46,7 +61,7 @@ test('a screen that fetches a picture says how often, how it hangs and which dev
 
 test('any screen can hang upright, one with touch can go without, and one that we do not know says its size', () => {
   const [screen] = readSettings(text([{ ...good, turn: 90, touch: false }])).screens
-  assert.deepEqual([screen.turn, screen.panel], [90, { ...panels['reterminal-e1003'], width: 1404, height: 1872, touch: 'none' }])
+  assert.deepEqual([screen.turn, screen.panel], [90, { ...panels['reterminal-e1003'], width: 1400, height: 1872, touch: 'none' }])
   const size = { width: 825, height: 1200, inches: 9.7, shades: 4 }
   const [other] = readSettings(text([{ ...good, model: 'other', size }])).screens
   assert.deepEqual([other.panel.width, other.panel.height, other.panel.dpi, other.panel.shades, other.panel.listens], [824, 1200, 150, 4, 'sometimes'])
@@ -75,6 +90,31 @@ test('a screen shows a dashboard or a url, and only what was asked is changed in
   assert.throws(() => changeScreen(before, 'nobody', { name: 'x' }), /no screen "nobody"/)
   for (const wrong of [{ '../x': {} }, { clock: { lamp: { thing: 'other' } } }, { clock: { lamp: 'counter' } }, { clock: { lamp: { thing: 'counter', can: 'dim' } } }]) assert.throws(() => readSettings(text([], { connections, things, dashboards: wrong })), /dashboard/)
   for (const dashboard of ['../x', 'Clock', '', 'xn--a', null]) assert.throws(() => readSettings(text([{ ...good, dashboard }])), /name of a folder/)
+})
+
+test('a screen has a list of dashboards, and one alone is the same as a list of one', () => {
+  const small = { ...good, url: undefined }
+  const roundOf = (screen: object) => (({ dashboard, dashboards, turns }) => ({ dashboard, dashboards, turns }))(readSettings(text([screen])).screens[0])
+  assert.deepEqual(roundOf({ ...small, dashboard: 'home' }), { dashboard: 'home', dashboards: ['home'], turns: null })
+  assert.deepEqual(roundOf({ ...small, dashboards: ['home', 'week'], turns: { every: 10 } }), { dashboard: 'home', dashboards: ['home', 'week'], turns: { every: 10 } })
+  assert.equal(roundOf({ ...small, dashboard: 'week', dashboards: ['home', 'week'] }).dashboard, 'week')
+  for (const wrong of [{ dashboards: 'home' }, { dashboards: ['home', 'home'] }, { dashboards: ['Home'] }, { dashboard: 'x', dashboards: ['home'] }, ...[{ every: 0 }, { every: 5, from: { home: '20:00' } }, { from: {} }, { from: { week: '20:00' } }, { from: { home: '24:00' } }, 'x'].map((turns) => ({ dashboards: ['home'], turns }))]) {
+    assert.throws(() => roundOf({ ...small, ...wrong }), /of screen "kitchen" must/)
+  }
+})
+
+test('a dashboard is added, taken off and moved', () => {
+  const change = (before: string, round: object) => changeScreen(before, 'kitchen', round)
+  const roundOf = (one: string) => (({ dashboard, dashboards, turns }) => [dashboard, dashboards, turns])(JSON.parse(one).screens[0])
+  const two = change(change(text([good]), { dashboard: 'home' }), { dashboard: 'week' })
+  assert.deepEqual(roundOf(two), ['week', ['home', 'week'], undefined])
+  const three = change(two, { dashboards: ['cook', 'week', 'home'], turns: { from: { cook: '17:00', home: '20:00' } } })
+  assert.deepEqual(roundOf(three), ['week', ['cook', 'week', 'home'], { from: { cook: '17:00', home: '20:00' } }])
+  assert.deepEqual(roundOf(change(three, { dashboards: ['home', 'cook'] })), ['home', ['home', 'cook'], { from: { cook: '17:00', home: '20:00' } }])
+  assert.deepEqual(roundOf(change(three, { dashboards: ['week', 'home'] })), ['week', ['week', 'home'], { from: { home: '20:00' } }])
+  assert.deepEqual(roundOf(change(three, { dashboards: ['week'] })), ['week', undefined, undefined])
+  assert.deepEqual(roundOf(change(three, { turns: null })), ['week', ['cook', 'week', 'home'], undefined])
+  for (const none of [{ dashboard: null }, { dashboards: [] }]) assert.deepEqual(JSON.parse(change(three, none)).screens[0], good)
 })
 
 test('things that go away also leave the dashboards, and all else in the file stays', () => {

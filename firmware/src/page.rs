@@ -1,6 +1,6 @@
 use embassy_time::{Duration, Instant};
 use esp_hal::time::Rate;
-use it8951::{Area, Engine, Pushes, plain, refresh};
+use it8951::{Area, Engine, Pushes, plain};
 use log::{error, info};
 use protocol::{Look, MAX_BITS, Notice};
 
@@ -12,8 +12,8 @@ use crate::{
 };
 
 const ENGINES: usize = Engine::COUNT as usize;
+/// Our own, for the temperature of the room.
 const PLAIN: Table = Table::Own(0);
-const REFRESH: Table = Table::Own(1);
 const LOOK_AGAIN: Duration = Duration::from_millis(2);
 /// Much longer than an engine needs; then the device restarts, to take the voltage off the panel.
 const PATIENCE: Duration = Duration::from_secs(2);
@@ -38,7 +38,8 @@ pub struct Frame {
     pub order: Order,
     /// With x and width in multiples of 16. `take` refuses one that is not `is_aligned`.
     pub area: Area,
-    pub ticket: Ticket,
+    /// Missing if nobody has to know when it is done.
+    pub ticket: Option<Ticket>,
     /// Rows of eight pixels per byte, the left one in the high bit, 1 for white.
     pub bits: [u8; MAX_BITS],
 }
@@ -52,10 +53,7 @@ impl Frame {
             width: 0,
             height: 0,
         },
-        ticket: Ticket {
-            connection: 0,
-            number: 0,
-        },
+        ticket: None,
         bits: [0; MAX_BITS],
     };
 }
@@ -82,7 +80,6 @@ enum Layer {
 struct Change {
     area: Area,
     ticket: Option<Ticket>,
-    table: Table,
     next: &'static [Layer],
     since: Instant,
 }
@@ -91,7 +88,6 @@ struct Change {
 pub struct Page {
     display: Display,
     changes: [Option<Change>; ENGINES],
-    table: Table,
     pushes: Pushes,
     /// Those for the temperature now, which take over when nothing changes.
     wanted: Pushes,
@@ -108,12 +104,11 @@ impl Page {
         let pushes = PANEL.pushes(celsius, None);
         info!("{celsius:?} C: {pushes:?}");
         let mut display = Display::start_at(board, PANEL.told(celsius))?;
-        store_tables(&mut display, pushes, PLAIN)?;
+        store_table(&mut display, pushes)?;
         display.screen.use_one_bit_images(true)?;
         let mut page = Self {
             display,
             changes: [None; ENGINES],
-            table: PLAIN,
             pushes,
             wanted: pushes,
             has_voltage: true,
@@ -134,7 +129,7 @@ impl Page {
         Ok(page)
     }
 
-    /// Returns whether something of the server was shown.
+    /// Returns whether a page was shown.
     pub fn has_picture(&self) -> bool {
         self.has_picture
     }
@@ -179,7 +174,12 @@ impl Page {
         }
         self.has_voltage = true;
         self.display.screen.hold_panel_power(true)?;
-        store_tables(&mut self.display, self.pushes, self.table)
+        store_table(&mut self.display, self.pushes)
+    }
+
+    /// Takes the voltage off the panel for good.
+    pub fn stop(self) -> Result<()> {
+        self.display.stop()
     }
 
     /// Adapts how often pixels are pushed, as soon as nothing changes.
@@ -206,29 +206,26 @@ impl Page {
             let words = mirrored_bits(&frame.bits[..bytes], area.width);
             self.load(Layer::Picture, area, words)?;
         }
-        let (table, next): (_, &[Layer]) = match frame.order {
-            Order::Change | Order::Show(Look::Plain) => (PLAIN, &[Layer::Picture]),
-            Order::Show(Look::Refresh) => (REFRESH, &[Layer::Picture]),
-            Order::Show(Look::Flash) => (PLAIN, &[Layer::Black, Layer::White, Layer::Picture]),
-            Order::Wait | Order::ReadBack => (self.table, &[]),
+        let next: &[Layer] = match frame.order {
+            Order::Change | Order::Show(Look::Plain) => &[Layer::Picture],
+            Order::Show(Look::Flash) => &[Layer::Black, Layer::White, Layer::Picture],
+            Order::Wait | Order::ReadBack => &[],
         };
         self.has_picture |= !next.is_empty();
-        self.add(area, Some(frame.ticket), table, next)
+        self.add(area, frame.ticket, next)
     }
 
     /// Shows a picture of the screen itself, or the page again.
     ///
     /// Does nothing for now if its area is still changing.
     pub fn tell(&mut self, notice: Option<Notice>) -> Result<()> {
-        let Some(area) = notice.or(self.notice).map(notice::area) else {
-            return Ok(());
-        };
+        let area = notice::TEXT;
         if notice == self.notice || !self.has_room(area) {
             return Ok(());
         }
         self.notice = notice;
         let Some(notice) = notice else {
-            return self.add(area, None, PLAIN, &[Layer::Picture]);
+            return self.add(area, None, &[Layer::Picture]);
         };
         let mut room = [0; notice::MAX_PART];
         notice::parts(notice).try_for_each(|picture| {
@@ -236,7 +233,7 @@ impl Page {
             let words = mirrored_bits(bits, picture.area.width);
             self.load(Layer::Notice, picture.area, words)
         })?;
-        self.add(area, None, PLAIN, &[Layer::Notice])
+        self.add(area, None, &[Layer::Notice])
     }
 
     /// Lets every engine that is ready go on.
@@ -247,7 +244,6 @@ impl Page {
             true => self.display.screen.busy_engines()?,
             false => 0,
         };
-        let mut is_resting = busy == 0;
         let mut finished = [None; ENGINES];
         for ((slot, engine), finished) in self
             .changes
@@ -265,14 +261,6 @@ impl Page {
                 *slot = None;
                 continue;
             };
-            if change.table != self.table {
-                if !is_resting {
-                    continue;
-                }
-                self.display.follow(change.table)?;
-                self.table = change.table;
-            }
-            is_resting = false;
             self.display.screen.start_engine(
                 engine,
                 address(&self.display, layer),
@@ -289,7 +277,7 @@ impl Page {
         if self.pushes != self.wanted && !self.is_changing() {
             self.pushes = self.wanted;
             if self.has_voltage {
-                store_tables(&mut self.display, self.pushes, self.table)?;
+                store_table(&mut self.display, self.pushes)?;
             }
         }
         if self.has_voltage && !self.is_changing() && self.last_change.elapsed() >= REST_AFTER {
@@ -323,13 +311,7 @@ impl Page {
         Ok((bytes, usize::from(row.width / 8)))
     }
 
-    fn add(
-        &mut self,
-        area: Area,
-        ticket: Option<Ticket>,
-        table: Table,
-        next: &'static [Layer],
-    ) -> Result<()> {
+    fn add(&mut self, area: Area, ticket: Option<Ticket>, next: &'static [Layer]) -> Result<()> {
         if !next.is_empty() {
             self.wake()?;
         }
@@ -337,7 +319,6 @@ impl Page {
             *free = Some(Change {
                 area,
                 ticket,
-                table,
                 next,
                 since: Instant::now(),
             });
@@ -369,15 +350,12 @@ fn load_clock(width: u16, is_changing: bool) -> Rate {
     fastest.min(Rate::from_khz(u32::from(width) * 312))
 }
 
-/// Stores our waveforms, also after a rest, because the chip may drop them with the voltage.
-///
-/// * `table` - to follow from now on
-fn store_tables(display: &mut Display, pushes: Pushes, table: Table) -> Result<()> {
+/// Stores our waveform, also after a rest, because the chip may drop it with the voltage.
+fn store_table(display: &mut Display, pushes: Pushes) -> Result<()> {
     let scans = PANEL.length(pushes).into();
-    let is_stored = display.store(PLAIN, scans, plain(pushes))?
-        && display.store(REFRESH, scans, refresh(pushes))?;
+    let is_stored = display.store(PLAIN, scans, plain(pushes))?;
     assert!(is_stored, "the chip lost the waveform");
-    display.follow(table)
+    display.follow(PLAIN)
 }
 
 fn address(display: &Display, layer: Layer) -> u32 {

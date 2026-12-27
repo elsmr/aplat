@@ -14,6 +14,8 @@
   --gap: calc(5 * var(--mm));
   --round: calc(3 * var(--mm));
   --touch: calc(14 * var(--mm));
+  /* What someone else wrote can be long. After so many lines a text ends with …. */
+  --lines: 3;
 }
 
 *, ::before, ::after { margin: 0; padding: 0; box-sizing: border-box }
@@ -31,9 +33,10 @@ b, h2, strong { font-weight: 650 }
 h1 { font-size: 2em; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; margin-left: -.03em }
 h2 { font-size: 1em; padding-bottom: .4em; border-bottom: var(--line) solid }
 [data-shape=low] h1, [data-shape=tall] h1 { font-size: 1.75em }
-/* What someone else wrote can be long. */
-h1, .notice strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere }
-h1 { padding-bottom: .1em; margin-bottom: -.1em; max-height: 2.26em }
+h1, h2, p, b, strong, small, .text { overflow-wrap: anywhere }
+h1, h2, .row, .timeline, .days p, .notice, .picture { --lines: 2 }
+/* What the page is about, and at the right one short thing about it. */
+main > header { display: flex; justify-content: space-between; align-items: baseline; gap: 1em } main > header > p { flex: none } main > header > .icon { align-self: center }
 
 .icon { width: 1.25em; height: 1.25em; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
 .black { background: #000; color: #fff; border-radius: var(--round); padding: calc(5 * var(--mm)) calc(6 * var(--mm)) }
@@ -48,21 +51,24 @@ h1 { padding-bottom: .1em; margin-bottom: -.1em; max-height: 2.26em }
 
 .list, .timeline { display: flex; flex-direction: column } .list ul, .timeline ol { flex: 0 1 auto; min-height: 0; overflow: hidden }
 .row { display: flex; align-items: center; gap: .55em; width: 100%; padding: .32em 0 } .row > span { flex: 1; min-width: 0 } .row small, .timeline small { display: block; line-height: 1.25 }
-.row > span, .timeline li > span { overflow: hidden; overflow-wrap: anywhere }
+.text { display: block } .row > b { --lines: 1; flex: 0 1 auto; max-width: 45%; text-align: right } .row small, .timeline small { --lines: 1 } .row > .icon, .notice > .icon { flex: none }
 .tick { flex: none; width: 1.1em; height: 1.1em; border: var(--line) solid; border-radius: .26em; display: grid; place-items: center } .tick .icon { width: .9em; height: .9em; stroke-width: 3 }
 .done { text-decoration: line-through; text-decoration-thickness: var(--line) }
-.list .more, .days .more { font-weight: 650; padding: .32em 0 }
+.list .more, .days .more { font-weight: 650; padding: .32em 0 } .more:has(button) { padding-block: 0 }
 
 .timeline li { display: grid; grid-template-columns: 2.7em auto minmax(0, 1fr); gap: 0 .6em; padding-bottom: .62em; position: relative } .timeline li:last-child { padding-bottom: 0 }
-.timeline time { font-weight: 650 } .timeline i { width: .62em; height: .62em; margin-top: .31em; border: var(--line) solid; border-radius: 50%; background: #fff; position: relative; z-index: 1 } .timeline .past i { background: #000 }
+.timeline time { font-weight: 650; white-space: nowrap } .timeline time.small { line-height: 1.63 } .timeline i { width: .62em; height: .62em; margin-top: .31em; border: var(--line) solid; border-radius: 50%; background: #fff; position: relative; z-index: 1 } .timeline .past i { background: #000 }
 .timeline li:not(:last-child)::after { content: ''; position: absolute; left: calc(2.7em + .6em + .31em - var(--line) / 2); top: .6em; bottom: -.4em; width: var(--line); background: #000 }
-.timeline .more { display: block; padding-left: 4.52em; font-weight: 650 }
+.timeline .more { display: block; padding-left: 4.52em; font-weight: 650 } .timeline .more button { min-height: calc(12.5 * var(--mm)) }
 
-.days { display: flex; flex-direction: column; min-height: 0; font-size: .82em; line-height: 1.2 } .days b { font-weight: 650 }
-.table { flex: 1; min-height: 0; font-size: .93em; display: grid; grid-template: auto repeat(var(--rows), minmax(0, 1fr)) / calc(17 * var(--mm)) repeat(var(--days), minmax(0, 1fr)) } .table > * { border-top: var(--line) solid; padding: .5em .3em .4em .4em; min-width: 0; min-height: 0 } .table > b:not(.day) { padding-left: 0 }
-.table ul { overflow: hidden; overflow-wrap: anywhere } .table li + li { margin-top: .4em } .table small { display: block; font-size: 1em } .table .day, .table > :first-child { border: 0 } .table .day.today { border-radius: .4em .4em 0 0 }
+.days { display: flex; flex-direction: column; min-height: 0; font-size: .82em; line-height: 1.2 } .days b { font-weight: 650 } .day { white-space: nowrap }
+.table { flex: 1; min-height: 0; font-size: .93em; display: grid; grid-template: auto repeat(var(--rows), minmax(0, 1fr)) / calc(17 * var(--mm)) repeat(var(--days), minmax(0, 1fr)) } .table > * { border-top: var(--line) solid; padding: .5em .3em .1em .4em; min-width: 0; min-height: 0 } .table > b:not(.day) { padding-left: 0 }
+.table ul { overflow: hidden } .table li + li { margin-top: .4em } .table .more { padding: 0 } .table small { display: block; font-size: 1em } .table .day, .table > :first-child { border: 0 } .table .day.today { border-radius: .4em .4em 0 0 }
 .day.today { background: #000; color: #fff } .table ul.today { border-inline: var(--line) solid } .table .last.today { border-bottom: var(--line) solid }
 .days ol { flex: 0 1 auto; min-height: 0; overflow: hidden } .days ol li { display: grid; grid-template-columns: 3.9em minmax(0, 1fr); align-items: start; gap: .6em; border-top: var(--line) solid; padding: .4em 0 .5em } .days ol .day { justify-self: start; white-space: nowrap } .days ol .today { border-radius: .3em; padding: 0 .3em; margin-left: -.05em } .days ol .more { display: block }
+
+.month { container-type: size; min-width: 0; min-height: 0; height: 100% } .month > div { height: 100%; max-height: calc(100cqw / var(--columns) * var(--rows)); display: grid; grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--columns), minmax(0, 1fr)); place-items: center; font-size: min(calc(100cqh / var(--rows) * .66), calc(100cqw / var(--columns) * .56), 2.4em); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap }
+.month .today { background: #000; color: #fff; border-radius: .3em; min-width: 1.9em; padding: .2em .3em .22em; text-align: center } .month i { font-style: normal; font-size: .72em; justify-self: stretch; align-self: stretch; display: grid; place-content: center; margin-right: .4em; border-right: var(--line) solid }
 
 .chart { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; height: 100% } .chart .old { margin: 0 }
 .keys { display: flex; flex-wrap: wrap; gap: 0 1.4em; font-size: .82em; margin-bottom: .5em } .keys span { display: flex; align-items: center; gap: .45em } .keys i { width: 1.1em; height: .8em } .keys .area { background: #000 } .keys .line { height: calc(1.6 * var(--line)); background: #000 } .keys .bar { border: var(--line) solid }
@@ -72,9 +78,9 @@ h1 { padding-bottom: .1em; margin-bottom: -.1em; max-height: 2.26em }
 .hours { position: relative; height: 1.3em; font-size: .82em; margin-top: .3em } .hours span { position: absolute; transform: translateX(-50%) } .hours span:first-child { transform: none } .hours span:last-child { transform: translateX(-100%) }
 
 .picture { position: relative; min-height: 0; height: 100% } .picture .old { position: absolute; inset: calc(2 * var(--mm)) auto auto calc(2 * var(--mm)); margin: 0; background: #fff; border-radius: var(--round); padding: .3em .6em } .picture .lost { padding: var(--edge) } .picture figure { position: relative; width: 100%; height: 100%; overflow: hidden } .picture canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated }
-.picture .gone { border: var(--line) solid; display: grid; place-items: center; text-align: center; padding: .5em } .picture .gone::after { content: attr(data-alt) } .picture .gone canvas { display: none }
+.picture .gone { border: var(--line) solid; display: grid; place-items: center; text-align: center; padding: .5em } .picture .gone canvas { display: none } .picture figure > p { position: absolute; inset: auto .5em; visibility: hidden } .picture .gone > p { visibility: visible }
 
-.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1em } .notice > .icon { width: 2.6em; height: 2.6em } .notice > div { flex: 1; min-width: 0 } .notice strong { font-size: 1.6em; line-height: 1.12; letter-spacing: -.025em; padding-bottom: .06em; max-height: 2.3em }
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1em } .notice > .icon { width: 2.6em; height: 2.6em } .notice > div { flex: 1; min-width: 0 } .notice strong { font-size: 1.6em; line-height: 1.12; letter-spacing: -.025em; }
 .notice.quiet { gap: 0 .6em } .notice.quiet > div { display: flex; flex-wrap: wrap; gap: 0 .4em } .notice.quiet > .icon { width: 1.5em; height: 1.5em } .notice.quiet strong { font-size: 1em; letter-spacing: -.012em; line-height: 1.24 }
 .notice > .old { width: 100% }
 

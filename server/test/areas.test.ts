@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import * as areas from '../src/areas.ts'
-import { MOST, clean, countDifferent, deepClean, finish, isDeepCleanDue, isStill, overlap, plan, resume } from '../src/areas.ts'
+import { MOST, countDifferent, deepClean, finish, isDeepCleanDue, isStill, overlap, plan, resume } from '../src/areas.ts'
 import type { Area, Ink, Picture, Sending, Showing } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import type { Panel } from '../src/panels/panel.ts'
@@ -50,7 +50,7 @@ test('a new screen gets the whole page unseen, at most 8 strips at a time, then 
   assert.ok(isStill(finishAll(third.ink)))
 })
 
-test('a large change waits until the ink stands still, then is shown at once with a refresh', () => {
+test('a large change waits until the ink stands still, then is shown at once', () => {
   const [small, large] = [{ x: 0, y: 0, width: 16, height: 16 }, { x: 144, y: 160, width: 800, height: 900 }]
   const { ink } = plan(inkOf(blank()), fill(blank(), small))
   const page = fill(blank(), large)
@@ -59,13 +59,13 @@ test('a large change waits until the ink stands still, then is shown at once wit
   assert.ok(loading.send.every((one) => one.kind === 'area' && one.waits))
   const moved = fill(page, { x: 1584, y: 0, width: 32, height: 16 })
   const showing = plan(finishAll(loading.ink), moved)
-  assert.deepEqual(showing.send.map((one) => one.kind === 'show' && one.look), ['refresh'])
+  assert.deepEqual(showing.send.map((one) => one.kind === 'show' && one.look), ['plain'])
   assert.deepEqual(plan(showing.ink, moved).send, [])
   assert.equal(countDifferent(finishAll(showing.ink).standing, page), 0)
   assert.deepEqual(plan(finishAll(showing.ink), moved).send.map(place), [{ x: 1584, y: 0, width: 32, height: 16 }])
 })
 
-test('many small changes are shown at once too, but without a refresh', () => {
+test('many small changes are shown at once too', () => {
   const page = Array.from({ length: 9 }, (_, i) => ({ x: i * 208, y: i * 160, width: 16, height: 16 })).reduce((all, area) => fill(all, area), blank())
   const loading = plan(inkOf(blank()), page)
   assert.equal(loading.send.length, 8)
@@ -152,7 +152,7 @@ const obey = (screen: ReturnType<typeof newScreen>, one: Sending | Showing) => {
 
 const models: Record<string, (roll: Roll) => Panel> = { 'the reTerminal E1003': () => PANEL, 'a TRMNL': () => panels.trmnl, 'any other panel': randomPanel }
 for (const [name, panelFor] of Object.entries(models)) test(`with random changes, random done and dropouts nothing under way overlaps and the ink ends at the page, on ${name}`, () => {
-  const seen = { flash: 0, refresh: 0, plain: 0, dropouts: 0 }
+  const seen = { flash: 0, plain: 0, dropouts: 0 }
   for (let seed = 1; seed <= 60; seed++) {
     const roll = dice(seed)
     const panel = panelFor(roll)
@@ -169,7 +169,7 @@ for (const [name, panelFor] of Object.entries(models)) test(`with random changes
         assert.ok(one.y % rows.step === 0 && ((one.y + one.height) % rows.step === 0 || one.y + one.height === height))
         assert.ok(one.width >= columns.step && one.height > 0 && one.x + one.width <= width && one.y + one.height <= height)
         if (one.kind === 'show') {
-          assert.ok(underWay.every((other) => other.kind === 'show' && other.look === 'refresh'), 'a show is alone, or cleans beside others')
+          assert.equal(underWay.length, 0, 'a show is alone')
           seen[one.look]++
           if (one.look === 'flash') flashes++
         } else {
@@ -199,7 +199,6 @@ for (const [name, panelFor] of Object.entries(models)) test(`with random changes
       page = fill(page, roll(3) ? randomArea(panel, roll, 48, 40) : randomArea(panel, roll), [0, 255, 0xa5][roll(3)], panel)
       step()
       if (roll(3) && underWay.length) done()
-      if (roll(6) === 0) step(clean(ink))
       if (roll(15) === 0) dropOut()
     }
     while (underWay.length) done()
@@ -226,10 +225,9 @@ test('the firmware on the wall gets the same bytes as ever for the same pictures
     if (i % 3 === 0) page = fill(page, { x, y, width: (1 + roll(Math.min(most, WIDTH - x) / 16)) * 16, height: 1 + roll(Math.min(most, HEIGHT - y)) }, [0, 255, 0xa5][roll(3)])
     send(plan(ink, page, roll(2) === 0))
     if (roll(3) && ink.underWay.length) ink = finish(ink, ink.underWay[roll(ink.underWay.length)].number)
-    if (roll(6) === 0) send(clean(ink))
     if (roll(60) === 0) ink = resume(ink)
   }
-  assert.equal(hash.digest('hex'), '9ca0f64cccd7a21a1dfe3aaf6619e41e6f0adb2d1d4b81215f0c2a745d2b066d')
+  assert.equal(hash.digest('hex'), 'f2fefd8b6598aba0fd25639b88341c6d5f9201f7dea9cdd173a43191e8a13b45')
 })
 
 test('a change that touches an area under way waits as a whole, unless a finger drags', () => {
@@ -239,18 +237,6 @@ test('a change that touches an area under way waits as a whole, unless a finger 
   assert.deepEqual(plan(ink, page).send, [])
   assert.deepEqual(plan(ink, page, true).send.map(place), [{ x: 720, y: 1088, width: 256, height: 208 }])
   assert.deepEqual(plan(finishAll(ink), page).send.map(place), [second])
-})
-
-test('what changed without a refresh gets one later, once', () => {
-  const area = { x: 304, y: 160, width: 64, height: 32 }
-  const page = fill(blank(), area)
-  const { ink } = plan(inkOf(blank()), page)
-  assert.deepEqual(clean(ink).send, [])
-  const cleaning = clean(finishAll(ink))
-  assert.deepEqual(cleaning.send.map((one) => ({ ...place(one), look: one.kind === 'show' && one.look })), [{ ...area, look: 'refresh' }])
-  const after = finishAll(cleaning.ink)
-  assert.equal(countDifferent(after.standing, page), 0)
-  assert.deepEqual(clean(after).send, [])
 })
 
 test('a deep clean flashes the page as it is, and only when nothing moves', () => {
@@ -263,7 +249,7 @@ test('a deep clean flashes the page as it is, and only when nothing moves', () =
   assert.deepEqual(deepClean(flash.ink).send, [])
   const after = finishAll(flash.ink)
   assert.ok(isStill(after) && after.standing.equals(page))
-  assert.deepEqual([clean(after).send, plan(after, page).send], [[], []])
+  assert.deepEqual(plan(after, page).send, [])
   assert.deepEqual(plan(resume(flash.ink), page).send.filter((one) => one.kind === 'show' && one.look === 'flash'), [])
 })
 

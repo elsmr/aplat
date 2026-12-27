@@ -16,7 +16,7 @@ export type Picture = Buffer
 /** Goes to the memory of the display chip, and `waits` there for a `Showing` or is shown at once. */
 export type Sending = Area & { kind: 'area', number: number, waits: boolean, pixels: Buffer }
 /** Shows what waits in the memory, in one go. */
-export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'refresh' | 'flash' }
+export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'flash' }
 /** A large change on its way to being shown at once. The page may move on meanwhile, this does not. */
 type Round = { page: Picture, areas: readonly Area[], toSend: readonly Area[], look: Showing['look'] }
 /** What the server knows about the ink. */
@@ -28,8 +28,6 @@ export type Ink = {
   shown: Picture
   /** One byte per step of the panel, 1 where nobody knows what the screen shows. */
   unknown: Uint8Array
-  /** The same steps, 1 where something changed without a refresh and may have left traces. */
-  traces: Uint8Array
   underWay: readonly (Sending | Showing)[]
   round: Round | null
   /** Nothing of ours was ever shown. */
@@ -64,6 +62,12 @@ const edge = (panel: Panel, column: number) =>
 const toArea = (panel: Panel) => ({ left, top, right, bottom }: Box): Area => {
   const [x, y] = [edge(panel, left), top * panel.rows.step]
   return { x, y, width: edge(panel, right) - x, height: Math.min(bottom * panel.rows.step, panel.height) - y }
+}
+
+/** The smallest area around this one that the panel can change. */
+export const aligned = (panel: Panel, area: Area) => {
+  const right = Array.from({ length: columnsOf(panel) + 1 }, (_, column) => column).find((column) => edge(panel, column) >= area.x + area.width)!
+  return toArea(panel)({ ...toBox(panel)(area), right })
 }
 
 const meet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -156,7 +160,7 @@ const boxes = (panel: Panel, grid: Uint8Array, taken: readonly Box[] = [], aroun
   return halves.flatMap((half) => boxes(panel, grid, taken, half))
 }
 
-const cutOut = (size: Size, picture: Picture, { x, y, width, height }: Area) => {
+export const cutOut = (size: Size, picture: Picture, { x, y, width, height }: Area) => {
   const row = size.width / 8
   return Buffer.concat(Array.from({ length: height }, (_, i) => picture.subarray((y + i) * row + x / 8, (y + i) * row + (x + width) / 8)))
 }
@@ -171,7 +175,7 @@ export const wholePage = (panel: Panel) => toAreas(panel)(pageOf(panel))
 
 export const newInk = (panel: Panel): Ink => ({
   panel, standing: blank(panel), shown: blank(panel),
-  unknown: new Uint8Array(columnsOf(panel) * rowsOf(panel)).fill(1), traces: new Uint8Array(columnsOf(panel) * rowsOf(panel)), underWay: [], round: null, isNew: true, next: 1,
+  unknown: new Uint8Array(columnsOf(panel) * rowsOf(panel)).fill(1), underWay: [], round: null, isNew: true, next: 1,
 })
 
 /** The same screen after a dropout: what was under way may or may not have arrived. */
@@ -182,6 +186,17 @@ export const resume = (ink: Ink): Ink => ({
   underWay: [],
   round: null,
 })
+
+/**
+ * The screen went on alone, and drew on these areas. `below` is the page that is there otherwise: what it had from us before
+ * (`same`), or null when nobody knows it. Then all of it is drawn again, but without a flash, because the chip still knows it.
+ */
+export const foundAgain = (ink: Ink, below: Picture | 'same' | null, drawn: readonly Area[]): Ink => {
+  const known = below === 'same' ? ink : { ...newInk(ink.panel), next: ink.next, isNew: false }
+  if (below === null) return known
+  const start = below === 'same' ? known : { ...known, standing: below, shown: below, unknown: new Uint8Array(known.unknown.length) }
+  return { ...start, unknown: fill(ink.panel, start.unknown, drawn.map(toBox(ink.panel)), 1) }
+}
 
 export const finish = (ink: Ink, number: number): Ink => {
   const done = ink.underWay.find((one) => one.number === number)
@@ -229,20 +244,11 @@ const goOn = (ink: Ink, round: Round): Plan => {
     ink: {
       ...ink, underWay: [show], next: numberAfter(ink.next, 1), isNew: false,
       shown: pasteAll(ink.panel, ink.shown, round.page, round.areas), unknown: fill(ink.panel, ink.unknown, round.areas.map(toBox(ink.panel)), 0),
-      traces: fill(ink.panel, ink.traces, [toBox(ink.panel)(show)], round.look === 'plain' ? 1 : 0),
     },
   }
 }
 
 export type Plan = { ink: Ink, send: readonly (Sending | Showing)[] }
-
-/** Refreshes where traces may be, when nothing else is going on. */
-export const clean = (ink: Ink): Plan => {
-  if (!isStill(ink)) return { ink, send: [] }
-  const dirty = boxes(ink.panel, ink.traces).slice(0, MOST)
-  const send = dirty.map((box, i): Showing => ({ ...toArea(ink.panel)(box), kind: 'show', number: numberAfter(ink.next, i), look: 'refresh' }))
-  return { send, ink: { ...ink, underWay: send, next: numberAfter(ink.next, send.length), traces: fill(ink.panel, ink.traces, dirty, 0) } }
-}
 
 /** The strongest cleaning there is: the page goes to black, to white and back, all of it or a `share` from the left. */
 export const deepClean = (ink: Ink, share = 1): Plan => {
@@ -250,7 +256,7 @@ export const deepClean = (ink: Ink, share = 1): Plan => {
   const page = pageOf(ink.panel)
   const part = { ...page, right: Math.ceil(page.right * share) }
   const show: Showing = { ...toArea(ink.panel)(part), kind: 'show', number: ink.next, look: 'flash' }
-  return { send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1), traces: fill(ink.panel, ink.traces, [part], 0) } }
+  return { send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1) } }
 }
 
 /** Once a day, at night, when nobody touched the screen for a while. One that `flashed` today, for any reason, is clean. */
@@ -275,7 +281,7 @@ export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
   const isLarge = areas.reduce((sum, { width, height }) => sum + width * height, 0) > panel.width * panel.height / 4
   if (isLarge || areas.length > MOST) {
     if (ink.underWay.length) return { ink, send: [] }
-    const round: Round = { page, areas, toSend: areas, look: ink.isNew ? 'flash' : isLarge ? 'refresh' : 'plain' }
+    const round: Round = { page, areas, toSend: areas, look: ink.isNew ? 'flash' : 'plain' }
     return goOn({ ...ink, round }, round)
   }
   const taken = ink.underWay.map(toBox(panel))
@@ -286,7 +292,7 @@ export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
   if (!now.length) return { ink, send: [] }
   const sent = sendAreas(ink, page, now, false)
   const sentBoxes = now.map(toBox(panel))
-  return { ...sent, ink: { ...sent.ink, shown: pasteAll(panel, ink.shown, page, now), unknown: fill(panel, ink.unknown, sentBoxes, 0), traces: fill(panel, ink.traces, sentBoxes, 1) } }
+  return { ...sent, ink: { ...sent.ink, shown: pasteAll(panel, ink.shown, page, now), unknown: fill(panel, ink.unknown, sentBoxes, 0) } }
 }
 
 /** 1 when a pixel (blue in the low byte, then green and red) is at least half as bright as white. */

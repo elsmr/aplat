@@ -1,7 +1,11 @@
 #![no_std]
 
+#[cfg(feature = "screen")]
+pub mod alone;
 pub mod board;
+pub mod buzzer;
 pub mod canvas;
+pub mod care;
 pub mod charger;
 pub mod digits;
 pub mod display;
@@ -13,6 +17,8 @@ pub mod page;
 pub mod panel;
 #[cfg(feature = "screen")]
 pub mod session;
+#[cfg(feature = "screen")]
+pub mod speaker;
 pub mod stepped;
 pub mod touch;
 pub mod trace;

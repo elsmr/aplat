@@ -2,7 +2,17 @@
 
 Custom software for the Seeed reTerminal E1003 (10.3" 1872x1404 e-ink, ESP32-S3, IT8951, touch): a home dashboard written as a web app, with the fastest refresh the hardware allows.
 
-Status: photo, video and 60 fps motion run on the device. Next: less ghosting.
+Status: a server draws dashboards as web pages, and the screen shows them live, takes touch, goes on alone when the server is away and gets new versions over Wi-Fi.
+
+| Folder | What it is |
+|---|---|
+| [`server/`](server/README.md) | keeps a page open per screen, sends what changes, talks to apps and agents |
+| `dashboards/`, [`kit/`](kit/rules.md) | the Home dashboard; what agents build new ones with, and examples |
+| `manager/` | the page to choose what screens show |
+| `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
+| [`installer/`](installer/README.md) | puts the firmware on a screen over USB, from a web page |
+| `devices/`, [`emulator/`](emulator/README.md) | what e-ink devices are like, and how a page looks on them |
+| `drive/`, `media/` | experiments: driving the panel directly, video |
 
 ## What the hardware allows
 
@@ -19,10 +29,8 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 
 ## Plan
 
-1. Get rid of the ghosting in fast updates, see [docs/07](docs/07-ghosting-and-waveforms.md).
-2. Web app in headless Chromium on a home server. It streams changed 1-bit rectangles to the ESP32 and gets touch back.
-3. UI kit: own small web kit following Mudita's rules, which is Android only itself.
-4. Optional: the Glider. The web app stays the same.
+1. From the box to the wall without a terminal, see [docs/10](docs/10-from-the-box-to-the-wall.md).
+2. Optional: the Glider. The dashboards stay the same.
 
 ## Research
 
@@ -33,6 +41,8 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 - [IT8951 firmware](docs/05-it8951-firmware.md): why it runs one update at a time, and a way around it
 - [60 Hz on an ESP32](docs/06-60hz-on-an-esp32.md): smarter algorithms for driving the panel directly
 - [Ghosting and waveforms](docs/07-ghosting-and-waveforms.md): what the chip's own tables do, and ideas to beat them
+- [When the screen wakes](docs/11-when-the-screen-wakes.md): one design for cable and battery, and who draws the clock
+- [Safe updates](docs/08-safe-updates.md): new versions over Wi-Fi, and going back by itself
 - [Trying the driver on the device](docs/09-driver-on-the-device.md): which tests, in which order, and what to look at
 
 Paths in these files that start with a project name point to source clones in `.scratch/research/src/`, which is not in git.

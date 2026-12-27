@@ -1,4 +1,4 @@
-//! What a screen and the server say to each other, version 4.
+//! What a screen and the server say to each other, version 6.
 //!
 //! So that old and new go together:
 //!
@@ -6,29 +6,39 @@
 //!   Both keep their layout in every version.
 //! - Both skip a message of a kind that they do not know. So a message that changes gets a new kind.
 //! - Version 3 does not skip but closes the connection. A server never sends it something new.
+//! - From version 5 on a screen says after the welcome what is on its glass, because it may have gone
+//!   on alone. The server draws nothing before that.
+//! - From version 6 on a screen can draw its digits while it is connected too.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+mod air;
+pub mod alone;
 mod battery;
 mod from_server;
 mod key;
 mod notice;
 mod release;
 mod settings;
+mod sound;
+mod tap;
 mod to_server;
 mod touch;
 
-pub use battery::{Battery, Power};
+pub use air::Air;
+pub use battery::{Battery, Gauge, Level, Power, may_start};
 pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
 pub use notice::{Notice, Trouble, notice};
 pub use release::{PART_BYTES, Release, SEALED_BYTES, Verdict};
 pub use settings::{MAX_SETTINGS, Settings};
+pub use sound::{Note, Sound, click};
+pub use tap::Taps;
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
 
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 6;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

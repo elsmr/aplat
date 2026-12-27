@@ -2,5 +2,9 @@
   "name": "Sun and power",
   "about": "What the roof makes against what the house uses, and the cheapest hours tonight.",
   "ask": "What the roof makes against what the house uses, over the day. Then the cheapest two hours tonight for the dishwasher and the car.",
+  "choices": {
+    "roof": { "ask": "What the roof makes, in watts", "from": ["ha", "states", { "kind": "sensor" }], "example": { "id": "sensor.solar_power", "name": "Solar power" } },
+    "house": { "ask": "What the house uses, in watts", "from": ["ha", "states", { "kind": "sensor" }], "example": { "id": "sensor.house_power", "name": "House power" } }
+  },
   "uses": { "ha": ["history"], "awattar": ["request"] }
 }

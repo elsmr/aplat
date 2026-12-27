@@ -7,7 +7,7 @@ export const HOLD = 300
 const UNEVEN = 60
 /** A second finger that lands this soon still makes a gesture of what looked like a drag. */
 const LATE = 250
-/** All distances are in millimetres. On the reTerminal E1003 they are 27, 90, 45 and 135 pixels. */
+/** `protocol/src/tap.rs` has the same `DRAG`, `PALM_SIZE` and `QUIET`, so that a screen clicks for what is a tap here. All distances are in millimetres. On the reTerminal E1003 they are 27, 90, 45 and 135 pixels. */
 const DRAG = 3
 const SURE = 10.1
 const FLICK = 5
@@ -207,7 +207,7 @@ export const letGo = (hand: Hand, at: number): Next =>
 
 /** Another page takes the place of this one. Fingers that are on the screen do nothing on either, and new ones only after `COVERED`. */
 export const cut = (hand: Hand, at: number): Next =>
-  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : { hand: { ...hand, is: 'over', became: 'cut off by another page', isTold: false }, acts: stop(hand) })
+  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : { hand: { ...hand, is: 'over', became: hand.is === 'over' ? hand.became : 'cut off by another page', isTold: false }, acts: stop(hand) })
 
 /** Reads a list like [{"fingers": [{"id": 0, "x": 10, "y": 20, "size": 20}], "ms": 0}]. `ms` is the pause before each one. */
 export const readTouches = ({ width, height }: Size, json: string): { fingers: Finger[], ms: number }[] => {
