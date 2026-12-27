@@ -45,7 +45,7 @@ A made up weekday, `node docs/11-simulation.mjs`: 11 known changes, 48 slow, 70 
 
 **Choice: joined Wi-Fi.** Bluetooth and ESP-NOW take more here, need another device, and still have to join afterwards. **Touch costs twice what the ear does**, so on a battery a button wakes the screen and touch listens for a minute after that. What each pin does in deep sleep is in [01, part 7](01-hardware.md).
 
-**Radio sleep drops us off the network after 35 s.** esp-radio 1.0.0-rc.0 is still the newest, and no issue there describes it. New in the code: esp-radio always sets the head start before a beacon for light sleep and passes 240 MHz as the *lowest* clock (`wifi/sleep.rs:74`). The library then takes 80; for a chip that does not sleep it has a function of its own, which sets 135 (disassembled `libpp.a`). Try in this order, ten minutes each:
+**Radio sleep drops us off the network after 35 s.** esp-radio 1.0.0-rc.0 is still the newest, and no issue there describes it. New in the code: esp-radio always sets the head start before a beacon for light sleep (`wifi/sleep.rs:74`). At a highest clock of 240 MHz the library then takes 80 instead of its own 3000; for a chip that does not sleep it has another function, which sets 135 (disassembled `libpp.a`). Try in this order, ten minutes each:
 1. Call `esp_wifi_internal_update_modem_sleep_default_params()` once after `WifiController::new`. One line.
 2. If that is not enough, 3000 instead of 135, as in ESP-IDF without that option (`06-energy.md`).
 3. With real light sleep, because then esp-radio measures the head start itself. That is the way its makers tried.

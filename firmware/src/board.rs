@@ -131,6 +131,7 @@ impl Board {
     pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
         start_log(peripherals.UART0, peripherals.GPIO43);
         hold_digital(false);
+        learn_about_holding();
         pause_between_crashes();
         let spi = Spi::new(peripherals.SPI2, spi_config(spi_clock))
             .expect("SPI clock out of range")
@@ -352,24 +353,34 @@ pub fn has_slept() -> bool {
     reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreDeepSleep)
 }
 
-/// Returns whether pins outside of the low-power domain may be held during the next deep sleep.
+/// What is known about holding pins outside of the low-power domain in deep sleep.
 ///
 /// For that, esp-hal disconnects all others, also those of the flash that it still runs from. On a
 /// board like ours the chip then stood still, awake (<https://github.com/esp-rs/esp-hal/issues/6617>).
 /// The watchdog ends that, and from then on it sleeps without.
-fn may_hold_digital() -> bool {
-    const TRIED: u32 = 0x5EE9_0001;
-    const FAILED: u32 = 0x5EE9_0002;
-    #[ram(unstable(rtc_fast, persistent))]
-    static mut LAST_SLEEP: u32 = 0;
+///
+/// It is in the one register that neither ESP-IDF nor esp-hal uses, because deep sleep takes the
+/// power off the memory.
+const TRIES_TO_HOLD: u32 = 0x5EE9_0001;
+const CANNOT_HOLD: u32 = 0x5EE9_0002;
 
-    let last_sleep = &raw mut LAST_SLEEP;
-    let may_hold = match unsafe { last_sleep.read() } {
-        TRIED => reset_reason(Cpu::ProCpu) != Some(SocResetReason::CoreRtcWdt),
-        FAILED => false,
-        _ => true,
-    };
-    unsafe { last_sleep.write(if may_hold { TRIED } else { FAILED }) };
+fn note_holding(note: u32) {
+    LPWR::regs().store0().write(|w| unsafe { w.bits(note) });
+}
+
+/// Notes how the last sleep ended. Only a watchdog right after it counts, not one days later.
+fn learn_about_holding() {
+    if LPWR::regs().store0().read().bits() == TRIES_TO_HOLD {
+        let is_hung = reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreRtcWdt);
+        note_holding(if is_hung { CANNOT_HOLD } else { 0 });
+    }
+}
+
+fn may_hold_digital() -> bool {
+    let may_hold = LPWR::regs().store0().read().bits() != CANNOT_HOLD;
+    if may_hold {
+        note_holding(TRIES_TO_HOLD);
+    }
     may_hold
 }
 

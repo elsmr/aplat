@@ -123,7 +123,7 @@ Our firmware has never slept with a meter on it. Measured by others: 0.17 mA for
 | 16 | LED, on when low | never held | not used |
 
 - **No internal pull-up on a held pin**: it stays on in sleep. About 70 uA each, calculated by tesserae.
-- **Pins above 21 need `DG_PAD_AUTOHOLD_EN`, and with it esp-hal may stand still before it sleeps**, on a board with PSRAM like ours ([esp-hal 6617](https://github.com/esp-rs/esp-hal/issues/6617), open; someone else could not repeat it). A chip that stands still would empty the battery that the sleep protects. So the watchdog restarts it after 5 s, and from then on, until all power is gone, it sleeps without holding 38, 39 and 45.
+- **Pins above 21 need `DG_PAD_AUTOHOLD_EN`, and with it esp-hal may stand still before it sleeps**, on a board with PSRAM like ours ([esp-hal 6617](https://github.com/esp-rs/esp-hal/issues/6617), open; someone else could not repeat it). A chip that stands still would empty the battery that the sleep protects. So the watchdog restarts it after 5 s, and from then on, until all power is gone, it sleeps without holding 38, 39 and 45. That is noted in the register `STORE0`, because deep sleep takes the power off the RTC memory.
 
 ## Open questions, cheapest first
 1. VCOM on your FPC label.
