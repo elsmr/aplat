@@ -30,7 +30,8 @@ import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import type { Dashboard } from './dashboards/dashboard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
+import { openDoor } from './door.ts'
+import { devicesFileOf, keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
 import { NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -86,6 +87,10 @@ const LOW = 20
 const CLEAN_EVERY = 10_000
 const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
+/** From somebody who is not let in yet. */
+const MOST_FOR_DOOR = 1000
+/** Shorter than a message covers a screen. After that a dashboard could read the code. */
+const CODE_SHOWS = 55_000
 /** Between two looks at what is worth keeping for a screen that is alone, and the first one after something new. */
 const KEEP_EVERY = 10 * MINUTE
 const KEEP_SOON = 5000
@@ -110,9 +115,10 @@ type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
 const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
 
-/** Only a browser on this computer that asked for this computer by name. */
+/** Only a browser on this computer that asked for this computer by name. A proxy here speaks for others, and often says that name. */
 const isLocal = ({ socket, headers }: IncomingMessage, port: number, names = ['127.0.0.1', 'localhost']) =>
-  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(socket.remoteAddress ?? '')
+  headers['x-forwarded-for'] === undefined && headers.forwarded === undefined
+  && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(socket.remoteAddress ?? '')
   && names.map((name) => `${name}:${port}`).includes(headers.host ?? '')
 
 /**
@@ -823,6 +829,20 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const { type, bytes } = await desk.picture(id) ?? { type: TYPES['.svg'], bytes: NO_PICTURE }
     return { code: 200, type, body: bytes }
   }
+  const ownSender = { name: 'Aplat', picture: async () => { throw new Error('There is none.') }, seen: async () => {} }
+  const hideCode = () => desk.withdraw(ownSender, 'code')
+  const door = openDoor({
+    kept: keptIn(devicesFileOf(file)),
+    keep: (all) => keep(devicesFileOf(file), all),
+    tell: (code) => {
+      hideCode()
+      if (!code) return log('server', 'A new browser can open Aplat now')
+      log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`)
+      if (!live.length) return
+      desk.send(ownSender, { title: code, text: 'The code for a new browser. Did you not ask? Then do nothing.', level: 'now', tag: 'code', screens: live.map(({ id }) => id) })
+      setTimeout(hideCode, CODE_SHOWS).unref()
+    },
+  })
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
 
   const server = createServer(async (request, response) => {
@@ -857,13 +877,19 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         const { code, body } = await receive(request)
         return answer(code, 'application/json', JSON.stringify(body))
       }
-      if (isLocal(request, port) && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
+      const guest = isLocal(request, port) ? null : door.who(request.headers) ?? 'stranger'
+      if ((!guest || guest === 'browser') && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
         const { body } = await manage('GET', `/api${request.url}`, '')
         const { title, problem } = body as { title?: string, problem?: string }
         const page = signedInPage(problem ? 'That did not work' : `${title} is connected`, problem ?? 'You can close this page.')
         return answer(problem ? 400 : 200, 'text/html; charset=utf-8', page, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer' })
       }
-      if (!isLocal(request, port) || isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (isFromOtherPage) return answer(404, 'text/plain', 'Not here')
+      if (guest === 'stranger' || (guest === 'agent' && request.url !== '/mcp')) {
+        const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
+        const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '' })
+        return answer(code, type, body, more)
+      }
       if (request.url === '/mcp') {
         if (request.method !== 'POST') return answer(405, 'text/plain', 'Send a message with POST.', { allow: 'POST' })
         const { code, body, more } = await answerAgent(request.headers, await text(request))
@@ -873,7 +899,8 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       const shared = await answerShared(sharing, request.method!, request.url!, async () => { if (isTooMuch) throw new Error(`This is too large: at most ${MOST_BYTES / 1_000_000} MB.`); return buffer(request) })
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
       if (request.url?.startsWith('/api/')) {
-        const { code, body } = await manage(request.method!, request.url, request.method === 'POST' ? await text(request) : '')
+        const given = request.method === 'POST' ? await text(request) : ''
+        const { code, body } = await door.manage(request.method!, request.url, given) ?? await manage(request.method!, request.url, given)
         return answer(code, 'application/json', JSON.stringify(body))
       }
       const manager = request.method === 'GET' ? await readManager(request.url!) : null
@@ -908,7 +935,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   server.on('upgrade', (request, socket, head) => {
     socket.on('error', () => {})
     const { origin, host } = request.headers
-    const isPretend = isLocal(request, port) && origin === `http://${host}`
+    const isPretend = (isLocal(request, port) || door.who(request.headers) === 'browser') && origin === `http://${host}`
     if (request.url !== '/screen' || (origin !== undefined && !isPretend)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
     const allowed = origin === undefined ? live : pretended ? [pretended] : []
     sockets.handleUpgrade(request, socket, head, (connection) => meet(connection, allowed))
