@@ -4,7 +4,7 @@ import { textOf } from '../parts.js'
 import { foodActions } from '../demo-food.js'
 import { amountOf, boughtLast, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.js'
 
-const [today, tomorrow, thirdDay] = weekFrom(new Date()).map(({ day }) => day)
+const [today, tomorrow, thirdDay, , fifthDay] = weekFrom(new Date()).map(({ day }) => day)
 const settled = () => new Promise((resolve) => { setTimeout(resolve) })
 
 /** The view with the pretend kitchen and without a page. `refuses` names what Norish does not do. */
@@ -49,7 +49,7 @@ const open = ({ meals = [], items = [], refuses = [], isAway = false, pocket = {
 
 test('amounts and times read as in a cookbook', () => {
   assert.deepEqual([0.3333333, 1.5, 0.9999999, 2.25, 0.2, 333.33, 12].map(amountOf), ['⅓', '1½', '1', '2¼', '0.2', '333', '12'])
-  assert.deepEqual([25, 90, 120, 135, null].map(lengthOf), ['25 min', '90 min', '2 h', '2 h 15 min', 'No time given'])
+  assert.deepEqual([25, 90, 120, 135, null].map(lengthOf), ['25 min', '90 min', '2 h', '2 h 15 min', ''])
   assert.equal(briefOf('red wine (a full one (like Merlot)), warm'), 'red wine, warm')
 })
 
@@ -61,7 +61,7 @@ test('a step says which timers it needs', () => {
 
 test('long steps are cut between sentences, and a title stands above what belongs to it', () => {
   const steps = stepsOf({ steps: [{ step: '# Sauce' }, { step: 'Make the [stock](id:12).' }, { step: `${'Stir it well and then wait. '.repeat(20)}` }, { step: 'word '.repeat(200) }] })
-  assert.deepEqual(steps[0], { title: 'Sauce', text: 'Make the stock.' })
+  assert.deepEqual(steps[0], { title: 'Sauce', text: 'Make the stock.', uses: [] })
   assert.ok(steps.length > 5 && steps.every(({ title, text }) => title === 'Sauce' && text.length <= 340))
 })
 
@@ -106,7 +106,7 @@ test('every page draws with everything there, with nothing there and with Norish
 
 test('a day gets another dinner, and a second tap gives back the first', async () => {
   const { app, view, asked, hear, planned, draw } = open()
-  app.open('Plan:pancakes')
+  app.open('Plan:carbonara')
   hear()
   const isDone = view.does.plan(thirdDay)
   assert.match(draw(), /aria-pressed="true".*Instead of Leek soup<\/small>/s)
@@ -114,7 +114,7 @@ test('a day gets another dinner, and a second tap gives back the first', async (
   await isDone
   assert.deepEqual(asked.map(([action]) => action), ['plan_recipe', 'unplan_recipe'])
   hear()
-  assert.deepEqual(planned()[1], [thirdDay, 'pancakes'])
+  assert.deepEqual(planned()[1], [thirdDay, 'carbonara'])
   await view.does.plan(thirdDay)
   hear()
   assert.deepEqual(planned()[1], [thirdDay, 'soup'])
@@ -122,10 +122,49 @@ test('a day gets another dinner, and a second tap gives back the first', async (
 
 test('a dinner that cannot be planned leaves the one that was there', async () => {
   const { app, view, planned, draw } = open({ refuses: ['plan_recipe'] })
-  app.open('Plan:pancakes')
+  app.open('Plan:carbonara')
   await assert.rejects(view.does.plan(thirdDay), /No\./)
   assert.deepEqual(planned()[1], [thirdDay, 'soup'])
   assert.match(draw(), /Leek soup<\/small>/)
+})
+
+test('a day with a dinner gets more, and what is taken off is only that', async () => {
+  const { app, view, hear, planned, draw } = open()
+  const onFifth = () => planned().filter(([day]) => day === fifthDay).map(([, id]) => id)
+  assert.match(draw(), /Lentil curry.*Lunch: Frittata with courgette.*Snack: Pancakes/s)
+  app.open(`Recipe:soup ${fifthDay}`)
+  hear()
+  assert.equal(app.my.slot, 'Snack', 'dinner and lunch are there already')
+  await view.does.planHere(app.page.about)
+  hear()
+  assert.deepEqual(onFifth(), ['curry', 'frittata', 'pancakes', 'soup'])
+  app.open('Plan:pancakes')
+  assert.equal(app.my.slot, 'Snack', 'where it is planned')
+  await view.does.plan(fifthDay)
+  assert.deepEqual(onFifth(), ['curry', 'frittata', 'soup'])
+  app.open(`Recipe:pancakes ${tomorrow}`)
+  assert.equal(app.my.slot, 'Dinner')
+})
+
+test('a step has its ingredients, for as many people as chosen', () => {
+  const { app, view, hear, draw } = open()
+  const uses = () => [...draw().matchAll(/<li><b>([^<]*)<\/b>([^<]*)<\/li>/g)].map(([, amount, name]) => `${amount} ${name}`)
+  app.open('Recipe:risotto')
+  hear()
+  assert.match(draw(), /<b>For 4<\/b>/)
+  app.open('Cook:risotto')
+  assert.deepEqual(uses(), ['400 g mushrooms', '10 g butter'])
+  app.back()
+  view.does.people('2')
+  app.open('Cook:risotto')
+  assert.deepEqual(uses(), ['600 g mushrooms', '15 g butter'])
+})
+
+test('a long step that was cut has each ingredient where it is named', () => {
+  const lines = ['# Dough', 'leeks, in rings', 'butter', 'red onion', 'salt'].map((ingredientName, order) => ({ ingredientName, order, amount: 1 }))
+  const step = `Cut the leek. ${'Reduce the heat and wait. '.repeat(14)}Then melt the butter.`
+  const all = stepsOf({ recipeIngredients: lines, steps: [{ step, stepIngredients: [{ ingredientOrder: 4, share: 1, order: 2 }, { ingredientOrder: 1, share: 1, order: 0 }, { ingredientOrder: 2, share: 0.5, order: 1 }, { ingredientOrder: 9, share: 1, order: 3 }] }] })
+  assert.deepEqual(all.map(({ uses }) => uses.map(({ line, share }) => [line.ingredientName, share])), [[['leeks, in rings', 1], ['salt', 1]], [['butter', 0.5]]])
 })
 
 test('a recipe chosen for a day is planned there, and the page is Food again', async () => {
