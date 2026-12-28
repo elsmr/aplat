@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { panels } from '../src/panels/panel.ts'
+import { LAYOUTS } from '../../kit/keyboard.cjs'
+import { devices } from '../../devices/devices.ts'
+import type { Part } from '../../devices/devices.ts'
+import { chosenFor, panels } from '../src/panels/panel.ts'
 import { addScreen, changeHome, changeScreen, readSettings, removeScreen, withoutThings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
@@ -52,6 +55,18 @@ test('a screen has a click and a correction of its thermometer, which can change
   const changed = changeScreen(text([good]), 'kitchen', { click: 2, tooWarm: 1 })
   assert.deepEqual(JSON.parse(changed).screens, [{ ...good, click: 2, tooWarm: 1 }])
   assert.deepEqual(JSON.parse(changeScreen(changed, 'kitchen', { click: null })).screens, [{ ...good, tooWarm: 1 }])
+})
+
+test('a device can be set only where it has a part for it', () => {
+  const settingsOf = (parts: readonly Part[]) => parts.flatMap(({ settings = [] }) => settings)
+  const [e1003, buzzer] = [devices['reterminal-e1003'], { kind: 'buzzer', name: 'Buzzer', settings: [{ name: 'click', label: 'Tap', type: 'choice', options: [0, 1], usual: 0 }] } as const satisfies Part]
+  assert.deepEqual(Object.fromEntries(settingsOf(e1003.parts).map(({ name, usual }) => [name, usual])), chosenFor('it', e1003, {}))
+  assert.deepEqual(settingsOf(e1003.parts).flatMap((one) => (one.name === 'keyboard' && one.type === 'choice' ? one.options : [])), Object.keys(LAYOUTS))
+  assert.equal(chosenFor('it', { parts: [buzzer] }, { click: 1 }).click, 1)
+  assert.throws(() => chosenFor('it', { parts: [buzzer] }, { keyboard: 'AZERTY' }), /"keyboard" of it, because it has no touch/)
+  assert.throws(() => chosenFor('it', { parts: [] }, { touch: false }), /no touch/)
+  assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model: 'kobo-clara' } })), /only be one of: reterminal-e1003, trmnl/)
+  assert.deepEqual(Object.entries(devices).filter(([, { isTried }]) => isTried).map(([name]) => name), ['reterminal-e1003'])
 })
 
 test('nobody hears what the screens measure until the settings say so', () => {

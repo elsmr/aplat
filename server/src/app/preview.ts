@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { Look } from '../mcp/look.ts'
-import { panels } from '../panels/panel.ts'
+import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 import { inShades } from '../screens/picture.ts'
@@ -40,7 +40,7 @@ export const openDrawings = (look: Look) => {
   let known: ReadonlyMap<string, { at: number, picture: Promise<Buffer> }> = new Map()
   const ready = async (what: What, panel: Panel) => {
     const [example, on] = what.split('.').reverse()
-    const model = on === EXAMPLE && Object.entries(panels).find(([, one]) => isSame(one, panel))?.[0]
+    const model = on === EXAMPLE && Object.entries(devices).find(([, one]) => isSame(one, panel))?.[0]
     return model ? readFile(new URL(`pictures/${example}-${model}.png`, KIT)).catch(() => null) : null
   }
   const draw = async (what: What, panel: Panel) => await ready(what, panel) ?? (await look(what, panel, {})).picture

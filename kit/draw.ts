@@ -14,7 +14,7 @@ import { choicesFor, readDashboard } from '../server/src/dashboards/dashboard.ts
 import { TYPES } from '../server/src/dashboards/store.ts'
 import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
 import { measure } from '../server/src/mcp/measure.js'
-import { panels as usual } from '../server/src/panels/panel.ts'
+import { known as usual } from '../server/src/panels/panel.ts'
 import type { Panel } from '../server/src/panels/panel.ts'
 import { png } from '../server/src/png.ts'
 import { inShades } from '../server/src/screens/picture.ts'

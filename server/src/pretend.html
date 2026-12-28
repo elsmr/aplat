@@ -280,7 +280,7 @@ const connect = async () => {
       const sendSound = openSealer(current, voice.then((key) => crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt'])))
       hearAsked = openAsked(current, voice.then((key) => crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])), sendSound)
       if (navigator.mediaDevices) send(Uint8Array.of(22))
-      say(`Connected.${TOUCH[panel.touch]}${panel.buttons.length ? ' The arrow keys and Escape are the buttons.' : ''}`)
+      say(`Connected.${TOUCH[panel.touch]}${panel.parts.some(({ kind }) => kind === 'button') ? ' The arrow keys and Escape are the buttons.' : ''}`)
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
     if (kind === 25 && current.isWelcome) takeGreys(current, view)

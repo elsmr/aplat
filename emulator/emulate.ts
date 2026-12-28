@@ -16,8 +16,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { BrowserWindow, app, session } from 'electron'
-import { devices } from '../devices/devices.ts'
-import type { Device, Kind } from '../devices/devices.ts'
+import { known as devices } from '../devices/devices.ts'
+import type { Emulated, Kind } from '../devices/devices.ts'
 import { inShades } from './glass.js'
 
 /** For a page to draw what it only gets after it has loaded. */
@@ -67,7 +67,7 @@ const openWindow = (width: number, height: number, partition: string, isSeen = f
 }
 
 /** The page is not ours, so it can do nothing but draw. */
-const openPage = async ({ width, height }: Device, page: string) => {
+const openPage = async ({ width, height }: Emulated, page: string) => {
   const window = openWindow(width, height, 'page')
   await window.loadURL(addressOf(page))
   await wait(PATIENCE)
@@ -87,9 +87,9 @@ const openGlass = async (width: number, height: number, isSeen: boolean) => {
 }
 
 const asChange = (kind: Kind, area: object, pixels: Uint8Array) => ({ kind, area, pixels: Buffer.from(pixels).toString('base64') })
-const wholeOf = ({ width, height }: Device) => ({ x: 0, y: 0, width, height })
+const wholeOf = ({ width, height }: Emulated) => ({ x: 0, y: 0, width, height })
 
-const picture = async (device: Device, out: string, light: number) => {
+const picture = async (device: Emulated, out: string, light: number) => {
   const changes = []
   for (const page of pages) {
     const window = await openPage(device, page)
@@ -110,14 +110,14 @@ const picture = async (device: Device, out: string, light: number) => {
 }
 
 /** The rows in which two pictures differ. Null when they are the same. */
-const rowsBetween = ({ width, height, shades }: Device, before: Uint8Array, after: Uint8Array) => {
+const rowsBetween = ({ width, height, shades }: Emulated, before: Uint8Array, after: Uint8Array) => {
   const row = width * Math.log2(shades) / 8
   const rows = Array.from({ length: height }, (_, y) => y).filter((y) => Buffer.compare(before.subarray(y * row, (y + 1) * row), after.subarray(y * row, (y + 1) * row)))
   const [first, last] = [rows[0], rows.at(-1)!]
   return rows.length ? { area: { x: 0, y: first, width, height: last - first + 1 }, pixels: after.subarray(first * row, (last + 1) * row) } : null
 }
 
-const live = async (device: Device, light: number) => {
+const live = async (device: Emulated, light: number) => {
   const { window: glass, ask } = await openGlass(1200, 1000, true)
   await ask('open', device, { monitorDpi: options.monitor && Number(options.monitor), light })
   const { webContents: page } = await openPage(device, pages[0])
@@ -161,7 +161,7 @@ const live = async (device: Device, light: number) => {
 }
 
 const start = async () => {
-  const device: Device | undefined = Object.entries(devices).find(([name]) => name === options.device)?.[1]
+  const device: Emulated | undefined = Object.entries(devices).find(([name]) => name === options.device)?.[1]
   need(pages.length > 0, 'Say which page: an address or a file.')
   need(device !== undefined, `"--device" must be one of: ${Object.keys(devices).join(', ')}.`)
   need(['plain', 'refresh', 'flash'].includes(options.kind), '"--kind" must be plain, refresh or flash.')
