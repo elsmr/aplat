@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MOODS, ageOf, batteryOf, conditionOf, homeOf, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -16,9 +16,9 @@ const scene = (startedAt = null) => thing('scene', { startedAt: startedAt && loc
 const dinner = (day, title, more) => ({ day, moment: 'dinner', title, people: 2, recipe: null, picture: null, ...more })
 
 test('nothing connected gives nothing but a greeting', () => {
-  const { focus, part, isDark, today, rooms, lamps, ground, groups, lightNamed, moods, tvs, ...rest } = homeOf({}, now)
-  assert.deepEqual([rooms, lamps, ground, moods, tvs, today], [[], [], [], [], [], []])
-  assert.deepEqual(rest, { mood: null, outside: null, rain: null, calendar: null, days: null, meals: null, groceries: null, energy: null, next: null })
+  const { focus, part, isDark, rooms, lamps, ground, groups, lightNamed, moods, zones, speakers, events, sunTimes, ...rest } = homeOf({}, now)
+  assert.deepEqual([rooms, lamps, ground, moods, zones, speakers, events, sunTimes], [[], [], [], [], [], [], [], { rise: null, set: null }])
+  assert.deepEqual(rest, { mood: null, outside: null, calendar: null, days: null, meals: null, groceries: null, energy: null, air: null, weather: null })
   assert.equal(focus.what, 'Good afternoon')
 })
 
@@ -101,12 +101,12 @@ test('a message opens when it has more, or a text that the page does not show', 
 
 test('what the screen runs on, in a sign and in words, and nothing while that is unknown', () => {
   const said = (power, percent) => { const { sign, level, words, isLow } = batteryOf({ power, percent }); return [sign, level, words, isLow] }
-  assert.deepEqual(said('charging', 15), ['battery-charging', '15%', 'Charging', false])
-  assert.deepEqual(said('battery', 20), ['battery-low', '20%', 'On the battery', false])
-  assert.deepEqual(said('battery', 15), ['battery-low', '15%', 'On the battery', true])
+  assert.deepEqual(said('charging', 15), ['battery-charging', '15\u00a0%', 'Charging', false])
+  assert.deepEqual(said('battery', 20), ['battery-low', '20\u00a0%', 'On the battery', false])
+  assert.deepEqual(said('battery', 15), ['battery-low', '15\u00a0%', 'On the battery', true])
   assert.deepEqual([40, 75].map((percent) => said('battery', percent)[0]), ['battery-medium', 'battery-full'])
-  assert.deepEqual(said('usb', 60), ['plug', '60%', 'Not charging', false])
-  assert.deepEqual(said('full', 100), ['plug', '100%', 'Full, on USB', false])
+  assert.deepEqual(said('usb', 60), ['plug', '60\u00a0%', 'Not charging', false])
+  assert.deepEqual(said('full', 100), ['plug', '100\u00a0%', 'Full, on USB', false])
   assert.deepEqual(said('none', null), ['plug', '', 'No battery', false])
   assert.deepEqual([batteryOf(null), batteryOf({ power: 'sun', percent: 5 })], [null, null])
 })
@@ -117,8 +117,8 @@ test('the corner has only what is worth knowing, and the details have all', () =
   const signs = (...given) => conditionOf(...given, now).signs.map((sign) => sign.join(' '))
   assert.deepEqual([signs(null, null), signs(status(3, app('Norish')), { power: 'battery', percent: 80 }), signs(status(2), { power: 'full', percent: 100 })], [[], [], []])
   const bad = conditionOf(status(1, app('Home Assistant', '2026-12-24T14:20'), app('Norish')), { power: 'battery', percent: 15 }, now)
-  assert.deepEqual(bad.signs, [['unplug'], ['wifi-low', 'Weak'], ['battery-low', '15%']])
-  assert.deepEqual(bad.rows.map(([, name, text]) => `${name}: ${text}`), ['Wi-Fi: Weak', 'Aplat: Connected since 09:05', 'Battery: On the battery, 15%', 'Home Assistant: Does not answer since 14:20', 'Norish: Connected'])
+  assert.deepEqual(bad.signs, [['unplug'], ['wifi-low', 'Weak'], ['battery-low', '15\u00a0%']])
+  assert.deepEqual(bad.rows.map(([, name, text]) => `${name}: ${text}`), ['Wi-Fi: Weak', 'Aplat: Connected since 09:05', 'Battery: On the battery, 15\u00a0%', 'Home Assistant: Does not answer since 14:20', 'Norish: Connected'])
   assert.deepEqual(conditionOf(null, null, now).rows, [])
 })
 
@@ -180,17 +180,15 @@ test('what gets the large place through the day', () => {
   assert.equal(homeOf({ 'calendar.1': calendar(['Lunch', local('2026-12-25T13:00')]) }, new Date('2026-12-24T23:30')).focus.then, 'Nothing before noon tomorrow')
 })
 
-test('dinner of tonight and the days after it', () => {
+test('dinner of tonight', () => {
   const { meals } = homeOf({ meals: thing('meals', { meals: [dinner('2026-12-24', 'Porridge', { moment: 'breakfast' }), dinner('2026-12-24', 'Soup'), dinner('2026-12-26', 'Curry', { moment: null })] }) }, now)
   assert.equal(meals.tonight.title, 'Soup')
-  assert.deepEqual(meals.week, [['Sat', 'Curry']])
 })
 
 test('energy in the units of the page, and nothing for what is not a number', () => {
   const sensor = (state, unit, oldSince = null) => thing('sensor', { state, unit, oldSince })
-  const { energy } = homeOf({ 'energy.sun.now': sensor(1.234, 'kW', '2026-12-24T10:00:00.000Z'), 'energy.use.now': sensor(null, 'W'), 'energy.use.today': sensor(6400, 'Wh'), 'energy.use.week': sensor(5, 'm³') }, now)
+  const { energy } = homeOf({ 'energy.sun.now': sensor(1.234, 'kW', '2026-12-24T10:00:00.000Z'), 'energy.use.now': sensor(null, 'W') }, now)
   assert.deepEqual([energy.sun, energy.use, energy.oldSince], [1230, null, '2026-12-24T10:00:00.000Z'])
-  assert.deepEqual(energy.periods.map(({ name, lines }) => [name, ...lines]), [['Today', '6.4 kWh used']])
 })
 
 test('what is in use follows from the meter and the sun, and from its own sensor without a meter', () => {
@@ -201,20 +199,14 @@ test('what is in use follows from the meter and the sun, and from its own sensor
   assert.equal(homeOf({ 'energy.grid.in': watt(300, '2026-12-24T10:00:00.000Z') }, now).energy.oldSince, '2026-12-24T10:00:00.000Z')
 })
 
-test('steps of a recipe fit on the screen', () => {
-  assert.deepEqual(stepsOf(['Fry the onion. Low heat, 8-10 minutes.']), [{ title: 'Fry the onion', text: 'Low heat, 8-10 minutes.', minutes: 8 }])
-  const long = stepsOf([`${'Stir it well and wait. '.repeat(20)}${'word '.repeat(100)}`])
-  assert.ok(long.length > 2 && long.every(({ text }) => text.length <= 200))
-})
-
 test('what this page may not change has no control', () => {
   const { rooms, lamps, moods, groceries } = homeOf({ 'dining.table': light(41, { can: [] }), groceries: thing('list', { items: [], can: [] }) }, now)
   assert.deepEqual([rooms[0].rows[0].canChange, lamps, moods, groceries.canChange], [false, [], [], false])
 })
 
-test('from nine in the evening Bed takes the place of Cooking, and is on while a lamp upstairs is', () => {
+test('Bed is on while a lamp upstairs is, and every scene that the home has can start at any time', () => {
   const at = (clock, more) => homeOf({ 'dining.table': light(0, { floor: { name: '', level: 0 } }), 'bedroom.bedside': light(40, { floor: { name: '', level: 1 } }), 'mood.cooking': scene(), 'mood.bed': scene('2026-12-24T22:00'), ...more }, new Date(`2026-12-24T${clock}`))
-  assert.deepEqual(['20:59', '21:00', '04:59', '05:00'].map((clock) => at(clock).moods[0].name), ['Cooking', 'Bed', 'Bed', 'Cooking'])
+  assert.deepEqual(['12:00', '23:00'].map((clock) => at(clock).moods.map(({ name }) => name)), [['Cooking', 'Bed', 'Off'], ['Cooking', 'Bed', 'Off']])
   assert.equal(at('22:10').mood, 'Bed')
   assert.equal(at('22:10', { 'bedroom.bedside': light(0) }).mood, 'Off')
   assert.equal(at('22:10', { 'mood.dining': scene('2026-12-24T22:05') }).mood, 'Off')
@@ -229,4 +221,54 @@ test('the last scene that started is on while a lamp is', () => {
   assert.equal(homeOf({ ...things, 'living.sofa': light(0) }, now).mood, 'Off')
   assert.equal(homeOf(things, new Date('2026-12-24T20:40')).mood, null)
   assert.equal(homeOf({ ...things, 'mood.dining': thing('scene', { startedAt: null, isThere: false }) }, now).moods.find(({ name }) => name === 'Dining'), undefined)
+})
+
+test('heating, air and what plays, with only the buttons that this page may use', () => {
+  const zone = (more) => thing('climate', { state: 'heat', target: 20.5, current: 20.9, mode: 'auto', modes: ['auto', 'eco'], can: ['set', 'mode'], ...more })
+  const { zones, air, speakers } = homeOf({
+    'living.heating': zone(), 'bedroom.heating': zone({ state: 'off', can: [], modes: undefined, mode: undefined }), air: thing('fan', { isOn: true, mode: null, modes: ['low', 'high'], can: ['mode'] }),
+    'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20 }), 'living.music': thing('media', { state: 'paused', title: 'Clair', volume: 30, can: ['play', 'pause'] }),
+  }, now)
+  assert.deepEqual(zones.map(({ label, target, modes, canSet }) => [label, target, modes, canSet]), [['Living', 20.5, ['auto', 'eco'], true], ['Bedroom', null, [], false]])
+  assert.deepEqual([air.mode, air.modes], [null, ['low', 'high']])
+  assert.deepEqual(speakers.map(({ label, isOn, isPlaying, can }) => [label, isOn, isPlaying, can.play ?? false, can.next ?? false]), [['Living', true, false, true, false], ['Living TV', true, true, false, false]])
+})
+
+test('a wish for heating, air or music is shown in the field that it changes', () => {
+  const things = { 'living.heating': thing('climate', { state: 'heat', target: 20 }), air: thing('fan', { mode: 'low' }), 'living.music': thing('media', { state: 'paused', volume: 30 }) }
+  const wishes = Object.fromEntries([['living.heating', 'set', 21], ['air', 'mode', 'high'], ['living.music', 'play', true], ['living.music', 'volume', 50]].map(([name, what, value]) => { const [field, to] = changeOf(what, value); return [`${name} ${field}`, { value: to }] }))
+  const shown = withWishes(things, wishes)
+  assert.deepEqual([shown['living.heating'].target, shown.air.mode, shown['living.music'].state, shown['living.music'].volume], [21, 'high', 'playing', 50])
+  assert.equal(changeOf('next', true), null)
+})
+
+test('what goes over the grid, in more than 0 and out less', () => {
+  const watt = (state) => thing('sensor', { state, unit: 'W' })
+  const grid = (things) => homeOf(things, now).energy.grid
+  assert.equal(grid({ 'energy.grid.in': watt(300), 'energy.grid.out': watt(0) }), 300)
+  assert.equal(grid({ 'energy.grid.in': watt(0), 'energy.grid.out': watt(500), 'energy.sun.now': watt(800) }), -500)
+  assert.equal(grid({ 'energy.use.now': watt(200), 'energy.sun.now': watt(800) }), -600)
+  assert.equal(grid({ 'energy.use.now': watt(200), 'energy.sun.now': watt(null) }), null)
+  assert.equal(grid({ 'energy.use.now': watt(200) }), 200)
+})
+
+test('a group is as light as its lamps, also while one of them is only asked', () => {
+  const things = { 'living.all': light(0, { members: ['living.sofa', 'living.shelf'] }), 'living.sofa': light(15), 'living.shelf': light(10), 'living.tree': light(0, { isDimmable: false }) }
+  const levelIn = (wishes) => homeOf(withWishes(things, wishes), now).lightNamed('living.all').level
+  assert.equal(levelIn({}), 13)
+  assert.equal(levelIn({ 'living.all': { value: 60 } }), 60)
+  assert.equal(levelIn({ 'living.all': { value: 60 }, 'living.shelf': { value: 20 } }), 40)
+  assert.equal(levelIn({ 'living.all': { value: 0 } }), 0)
+  assert.equal(homeOf({ ...things, 'living.all': light(30, { members: ['living.sofa', 'living.shelf'], others: 2 }) }, now).lightNamed('living.all').level, 30)
+})
+
+test('energy changes at most once a minute, but not what is old or missing', () => {
+  const now = Date.parse('2026-12-28T12:00:05Z')
+  const energy = { sun: 900, use: 400, grid: -500, hasSun: true, oldSince: null }
+  const first = calmEnergy(null, energy, now)
+  assert.equal(calmEnergy(first, { ...energy, use: 410 }, now + 50_000).energy.use, 400)
+  assert.equal(calmEnergy(first, { ...energy, use: 410 }, now + 55_000).energy.use, 410)
+  assert.equal(calmEnergy(first, { ...energy, use: null }, now).energy.use, null)
+  assert.equal(calmEnergy(first, { ...energy, oldSince: '2026-12-28T12:00:06Z' }, now + 1000).energy.oldSince, '2026-12-28T12:00:06Z')
+  assert.equal(calmEnergy(first, null, now).energy, null)
 })

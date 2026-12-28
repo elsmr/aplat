@@ -1,4 +1,4 @@
-/** The meters of the home in `demo.js`. The same day always gives the same numbers. */
+/** The meters and the forecast of the home in `demo.js`. The same day always gives the same numbers. */
 const SUN = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.4, 0.7, 0.8, 0.7, 0.5, 0.2, 0, 0, 0, 0, 0, 0, 0, 0]
 const USED = [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.5, 1, 0.8, 0.5, 0.4, 0.5, 1.1, 0.7, 0.4, 0.4, 0.4, 0.9, 1.6, 0.6, 0.5, 0.6, 0.5, 0.3]
 const DAY = 86_400_000
@@ -25,9 +25,27 @@ const history = ({ period = 'day', start, end }) => {
   const until = end && momentOf(end) < now ? momentOf(end) : now
   const starts = startsOf(period, start ? momentOf(start) : usual[period], until).filter((at) => period !== 'hour' || NEXT.hour(at) <= now)
   const hoursOf = (at) => startsOf('hour', at, new Date(Math.min(NEXT[period](at), now))).map(hourRow)
-  /** The meter jumped in May. */
+  /** The meter jumped in May, and the one of the sun is there since March. */
   const isJump = (at) => at.getMonth() === 4 && period === 'month'
-  return { unit: 'kWh', rows: starts.map((at) => (isJump(at) ? { start: at.toISOString(), from: null, sun: null, to: null, used: null } : period === 'hour' ? hourRow(at) : sumOf(at, hoursOf(at)))) }
+  const rowsOf = (at) => (period === 'hour' ? hourRow(at) : sumOf(at, hoursOf(at)))
+  const known = (at) => ({ ...rowsOf(at), ...(at < new Date(now.getFullYear(), 2) && { sun: null, to: null, used: null }), ...(isJump(at) && { from: null, used: null }) })
+  return { unit: 'kWh', rows: starts.map(known) }
 }
 
 export const energyActions = { energy_history: history }
+
+const HOUR = 3_600_000
+const forecastOf = (at, condition, temperature, precipitation, wind = 14, templow = null) => (
+  { datetime: at.toISOString(), condition, temperature, templow, precipitation, precipitation_probability: null, wind_speed: wind, wind_bearing: 250, humidity: null })
+const DAYS = [['rainy', 6, 1], ['cloudy', 5, 0, 0.1], ['sunny', 3, -2, 0], ['partlycloudy', 4, -1, 0], ['rainy', 7, 3, 6.4], ['cloudy', 6, 2, 0.3]]
+/** 48 hours from now and six days. `rain` in mm by the hour falls today. */
+export const forecast = (rain) => {
+  const now = new Date()
+  const [today, tomorrow] = [0, 1].map((later) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + later))
+  const hourly = Array.from({ length: 48 }, (_, i) => new Date(Math.floor(now.getTime() / HOUR) * HOUR + i * HOUR)).map((at) => {
+    const wet = at < tomorrow ? rain[at.getHours()] ?? 0 : 0
+    return forecastOf(at, wet ? 'rainy' : 'partlycloudy', Math.round((3 + 3 * Math.cos((at.getHours() - 14) / 12 * Math.PI)) * 10) / 10, wet, 10 + at.getHours() / 2)
+  })
+  const all = Object.values(rain).reduce((sum, one) => sum + one, 0)
+  return { hourly, daily: DAYS.map(([condition, high, low, wet = all], i) => forecastOf(new Date(today.getFullYear(), today.getMonth(), today.getDate() + i), condition, high, wet, 14, low)) }
+}

@@ -1,13 +1,20 @@
 {
   "name": "Home",
   "demo": "?demo",
-  "alone": ["", "?page=Days", "?page=Food"],
+  "alone": ["", "?page=Calendar", "?page=Food"],
   "messages": ["read", "seen"],
+  "choices": {
+    "dinner": { "ask": "When you eat", "of": ["19:00", "17:00", "17:30", "18:00", "18:30", "19:30", "20:00", "20:30"] },
+    "energyFrom": { "ask": "Meters of what comes from the grid", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] },
+    "energySun": { "ask": "Meters of the sun", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] },
+    "energyTo": { "ask": "Meters of what goes to the grid", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] }
+  },
   "uses": {
     "ha": ["energy_history"],
     "norish": ["get_planned_recipes", "search_recipes", "get_recipe", "get_picture", "plan_recipe", "unplan_recipe", "add_grocery"]
   },
   "needs": {
+    "mood.morning": { "kind": "scene", "can": ["start"], "optional": true },
     "mood.cooking": { "kind": "scene", "can": ["start"], "optional": true },
     "mood.dining": { "kind": "scene", "can": ["start"], "optional": true },
     "mood.tv": { "kind": "scene", "can": ["start"], "optional": true },
@@ -34,9 +41,12 @@
     "bathroom.ceiling": { "kind": "light", "can": ["dim"], "optional": true },
     "bathroom.mirror": { "kind": "light", "can": ["dim"], "optional": true },
     "bathroom.heating": { "kind": "climate", "can": ["set", "mode"], "optional": true },
+    "kitchen.music": { "kind": "media", "can": ["play", "pause", "next", "volume"], "optional": true },
+    "office.heating": { "kind": "climate", "can": ["set", "mode"], "optional": true },
+    "guest.heating": { "kind": "climate", "can": ["set", "mode"], "optional": true },
     "air": { "kind": "fan", "can": ["mode"], "optional": true },
-    "living.tv": { "kind": "media", "optional": true },
-    "bedroom.tv": { "kind": "media", "optional": true },
+    "living.tv": { "kind": "media", "can": ["play", "pause", "volume"], "optional": true },
+    "bedroom.tv": { "kind": "media", "can": ["play", "pause", "volume"], "optional": true },
     "weather": { "kind": "weather", "optional": true },
     "sun.rise": { "kind": "sensor", "optional": true },
     "sun.set": { "kind": "sensor", "optional": true },
@@ -45,16 +55,10 @@
     "calendar.3": { "kind": "calendar", "optional": true },
     "calendar.4": { "kind": "calendar", "optional": true },
     "groceries": { "kind": "list", "can": ["tick"], "optional": true },
-    "meals": { "kind": "meals", "can": ["recipe"], "optional": true },
+    "meals": { "kind": "meals", "optional": true },
     "energy.sun.now": { "kind": "sensor", "optional": true },
-    "energy.sun.today": { "kind": "sensor", "optional": true },
-    "energy.sun.week": { "kind": "sensor", "optional": true },
-    "energy.sun.month": { "kind": "sensor", "optional": true },
     "energy.grid.in": { "kind": "sensor", "optional": true },
     "energy.grid.out": { "kind": "sensor", "optional": true },
-    "energy.use.now": { "kind": "sensor", "optional": true },
-    "energy.use.today": { "kind": "sensor", "optional": true },
-    "energy.use.week": { "kind": "sensor", "optional": true },
-    "energy.use.month": { "kind": "sensor", "optional": true }
+    "energy.use.now": { "kind": "sensor", "optional": true }
   }
 }

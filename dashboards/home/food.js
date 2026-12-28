@@ -1,5 +1,5 @@
 /** Food: tonight, the week, recipes, cooking and groceries. Everything of Norish. */
-import { aged, field, holds, html, icon, old, on, opens, option, pager, paintAll, pill, plural, pressed, round, textOf, today } from './parts.js'
+import { aged, field, holds, html, icon, old, on, opens, option, pager, paintAll, pill, plural, pressed, round, shortOf, textOf, today } from './parts.js'
 
 const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
@@ -47,6 +47,9 @@ export const amountOf = (value) => {
   const exact = value < 1 ? 100 : value < 20 ? 10 : 1
   return part ? `${whole || ''}${part}` : String(Math.round(value * exact) / exact)
 }
+/** Nobody takes a third of an egg. As it stands in the recipe it stays. */
+const COUNTED = ['piece', 'bottle', 'can', 'clove', 'fillet', 'head', 'leaf', 'package', 'sheet', 'sprig', 'stalk', 'bunch']
+export const amountFor = (amount, unit, times) => (times !== 1 && (!unit || COUNTED.includes(unit)) ? Math.max(0.5, Math.round(amount * times * 2) / 2) : amount * times)
 /** Without what stands between brackets, which is often longer than the name. */
 export const briefOf = (name) => name.replace(/\([^()]*\)/g, '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1').trim() || name
 const isTitle = ({ ingredientName }) => ingredientName.startsWith('#')
@@ -54,8 +57,8 @@ const untitled = (text) => text.replace(/^#+\s*/, '')
 const ingredient = (line, times, isBrief) => {
   const { ingredientName: name, amount, amountMax, unit } = line
   if (isTitle(line)) return html`<p class="part">${untitled(name)}</p>`
-  const amounts = [...new Set([amount, amountMax].filter(Boolean).map((one) => amountOf(one * times)))].join('–')
-  return html`<p>${amounts && html`<b>${amounts} ${unitOf(unit, (amountMax ?? amount) * times)}</b> `}${isBrief ? briefOf(name) : name}</p>`
+  const amounts = [...new Set([amount, amountMax].filter(Boolean).map((one) => amountOf(amountFor(one, unit, times))))].join('–')
+  return html`<p>${amounts && html`<b>${amounts} ${unitOf(unit, amountFor(amountMax ?? amount, unit, times))}</b> `}${isBrief ? briefOf(name) : name}</p>`
 }
 
 /** How a shop sells it. Two spoons of oil are a bottle of oil. */
@@ -63,7 +66,7 @@ const SOLD = ['gram', 'kilogram', 'milliliter', 'centiliter', 'deciliter', 'lite
 /** What goes on the list of groceries for so many people. */
 export const shoppingFor = ({ recipeIngredients: lines }, times = 1) => lines.filter((line) => !isTitle(line)).map(({ ingredientName, amount, amountMax, unit }) => {
   const isSold = Boolean(amount) && (!unit || SOLD.includes(unit))
-  return { name: briefOf(ingredientName).split(/[,;]/)[0].trim(), amount: isSold ? Math.round((amountMax ?? amount) * times * 100) / 100 : null, unit: isSold ? unit ?? null : null }
+  return { name: briefOf(ingredientName).split(/[,;]/)[0].trim(), amount: isSold ? Math.round(amountFor(amountMax ?? amount, unit, times) * 100) / 100 : null, unit: isSold ? unit ?? null : null }
 }).filter(({ name }) => name)
 
 /** In letters, what can be read from the stove. */
@@ -88,6 +91,8 @@ export const groceriesNow = (items, added) => {
   const first = added.map((name) => items.find(isAbout(name)) ?? { id: null, text: name, done: false })
   return [...first, ...items.filter((one) => !first.includes(one))]
 }
+/** What was in the basket when someone came goes last. What is ticked now stays in its place, under the finger. */
+export const boughtLast = (items, ticked) => [...items.filter(({ id }) => !ticked.includes(id)), ...items.filter(({ id }) => ticked.includes(id))]
 /** Two when they fit beside each other, like in "3 things to buy". */
 const firstOf = ([first, second]) => (!first ? '' : second && first.length + second.length < 18 ? `${first}, ${second}` : first)
 
@@ -170,7 +175,7 @@ export const food = (app) => {
   const timesFor = (id) => { const { servings } = known(id); return servings ? peopleFor(id) / servings : 1 }
 
   const picture = (path) => (path ? answerTo(ASK.picture(path)) : null)
-  /** One that fails is tried again every quarter of an hour. Following it would cost a request every minute, of the 200 an hour that all pages have. */
+  /** One that fails is tried again every quarter of an hour. Following it would cost a request every minute, of the 500 an hour that all of us have together. */
   const isWorthAsking = (path) => !picture(path)?.problem || new Date().getMinutes() % 15 === 0
   /** All at once, so that the screen changes once. */
   const pictured = (images) => {
@@ -345,10 +350,10 @@ export const food = (app) => {
     },
     Groceries: {
       isThere: () => app.home.groceries !== null,
-      opened: () => app.set({ added: [], shelf: 0 }),
+      opened: () => app.set({ added: [], shelf: 0, ticked: app.home.groceries.items.filter(({ done }) => done).map(({ id }) => id) }),
       aside: () => old(app.home.groceries.oldSince),
       draw: () => {
-        const { items } = app.home.groceries
+        const items = boughtLast(app.home.groceries.items, app.my.ticked)
         const isNow = isTyping('groceries')
         const { shown, at, count } = partOf(isNow ? groceriesNow(items, app.my.added) : items, (isNow ? WHILE_TYPING : ON_PAGE).groceries, isNow ? 0 : app.my.shelf)
         const dinner = tonight()?.recipe && answerTo(ASK.recipe(tonight().recipe)).answer
@@ -371,7 +376,7 @@ export const food = (app) => {
   }
   return {
     pages, thing: 'meals',
-    state: { query: '', search: '', filter: ALL, part: 0, people: null, cooking: app.kept?.('cooking', isCooking) ?? null, showsParts: false, sheet: 0, shelf: 0, added: [], bought: {}, wishes: {}, replaced: {} },
+    state: { query: '', search: '', filter: ALL, part: 0, people: null, cooking: app.kept?.('cooking', isCooking) ?? null, showsParts: false, sheet: 0, shelf: 0, added: [], ticked: [], bought: {}, wishes: {}, replaced: {} },
     apps: () => [app.home.meals && ['Food', 'utensils'], app.home.groceries && ['Groceries', 'shopping-basket']].filter(Boolean),
     says: () => {
       const dinner = tonight()
@@ -433,7 +438,7 @@ export const food = (app) => {
       parts: () => app.set({ showsParts: !app.my.showsParts, sheet: 0 }),
       step: (at) => cookNow(pageNow().id, Number(at)),
       done: () => { app.keep?.('cooking', null); app.set({ cooking: null }); app.back() },
-      timer: (minutes) => app.addTimer(minutes, known(pageNow().id).name),
+      timer: (minutes) => app.addTimer(minutes, `${shortOf(known(pageNow().id).name)}, step ${(cooking()?.step ?? 0) + 1}`),
       /** Goes back at once to where the day was chosen. When it fails, the reason comes there. */
       planHere: (about) => {
         const { id, day } = aboutOf(about)

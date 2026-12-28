@@ -2,7 +2,7 @@
  * A home that does not exist, for `?demo`. It has the same functions as `window.home`, and keeps what you change until the page is loaded again.
  * `?demo=away,low` shows it with something going on: `message`, `messages`, `away` (Home Assistant does not answer), `refuses` (it does nothing), `weak` (Wi-Fi), `low` or `charging`, `long` (names). `&lamps=40` puts so many lamps in the living room, `&items=14` so many more things on the list.
  */
-import { energyActions } from './demo-energy.js'
+import { energyActions, forecast } from './demo-energy.js'
 import { foodActions } from './demo-food.js'
 
 const asked = new URLSearchParams(location.search)
@@ -18,7 +18,7 @@ const SUN = { 9: 40, 10: 220, 11: 480, 12: 760, 13: 830, 14: 700, 15: 540, 16: 1
 const USE = [290, 270, 260, 260, 270, 300, 420, 980, 860, 520, 430, 480, 1150, 690, 410, 390, 420, 940, 1080, 620, 540, 610, 480, 330, 300]
 const power = (values, hour) => { const h = Math.floor(hour); return (values[h] ?? 0) + ((values[h + 1] ?? 0) - (values[h] ?? 0)) * (hour - h) }
 
-const CAN = { scene: ['start'], light: ['dim'], list: ['tick'], meals: ['recipe'] }
+const CAN = { climate: ['set', 'mode'], fan: ['mode'], scene: ['start'], light: ['dim'], list: ['tick'], meals: ['recipe'] }
 const thing = (kind, fields, label = null) => ({ kind, label, can: CAN[kind] ?? [], isThere: true, oldSince: null, ...fields })
 const FLOORS = [{ name: 'Ground floor', level: 0 }, { name: 'Upstairs', level: 1 }]
 const light = (label, level = 0, more = {}) => thing('light', { isOn: level > 0, level, isDimmable: true, area: null, floor: FLOORS[0], members: null, ...more }, label)
@@ -26,23 +26,17 @@ const upstairs = { floor: FLOORS[1] }
 const NAMES = ['Reading lamp', 'Window', 'Bookcase', 'Piano', 'Fireplace left', 'Fireplace right', 'Picture', 'Corner', 'Floor lamp']
 const LONG = 'Lamp above the old writing desk of grandmother by the large window'
 const extra = Object.fromEntries(Array.from({ length: Number(asked.get('lamps') ?? 0) }, (_, i) => [`living.extra-${i}`, light(is('long') && i % 2 === 0 ? `${LONG} ${i + 1}` : `${NAMES[i % NAMES.length]}${i < NAMES.length ? '' : ` ${Math.floor(i / NAMES.length) + 1}`}`, i % 3 ? 0 : 40)]))
-const heating = (target) => thing('climate', { state: 'heat', target, current: target }, 'Heating')
+const heating = (target, current = target, mode = 'auto') => thing('climate', { state: 'heat', target, current, mode, modes: ['auto', 'comfort', 'eco'] }, 'Heating')
 const blinds = () => thing('cover', { state: 'open', position: 100 }, 'Blinds')
 const sensor = (state, unit) => thing('sensor', { state, unit })
 const event = (title, start, end = start) => ({ title, start, end, place: '' })
-const forecast = (datetime, condition, temperature, templow = null, precipitation = 0) => (
-  { datetime, condition, temperature, templow, precipitation, precipitation_probability: null, wind_speed: null, wind_bearing: null, humidity: null })
-
-const hourly = Array.from({ length: 48 }, (_, i) => new Date(Math.floor(Date.now() / HOUR) * HOUR + i * HOUR)).map((moment) => {
-  const rain = RAIN[moment.getHours()] ?? 0
-  return forecast(moment.toISOString(), rain ? 'rainy' : 'partlycloudy', 4, null, rain)
-})
 const isDayTime = () => Date.now() > new Date(at(0, '08:45')) && Date.now() < new Date(at(0, '16:38'))
 const next = (clock) => (Date.now() < new Date(at(0, clock)) ? at(0, clock) : at(1, clock))
 const hourNow = () => (Date.now() - midnight()) / HOUR
 
 /** What the scenes do with the lamps. */
 const SCENES = {
+  'mood.morning': { 'kitchen.ceiling': 60, 'kitchen.counter': 60, 'hallway.ceiling': 30 },
   'mood.cooking': { 'kitchen.ceiling': 100, 'kitchen.counter': 100, 'dining.table': 40, 'dining.wall': 0, 'living.ceiling': 0, 'living.all': 0, 'hallway.ceiling': 30 },
   'mood.dining': { 'kitchen.ceiling': 0, 'kitchen.counter': 30, 'dining.table': 60, 'dining.wall': 30, 'living.ceiling': 0, 'living.all': 0, 'living.shelf': 20, 'hallway.ceiling': 20 },
   'mood.tv': { 'kitchen.ceiling': 0, 'kitchen.counter': 0, 'dining.table': 0, 'dining.wall': 0, 'living.ceiling': 0, 'living.all': 0, 'living.sofa': 15, 'living.shelf': 10, 'hallway.ceiling': 0 },
@@ -52,15 +46,15 @@ const SCENES = {
 let things = {
   'kitchen.ceiling': light('Kitchen ceiling'), 'kitchen.counter': light('Kitchen counter'), 'kitchen.heating': heating(20),
   'dining.table': light('Table'), 'dining.wall': light('Wall'), 'dining.blinds': blinds(), 'dining.heating': heating(20.5),
-  'living.all': light('Around the sofa', 40, { members: ['living.sofa', 'living.shelf', 'living.tree'] }), 'living.ceiling': light('Living room ceiling'), 'living.sofa': light('Living room sofa', 40), 'living.shelf': light('Shelf'), 'living.tree': light('Christmas tree', 100, { isDimmable: false }), ...extra, 'living.blinds': blinds(), 'living.heating': heating(21),
-  'living.music': thing('media', { state: 'paused', title: 'Clair de lune', volume: 30 }, 'Music'),
-  'hallway.ceiling': light('Hallway ceiling'), 'stairs.ceiling': light('Stairs', 0, upstairs), 'bedroom.bedside': light('Bedside', 0, upstairs),
+  'living.all': light('Around the sofa', 40, { members: ['living.sofa', 'living.shelf', 'living.tree'] }), 'living.ceiling': light('Living room ceiling'), 'living.sofa': light('Living room sofa', 40), 'living.shelf': light('Shelf'), 'living.tree': light('Christmas tree', 100, { isDimmable: false }), ...extra, 'living.blinds': blinds(), 'living.heating': heating(20.5, 20.9), 'air': thing('fan', { isOn: true, mode: 'auto', modes: ['auto', 'low', 'medium', 'high', 'away'] }, 'Ventilation'),
+  'living.music': thing('media', { state: 'paused', title: 'Clair de lune', volume: 30, can: ['play', 'pause', 'next', 'volume'] }, 'Music'),
+  'hallway.ceiling': light('Hallway ceiling'), 'stairs.ceiling': light('Stairs', 0, upstairs), 'bedroom.bedside': light('Bedside', 0, upstairs), 'bedroom.heating': heating(15, 18.9, 'eco'), 'office.desk': light('Desk', 0, upstairs), 'office.heating': heating(16, 19, 'eco'),
+  'kitchen.music': thing('media', { state: 'off', title: null, volume: 20, can: ['play', 'pause', 'volume'] }, 'Music'),
   ...Object.fromEntries(Object.keys(SCENES).map((name) => [name, thing('scene', { startedAt: null })])),
-  'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20 }, 'Living room TV'),
-  'bedroom.tv': thing('media', { state: 'off', title: null, volume: null }, 'Bedroom TV'),
+  'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20, can: ['play', 'pause', 'volume'] }, 'Living room TV'),
+  'bedroom.tv': thing('media', { state: 'off', title: null, volume: null, can: ['play', 'pause', 'volume'] }, 'Bedroom TV'),
   weather: thing('weather', {
-    state: RAIN[new Date().getHours()] ? 'rainy' : isDayTime() ? 'partlycloudy' : 'clear-night', temperature: 4, unit: '°C', hourly,
-    daily: [forecast(at(0, '00:00'), 'rainy', 6, 1), forecast(at(1, '00:00'), 'cloudy', 5, 0), forecast(at(2, '00:00'), 'sunny', 3, -2), forecast(at(3, '00:00'), 'partlycloudy', 4, -1)],
+    state: RAIN[new Date().getHours()] ? 'rainy' : isDayTime() ? 'partlycloudy' : 'clear-night', temperature: 4, unit: '°C', ...forecast(RAIN),
   }),
   'sun.rise': sensor(next('08:45'), null), 'sun.set': sensor(next('16:38'), null),
   'calendar.1': thing('calendar', { events: [event('Fetch the bread', at(0, '16:00')), event('Dinner for six', at(0, '18:30'), at(0, '22:00')), event('Lunch at Nora\'s', at(1, '12:00'))] }, 'Sam'),
@@ -70,8 +64,6 @@ let things = {
   groceries: thing('list', { items: [...['Arborio rice', 'Mushrooms', 'Parmesan', 'Oat milk', 'Lemons', 'Coffee beans'], ...Array.from({ length: Number(asked.get('items') ?? 0) }, (_, i) => `Something else ${i + 1}`)].map((text, i) => ({ id: String(i), text, group: null, done: i === 0 })) }),
   meals: thing('meals', { meals: [] }),
   'energy.sun.now': sensor(power(SUN, hourNow()), 'W'), 'energy.use.now': sensor(power(USE, hourNow()), 'W'),
-  'energy.sun.today': sensor(3.1, 'kWh'), 'energy.use.today': sensor(6.4, 'kWh'), 'energy.sun.week': sensor(22, 'kWh'), 'energy.use.week': sensor(58, 'kWh'),
-  'energy.sun.month': sensor(71, 'kWh'), 'energy.use.month': sensor(204, 'kWh'),
 }
 
 const messagesOf = (first) => {
@@ -96,6 +88,12 @@ const actions = {
     for (const [lamp, level] of Object.entries(SCENES[name])) actions.dim(lamp, level)
   },
   dim: (name, level) => [name, ...things[name].members ?? []].forEach((one) => change(one, { level: level && !things[one].isDimmable ? 100 : level, isOn: level > 0 })),
+  set: (name, target) => change(name, { target }),
+  mode: (name, mode) => change(name, things[name].kind === 'climate' ? { mode, target: { auto: 20.5, comfort: 21, eco: 16 }[mode] } : { mode }),
+  play: (name) => change(name, { state: 'playing', title: things[name].title ?? 'Clair de lune' }),
+  pause: (name) => change(name, { state: 'paused' }),
+  next: (name) => change(name, { title: things[name].title === 'Clair de lune' ? 'Gymnopédie No. 1' : 'Clair de lune' }),
+  volume: (name, volume) => change(name, { volume }),
   tick: (name, { item, done }) => change(name, { items: things[name].items.map((one) => (one.id === item ? { ...one, done } : one)) }),
 }
 
@@ -135,6 +133,8 @@ export const aplat = {
     })),
   },
   clean: () => {},
+  kept: async (name) => JSON.parse(localStorage.getItem(`demo-${name}`)),
+  keep: async (name, value) => localStorage.setItem(`demo-${name}`, JSON.stringify(value)),
   call: async (connection, action, input) => {
     if (is('refuses')) throw new Error('Norish did not do it: unknown')
     const answer = await answerTo(connection, action, input)

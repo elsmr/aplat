@@ -1,1 +1,22 @@
-.on-energy section { left: 112px; top: 190px; width: 1648px }
+/* All of it only on this page: names like `when` can be in another view too. */
+#screen .on-energy {
+  .flow { left: 112px; top: 168px } .when { left: 88px; top: 622px } .tabs { right: 112px; top: 622px } .chart { left: 112px; top: 752px; width: 1648px } .totals { left: 112px; top: 1226px; width: 1648px }
+  .bar .old { margin-left: auto } svg { overflow: visible }
+
+  circle { fill: #fff; stroke: #000; stroke-width: 5 } circle.dark { fill: #000 } g.dark { color: #fff } .icon circle { fill: none; stroke: currentColor; stroke-width: inherit }
+  .wire { fill: none; stroke: #000; stroke-linecap: round } .wire.none { stroke-width: 4; stroke-dasharray: 4 16; stroke-linecap: butt }
+  .much { font-size: 64px; font-weight: 600 } .name { font-size: 42px }
+
+  .when { display: flex; align-items: center } h2 { font-size: 52px } .when h2 { min-width: 300px; text-align: center; white-space: nowrap }
+  .arrow { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center } .arrow:disabled { visibility: hidden }
+
+  .sun, .paper { fill: #fff } .sun, .sent { stroke: #000; stroke-width: 4 } .sent { fill: url(#sent) }
+  .level { stroke: #000; stroke-width: 2; stroke-dasharray: 2 14 } .base { stroke: #000; stroke-width: 4 }
+  text { font-size: 40px; text-anchor: middle } .start { text-anchor: start } .end { text-anchor: end } .chosen { font-weight: 700 }
+  /* A button for every bar, as high as the chart. The bars stay to be seen under the finger. */
+  .columns { position: absolute; left: 0; top: -20px; width: 1518px; height: 450px; display: flex } .columns button { flex: 1 } .columns button:active { background: none }
+  .lost { display: flex; align-items: center; gap: 28px; padding-top: 120px }
+
+  .totals { display: flex; justify-content: space-between; align-items: center; min-height: 64px; white-space: nowrap } .totals p { display: flex; align-items: center; gap: 20px }
+  .key { width: 44px; height: 44px; border: 4px solid; border-radius: 8px } .key.full { background: #000 } .key.lines { background: repeating-linear-gradient(135deg, #000 0 4px, #fff 4px 12px) }
+}

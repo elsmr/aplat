@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { textOf } from '../parts.js'
 import { foodActions } from '../demo-food.js'
-import { amountOf, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.js'
+import { amountOf, boughtLast, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.js'
 
 const [today, tomorrow, thirdDay] = weekFrom(new Date()).map(({ day }) => day)
 const settled = () => new Promise((resolve) => { setTimeout(resolve) })
@@ -191,7 +191,7 @@ test('cooking goes on where it stopped, and starts again after the last step', (
   app.open('Cook:risotto')
   assert.equal(app.my.cooking.step, 2)
   view.does.timer('18')
-  assert.deepEqual(app.timers, [{ end: '18', name: 'Mushroom risotto' }])
+  assert.deepEqual(app.timers, [{ end: '18', name: 'Mushroom, step 3' }])
   view.does.done()
   assert.deepEqual([app.page.name, view.says().isCooking], ['Food', false])
 })
@@ -236,4 +236,9 @@ test('Home hears what there is to eat and to buy', async () => {
   assert.deepEqual([dinner.title, dinner.minutes, dinner.people, dinner.picture.slice(0, 5)], ['Mushroom risotto', 45, 4, 'data:'])
   assert.deepEqual(toBuy, ['2 things to buy', 'Eggs, Pecorino'])
   assert.deepEqual(open().view.says().toBuy, ['Nothing to buy', 'The list is empty'])
+})
+
+test('what is bought already comes last, what is ticked now stays where it is', () => {
+  const items = [{ id: 'a', done: true }, { id: 'b', done: true }, { id: 'c', done: false }]
+  assert.deepEqual(boughtLast(items, ['a']).map(({ id }) => id), ['b', 'c', 'a'])
 })
