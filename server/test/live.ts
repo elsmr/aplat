@@ -705,6 +705,7 @@ const several = async (command: Command, pageOf: (id: string) => WebContents, wi
 const fingers = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
   const plain = `<body style="margin:0;background:#fff;font:200px serif">Start`
   const many = `<body style="margin:0;background:#fff;font:200px serif"><p></p><button data-hold="lamp" style="position:absolute;left:300px;top:600px;width:300px;height:300px">Lamp</button>
+    <button style="position:absolute;left:1300px;top:600px;width:300px;height:300px">Plain</button>
     <div role="slider" data-hold="slider" style="position:absolute;left:900px;top:600px;width:300px;height:300px;background:#000"></div><input style="position:absolute;left:300px;top:300px;width:600px;height:100px"><script>
     heard = []
     const show = (to) => { document.querySelector('p').textContent = shown = 'many ' + to; aplat.pages(2, to, show) }
@@ -732,13 +733,23 @@ const fingers = async (command: Command, pageOf: (id: string) => WebContents, wi
   await until('the page is there', async () => await inPage('shown') === 'many 1')
   await wait(1500)
 
+  await inPage('heard = []; 0')
   await tapOfTwo(350, 700)
-  assert.deepEqual(namesOf(await sounds()), expected('hold'))
+  assert.deepEqual([namesOf(await sounds()), await inPage('heard.splice(0)')], [expected('hold'), ['hold lamp']], 'a tap of two fingers')
+  const landed = Date.now()
+  await touch([{ ms: 0, fingers: hand(1, 350, 700) }])
+  await wait(900)
+  const whileThere = await sounds(landed)
+  await touch([{ ms: 0, fingers: [] }])
+  assert.deepEqual([namesOf(whileThere), namesOf(await sounds()), await inPage('heard.splice(0)')], [expected('hold'), expected(), ['hold lamp']], 'one that stays is heard while it is there, and lifting is nothing')
+  console.log(`holding is heard ${whileThere[0]?.ms} ms after the finger landed`)
   await tapOfTwo(950, 700)
   await wait(300)
   await tapOfTwo(1500, 1200)
   await wait(300)
-  assert.deepEqual(await inPage('heard.splice(0)'), ['hold lamp'], 'not on a slider, and nothing where nothing can be held')
+  await tapOfTwo(1350, 700)
+  await wait(300)
+  assert.deepEqual(await inPage('heard.splice(0)'), [], 'not on a slider, on nothing, or on a button that nobody can hold')
   assert.deepEqual(namesOf(await sounds()), expected())
   const swipe = async (across: number, down: number) => {
     await touch([{ ms: 0, fingers: hand(2, 900, 700) }, { ms: 50, fingers: hand(2, 900 + across / 2, 700 + down / 2) }])

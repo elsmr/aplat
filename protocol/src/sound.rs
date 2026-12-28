@@ -62,12 +62,20 @@ pub fn click(number: u8) -> Option<&'static [Note]> {
 const MOST_TICKS: usize = 10;
 /// A tick is at most the third click: no push is longer, and there are not more.
 const TICK: Note = CLICKS[2];
-pub const MOST_PUSHES: usize = MOST_TICKS * TICK.count as usize;
+/// A long rest takes one more, and there is time for two of those.
+pub const MOST_PARTS: usize = MOST_TICKS * TICK.count as usize + 2;
 /// With less between them ticks become a tone, and that whistles.
 const LEAST_REST_US: u16 = 2000;
-/// What that part can count to, with what is left of the last push.
-const MOST_REST_US: u16 = 32_000;
+/// What that part of the ESP32 can count to.
+const MOST_COUNT_US: u16 = 32_767;
 const LONGEST_US: u32 = 80_000;
+
+/// A push with the rest after it, or only rest for as long as both.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Part {
+    pub has_current: bool,
+    pub us: [u16; 2],
+}
 
 /// Some pushes like those of the third click, and the rest after them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,20 +89,29 @@ impl Tick {
     fn is_soft(&self) -> bool {
         (1..=TICK.on_us).contains(&self.on_us.into())
             && (1..=TICK.count).contains(&self.count.into())
-            && (LEAST_REST_US..=MOST_REST_US).contains(&self.rest_us)
+            && self.rest_us >= LEAST_REST_US
     }
 
     fn lasts_us(&self) -> u32 {
         u32::from(self.count) * u32::from(TICK.period_us) + u32::from(self.rest_us)
     }
 
-    /// Returns for each push how long it is, and how long the coil rests after it.
-    fn pushes(self) -> impl Iterator<Item = [u16; 2]> {
-        let rest = TICK.period_us - u16::from(self.on_us);
-        (1..=self.count).map(move |push| {
-            let more = if push == self.count { self.rest_us } else { 0 };
-            [self.on_us.into(), rest + more]
-        })
+    fn parts(self) -> impl Iterator<Item = Part> {
+        let least = TICK.period_us - u16::from(self.on_us);
+        let first = self.rest_us.min(MOST_COUNT_US - least);
+        let left = self.rest_us - first;
+        let pushes = (1..=self.count).map(move |push| Part {
+            has_current: true,
+            us: [
+                self.on_us.into(),
+                least + if push == self.count { first } else { 0 },
+            ],
+        });
+        let rest = (left > 1).then_some(Part {
+            has_current: false,
+            us: [left / 2, left - left / 2],
+        });
+        pushes.chain(rest)
     }
 }
 
@@ -135,16 +152,46 @@ impl Ticks {
         is_right.then_some(ticks)
     }
 
-    /// Returns for each push how long it is, and how long the coil rests after it, in microseconds.
-    pub fn pushes(&self) -> impl Iterator<Item = [u16; 2]> {
-        self.all[..self.count]
-            .iter()
-            .copied()
-            .flat_map(Tick::pushes)
+    pub fn parts(&self) -> impl Iterator<Item = Part> {
+        self.all[..self.count].iter().copied().flat_map(Tick::parts)
     }
 
     pub fn lasts_us(&self) -> u32 {
         self.all[..self.count].iter().map(Tick::lasts_us).sum()
+    }
+}
+
+/// Between a click and what the server says about the same finger.
+const SAME_HAND_MS: u64 = 200;
+
+/// Lets each hand be heard once: by the click for a tap, or by what the server says that it did.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Heard {
+    is_answered: bool,
+    clicked_at: Option<u64>,
+}
+
+impl Heard {
+    /// Notes that a finger is on the glass after there was none.
+    pub fn land(&mut self) {
+        self.is_answered = false;
+    }
+
+    /// * `up` - milliseconds since the start
+    ///
+    /// Returns whether to play what the server says: not when this finger has clicked already.
+    pub fn answer(&mut self, up: u64) -> bool {
+        let is_late = self.clicked_at.is_some_and(|at| up < at + SAME_HAND_MS);
+        self.is_answered |= !is_late;
+        !is_late
+    }
+
+    /// Returns whether to click for a finger that just lifted: not when the server was heard.
+    pub fn click(&mut self, up: u64) -> bool {
+        if !self.is_answered {
+            self.clicked_at = Some(up);
+        }
+        !self.is_answered
     }
 }
 
@@ -191,6 +238,7 @@ const TIMER: [Note; 5] = [BEEP, PAUSE, BEEP, PAUSE, BEEP];
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Contact, Hand, Taps};
 
     /// Of the part of the ESP32 that plays them.
     const MOST_REPEATS: u16 = 1023;
@@ -207,6 +255,48 @@ mod tests {
         assert_eq!(click(0), None);
     }
 
+    /// Lets a finger land and lift, with or without a word of the server, as `watch_touch` does it.
+    fn hand(
+        lands: u64,
+        server: Option<u64>,
+        lifts: u64,
+        (taps, heard): &mut (Taps, Heard),
+    ) -> Vec<&'static str> {
+        let finger = Hand::new([Contact {
+            id: 0,
+            x: 500,
+            y: 500,
+            size: 20,
+        }]);
+        let mut sounds = Vec::new();
+        heard.land();
+        assert!(!taps.hear(finger, lands));
+        if let Some(at) = server.filter(|&at| at < lifts) {
+            sounds.extend(heard.answer(at).then_some("server"));
+        }
+        if taps.hear(Hand::NONE, lifts) {
+            sounds.extend(heard.click(lifts).then_some("click"));
+        }
+        if let Some(at) = server.filter(|&at| at >= lifts) {
+            sounds.extend(heard.answer(at).then_some("server"));
+        }
+        sounds
+    }
+
+    #[test]
+    fn a_finger_that_stays_is_heard_once_and_does_not_click_when_it_lifts() {
+        let state = &mut (Taps::default(), Heard::default());
+        assert_eq!(hand(1000, Some(1560), 2100, state), ["server"]);
+        assert_eq!(
+            hand(3000, None, 3060, state),
+            ["click"],
+            "the next one does"
+        );
+        assert_eq!(hand(4000, None, 5100, state), ["click"], "nothing to hold");
+        assert_eq!(hand(6000, Some(6560), 6555, state), ["click"], "too late");
+        assert_eq!(hand(7000, Some(7560), 8100, state), ["server"]);
+    }
+
     fn parse(ticks: &[(u8, u8, u16)]) -> Option<Ticks> {
         let bytes: Vec<u8> = ticks
             .iter()
@@ -220,26 +310,26 @@ mod tests {
         let click = click(3).unwrap();
         assert_eq!(click, [Note::pushes(4, 40, 370)]);
         let one = parse(&[(40, 4, 2000)]).unwrap();
-        assert_eq!(
-            one.pushes().collect::<Vec<_>>(),
-            [[40, 330], [40, 330], [40, 330], [40, 2330]]
-        );
+        let all = [[40, 330], [40, 330], [40, 330], [40, 2330]].map(|us| Part {
+            has_current: true,
+            us,
+        });
+        assert_eq!(one.parts().collect::<Vec<_>>(), all);
         assert_eq!(one.lasts_us(), click[0].lasts_us() + 2000);
     }
 
     #[test]
     fn what_comes_over_the_network_is_soft_and_short_or_nothing() {
-        let two = parse(&[(40, 1, 2000), (1, 4, 32_000)]).unwrap();
-        assert_eq!((two.pushes().count(), two.lasts_us()), (5, 35_850));
+        let two = parse(&[(40, 1, 2000), (1, 4, 60_000)]).unwrap();
+        assert_eq!((two.parts().count(), two.lasts_us()), (6, 63_850));
         assert!(parse(&[(40, 4, 6520); 10]).is_some());
-        let wrong: [&[(u8, u8, u16)]; 10] = [
+        let wrong: [&[(u8, u8, u16)]; 9] = [
             &[],
             &[(0, 4, 5000)],
             &[(41, 4, 5000)],
             &[(40, 0, 5000)],
             &[(40, 5, 5000)],
             &[(40, 4, 1999)],
-            &[(40, 4, 32_001)],
             &[(40, 4, 6521); 10],
             &[(40, 4, 20_000); 4],
             &[(40, 1, 2000); 11],
@@ -258,17 +348,22 @@ mod tests {
         let mut played = 0;
         for round in 0..100_000 {
             let ticks: Vec<_> = (0..round % 12)
-                .map(|_| (noise(43) as u8, noise(6) as u8, 1500 + noise(9000)))
+                .map(|_| {
+                    let longest = if noise(5) == 0 { 60_000 } else { 9000 };
+                    (noise(43) as u8, noise(6) as u8, 1500 + noise(longest))
+                })
                 .collect();
             let Some(ticks) = parse(&ticks) else { continue };
             played += 1;
-            let pushes: Vec<_> = ticks.pushes().collect();
-            let [on, rest]: [u32; 2] =
-                [0, 1].map(|i| pushes.iter().map(|push| u32::from(push[i])).sum());
-            assert_eq!(on + rest, ticks.lasts_us());
-            assert!(on * 20 <= ticks.lasts_us() && ticks.lasts_us() <= 80_000);
-            assert!(pushes.len() <= MOST_PUSHES && MOST_PUSHES < 48);
-            assert!(pushes.iter().all(|push| push[1] <= 32_767));
+            let parts: Vec<_> = ticks.parts().collect();
+            let all: u32 = parts.iter().flat_map(|part| part.us).map(u32::from).sum();
+            let pushes = parts.iter().filter(|part| part.has_current);
+            let on: u32 = pushes.map(|part| u32::from(part.us[0])).sum();
+            assert!(ticks.lasts_us() - all <= 2 && ticks.lasts_us() <= 80_000);
+            assert!(on * 20 <= ticks.lasts_us());
+            assert!(parts.len() <= MOST_PARTS && MOST_PARTS < 48);
+            let can_count = |us: &u16| (1..=MOST_COUNT_US).contains(us);
+            assert!(parts.iter().flat_map(|part| &part.us).all(can_count));
         }
         assert!(played > 1000, "{played}");
     }

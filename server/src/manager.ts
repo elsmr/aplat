@@ -256,7 +256,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (!screen) throw new Error(`There is no screen "${id}".`)
     if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
     if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
-    if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[40, 2, 14], [40, 4, 2]]: 1 to 10 times pushes of 1 to 40 microseconds, 1 to 4 of them, and the rest after those, 2 to 32 milliseconds. All of it at most 80.')
+    if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[40, 2, 14], [40, 4, 2]]: 1 to 10 times pushes of 1 to 40 microseconds, 1 to 4 of them, and the rest after those, at least 2 milliseconds. All of it at most 80.')
     if (set !== undefined) screen.sounds.choose(set)
     screen.sounds.play(name && [name as Answer], ticks && [ticks])
     return { plays: ticks ? ['ticks'] : name ? [name] : ANSWERS }
@@ -565,7 +565,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens') return add(parse(body))

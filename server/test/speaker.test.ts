@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openDesk } from '../src/messages/desk.ts'
 import type { Draft } from '../src/messages/messages.ts'
-import { ANSWERS, SETS, isSoft } from '../src/gestures.ts'
+import { ANSWERS, APART, SETS, isSoft } from '../src/gestures.ts'
 import { ticksMessage } from '../src/protocol.ts'
 import { isNight, nextRing, openAlarm, openSpeaker } from '../src/speaker.ts'
 
@@ -43,7 +43,12 @@ test('every tick of every set is at most the third click, with a rest after it, 
     for (const [name, ticks] of Object.entries(set)) assert.ok(isSoft(ticks), name)
     assert.equal(new Set(Object.values(set).map((ticks) => JSON.stringify(ticks))).size, ANSWERS.length, 'all different')
   }
-  for (const wrong of [[], [[41, 4, 5]], [[40, 5, 5]], [[0, 4, 5]], [[40, 0, 5]], [[40, 4, 1.9]], [[40, 4, 33]], Array(3).fill([40, 4, 30]), Array(11).fill([40, 1, 2]), [[30.5, 4, 5]], [[40, 4]], 'up']) assert.ok(!isSoft(wrong), JSON.stringify(wrong))
+  for (const wrong of [[], [[41, 4, 5]], [[40, 5, 5]], [[0, 4, 5]], [[40, 0, 5]], [[40, 4, 1.9]], [[40, 4, 79]], Array(3).fill([40, 4, 30]), Array(11).fill([40, 1, 2]), [[30.5, 4, 5]], [[40, 4]], 'up']) assert.ok(!isSoft(wrong), JSON.stringify(wrong))
+})
+
+test('holding is two sounds far enough apart in every set, and nothing else has so much between', () => {
+  const longest = (ticks: readonly (readonly number[])[]) => Math.max(0, ...ticks.slice(0, -1).map(([, , rest]) => rest))
+  for (const set of SETS) for (const what of ANSWERS) assert.equal(longest(set[what]) >= APART, what === 'hold', what)
 })
 
 test('somebody who wants to compare hears a set one after the other, and it stays', (t) => {
