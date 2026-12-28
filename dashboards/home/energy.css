@@ -7,7 +7,7 @@
   .wire { fill: none; stroke: #000; stroke-linecap: round } .wire.none { stroke-width: 4; stroke-dasharray: 4 16; stroke-linecap: butt }
   .much { font-size: 64px; font-weight: 600 } .name { font-size: 42px }
 
-  .when { display: flex; align-items: center } h2 { font-size: 52px } .when h2 { min-width: 300px; text-align: center; white-space: nowrap }
+  .when { display: flex; align-items: center } .when h2 { min-width: 300px; text-align: center; white-space: nowrap }
   .arrow { width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center } .arrow:disabled { visibility: hidden }
 
   .sun, .paper { fill: #fff } .sun, .sent { stroke: #000; stroke-width: 4 } .sent { fill: url(#sent) }
