@@ -1,5 +1,5 @@
 /** What is not a lamp: heating, ventilation and music. */
-import { actOn, degreesOf, holds, html, icon, old, on, opens, option, percent, pill, pillar, round, stepper, tabs } from './parts.js'
+import { actOn, degreesOf, html, icon, old, on, opens, option, percent, pill, pillar, round, stepper, tabs } from './parts.js'
 
 const WARM = { least: 10, most: 25, step: 0.5, usual: 20 }
 /** What `mode` can be, in words. */
@@ -45,6 +45,7 @@ export const climate = (app) => {
   const now = ({ current }) => (current === null ? '' : `Now ${current}°`)
   /** Someone may have chosen something else just now. */
   const minutesLeft = () => app.my.airUntil && app.home.air.mode === 'high' && Math.max(1, Math.ceil((app.my.airUntil.end - Date.now()) / 60_000))
+  const leftText = () => minutesLeft() && `${minutesLeft()} min more`
   return {
     state: { airUntil: app.kept?.('air', ({ end, before, minutes }) => [end, minutes].every(Number.isFinite) && before in AIR) ?? null, speaker: null, isEnding: false },
     apps: () => [(app.home.zones.length > 0 || app.home.air) && ['Climate', 'thermometer'], app.home.speakers.length > 0 && ['Music', 'music']].filter(Boolean),
@@ -87,8 +88,8 @@ export const climate = (app) => {
           const { zones, air } = app.home
           const zone = (one) => html`<li><button class="zone" ${opens(`Heat:${one.name}`)}><span><b>${one.label}</b><small>${old(one.oldSince) || (one.isThere ? now(one) : 'Does not answer')}</small></span><strong>${one.target === null ? 'Off' : degreesOf(one.target)}</strong>${icon('chevron-right', 64)}</button>
             ${one.modes.length > 0 && tabs(Object.keys(HEATING).filter((mode) => one.modes.includes(mode)), one.mode, (mode) => actOn(one.name, 'mode', mode, HEAT_FAILS), (mode) => HEATING[mode])}</li>`
-          return html`<ul class="zones ${air && 'some'}" data-scroll="zones">${zones.map(zone)}</ul>
-            ${air && html`<ul class="zones air"><li><button class="zone" ${airSteps(air)} ${holds('Air')}><span><b>Ventilation</b><small>${old(air.oldSince) || (air.isThere ? '' : 'Does not answer')}</small></span></button><button class="more" aria-label="More of the ventilation" ${opens('Air')}>${icon('chevron-right', 64)}</button>${airTabs()}</li></ul>`}`
+          return html`<ul class="zones" data-scroll="zones">${zones.map(zone)}
+            ${air && html`<li><button class="zone" ${opens('Air')}><span><b>Ventilation</b><small>${old(air.oldSince) || (air.isThere ? leftText() : 'Does not answer')}</small></span>${icon('chevron-right', 64)}</button>${airTabs()}</li>`}</ul>`
         },
       },
       Heat: {
@@ -109,7 +110,7 @@ export const climate = (app) => {
           const { name, mode, modes, isThere, oldSince } = app.home.air
           const strengths = Object.keys(STRENGTHS).filter((one) => modes.includes(one)).toReversed()
           return html`<div class="strengths">${strengths.map((one) => html`<button class="${strengthOf(mode) >= strengthOf(one) && 'full'}" ${actOn(name, 'mode', one, AIR_FAILS)} aria-pressed="${String(mode === one)}">${STRENGTHS[one]}</button>`)}</div>
-            <div class="about"><h1>${airText()}</h1><p>${old(oldSince) || (!isThere ? 'Does not answer' : minutesLeft() && `${minutesLeft()} min more`)}</p>
+            <div class="about"><h1>${airText()}</h1><p>${old(oldSince) || (!isThere ? 'Does not answer' : leftText())}</p>
               ${['auto', 'away'].filter((one) => modes.includes(one)).map((one) => option(AIR[one], '', mode === one, actOn(name, 'mode', one, AIR_FAILS)))}
               ${modes.includes('high') && html`<h2>High for a while</h2><div class="pills">${MINUTES.map((minutes) => pill(`${minutes} min`, on('airFor', minutes, AIR_FAILS), { isDark: Boolean(minutesLeft()) && app.my.airUntil.minutes === minutes }))}</div>`}</div>`
         },
