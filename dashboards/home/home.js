@@ -44,25 +44,22 @@ export const momentOf = ({ home, says, leaving, timers = [] }, now) => {
   })
 }
 
-/** "Mushrooms, 4 more" */
-const firstOf = ([first = '', ...others]) => (others.length ? `${first}, ${others.length} more` : first)
 /** What is worth knowing now, the most important first: `{ sign, title, about, act }`. The weather is not in it: that stands at the top. */
 export const glancesOf = ({ home, says, timers, condition, mail = [] }, now, places = PLACES) => {
-  const { part, events, focus, groceries, meals } = home
+  const { part, events, focus, meals } = home
   const known = (sign, title, about, act, oldSince = null) => ({ sign, title, about: oldSince ? ageOf(oldSince, now) : about, act })
   const others = events.filter(({ title, end, start }) => title !== focus.what && (end > now || start > now))
   const nextOne = others.find(({ start, isWhole }) => !isWhole && start > now)
   const whole = eventsOn(others, now).find(({ isWhole }) => isWhole)
   const event = (one) => one && known('calendar-days', one.isWhole ? one.title : `${dayName(one.start, now)} ${clockOf(one.start)}`, one.isWhole ? 'Today' : one.title, leads('Calendar'))
-  const buy = groceries && known('shopping-basket', groceries.left ? `${plural(groceries.left, 'thing')} to buy` : 'Nothing to buy', firstOf(groceries.items.filter(({ done }) => !done).map(({ text }) => text)), leads('Groceries'), groceries.oldSince)
-  const dinner = meals && (focus.isDinner ? buy : known('utensils', meals.tonight?.title ?? 'No dinner yet', meals.tonight ? 'Tonight' : '', leads('Food'), meals.oldSince))
+  const dinner = meals && !focus.isDinner && known('utensils', meals.tonight?.title ?? 'No dinner yet', meals.tonight ? 'Tonight' : '', leads('Food'), meals.oldSince)
   /** One that is over is large above. */
   const [timer, ...more] = timers.filter(({ end }) => end > now)
   const clock = timer && known('timer', ticking(timer.end), more.length ? `and ${plural(more.length, 'more timer')}` : timer.name || 'Timer', leads('Clock'))
   const zone = home.zones.find(({ name }) => name.startsWith('bedroom.'))
   const bedroom = zone?.current != null && known('thermometer', `Bedroom ${zone.current}°`, zone.target === null ? 'Heating off' : `Heating ${zone.target}°`, leads(`Heat:${zone.name}`), zone.oldSince)
   const usual = {
-    Morning: [event(whole ?? nextOne), dinner], Afternoon: [event(whole), buy, event(nextOne)], Cooking: [buy, event(nextOne)], Evening: [event(nextOne ?? whole), buy], Night: [event(nextOne), bedroom],
+    Morning: [event(whole ?? nextOne), dinner], Afternoon: [event(whole), event(nextOne)], Cooking: [event(nextOne)], Evening: [event(nextOne ?? whole)], Night: [event(nextOne), bedroom],
   }[part]
   const away = condition.awayName && known('unplug', condition.awayName, 'No answer', leads('Connection'))
   const energy = says.energy && { ...says.energy, ...(home.energy?.oldSince && { about: ageOf(home.energy.oldSince, now) }), act: leads('Energy') }

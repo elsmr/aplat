@@ -46,10 +46,9 @@ test('leaving goes before everything, and nothing connected still gives a page',
 })
 
 test('beside it stand three things that are not said already, what is wrong and timers first', () => {
-  const things = { groceries: thing('list', { items: [{ id: '1', text: 'Milk', done: false }] }), 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T09:30'], ['Friends', '2026-12-29T19:30']) }
+  const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T09:30'], ['Friends', '2026-12-29T19:30']) }
   const titles = (more) => glancesOf(given(things, '07:20', more), at('07:20')).map(({ title, about }) => [textOf(title), about])
   assert.deepEqual(titles(), [['Paper', 'Today']])
-  assert.deepEqual(glancesOf(given({ groceries: thing('list', { items: ['Mushrooms', 'Milk', 'Tea'].map((text) => ({ id: text, text, done: text === 'Tea' })) }) }, '17:45'), at('17:45')).map(({ title, about }) => [title, about]), [['2 things to buy', 'Mushrooms, 1 more']])
   const energy = { sign: 'zap', title: '620 W', about: 'In use' }
   const old = thing('calendar', { ...calendar(['Friends', '2026-12-29T19:30']), oldSince: '2026-12-28T06:00:00.000Z' })
   assert.deepEqual(glancesOf(given({ 'calendar.1': old }, '07:20'), at('07:20')).map(({ about }) => about), ['Friends'])
@@ -60,7 +59,7 @@ test('energy always has a place, also beside a message and a timer', () => {
   const says = { energy: { sign: 'zap', title: '620 W', about: 'In use' } }
   const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T16:30']), groceries: thing('list', { items: [{ id: '1', text: 'Milk', done: false }] }) }
   const titles = (places, timers = [], mail = []) => glancesOf(given(things, '14:10', { says, timers, mail }), at('14:10'), places).map(({ sign }) => sign)
-  assert.deepEqual([titles(), titles(1), titles(3, [{ end: at('14:20').getTime() }], [{ id: '1', title: 'Washing is done', text: '', at: at('14:00').toISOString(), hasMore: false }])], [['calendar-days', 'shopping-basket', 'zap'], ['zap'], ['bell', 'timer', 'zap']])
+  assert.deepEqual([titles(), titles(1), titles(3, [{ end: at('14:20').getTime() }], [{ id: '1', title: 'Washing is done', text: '', at: at('14:00').toISOString(), hasMore: false }])], [['calendar-days', 'zap'], ['zap'], ['bell', 'timer', 'zap']])
 })
 
 test('tiles move, widen and never take more than four rows', () => {

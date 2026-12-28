@@ -241,7 +241,7 @@ const leave = (what) => {
 }
 
 /** What someone sees there comes from an app that is only asked now and then, so it is asked again when someone looks. */
-const LOOKS_AT = { Home: ['groceries', 'meals'], Food: ['groceries', 'meals'], Groceries: ['groceries'], Plan: ['meals'] }
+const LOOKS_AT = { Home: ['meals'], Food: ['groceries', 'meals'], Groceries: ['groceries'], Plan: ['meals'] }
 /** After so long without a finger, someone who touches the screen looks at it anew. */
 const AWAY_FOR = 60_000
 let lastTouch = 0
