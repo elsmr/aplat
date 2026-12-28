@@ -70,11 +70,12 @@ const followFingers = (canvas, { width, height, touch }, tell) => {
  * @param {object} [options]
  * @param {number} [options.monitorDpi] real pixels per inch of the monitor. Then the device has its true size, else it fills the window
  * @param {number} [options.light] see `onMonitor`
+ * @param {boolean} [options.hasTraces] see `look`
  * @param {boolean} [options.isFast] every change is done at once
  * @param {Parameters<typeof followFingers>[2]} [options.onFingers]
  * @param {(button: 'left' | 'right' | 'green') => void} [options.onButton] the arrow keys and Escape
  */
-export const openDevice = (parent, device, { monitorDpi, light = 1, isFast = false, onFingers = () => {}, onButton = () => {} } = {}) => {
+export const openDevice = (parent, device, { monitorDpi, light = 1, hasTraces = true, isFast = false, onFingers = () => {}, onButton = () => {} } = {}) => {
   const { width, height, dpi, frame } = device
   const [box, canvas] = [document.createElement('div'), document.createElement('canvas')]
   const mm = monitorDpi ? `${monitorDpi / MILLIMETRES / devicePixelRatio}px` : `min(96vw / ${frame.width}, (100vh - 70px) / ${frame.height})`
@@ -86,9 +87,11 @@ export const openDevice = (parent, device, { monitorDpi, light = 1, isFast = fal
   parent.prepend(box)
   const ink = canvas.getContext('2d', { willReadFrequently: true })
 
+  const whole = { x: 0, y: 0, width, height }
   let glass = newGlass(device)
+  let isTraced = hasTraces
   let isMoving = false
-  const draw = (area, at) => ink.putImageData(new ImageData(look(glass, at, area, light), area.width, area.height), area.x, area.y)
+  const draw = (area, at) => ink.putImageData(new ImageData(look(glass, at, area, light, isTraced), area.width, area.height), area.x, area.y)
   const move = () => {
     const at = performance.now()
     for (const { area, start } of glass.changes) if (start < at) draw(area, at)
@@ -98,7 +101,7 @@ export const openDevice = (parent, device, { monitorDpi, light = 1, isFast = fal
   const press = ({ key }) => { if (device.buttons.includes(BUTTONS[key])) onButton(BUTTONS[key]) }
   followFingers(canvas, device, onFingers)
   addEventListener('keydown', press)
-  draw({ x: 0, y: 0, width, height }, 0)
+  draw(whole, 0)
 
   return {
     canvas,
@@ -110,6 +113,11 @@ export const openDevice = (parent, device, { monitorDpi, light = 1, isFast = fal
       while (!isFast && performance.now() < end) await wait(end - performance.now())
       glass = settle(glass, end)
       draw(next.area, end)
+    },
+    /** They come and go on the glass all the time, so they are right from the first moment. */
+    showTraces: (/** @type {boolean} */ is) => {
+      isTraced = is
+      draw(whole, performance.now())
     },
     close: () => {
       removeEventListener('keydown', press)

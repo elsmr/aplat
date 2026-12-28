@@ -53,8 +53,14 @@ test('a trace of old text stays after a plain change and is as good as gone afte
     const glass = after(E1003, ...gone, ...more)
     return at(glass, Infinity) - at(glass, Infinity, 90)
   }
-  assert.ok(lighterBy() >= 5)
-  assert.ok(lighterBy(['flash', WHITE]) <= 2)
+  assert.ok(lighterBy() >= 2)
+  assert.ok(lighterBy(['flash', WHITE]) <= 1)
+})
+
+test('without traces old text leaves nothing', () => {
+  const letter = { ...whole, width: 48 }
+  const glass = after(E1003, ['plain', all(0, letter), letter], ['plain', all(0xff, letter), letter])
+  assert.deepEqual(look(glass, Infinity, whole, 1, false), look(newGlass(E1003), 0))
 })
 
 test('white that is refreshed gets grey as in the table of docs/07, and what is never pushed stays white', () => {

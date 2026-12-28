@@ -25,7 +25,7 @@ In the window a change goes ahead when the one before is done, and only the firs
 ## Parts
 
 - `glass.js`: the core, without dependencies, for browsers and Node. `newGlass(device)`, then `change(glass, { kind, area, pixels }, at)` and `look(glass, at)`. The same changes at the same times give the same pixels. `inShades` turns a page into the shades of a device; the server uses it too.
-- `canvas.js`: a device in a web page. `openDevice(parent, device, options)` has `change`, and tells `onFingers` and `onButton`. `isFast` does not wait. The pretend screen of the server is this and the messages of the server.
+- `canvas.js`: a device in a web page. `openDevice(parent, device, options)` has `change`, and tells `onFingers` and `onButton`. `isFast` does not wait, `showTraces` hides the traces or shows them again. The pretend screen of the server is this and the messages of the server.
 - `emulate.ts`: the command.
 
 `node --test emulator/test/*.test.js` checks the core.
@@ -43,7 +43,7 @@ Nobody could film a real screen, so **no moving picture was compared with a real
 | How strong traces are, all of the TRMNL and the Kindle in motion | guesses |
 | Cold rooms, traces that fade by themselves, grain, soft edges of pixels, the shine of the glass | not in it |
 
-Five things to compare by eye, the pretend screen (`/pretend?monitor=...`) next to the real one, both with the same dashboard:
+Five things to compare by eye, the pretend screen (`/pretend?monitor=...&light=1`, with Ghosting on) next to the real one, both with the same dashboard:
 
 1. **Paper:** hold a white sheet next to both. Is the paper of the real one as much darker than the sheet, and its black as grey?
 2. **Page turn:** change to another dashboard. Does on both only that move which gets another colour, and is the old page visible afterwards?

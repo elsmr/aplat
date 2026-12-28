@@ -130,8 +130,9 @@ const paint = ({ paper, ink }, place, trace, light) => {
  * @param {number} at
  * @param {Area} [area] all of it if not given
  * @param {number} [light] see `onMonitor`
+ * @param {boolean} [hasTraces] without them one sees only what the glass should show
  */
-export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, height: glass.device.height }, light = 1) => {
+export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, height: glass.device.height }, light = 1, hasTraces = true) => {
   const { device, shades, traces, changes } = settle(glass, at)
   const out = new Uint32Array(area.width * area.height)
   /** Few pixels differ in what they were, will be and what trace they have, so each such colour is made only once. */
@@ -143,7 +144,7 @@ export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, 
       const [row, there, here] = [y * device.width, (y - part.y) * part.width - part.x, (y - area.y) * area.width - area.x]
       for (let x = left; x < right; x++) {
         const was = shades[row + x]
-        const trace = Math.round(traces[row + x] / SEEN)
+        const trace = hasTraces ? Math.round(traces[row + x] / SEEN) : 0
         const will = wanted ? wanted[there + x] : was
         const key = (was * device.shades + will) * sorts + trace + sorts / 2
         out[here + x] = known[key] ||= colourOf(was, will, trace * SEEN)
@@ -155,7 +156,7 @@ export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, 
   for (const { area: part, wanted, rule, start, end } of moving) {
     fill(part, wanted, (was, will, trace) => {
       const place = placeAfter(device, was, will, was === will ? rule.same : rule.changed, at - start)
-      return paint(device.glass, place, between(trace, traceAfter(rule, trace, was !== will), (at - start) / (end - start)), light)
+      return paint(device.glass, place, hasTraces ? between(trace, traceAfter(rule, trace, was !== will), (at - start) / (end - start)) : 0, light)
     })
   }
   return new Uint8ClampedArray(out.buffer)
