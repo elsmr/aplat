@@ -4,7 +4,7 @@ import { batteryMark, connectionMark, html, icon, on, opens, option, plural, tab
 
 const letter = ({ id, title, when, canOpen }) => {
   const text = html`${icon('bell')}<span>${title}<small>${when}</small></span>`
-  return html`<div class="message">${canOpen ? html`<button data-letter="${id}">${text}${icon('chevron-right')}</button>` : html`<div>${text}</div>`}<button data-seen="${id}">Seen</button></div>`
+  return html`<div class="message">${canOpen ? html`<button data-letter="${id}">${text}${icon('chevron-right')}</button>` : html`<div>${text}</div>`}<button data-seen="${id}" aria-label="Seen"><b>Seen</b>${icon('check')}</button></div>`
 }
 /** The newest of several opens all of them. */
 export const newestLetter = (mail) => {
@@ -22,7 +22,7 @@ const PERIODS = { 1: '24 hours', 7: '7 days', 30: '30 days' }
 /** History changes seldom, and a page can stay open. */
 const LOOK_EVERY = 5 * 60_000
 const MOST_AWAY = 5
-const [WIDTH, SCALE, TALL] = [1540, 108, 480]
+const [WIDTH, SCALE, TALL] = [1572, 108, 602]
 const timeOf = ({ at }) => new Date(at).getTime()
 const isPlugged = ({ power }) => power !== 'battery' && power !== 'none'
 
@@ -65,7 +65,7 @@ const levels = (battery, now, days) => {
 
 /** Narrower than this a gap is not seen. */
 const LEAST_GAP = 10
-const [LONG, HIGH] = [1648, 110]
+const [LONG, HIGH] = [1680, 110]
 /** The last day: black while it was connected, half as high while it was weak, open while it was away. Lines are for the server, which is no fault of the screen. */
 const strip = ({ since, away, wifi }, now) => {
   const from = now - DAY
@@ -138,7 +138,7 @@ export const screen = (app) => {
           const now = new Date()
           const away = (history?.away ?? []).filter(({ isServer }) => !isServer).toReversed()
           const from = away[0]?.to ?? history?.since ?? since
-          return html`<div class="state">${connectionMark(state, 220)}<div><h1>${words}</h1><p>${state === 'good' && from && `Since ${whenOf(from, now)}`}</p></div></div>
+          return html`<div class="state">${connectionMark(state, 240)}<div><h1>${words}</h1><p>${state === 'good' && from && `Since ${whenOf(from, now)}`}</p></div></div>
             ${history?.since && strip(history, now)}
             <div class="apps">${apps.map(({ name, isAway, since: awaySince }) => html`<p>${icon(isAway ? 'x' : 'check', 60)}<b>${name}</b>${isAway && html`<span>${awaySince ? `Since ${awaySince}` : 'No answer'}</span>`}</p>`)}</div>
             ${away.length > 0 && html`<div class="away"><h2>Away</h2>${away.slice(0, MOST_AWAY).map(({ from: start, to }) => html`<p><span>${dayAndTime(new Date(start), now)}</span><b>${lengthOf((to ? new Date(to) : now) - new Date(start))}</b></p>`)}</div>`}`

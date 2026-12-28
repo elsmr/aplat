@@ -297,7 +297,7 @@ export const food = (app) => {
   const isThere = () => app.home.meals !== null
   const pages = {
     Food: {
-      isThere,
+      isThere, keepsAside: true,
       aside: () => field('recipes', { hint: 'Search recipes', sign: 'search', type: 'search', words: names() }),
       draw: () => {
         const dinner = tonight()
