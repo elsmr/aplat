@@ -42,6 +42,8 @@ export function Field(props: Props) {
   const [isLeft, setLeft] = useState(false)
   const latest = JSON.stringify(props)
   useEffect(() => form.register(name, { label, problem: (value) => problem(props, value), read: (value) => read(props, value) }), [latest])
+  // Apart from the above, so that a field that changes keeps its place among the others.
+  useEffect(() => () => form.forget(name), [name])
 
   const id = `${form.id}-${name}`
   const value = form.values[name]

@@ -10,7 +10,10 @@
   }
   const read = () => {
     // Reading storage throws where a browser blocks it. Then a choice lasts until the page is closed.
-    try { root.dataset.mode = localStorage.getItem('aplat-mode') ?? 'system' } catch { root.dataset.mode ??= 'system' }
+    try {
+      const chosen = localStorage.getItem('aplat-mode')
+      root.dataset.mode = ['light', 'dark'].includes(chosen) ? chosen : 'system'
+    } catch { root.dataset.mode ??= 'system' }
     paint()
   }
   read()

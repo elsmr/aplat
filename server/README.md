@@ -28,7 +28,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 | `sensors` | which connections to Home Assistant hear what the screens measure, like `["house"]`. None when you leave it out, see Sensors |
 
-The app is where you add screens, choose what they show and connect your data. Run `pnpm install`, then `bun run build` in `../app` and in `../installer`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
+The app is where you add screens, choose what they show and connect your data. Run `pnpm install`, then with [Bun](https://bun.sh) `bun run build` in `../app` and in `../installer`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
 
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 

@@ -8,7 +8,7 @@ import { Status, ToneIcon } from './Status.tsx'
 export type Value = string | number | boolean
 /** What a Form needs to know of a field. `problem` says what is wrong with a value, `read` makes it what the form sends. */
 export type Known = { label: string; problem: (value: Value | undefined) => string | undefined; read: (value: Value | undefined) => Value | undefined }
-type Shared = { id: string; values: Record<string, Value>; /** Someone wanted to send it. */ isTried: boolean; set: (name: string, value: Value) => void; register: (name: string, field: Known) => () => void }
+type Shared = { id: string; values: Record<string, Value>; /** Someone wanted to send it. */ isTried: boolean; set: (name: string, value: Value) => void; register: (name: string, field: Known) => void; forget: (name: string) => void }
 export const FormContext = createContext<Shared | null>(null)
 
 type Props<T extends object> = {
@@ -95,7 +95,8 @@ export function Form<T extends object = Record<string, any>>({ submit, autosave,
   const shared: Shared = {
     id, values, isTried,
     set: (name, value) => setValues((current) => (current[name] === value ? current : { ...current, [name]: value })),
-    register: (name, field) => { fields.current.set(name, field); return () => { fields.current.delete(name) } },
+    register: (name, field) => { fields.current.set(name, field) },
+    forget: (name) => { fields.current.delete(name) },
   }
   const failed = outcome !== null && typeof outcome === 'object' ? outcome.failed : null
   const waiting = autosave && isTried ? invalid()?.[1] : undefined

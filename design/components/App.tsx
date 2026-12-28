@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ComponentType } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { cn } from 'cn'
@@ -31,12 +31,15 @@ function Nav({ items, look, current, list, className }: { items: readonly NavIte
 /** The places as a menu, for where they do not fit on the line on top. */
 function Menu({ nav }: { nav: readonly NavItem[] }) {
   const [isOpen, setOpen] = useState(false)
+  const [path] = useLocation()
+  // Not on a click: who uses this can take over the clicks on links.
+  useEffect(() => setOpen(false), [path])
   return (
     <Dialog.Root open={isOpen} onOpenChange={setOpen}>
       <Dialog.Trigger aria-label="Open menu" className="-mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-muted min-[22rem]:hidden"><PanelLeft className="size-4" /></Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 supports-backdrop-filter:backdrop-blur-xs data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <Dialog.Popup onClick={() => setOpen(false)} className="fixed inset-y-0 left-0 z-50 flex h-full w-3/4 flex-col border-r bg-background p-6 text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:-translate-x-10 data-ending-style:opacity-0 data-starting-style:-translate-x-10 data-starting-style:opacity-0">
+        <Dialog.Popup className="fixed inset-y-0 left-0 z-50 flex h-full w-3/4 flex-col border-r bg-background p-6 text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:-translate-x-10 data-ending-style:opacity-0 data-starting-style:-translate-x-10 data-starting-style:opacity-0">
           <Dialog.Title className="sr-only">Menu</Dialog.Title>
           <Nav items={nav} look="text-lg" current="underline decoration-3 underline-offset-8" />
         </Dialog.Popup>
