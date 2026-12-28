@@ -139,7 +139,7 @@ const IN_VIEW_TYPING = 6
 /** In ms without scrolling. */
 const STANDS = 250
 /** From large to small, for a step that has to fit. */
-const SIZES = [80, 72, 64, 58, 52, 48, 44, 40]
+const SIZES = [84, 76, 64, 56, 48, 40]
 
 /** What a view gives and gets is in `views.js`. A page about a recipe has its id, and the day when it is chosen for one: `Recipe:12 2026-12-29`. */
 export const food = (app) => {
