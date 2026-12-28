@@ -19,6 +19,7 @@
 mod air;
 pub mod alone;
 mod battery;
+pub mod charger;
 mod from_server;
 mod key;
 mod notice;

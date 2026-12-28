@@ -42,6 +42,16 @@ test('a battery that empties goes down one step at a time, to 0', () => {
   assert.equal(end, 0)
 })
 
+test('a battery that rests at half shows what it has when it is done, and not 100', () => {
+  const meter = openMeter()
+  meter.limitTo(3.856)
+  meter.hear({ power: 'full', volts: 3.85 }, 0)
+  assert.deepEqual(meter.state().battery, { power: 'full', percent: 50 })
+  meter.limitTo(4.208)
+  meter.hear({ power: 'full', volts: 4.18 }, MINUTE)
+  assert.deepEqual(meter.state().battery, { power: 'full', percent: 100 })
+})
+
 test('it is full only when the charger says so', () => {
   assert.deepEqual([play([['charging', 4.2]]).end, play([['charging', 4.2], ['full', 4.18]]).end], [95, 100])
 })

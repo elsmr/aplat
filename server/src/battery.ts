@@ -27,8 +27,12 @@ export const percentOf = (volts: number) => {
   return low + (volts - from) / (to - from) * (high - low)
 }
 
+/** The limit of the charger in volts, when nobody said something else. Below that, a battery that is done charging is not full. */
+const USUAL_LIMIT = 4.208
+
 /** Null without a battery. */
-export const follow = (before: Level | null, { power, volts }: Reading, at: number): Level | null => {
+export const follow = (before: Level | null, { power: told, volts }: Reading, at: number, limit = USUAL_LIMIT): Level | null => {
+  const power = told === 'full' && limit < USUAL_LIMIT ? 'usb' : told
   if (power === 'none' || volts === null) return null
   const measured = power === 'full' ? 100 : Math.min(percentOf(volts), power === 'charging' ? MOST_WHILE_CHARGING : 100)
   if (!before || power === 'full') return { at, exact: measured, shown: Math.round(measured / STEP) * STEP }
@@ -43,18 +47,21 @@ export const openMeter = (first: Level | null = null) => {
   const listeners = new Set<(battery: Battery) => void>()
   let level = first
   let volts: number | null = null
+  let limit = USUAL_LIMIT
   /** Null while nothing is known. */
   let battery: Battery | null = null
   return {
     state: () => ({ volts, battery }),
     hear: (reading: Reading, now = Date.now()) => {
-      level = follow(level, reading, now)
+      level = follow(level, reading, now, limit)
       volts = reading.volts
       const next = { power: reading.power, percent: level?.shown ?? null }
       if (battery?.power === next.power && battery.percent === next.percent) return
       battery = next
       for (const listener of listeners) listener(next)
     },
+    /** From now on the charger stops at so many volts. */
+    limitTo: (next: number) => { limit = next },
     /** Calls the listener now, once something is known, and at every change. Returns a function that ends it. */
     listen: (listener: (battery: Battery) => void) => {
       listeners.add(listener)

@@ -246,6 +246,12 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   await knock('right', key, {}, 1500, 0, [], { speaks: 4, says: [[12, 1, 122, 13]] })
   assert.equal(await isTopWhite(), true, 'but not over a page that shows how the screen is')
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
+  const kept = (millivolts: number) => [24, 1, millivolts & 255, millivolts >> 8, ...Array(12).fill(1)]
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [kept(3856), [12, 4, 16, 15]] })
+  const { body: resting } = await command('screens')
+  assert.equal(resting.find(({ id }: { id: string }) => id === 'right').charger.limit, 3.856)
+  assert.deepEqual(await stateOf(), { volts: 3.856, battery: { power: 'full', percent: 50 } }, 'one that rests at half is not full')
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [kept(4208), [12, 0, 0, 0]] })
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
   const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
   assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49, isRoom: true }, 1.5, 0])
