@@ -5,7 +5,7 @@ import { aged, batteryMark, glance, goes, holds, html, icon, leads, old, on, ope
 
 const MINUTE = 60_000
 const PLACES = 3
-const LONG = 24
+const LONG = 20
 
 /** Then tonight's dish is no news any more. */
 const isAfterDinner = (part) => ['Evening', 'Night'].includes(part)
@@ -110,7 +110,7 @@ export const home = (app) => ({
         const { label, what, then, acts, picture, oldSince } = momentOf(given, now)
         const letter = !app.timers.some(({ end }) => end > now) && app.letter()
         const isLong = typeof what === 'string' && what.length > LONG
-        return html`<button class="time" ${leads('Clock')} data-live="clock">${clockOf(now)}</button><button class="date" ${leads(calendar ? 'Calendar' : 'Clock')} ${today()}>${dateOf(now)}</button>
+        return html`<button class="time" ${leads('Clock')} ${holds('Digits')} ${app.says('time').font} data-live="clock">${clockOf(now)}</button><button class="date" ${leads(calendar ? 'Calendar' : 'Clock')} ${today()}>${dateOf(now)}</button>
           ${outside && html`<button class="outside" ${leads('Weather')}><span>${outside.sign && icon(outside.sign, 132)}${outside.degrees !== null && html`<b>${outside.degrees}°</b>`}</span><span>${old(outside.oldSince) || outside.outlook}</span></button>`}
           <section class="moment ${picture && 'pictured'}" ${today()}><p>${label}</p><h1 class="${isLong && 'long'}">${what}</h1><p>${aged(then, oldSince)}</p>${acts.length > 0 && html`<div class="pills">${acts.map(({ text, act, sign, isDark }) => pill(text, act, { sign, isDark }))}</div>`}</section>
           ${picture && html`<canvas class="dish photo"></canvas>`}<div class="line">${!picture && cat(poseOf(app.home, app.leaving, now))}</div>

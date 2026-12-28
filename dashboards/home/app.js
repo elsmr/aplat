@@ -12,8 +12,11 @@ const asked = new URLSearchParams(location.search).get('page')
 /** What someone chose for this page: what differs in each home. */
 const choices = await fetch('choices.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}))
 
+/** All at once, or the digits of a clock would come one picture later than the page. */
+await Promise.allSettled([...document.fonts].map((font) => font.load()))
+
 /** What the server keeps for this screen, also when it starts again. All of it is read once, before the first drawing. */
-const KEPT = ['tiles', 'air', 'quiet', 'timers', 'cooking']
+const KEPT = ['tiles', 'air', 'quiet', 'timers', 'cooking', 'digits']
 const stored = Object.fromEntries(await Promise.all(KEPT.map(async (name) => [name, await aplat?.kept?.(name).catch(() => null) ?? null])))
 /** An older or newer page may have kept it in another form. Then it is as if there is nothing. */
 const kept = (name, isRight = () => true) => { try { return stored[name] !== null && isRight(stored[name]) ? stored[name] : null } catch { return null } }
