@@ -112,6 +112,7 @@ export const openGuarded = ({ dashboard, screen, versions, open, say, changed }:
     pages: () => top().pages(),
     showsStatus: () => current?.showsStatus() ?? false,
     keysFrom: () => current?.keysFrom() ?? null,
+    isScrolling: () => current?.isScrolling() ?? false,
     turnTo: (to: number) => current?.turnTo(to),
     startAt: (to: number) => top().startAt(to),
     act: (act: Parameters<Page['act']>[0]) => current?.act(act),

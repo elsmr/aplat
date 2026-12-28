@@ -26,7 +26,7 @@ const COVERED = 500
 export type Finger = { id: number, x: number, y: number, size: number }
 export type Edge = 'left' | 'right' | 'top' | 'bottom'
 export type Gesture = { direction: 'left' | 'right' | 'up' | 'down', edge: Edge | null, fingers: number }
-type Point = { x: number, y: number }
+export type Point = { x: number, y: number }
 /** What is known of a hand from the first finger that lands to the last one that lifts. */
 type Seen = { panel: Panel, first: Finger, fingers: readonly Finger[], edges: readonly Edge[], since: number, most: number, largest: number }
 /** `over`: nothing it does counts any more. `isTold`: the page knows of several fingers and must hear when they are gone. */
@@ -40,6 +40,8 @@ type Pressing = Seen & { is: 'pending' | 'holding' | 'dragging' }
 type Gesturing = Extract<Hand, { is: 'gesturing' }>
 export type Act =
   | { kind: 'mouse', phase: 'down' | 'move' | 'up' } & Point
+  /** A finger that goes further than a tap. `isPressed`: the page has a mouse down for it already. */
+  | { kind: 'drag', from: Point, to: Point, isPressed: boolean }
   | { kind: 'cancel' }
   | { kind: 'fingers', phase: 'start' | 'end' }
   | { kind: 'gesture' } & Gesture
@@ -52,6 +54,7 @@ const cancel: Act = { kind: 'cancel' }
 const start: Act = { kind: 'fingers', phase: 'start' }
 const end: Act = { kind: 'fingers', phase: 'end' }
 const mouse = (phase: 'down' | 'move' | 'up', { x, y }: Point): Act => ({ kind: 'mouse', phase, x, y })
+const pointOf = ({ x, y }: Point): Point => ({ x, y })
 const find = (fingers: readonly Finger[], id: number) => fingers.find((one) => one.id === id)
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -139,7 +142,7 @@ const stop = (hand: Down): Act[] => {
 
 const beginDrag = (hand: Pressing): Next => {
   const [now] = hand.fingers
-  return { hand: { ...hand, is: 'dragging' }, acts: [...(hand.is === 'pending' ? [mouse('down', hand.first)] : []), mouse('move', now)] }
+  return { hand: { ...hand, is: 'dragging' }, acts: [{ kind: 'drag', from: pointOf(hand.first), to: pointOf(now), isPressed: hand.is === 'holding' }] }
 }
 
 const hasMoved = ({ panel, first, fingers }: Seen) => distance(first, fingers[0]) >= pixels(panel, DRAG)

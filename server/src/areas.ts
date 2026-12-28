@@ -270,8 +270,9 @@ export const isDeepCleanDue = (now: Date, flashed: Date | null, touched: Date | 
  *
  * A change that touches one under way waits as a whole, so that nothing is ever seen cut off.
  * While a finger drags, its free part goes ahead, because following the finger matters more then.
+ * While it scrolls, all goes at once, else some lines would be further than others. What the page was meanwhile is never sent.
  */
-export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
+export const plan = (ink: Ink, page: Picture, finger: 'drags' | 'scrolls' | null = null): Plan => {
   if (ink.round) return goOn(ink, ink.round)
   const { panel } = ink
   const changes = differences(panel, ink.shown, page, ink.unknown)
@@ -279,13 +280,13 @@ export const plan = (ink: Ink, page: Picture, isDragging = false): Plan => {
   const whole = boxes(panel, changes)
   const areas = whole.flatMap(toAreas(panel))
   const isLarge = areas.reduce((sum, { width, height }) => sum + width * height, 0) > panel.width * panel.height / 4
-  if (isLarge || areas.length > MOST) {
+  if (isLarge || areas.length > MOST || finger === 'scrolls') {
     if (ink.underWay.length) return { ink, send: [] }
     const round: Round = { page, areas, toSend: areas, look: ink.isNew ? 'flash' : 'plain' }
     return goOn({ ...ink, round }, round)
   }
   const taken = ink.underWay.map(toBox(panel))
-  const free = isDragging && taken.length
+  const free = finger === 'drags' && taken.length
     ? boxes(panel, fill(panel, changes, taken, 0), taken)
     : whole.filter((box) => !taken.some((other) => meet(box, other)))
   const now = free.flatMap(toAreas(panel)).slice(0, MOST - ink.underWay.length)

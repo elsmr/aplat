@@ -2,7 +2,7 @@
  * The keyboard at the bottom of the screen, for every `<input>` that someone taps. How it looks is in `keyboard.css`.
  *
  * The server puts this into every page before its own scripts, as it does with `preload.cjs`. A page that had to load it could forget to, and one at a
- * `url` has no `/kit/`. It runs apart from the scripts of the page: only so can it tell the server where the keys are and remember the layout, without giving a page a way to do that.
+ * `url` has no `/kit/`. It runs apart from the scripts of the page: only so can it tell the server where the keys are, without giving a page a way to do that.
  */
 const LAYOUTS = { QWERTY: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'], AZERTY: ['azertyuiop', 'qsdfghjklm', 'wxcvbn'] }
 /** Two pages, so that every sign of a password has a key. The lowest row is the same, and does not change on the glass. */
@@ -16,7 +16,6 @@ const MOST_WORDS = 3
 const ICONS = {
   shift: '<path d="M9 19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-7.086-7.086a1 1 0 0 0-1.414 0l-7.086 7.086a.707.707 0 0 0 .5 1.207H8a1 1 0 0 1 1 1z"/>',
   rub: '<path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/>',
-  layout: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
 }
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escape = (text) => text.replace(/[&<>"]/g, (one) => ESCAPES[one])
@@ -47,8 +46,11 @@ const icon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`
 const key = (sign) => `<button data-key="${escape(sign)}">${escape(sign)}</button>`
 const rub = '<button data-does="rub" data-hold="clear" class="big">' + icon('rub') + '</button>'
 
-const pad = (beside, go) => `<div class="head"><span>Number</span>${button('go', escape(go), 'go')}</div>
-  <div class="pad">${[...'123456789'].map(key).join('')}${beside ? key(beside) : '<span></span>'}${key('0')}${rub}</div>`
+const none = '<span></span>'
+/** The last two at the right are where the letters have them too. */
+const pad = (beside, go) => `<div class="pad">${[
+  ...[...'123'].map(key), none, ...[...'456'].map(key), none, ...[...'789'].map(key), rub, none, key('0'), beside ? key(beside) : none, button('go', escape(go), 'go'),
+].join('')}</div>`
 
 const letters = ({ words, layout, isUpper, signs, more, go }) => {
   const letter = (sign) => {
@@ -59,7 +61,7 @@ const letters = ({ words, layout, isUpper, signs, more, go }) => {
   return `${words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : ''}
   <div class="keys">${rows[0]}</div><div class="keys inner">${rows[1]}</div>
   <div class="keys">${signs === null ? button('shift', icon('shift'), 'big', isUpper) : button('others', signs ? '123' : '#+=', 'big small')}${rows[2]}${rub}</div>
-  <div class="keys">${button('signs', signs === null ? '123' : 'abc', 'big small')}${button('layout', icon('layout'))}<button data-key=" " class="space">${layout}</button>${key('.')}${button('go', escape(go), 'go')}</div>
+  <div class="keys">${button('signs', signs === null ? '123' : 'abc', 'big small')}<button data-key=" " class="space"></button>${key('.')}${button('go', escape(go), 'go')}</div>
   ${more ? `<div class="more" style="--at:${more.at}px;--below:${more.below}px;--count:${more.signs.length}">${[...more.signs].map(key).join('')}</div>` : ''}`
 }
 
@@ -133,7 +135,7 @@ const start = (ipcRenderer) => {
     if (typing) holderOf(typing.field).style.translate = ''
     sheet.replaceSync(look)
     host.style.setProperty('--mm', `${mm}px`)
-    typing = { field, mm, layout: layout ?? 'QWERTY', isUpper: false, signs: null, more: null }
+    typing = { field, mm, layout, isUpper: false, signs: null, more: null }
     draw()
     place()
   }
@@ -169,12 +171,6 @@ const start = (ipcRenderer) => {
     shift: () => set({ isUpper: !typing.isUpper }),
     signs: () => set({ signs: typing.signs === null ? 0 : null, isUpper: false }),
     others: () => set({ signs: 1 - typing.signs }),
-    layout: () => {
-      const names = Object.keys(LAYOUTS)
-      const layout = names[(names.indexOf(typing.layout) + 1) % names.length]
-      ipcRenderer.send('keys:layout', layout)
-      set({ layout, signs: null })
-    },
   }
   const press = ({ dataset }) => {
     if (document.activeElement !== typing?.field) return close()

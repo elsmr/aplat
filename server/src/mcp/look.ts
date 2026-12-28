@@ -34,7 +34,7 @@ export const wordsFor = (panel: Panel, { missing, small, cut, over, scrolls, too
   ...small.map(({ text, size }) => `"${text}" is too small to read: ${size} px. On this screen text needs at least ${smallestText(panel)} px (${SMALLEST} mm).`),
   ...cut.map((text) => `"${text}" is cut off.`),
   ...over.map(([a, b]) => `"${a}" and "${b}" are on top of each other.`),
-  ...scrolls.map((text) => `The box with "${text}" is too full and scrolls. Nobody scrolls on a wall: show less.`),
+  ...(panel.touch === 'none' ? scrolls : []).map((text) => `The box with "${text}" is too full and scrolls. Nobody can touch this screen: show less.`),
   ...(tooHigh ? [`The page is ${tooHigh} px higher than the screen, and that part is never seen.`] : []),
   ...(tooWide ? [`The page is ${tooWide} px wider than the screen, and that part is never seen.`] : []),
 ]

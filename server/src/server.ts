@@ -38,7 +38,7 @@ import { openPockets, openTrial } from './dashboards/pockets.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { openDoor } from './door.ts'
-import { devicesFileOf, folderOf, keptFileOf, layoutsFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
+import { devicesFileOf, folderOf, keptFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -48,7 +48,7 @@ import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
-import type { Judge, Keys } from './page.ts'
+import type { Judge } from './page.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
@@ -336,7 +336,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       ink = foundAgain(ink, 'same', left)
       left = []
     }
-    send(plan(ink, bare ?? picture, hand.is === 'dragging'))
+    send(plan(ink, bare ?? picture, top().isScrolling() ? 'scrolls' : hand.is === 'dragging' ? 'drags' : null))
   }
   const send = (next: ReturnType<typeof plan>) => {
     if (!socket) return
@@ -522,9 +522,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     page: () => round.page().contents(),
     reload,
     /** Takes another name or other dashboards. What is shown stays, unless it is gone or `dashboard` `isChosen` now. */
-    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm }: Screen, isChosen: boolean) => {
+    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard }: Screen, isChosen: boolean) => {
       const before = screen
-      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm }
+      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard }
       speaker.become(click)
       alarm.look()
       air.correct(tooWarm)
@@ -541,7 +541,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -821,15 +821,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     all.find((one) => one.id === id)?.timers()
     return isKept
   }
-  let layouts: Readonly<Record<string, string>> = Object(keptIn(layoutsFileOf(file)))
-  const keysOf = (id: string): Keys => ({
-    layout: () => layouts[id] ?? null,
-    choose: (layout) => {
-      layouts = { ...layouts, [id]: layout }
-      keep(layoutsFileOf(file), layouts).catch(({ message }) => log(id, `The layout of the keyboard is not kept: ${message}`))
-    },
-  })
-  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keys: keysOf(screen.id) }, show, say, async () => {
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keyboard: () => all.find(({ id }) => id === screen.id)?.state().keyboard ?? screen.keyboard }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!

@@ -42,6 +42,9 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
         {panel.isLive && (
           <Form autosave values={{ touch: panel.touch }} onSubmit={(all: { touch: boolean }) => change(`screens/${id}`, all)} className="mt-2 w-full max-w-72"><Field name="touch" label="You can press things on it" type="switch" optional /></Form>
         )}
+        {panel.isLive && panel.touch && (
+          <Form autosave values={{ keyboard: screen.keyboard }} onSubmit={(all: Pick<Screen, 'keyboard'>) => change(`screens/${id}`, all)} className="mt-2 w-full max-w-72"><Field name="keyboard" label="Keyboard" type="segmented" options={['QWERTY', 'AZERTY']} /></Form>
+        )}
         {isEmpty && others.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-x-5.5 gap-y-3">{others.slice(0, FEW).map((one) => <Button key={one.id} label={`Show ${one.name}`} intent="primary" onClick={() => show(one.id)} />)}</div>
         )}

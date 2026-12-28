@@ -1,7 +1,6 @@
 /** What every page needs: asking for data, drawing it when it changes, and buttons. `blocks.js` gives all of this too. */
 import { icon as drawIcon } from './icons.js'
 import { paint } from './picture.js'
-import { watchTurns } from './turn.js'
 
 const aplat = globalThis.aplat ?? (await import('./example.js')).aplat
 
@@ -79,8 +78,6 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   let failed = ''
   let isPressed = false
   let soon
-  /** For each list that was turned, by its number on the page: where every part up to this one began. */
-  let turned = {}
   const choices = await choicesHere()
 
   const wanted = () => {
@@ -132,26 +129,12 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
     if (typed.includes(focused)) focused.focus()
     for (const kind of ['.old', '.lost']) sayOnce([...main.querySelectorAll(kind)])
     main.querySelectorAll(TEXTS).forEach((element) => shorten(element))
-    main.querySelectorAll('[data-fit]').forEach((list) => { if (!canTurn(list)) fit(list) })
-    turning().forEach((list, i) => {
-      list.dataset.turns = i
-      fit(list, turned[i]?.at(-1) ?? 0)
+    main.querySelectorAll('[data-fit]').forEach((list, i) => {
+      if (canScroll(list)) list.dataset.scroll = `list ${i}`
+      else fit(list)
     })
     main.querySelectorAll('canvas[data-picture]').forEach((canvas) => paint(canvas, screen.shades))
   }
-  const turning = () => [...main.querySelectorAll('[data-fit]')].filter(canTurn)
-  /** The first part again after the last one with the button, but not with a finger that goes up. */
-  const turn = (name, by) => {
-    const next = Number(turning()[name]?.dataset.next)
-    const before = turned[name] ?? [0]
-    const starts = by === 0 ? [0] : by < 0 ? before.slice(0, Math.max(1, before.length - 1)) : next ? [...before, next] : before
-    if (starts.length === before.length) return
-    turned = { ...turned, [name]: starts }
-    isPressed = false
-    shown = ' '
-    show()
-  }
-  watchTurns(turn)
   const again = () => {
     follow()
     show()
@@ -184,8 +167,6 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => { isPressed = false; setTimeout(show) })
   document.addEventListener('hold', () => { isPressed = false })
   document.addEventListener('click', ({ target }) => {
-    const more = target.closest('[data-more]')
-    if (more) turn(more.closest('[data-turns]').dataset.turns, Number(more.dataset.more))
     const button = target.closest('[data-does]')
     if (button) act(button.dataset.does, button.dataset.value)
   })
@@ -228,31 +209,21 @@ const shorten = (element, most = Number(getComputedStyle(element).getPropertyVal
   cutTo(fits)
 }
 
-/** On a screen that one can touch, a long list turns. A cell of a table is too small for that. */
-const canTurn = (list) => screen.touch && list.dataset.fit !== 'counted' && list.closest('.list, .timeline') !== null
+/** On a screen that one can touch, a long list goes with the finger. A cell of a table is too small for that. */
+const canScroll = (list) => screen.touch && list.closest('.table') === null
 
-/** Begins with item `from`, takes away from the end what does not fit, and says how many those were. The last one that stays gets shorter instead. */
-const fit = (list, from = 0) => {
+/** Takes away from the end what does not fit, and says how many those were. The last one that stays gets shorter instead. */
+const fit = (list) => {
   const isOver = () => list.scrollHeight > list.clientHeight + 1
+  if (!isOver()) return
   const items = [...list.children]
-  const start = from < items.length ? from : 0
-  items.slice(0, start).forEach((item) => item.remove())
-  if (!start && !isOver()) return
-  const more = document.createElement('li')
-  more.className = 'more'
-  const say = canTurn(list) ? more.appendChild(Object.assign(document.createElement('button'), { className: 'row' })) : more
-  const tell = (left) => {
-    say.textContent = left ? `${left} more` : 'Back to the first'
-    if (say !== more) say.dataset.more = left ? 1 : 0
-  }
-  tell(0)
+  const more = Object.assign(document.createElement('li'), { className: 'more' })
   if (list.dataset.fit !== 'counted') list.append(more)
-  for (let left = items.length - 1; left > start && isOver(); left--) {
+  for (let left = items.length - 1; left > 0 && isOver(); left--) {
     items[left].remove()
-    list.dataset.next = left
-    tell(items.length - left)
+    more.textContent = `${items.length - left} more`
   }
-  if (!start && !list.dataset.next) more.remove()
-  for (let lines = 2; lines > 0 && isOver(); lines--) items[start].querySelectorAll(TEXTS).forEach((element) => shorten(element, lines))
-  if (isOver()) items[start].querySelector('small')?.remove()
+  if (!more.textContent) more.remove()
+  for (let lines = 2; lines > 0 && isOver(); lines--) items[0].querySelectorAll(TEXTS).forEach((element) => shorten(element, lines))
+  if (isOver()) items[0].querySelector('small')?.remove()
 }

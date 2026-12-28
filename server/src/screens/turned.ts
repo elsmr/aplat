@@ -2,7 +2,7 @@ import { blank } from '../areas.ts'
 import type { Area, Picture } from '../areas.ts'
 import { panels } from '../panels/panel.ts'
 import type { Panel, Size } from '../panels/panel.ts'
-import type { Act } from '../touch.ts'
+import type { Act, Point } from '../touch.ts'
 import type { Turn } from './picture.ts'
 
 /** For a live screen that hangs upright or upside down: its page is turned clockwise by `turn` before it goes on the glass. */
@@ -48,11 +48,13 @@ const DIRECTIONS = ['up', 'right', 'down', 'left'] as const
 const EDGES = ['top', 'right', 'bottom', 'left'] as const
 const back = <T extends string>(all: readonly T[], one: T, turn: Turn) => all[(all.indexOf(one) + 4 - turn / 90) % 4]
 
-/** What a finger on the glass means for the page. */
-export const actOnPage = ({ width, height }: Size, turn: Turn, act: Act): Act => {
-  if (act.kind === 'gesture') return { ...act, direction: back(DIRECTIONS, act.direction, turn), edge: act.edge && back(EDGES, act.edge, turn) }
-  if (act.kind !== 'mouse') return act
-  const { x, y } = act
+const pointOnPage = ({ width, height }: Size, turn: Turn, { x, y }: Point): Point => {
   const at = { 0: { x, y }, 90: { x: y, y: height - 1 - x }, 180: { x: width - 1 - x, y: height - 1 - y }, 270: { x: width - 1 - y, y: x } }[turn]
-  return { ...act, x: Math.min(Math.max(at.x, 0), width - 1), y: Math.min(Math.max(at.y, 0), height - 1) }
+  return { x: Math.min(Math.max(at.x, 0), width - 1), y: Math.min(Math.max(at.y, 0), height - 1) }
+}
+/** What a finger on the glass means for the page. */
+export const actOnPage = (page: Size, turn: Turn, act: Act): Act => {
+  if (act.kind === 'gesture') return { ...act, direction: back(DIRECTIONS, act.direction, turn), edge: act.edge && back(EDGES, act.edge, turn) }
+  if (act.kind === 'drag') return { ...act, from: pointOnPage(page, turn, act.from), to: pointOnPage(page, turn, act.to) }
+  return act.kind === 'mouse' ? { ...act, ...pointOnPage(page, turn, act) } : act
 }

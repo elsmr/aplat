@@ -186,10 +186,10 @@ const run = async () => {
   assert.equal((await told()).at(-1), 'click', 'a tap elsewhere closes the keyboard and still counts')
   log('ok: words of the page to choose from, without accents')
 
+  await command('screens/pretend', { keyboard: 'AZERTY' })
   await field('password')
   const [top, bottom] = await inPage(`[${HOST}.getBoundingClientRect().top, document.querySelector('#password').getBoundingClientRect().bottom]`)
   assert.ok(bottom < top, `the field ends at ${bottom}, the keyboard begins at ${top}`)
-  await tap(await does('layout'))
   assert.equal(await inPage(`${KEYS}.querySelector('[data-key]').dataset.key`), 'a')
   await type('zq', 100)
   await tap(await does('signs'))
@@ -205,9 +205,8 @@ const run = async () => {
   await isAway()
   assert.equal((await told()).at(-1), 'submit')
   assert.equal(await inPage(`document.documentElement.style.translate`), '')
-  log('ok: a field that would be under the keyboard moves up, and a password is typed on AZERTY')
+  log('ok: a field that would be under the keyboard moves up, and a password is typed on AZERTY, as the settings of the screen say')
 
-  assert.deepEqual(JSON.parse(readFileSync(`${file}.layouts`, 'utf8')), { pretend: 'AZERTY' })
   await command('screens/pretend', { dashboard: 'other' })
   await until('the other dashboard', () => inPage(`location.host.includes('other')`))
   await wait(1000)
@@ -221,7 +220,7 @@ const run = async () => {
   screen.touch([])
   await isAway()
   await has('text', 'soep')
-  log('ok: the layout stays with the screen, and what was typed stays in a page of the kit that draws itself anew')
+  log('ok: the letters are those of the screen, and what was typed stays in a page of the kit that draws itself anew')
 
   await field('text')
   await tap(await does('go'))
@@ -246,6 +245,7 @@ const run = async () => {
   log('ok: nothing that was typed is in the log or in a file')
 }
 
+process.on('uncaughtException', (error) => { console.error(error); app.exit(1) })
 app.setPath('userData', mkdtempSync(`${tmpdir()}/keys-data-`))
 app.disableHardwareAcceleration()
 app.dock?.hide()

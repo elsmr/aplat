@@ -47,7 +47,7 @@ export const until = (moment, words) => html`<span ${endOf(moment)}>${words}</sp
 
 const tick = (isDone) => html`<i class="tick">${isDone && icon('check')}</i>`
 /**
- * Things below each other. Shows as many as fit, and how many more there are.
+ * Things below each other. Shows as many as fit, and how many more there are. Where one can touch, it scrolls instead.
  * `items`: `{ text, about, end, sign, isDone, does, value }`. `about` is a second line, `end` stands at the right, `sign` is an icon.
  * With `isDone` true or false each has a box to tick. `does` makes the row a button, only where one can touch.
  * `empty` is what it says when there are none. `isCounted` when the page itself says how many there are, then the list does not.
@@ -59,7 +59,7 @@ export const list = ({ items = [], empty = 'Nothing', isCounted, from }) => bloc
   })}</ul>` : html`<p>${empty}</p>`))
 
 /**
- * What happens when, the first on top. Shows as many as fit.
+ * What happens when, the first on top. Shows as many as fit, or scrolls where one can touch.
  * `items`: `{ at, text, about }`, with `at` a moment, or text like `All day`. What is before `now` gets a full dot.
  */
 export const timeline = ({ items = [], now, empty = 'Nothing planned', from }) => block('timeline', from, () => (items.length
