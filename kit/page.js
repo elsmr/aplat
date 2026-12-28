@@ -118,14 +118,18 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
     return new Proxy({ ...Object.fromEntries(known), choices, now }, { get: (all, name) => all[name] ?? NONE })
   }
 
-  /** Draws only what differs, all at once at the start, and never while a finger is on a button: a button that is replaced is not clicked. */
+  /** Draws only what differs, all at once at the start, and never while a finger is on a button: a button that is replaced is not clicked. An `input` with a `name` stays the same one, with what was typed. */
   const show = () => {
     const isWaiting = Object.keys(following).some((name) => !(name in answers))
     if (isPressed || (!shown && isWaiting && performance.now() - started < AT_FIRST)) return
     const next = drawn()
     if (next === shown) return
+    const typed = [...main.querySelectorAll('input[name]')]
+    const focused = document.activeElement
     main.innerHTML = next
     shown = next
+    typed.forEach((field) => main.querySelector(`input[name="${CSS.escape(field.name)}"]`)?.replaceWith(field))
+    if (typed.includes(focused)) focused.focus()
     for (const kind of ['.old', '.lost']) sayOnce([...main.querySelectorAll(kind)])
     main.querySelectorAll(TEXTS).forEach((element) => shorten(element))
     main.querySelectorAll('[data-fit]').forEach((list) => { if (!canTurn(list)) fit(list) })
@@ -178,6 +182,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   }
   document.addEventListener('pointerdown', () => { isPressed = true })
   for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => { isPressed = false; setTimeout(show) })
+  document.addEventListener('hold', () => { isPressed = false })
   document.addEventListener('click', ({ target }) => {
     const more = target.closest('[data-more]')
     if (more) turn(more.closest('[data-turns]').dataset.turns, Number(more.dataset.more))

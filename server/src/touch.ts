@@ -195,6 +195,24 @@ export const follow = (hand: Hand, fingers: readonly Finger[], at: number): Next
   return { hand: landed.hand, acts: [...lifted.acts, ...landed.acts] }
 }
 
+/** The fingers that are on the screen, each where it landed. `newest` is the last one that landed on a key. */
+export type Typing = { landed: readonly (Finger & { isKey: boolean })[], newest: number | null }
+export const noTyping: Typing = { landed: [], newest: null }
+
+/**
+ * On the keyboard every finger is a tap of its own, there where it landed: two that overlap are two letters and no gesture, and one that slips is no drag.
+ * Gives the `fingers` that `follow` should hear of. When it `isTyping`, nothing about them belongs in the log.
+ */
+export const typed = (before: Typing, fingers: readonly Finger[], isOnKey: (finger: Finger) => boolean) => {
+  const known = (id: number) => before.landed.find((one) => one.id === id)
+  const landed = fingers.map((one) => ({ ...(known(one.id) ?? { ...one, isKey: isOnKey(one) }), size: one.size }))
+  const newest = landed.findLast(({ id, isKey }) => isKey && !known(id))?.id ?? before.newest
+  const others = fingers.filter((_, i) => !landed[i].isKey)
+  const isTyping = !others.length && [...before.landed, ...landed].some(({ isKey }) => isKey)
+  const pressed = landed.filter(({ id }) => id === newest).map(({ isKey, ...finger }) => finger)
+  return { typing: { landed, newest }, isTyping, fingers: fingers.length >= PALM ? fingers : isTyping ? pressed : others }
+}
+
 /** To be called when a hand is still pending `HOLD` ms after it landed. */
 export const hold = (hand: Hand): Next => {
   if (hand.is !== 'pending') return { hand, acts: [] }

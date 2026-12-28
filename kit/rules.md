@@ -48,6 +48,18 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 - At least 12 mm high for a row and 14 for a button, 3 mm between buttons, 20 for what is pressed with wet hands. The kit does the first two.
 - A pressed button turns black at once and stays so until it is done. The word says what happens: "Play", not "OK". No swiping as the only way.
 
+## Typing and holding
+
+The server gives both to every page. There is nothing to load.
+
+- **Typing:** put an ordinary `<input>` in the page. A tap on it brings the keyboard, a tap elsewhere takes it away. The page moves up when the field would be under it. Give the field a `name`: then `page` keeps it, with what was typed, when it draws again. It must not be in a shadow root.
+  - `type` is `text`, `search`, `password`, `email`, `url`, `tel` or `number`. The last two show digits, and so does `inputmode="numeric"` or `"decimal"`. `inputmode="none"` shows no keyboard.
+  - `enterkeyhint` is the word on the black key: any short one, like `Add` or `Connect`. `next` goes to the next field.
+  - `list` with a `<datalist>` gives up to three words to choose from. It is read again at each letter.
+  - Listen to `input` for each letter and to `change` for the end. The black key also sends the `submit` of a `<form>`: always `preventDefault` that. To keep the keyboard, for one thing after another, `preventDefault` the `keydown` of `Enter`.
+  - The field with the cursor gets a thick line. `:focus` changes that.
+- **Holding:** `data-hold="lamp"` on a button. `addEventListener('hold', ({ detail }) => …)` gets `lamp`, once, after about half a second, while the finger is still there. Lifting it is no click. It does not come when the finger moves, for two fingers or a palm. Nobody sees that something can be held, so what it opens must also be there with a tap.
+
 ## Little space
 
 In this order: leave out the second line, then the least important block, then show fewer rows. **Never make the text smaller.** On a `tall` screen a table becomes a list.
