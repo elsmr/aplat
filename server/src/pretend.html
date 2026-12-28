@@ -18,7 +18,7 @@ const LOAD = 10
 const LIGHT = 2
 const LOOKS = { 2: 'flash', 3: 'grey' }
 const BUTTONS = ['left', 'right', 'green']
-const TOUCH = { many: ' Mouse is touch, with Shift two fingers. A touch screen works too.', one: ' Mouse is touch. A touch screen works too.', none: '' }
+const TOUCH = { many: ' Mouse is touch. With Shift two fingers: a click is like holding. With Alt three: up is Home. A touch screen works too.', one: ' Mouse is touch. A touch screen works too.', none: '' }
 /** Stands for the memory of the display chip: an area can be in it and not on the screen. */
 const memory = document.querySelector('#memory').getContext('2d', { willReadFrequently: true })
 const say = (text) => { document.querySelector('#state').textContent = text }

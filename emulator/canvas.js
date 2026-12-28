@@ -5,14 +5,14 @@ import { change, look, newGlass, onMonitor, settle } from './glass.js'
 const MILLIMETRES = 25.4
 const BUTTONS = { ArrowLeft: 'left', ArrowRight: 'right', Escape: 'green' }
 const MOST = { many: 5, one: 1, none: 0 }
-/** Pixels between the two fingers of a mouse with Shift. */
+/** Pixels between the fingers of a mouse with Shift or Alt. */
 const APART = 180
 /** Of a finger of the mouse, like a real one reports it. */
 const SIZE = 20
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
- * Tells what fingers do on a canvas that shows a device. A mouse is a finger, with Shift it is two.
+ * Tells what fingers do on a canvas that shows a device. A mouse is a finger, with Shift it is two and with Alt three.
  *
  * @param {HTMLCanvasElement} canvas
  * @param {Device} device
@@ -37,15 +37,15 @@ const followFingers = (canvas, { width, height, touch }, tell) => {
   const follow = (event, { ids, apart }) => {
     const size = event.pointerType === 'touch' ? Math.min(255, Math.round(event.width)) : SIZE
     const first = { id: ids[0], ...place(event), size }
-    const isTwo = event.shiftKey && event.pointerType === 'mouse' && ids.length > 1
-    const fingers = isTwo ? [first, { ...first, id: ids[1], x: inside(first.x + apart, width) }] : [first]
+    const many = event.pointerType !== 'mouse' ? 1 : event.altKey ? 3 : event.shiftKey ? 2 : 1
+    const fingers = ids.slice(0, many).map((id, i) => ({ ...first, id, x: inside(first.x + i * apart, width) }))
     pointers = new Map([...pointers, [event.pointerId, { ids, apart, fingers }]])
   }
   canvas.onpointerdown = (event) => {
     const free = Array.from({ length: MOST[touch] }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
     if (!free.length) return
     canvas.setPointerCapture(event.pointerId)
-    follow(event, { ids: free.slice(0, event.pointerType === 'mouse' ? 2 : 1), apart: place(event).x + APART < width ? APART : -APART })
+    follow(event, { ids: free.slice(0, event.pointerType === 'mouse' ? 3 : 1), apart: place(event).x + 2 * APART < width ? APART : -APART })
     report()
   }
   canvas.onpointermove = (event) => {

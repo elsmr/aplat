@@ -63,7 +63,7 @@ const week = (days, now, hours) => {
   return days.map(row((degrees) => (degrees - least) / Math.max(1, most - least) * RANGE, now, hours))
 }
 
-const [STEP, TOP, TALL] = [1648 / SEEN, 90, 190]
+const [STEP, TOP, TALL] = [1680 / SEEN, 90, 190]
 const middle = (i) => (i + 0.5) * STEP
 const isNamed = ({ at }) => at.getHours() % 4 === 0
 const times = (hours) => hours.map((hour, i) => isNamed(hour) && html`<text class="${hour.at.getHours() === 0 && 'day'}" x="${middle(i)}" y="${TOP + TALL + 62}">${hour.at.getHours() ? clockOf(hour.at) : weekday(hour.at, 'short')}</text>`)

@@ -12,8 +12,11 @@ const asked = new URLSearchParams(location.search).get('page')
 /** What someone chose for this page: what differs in each home. */
 const choices = await fetch('choices.json').then((response) => (response.ok ? response.json() : {})).catch(() => ({}))
 
+/** All at once, or the digits of a clock would come one picture later than the page. */
+await Promise.allSettled([...document.fonts].map((font) => font.load()))
+
 /** What the server keeps for this screen, also when it starts again. All of it is read once, before the first drawing. */
-const KEPT = ['tiles', 'air', 'quiet', 'timers', 'cooking']
+const KEPT = ['tiles', 'air', 'quiet', 'timers', 'cooking', 'digits']
 const stored = Object.fromEntries(await Promise.all(KEPT.map(async (name) => [name, await aplat?.kept?.(name).catch(() => null) ?? null])))
 /** An older or newer page may have kept it in another form. Then it is as if there is nothing. */
 const kept = (name, isRight = () => true) => { try { return stored[name] !== null && isRight(stored[name]) ? stored[name] : null } catch { return null } }
@@ -99,7 +102,7 @@ const corner = () => {
   const { name } = page()
   const { battery: power, connection } = condition
   const shows = (what, one) => one && name !== what && (one.isWorth || name === 'Quick')
-  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 72)], shows('Battery', power) && ['Battery', batteryMark(power, 56)]].filter(Boolean)
+  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 54)], shows('Battery', power) && ['Battery', batteryMark(power, 42)]].filter(Boolean)
   return marks.length > 0 && html`<div class="corner">${marks.map(([to, mark]) => html`<button ${opens(to)} aria-label="${to}">${mark}</button>`)}</div>`
 }
 /** What did not work, at the finger that asked for it. */
@@ -143,7 +146,7 @@ const draw = () => {
   const own = viewOf(name).pages[name]
   const isStart = name === START
   const message = !isStart && !['Messages', 'Quiet', 'Quick'].includes(name) && notice(own.hasTimers)
-  const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message || own.aside?.(about)}</header>`
+  const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message}${(!message || own.keepsAside) && own.aside?.(about)}</header>`
   const next = textOf(isOnlyRead() ? onlyRead({ home, mail: mailNow(), battery })
     : html`<div class="on-${name.toLowerCase()}"><div class="page">${own.draw(about)}</div>${!isStart && bar()}${own.hasDock && dock(appOf.home)}${corner()}${problem()}</div>`)
   if (next !== shown) {
@@ -286,7 +289,9 @@ const doIt = ({ do: name, arg, fails }) => {
 }
 
 /** What a sure gesture of two or more fingers does. Every one of them can also be done with a button. */
-const gesture = ({ direction }) => {
+const gesture = ({ direction, fingers }) => {
+  /** The server goes Home then, from any page. */
+  if (direction === 'up' && fingers === 3) return
   const isQuick = state.stack.at(-1) === 'Quick'
   if (direction === 'down' && !isQuick) return openPage('Quick')
   if (direction === 'left' && !state.stack.length) return openPage('Apps')

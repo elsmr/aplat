@@ -10,7 +10,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, scree
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, keyboard: 'QWERTY', model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, keyboard: 'QWERTY', pinch: false, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)
@@ -28,6 +28,13 @@ test('a screen may be another model', () => {
     assert.throws(() => readSettings(text([{ ...good, model }])), /reterminal-e1003, trmnl/)
     assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model } })), /reterminal-e1003, trmnl/)
   }
+})
+
+test('a screen hears a pinch only when its settings say so', () => {
+  const next = changeScreen(text([good]), 'kitchen', { pinch: true })
+  assert.equal(readSettings(next).screens[0].pinch, true)
+  assert.equal(readSettings(changeScreen(next, 'kitchen', { pinch: null })).screens[0].pinch, false)
+  for (const wrong of [{ pinch: 1 }, { pinch: true, model: 'trmnl' }]) assert.throws(() => readSettings(text([{ ...good, ...wrong }])), /"pinch" of screen "kitchen" must be true or false/)
 })
 
 test('a screen has letters for its keyboard, usually QWERTY', () => {
