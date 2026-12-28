@@ -857,6 +857,9 @@ const keeps = async (port: number, later: number) => {
   const file = `${mkdtempSync(`${tmpdir()}/live-`)}/screens.json`
   const key = randomBytes(32)
   writeFileSync(file, JSON.stringify({ port, screens: ['hall', 'attic'].map((id) => ({ id, name: id, key: (id === 'hall' ? key : randomBytes(32)).toString('hex'), dashboard: 'keeps' })) }))
+  const [stoppedAt, level] = [Date.now() - 300_000, { percent: 55, power: 'battery' }]
+  const nothing = { since: null, battery: [], away: [], wifi: [] }
+  writeFileSync(`${file}.history`, JSON.stringify({ hall: { ...nothing, since: stoppedAt, seen: stoppedAt, battery: [{ at: stoppedAt, ...level }] } }))
   const start = async (port: number) => {
     const { screens } = await serve({ ...readSettings(readFileSync(file, 'utf8')), port }, file)
     const command = async (method: string, path: string, body?: object) => {
@@ -889,12 +892,19 @@ const keeps = async (port: number, later: number) => {
   const { id } = await command('POST', 'previews', { dashboard: 'keeps', way: 'live', width: 800, height: 480, dpi: 124, shades: 2 })
   const preview = () => at(`http://keeps.localhost:${port}/`)
   await begins('a preview begins with nothing', preview, null)
+  assert.deepEqual(await run(preview(), 'aplat.history()'), nothing)
   assert.equal(await run(preview(), `aplat.keep('tiles', 'tried').then(() => aplat.kept('tiles'))`), 'tried')
   await command('DELETE', `previews/${id}`)
-  const screen = knock('hall', key, {}, 12_000, 0, [], { port, speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  const screen = knock('hall', key, {}, 12_000, 0, [], { port, speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)], [12, 3, 0x70, 0x0f], [8, ...Array(12).fill(0), 256 - 65]] })
   const unseen = () => at(`http://hall.keeps.localhost:${port}/?unseen`)
   await begins('a page that is drawn to be kept knows what is kept', unseen, kept)
   assert.deepEqual(await run(unseen(), 'left'), [null], 'and forgets only its own')
+  for (const one of [unseen(), pageOf('attic')]) assert.deepEqual(await run(one, 'aplat.history()'), nothing)
+  const past = await run(pageOf('hall'), 'aplat.history()')
+  const stopped = new Date(stoppedAt).toISOString()
+  assert.deepEqual([past.since, past.battery.map(({ at, ...one }: { at: string }) => one), past.away.map(({ to, ...one }: { to: string | null }) => one), past.wifi[0].bars],
+    [stopped, [level, { ...level, power: 'charging' }], [{ from: stopped, isServer: true }], 3], 'a page can look back past a restart, at its own screen')
+  assert.ok(past.away[0].to > stopped)
   await screen
   await wait(1500)
   assert.deepEqual(onDisk(), real)
@@ -934,7 +944,7 @@ const keeps = async (port: number, later: number) => {
   await begins('the other one still has nothing', () => again.pageOf('attic'), null)
   await run(again.pageOf('attic'), `aplat.keep('tiles', 1)`)
   await again.command('DELETE', 'screens/hall')
-  await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk()) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }), 3000)
+  await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk()) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }) && !readFileSync(`${file}.history`, 'utf8').includes('hall'), 3000)
   console.log('ok: a page keeps something on its screen, also after a restart, a timer rings without its page, and one that is only tried or drawn changes nothing')
 }
 
