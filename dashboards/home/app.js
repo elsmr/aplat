@@ -97,12 +97,12 @@ const notice = (hasTimers) => {
   if (timer && isOver(timer)) return html`<button class="note" ${on('stopTimer', timer.end, 'The timer did not stop')}>${icon('timer')}<span>${overText(timer)}</span>${icon('check')}</button>`
   return newestLetter(mailNow()) || (timer && html`<button class="note" ${leads('Clock')}>${icon('timer')}<span>${ticking(timer.end)}</span></button>`)
 }
-/** What is worth knowing of the screen now, in the same place on every page, and all of it in quick settings. Nothing when all is well, and nothing of the battery while it has a cable. */
+/** What is worth knowing of the screen now, in the same place on every page, and all of it in quick settings. Nothing when all is well. */
 const corner = () => {
   const { name } = page()
   const { battery: power, connection } = condition
   const shows = (what, one) => one && name !== what && (one.isWorth || name === 'Quick')
-  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 54)], !power?.isPlugged && shows('Battery', power) && ['Battery', batteryMark(power, 42)]].filter(Boolean)
+  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 54)], shows('Battery', power) && ['Battery', batteryMark(power, 42)]].filter(Boolean)
   return marks.length > 0 && html`<div class="corner">${marks.map(([to, mark]) => html`<button ${opens(to)} aria-label="${to}">${mark}</button>`)}</div>`
 }
 /** What did not work, at the finger that asked for it. */
