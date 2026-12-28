@@ -276,6 +276,7 @@ const run = async () => {
   touch([])
   await until('three fingers up are Home', async () => await title() === 'Home')
   assert.equal(pockets().timers?.length, 1, 'the timer goes on')
+  await wait(400)
   await hold('.dock [data-arg=Apps]')
   await tap('[data-do=stopTimer]')
   await tap('[data-do=stopTimer]')
