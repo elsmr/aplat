@@ -22,8 +22,8 @@ const LEAST = 3200
 const WIDTH = 4
 /** The same when it only hears known names: they are far apart, and the right one may begin badly. */
 const WIDTH_KNOWN = 8
-/** So many words are something short. */
-const MOST_SHORT = 4
+/** So many words may still be one name. */
+const MOST_SHORT = 7
 /** A piece of a known word may be so much less likely than the best one, as the logarithm of a chance. */
 const NEARLY = 8
 const MOST_IN_ONE_STEP = 10

@@ -11,8 +11,8 @@ const isLetter = (sign: string | undefined) => sign !== undefined && /[\p{L}\p{N
 const LEAST_IN_NAME = 4
 /** Of a name, so many words one after the other are something that one can say. */
 const MOST_OF_NAME = 3
-/** How much less likely a known word may be than what was heard, as the logarithm of a chance: one for each letter, and never more than `MOST_DOUBT`. In a trial of 100 words most right ones were 4 to 10 less likely, and what nobody said 12 to 60. */
-const MOST_DOUBT = 10
+/** How much less likely a known word may be than what was heard, as the logarithm of a chance: one for each letter, and never more than `MOST_DOUBT`. In a trial most right words were 4 to 10 less likely, right names of some words up to 15, and what nobody said 12 to 60. */
+const MOST_DOUBT = 15
 /** With so much more it may still be the one, so it is offered. */
 const OFFERED = 4
 const MOST_OFFERED = 3

@@ -52,17 +52,16 @@ There is no speaker, only a buzzer. So the question appears as it was understood
 The keyboard has a key with a microphone when the screen has one and the model is there. It is not there for a password, an address or a number. One tap: "Listening". The words appear where the cursor is, about once a second. What may still change has a thin line under it. It stops when no word came for 2 seconds, however loud the room is, by a tap, and when someone leaves the field or the page. There is no longest time. One tap takes all of it back.
 
 - **The model** is Parakeet Ultra, 402 MB, CC BY 4.0. It knows 25 languages, Dutch, French and English among them, and runs on the processor, in WebAssembly, so nothing has to be installed. `node src/voice/files.ts <your screens.json>` in `server/` fetches it, once. Without it there is no key.
-- **The words that a field knows** (its `<datalist>`) help. In a sentence a known name wins from one that sounds like it. Something short, up to 4 words, is heard once more, and then only the known names and the words in them can come out: one that is nearly as likely as what was heard first is taken, and what else it may have been stands above the keys, one tap away (`chosen` in `known.ts`). Trial of 100 single words, two Mac voices at the levels of the wall (voice -53 and -56 dB, room -75 and -73): 44 right and 17 one tap away, where it was 27. Of 43 other words that were heard right none was pushed out. In a field that knows only a word that sounds nearly the same it can happen: "room" became "rum" in 2 of 23.
-- **Why this model.** 31 short lines in Dutch, French and English, spoken by the voices of a Mac, on 4 threads of an M2 Pro, 28 December 2026. Of real voices only one was tried since, and he was content.
+- **The words that a field knows** (its `<datalist>`) help. In a sentence a known name wins from one that sounds like it. Something short, up to 7 words, is heard once more, and then only the known names and the words in them can come out: one that is nearly as likely as what was heard first is taken, and what else it may have been stands above the keys, one tap away (`chosen` in `known.ts`).
+- **A whole name is easier than a word out of it.** Trial with two Mac voices at the levels of the wall (voice -53 and -56 dB, room -75 and -73):
 
-  | Model | Download | Words right: clean, soft, very noisy | Time |
+  | Said | Right without known names | Right | And one tap away |
   |---|---|---|---|
-  | Parakeet Ultra | 402 MB | 82, 75, 48 % | 0.6 s |
-  | the same, with known words | | 87, 83, 52 % | 0.6 s |
-  | Parakeet Redux, with known words | 208 MB | 76, 67, 53 % | 0.5 s |
-  | Cohere Transcribe 2 nano | 550 MB | 86, 75, 55 % | 0.6 s |
-  | Whisper small | 250 MB | 78, 64 %, not tried | 2.8 s |
+  | 36 names of some words, like "Hertensteak met veenbessensaus" | 6 | 31 | 1 |
+  | 100 single words, like "zalm" | 27, with the known names as before | 46 | 16 |
 
+  Of 43 other words that were heard right none was pushed out. In a field that knows only a word that sounds nearly the same it can happen: "room" became "rum" in 2 of 23.
+- **What did not help a single word:** more or less silence around it, the word twice, leaving out what is below 100 or 200 Hz. Said clearly and close by it is hardly better (53), so it is not the room. The word is too short for the model, which then often guesses another language, and that cannot be told to it.
 - **One way in:** `openSpeech(folder).hear(sound, words)` in `server/src/voice/speech.ts` turns sound into words, each with its time, and knows nothing of screens. `stream.ts` beside it asks that once a second for what came after the last pause, so a long text costs no more per second than a short one.
 - **A page hears `input` only when words are sure**, as if they were typed. What may still change is in the field with a thin line under it. A page may draw itself anew at any moment, also with another field in the place of the first: the keyboard looks at what the field has before each change, and writes all of it again when it is something else (`server/test/spoken.ts`).
 - **The sound is nowhere but in memory.** It is not in a file and not in the log, and neither is the text.
