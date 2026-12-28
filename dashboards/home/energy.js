@@ -1,5 +1,5 @@
 /** Energy: what flows now, and what was used in a day, week, month or year. */
-import { html, icon, old, on, pressed, tabs } from './parts.js'
+import { html, icon, old, on, pressed, rest, tabs } from './parts.js'
 
 const HOUR = 3_600_000
 const dayAt = (at, later) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + later)
@@ -103,16 +103,16 @@ const chart = (bars, chosen) => {
   const scale = TALL / (top + sent)
   const [base, step, gap] = [TOP + top * scale, WIDTH / bars.length, bars.length > 20 ? 10 : 28]
   const isTight = bars.length > 12
-  const bar = ({ from, own, to, label, isUnknown }, i) => {
+  const bar = ({ from, own, label, isUnknown }, i) => {
     const [x, width, middle] = [i * step + gap / 2, step - gap, (i + 0.5) * step]
-    const [grid, sun, out] = [from * scale, own * scale, to * scale]
+    const [grid, sun] = [from * scale, own * scale]
     const end = base - grid - sun
     return html`${grid > 1 && (sun > 6 ? html`<rect x="${x}" y="${base - grid}" width="${width}" height="${grid}"/>` : html`<path d="${column(x, base - grid, width, grid)}"/>`)}${sun > 6 && html`<path class="sun" d="${column(x + 2, end + 2, width - 4, sun - 2)}"/>`}
-      ${out > 6 && html`<rect class="sent" x="${x + 2}" y="${base + 6}" width="${width - 4}" height="${out - 4}"/>`}
       ${isUnknown && html`<text x="${middle}" y="${end - 20}">?</text>`}${label && html`<text class="${isTight && 'start'} ${chosen === i && 'chosen'}" x="${isTight ? x : middle}" y="${TOP + TALL + 60}">${label}</text>`}
       ${chosen === i && html`<path d="M${middle - 20} ${end - (isUnknown ? 90 : 40)}h40l-20 26z"/>`}`
   }
-  return html`<svg width="${WIDTH + SCALE}" height="430"><defs><pattern id="sent" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="paper" width="12" height="12"/><rect width="4" height="12"/></pattern></defs>
+  const out = bars.map(({ to }, i) => (to * scale > 6 ? `M${i * step + gap / 2} ${base + 6}h${step - gap}v${to * scale - 4}h${gap - step}z` : '')).join('')
+  return html`${out && rest(out)}<svg width="${WIDTH + SCALE}" height="430">
     ${Array.from({ length: Math.round(top / size) }, (_, i) => (i + 1) * size).map((value) => html`<path class="level" d="M0 ${base - value * scale}H${WIDTH}"/><text class="end" x="${WIDTH + SCALE}" y="${base - value * scale + 14}">${value}</text>`)}<text class="end" x="${WIDTH + SCALE}" y="${base + 14}">kWh</text>
     ${bars.map(bar)}<path class="base" d="M0 ${base + 2}H${WIDTH}"/></svg>
     <div class="columns">${bars.map(({ full, isThere }, i) => html`<button aria-label="${full}" ${on('bar', i)} ${pressed(chosen === i)} ${!isThere && 'disabled'}></button>`)}</div>`
@@ -152,7 +152,7 @@ export const energy = (app) => {
           return html`${flow(now)}
             <div class="when">${arrow('chevron-left', 'Before', 1, canGoBack)}<h2>${bars[bar]?.full ?? name}</h2>${arrow('chevron-right', 'Next', -1, back > 0)}</div>${tabs(Object.keys(PERIODS), period, (one) => on('period', one))}
             <div class="chart">${isLost ? html`<p class="lost">${icon('circle-alert')}${problem}</p>` : chart(bars, bar)}</div>
-            ${!isLost && html`<div class="totals">${total('', 'Used', used, isPart.used, ' kWh')}${total('full', 'Grid', from, isPart.from)}${now.hasSun && html`${total('open', 'Sun', own, isPart.own)}${total('lines', 'Sent', to, isPart.to)}`}</div>`}`
+            ${!isLost && html`<div class="totals">${total('', 'Used', used, isPart.used, ' kWh')}${total('full', 'Grid', from, isPart.from)}${now.hasSun && html`${total('open', 'Sun', own, isPart.own)}${total('rest', 'Sent', to, isPart.to)}`}</div>`}`
         },
       },
     },
