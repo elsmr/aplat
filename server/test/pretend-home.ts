@@ -12,16 +12,53 @@ const CHANNEL = 'mobile_app/push_notification_channel'
 type Message = { id: number, type: string, entity_ids?: string[], entity_id?: string, forecast_type?: string, access_token?: string } & Record<string, unknown>
 type State = { s: string, a: Record<string, unknown> }
 
+/** What a zone, a fan and a speaker look like. They are not in the home until a test puts them there with `set`. */
+export const ZONE = {
+  friendly_name: 'Living', hvac_modes: ['auto', 'off', 'heat', 'heat_cool'], preset_modes: ['Building protection', 'Eco temperature', 'Comfort temperature'],
+  preset_mode: 'Eco temperature', temperature: 18, current_temperature: 19.5,
+}
+export const VENTILATION = { friendly_name: 'Ventilation', preset_modes: ['Low', 'Medium', 'High', 'Auto', 'Away'], preset_mode: 'Auto', percentage: 30 }
+export const SPEAKER = { friendly_name: 'Speaker', media_title: 'Song', volume_level: 0.3 }
+/** What they become after a service, as a state and attributes. */
+const AFTER: Record<string, (data: any) => [string | null, object]> = {
+  'climate.set_temperature': (data) => [null, data],
+  'climate.set_hvac_mode': ({ hvac_mode }) => [hvac_mode, {}],
+  'climate.set_preset_mode': (data) => ['heat_cool', data],
+  'fan.set_preset_mode': (data) => [null, data],
+  'media_player.media_play': () => ['playing', {}],
+  'media_player.media_pause': () => ['paused', {}],
+  'media_player.media_next_track': () => [null, { media_title: 'Next song' }],
+  'media_player.volume_set': (data) => [null, data],
+}
+
+const HOUR = 3_600_000
+const midnight = (at: number, days = 0) => { const day = new Date(at); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + days).getTime() }
+
 /** The part of Home Assistant that we use, with a home that does not exist. */
 export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[], areas?: { area_id: string, name: string, floor_id: string }[], places?: Record<string, string> } = {}) => {
   const states: Record<string, State> = {
     'light.lamp': { s: 'on', a: { friendly_name: 'Lamp', brightness: 128, supported_color_modes: ['brightness'] } },
     'light.other': { s: 'off', a: { friendly_name: 'Other lamp' } },
-    'weather.town': { s: 'rainy', a: { temperature: 4, temperature_unit: '°C' } },
+    'weather.town': { s: 'rainy', a: { temperature: 4, temperature_unit: '°C', precipitation_unit: 'mm', wind_speed_unit: 'km/h' } },
     'calendar.family': { s: 'off', a: { friendly_name: 'Family' } },
     'person.someone': { s: 'home', a: { friendly_name: 'Someone' } },
     'lock.front': { s: 'locked', a: { friendly_name: 'Front door' } },
   }
+  /** The kWh that each meter counts in the hour that starts then, null when nobody knows. */
+  const meters: Record<string, (hour: Date) => number | null> = {
+    'sensor.grid_in': () => 0.4,
+    'sensor.grid_out': (hour) => (hour.getHours() === 12 ? 0.2 : 0),
+    'sensor.sun': (hour) => (hour.getHours() >= 10 && hour.getHours() < 15 ? 0.5 : 0),
+  }
+  const statisticsOf = ({ start_time, end_time, period, statistic_ids }: Record<string, any>) => Object.fromEntries((statistic_ids as string[]).filter((id) => meters[id]).map((id) => {
+    const hours: { start: number, end: number, change: number }[] = []
+    for (let at = Date.parse(start_time); at < Math.min(Date.parse(end_time), Date.now() - HOUR); at += HOUR) {
+      const change = meters[id](new Date(at))
+      if (change !== null) hours.push({ start: at, end: at + HOUR, change })
+    }
+    const days = [...Map.groupBy(hours, ({ start }) => midnight(start))].map(([start, some]) => ({ start, end: midnight(start, 1), change: some.reduce((sum, one) => sum + one.change, 0) }))
+    return [id, period === 'day' ? days : hours]
+  }))
   /** Types that are answered with an error, as while Home Assistant starts. */
   const broken = new Set<string>(options.broken)
   /** Types that are answered with this instead of the usual data. */
@@ -79,6 +116,8 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       calendar: { get_events: { response: { optional: false } } },
     }),
     'history/history_during_period': ({ entity_ids }) => Object.fromEntries(entity_ids!.map((id) => [id, [{ s: 'off', lu: 1782000000 }, { s: 'on', lc: 1782000060, lu: 1782000061 }]])),
+    'energy/get_prefs': () => ({ energy_sources: [{ type: 'grid', stat_energy_from: 'sensor.grid_in', stat_energy_to: 'sensor.grid_out' }, { type: 'solar', stat_energy_from: 'sensor.sun' }] }),
+    'recorder/statistics_during_period': statisticsOf,
     call_service: ({ service, target, return_response: wants }) => ({ context: {}, ...(wants && service === 'get_events' && { response: Object.fromEntries((target as { entity_id: string[] }).entity_id.map((id) => [id, { events: holidays }])) }) }),
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
     'config/floor_registry/list': () => [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }],
@@ -91,10 +130,21 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       ...Object.entries(options.places ?? {}).map(([entity_id, area_id]) => ({ entity_id, area_id, device_id: null, hidden_by: null })),
     ],
   }
+  const forecastOf = (type?: string) => Array.from({ length: type === 'daily' ? 6 : 48 }, (_, i) => ({
+    datetime: new Date(Date.parse('2026-12-25T00:00:00Z') + i * (type === 'daily' ? 24 : 1) * HOUR).toISOString().replace('.000Z', '+00:00'),
+    condition: 'snowy', temperature: type === 'daily' ? 1 : 2, ...(type === 'daily' && { templow: -3 }), precipitation: i % 4 / 2, wind_speed: 20,
+  }))
   const first: Record<string, (message: Message) => object> = {
     subscribe_entities: ({ entity_ids }) => ({ a: Object.fromEntries(Object.entries(states).filter(([id]) => entity_ids?.includes(id) ?? true).map(([id, one]) => [id, { ...one, lc: 1782000000.5 }])) }),
-    'weather/subscribe_forecast': ({ forecast_type }) => ({ type: forecast_type, forecast: [{ datetime: '2026-12-25T00:00:00+00:00', condition: 'snowy', temperature: forecast_type === 'daily' ? 1 : 2 }] }),
+    'weather/subscribe_forecast': ({ forecast_type }) => ({ type: forecast_type, forecast: forecastOf(forecast_type) }),
     'calendar/event/subscribe': () => ({ events: [{ summary: 'Dinner', start: '2026-12-25T18:00:00+01:00', end: '2026-12-25T20:00:00+01:00', location: 'Home', description: 'secret' }] }),
+  }
+
+  const set = (id: string, state: string, attributes: Record<string, unknown> = {}) => {
+    states[id] = { s: state, a: { ...states[id]?.a, ...attributes } }
+    for (const [socket, messages] of follows) for (const { id: number, type, entity_ids } of messages) {
+      if (type === 'subscribe_entities' && (entity_ids?.includes(id) ?? true)) event(socket, number, { c: { [id]: { '+': { s: state, a: attributes } } } })
+    }
   }
 
   server.on('connection', (socket) => {
@@ -115,6 +165,9 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       }
       if (broken.has(message.type) || !isKnown) return send(socket, { id: message.id, type: 'result', success: false, error: { code: 'not_found', message: 'not ready' } })
       send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.(message) ?? null })
+      const after = message.type === 'call_service' ? AFTER[`${message.domain}.${message.service}`]?.(message.service_data) : undefined
+      const id = Object(message.target).entity_id
+      if (after && states[id]) set(id, after[0] ?? states[id].s, after[1] as Record<string, unknown>)
       if (!(message.type in first)) return
       follows.get(socket)!.push(message)
       event(socket, message.id, strange.has(message.type) ? strange.get(message.type) : first[message.type](message))
@@ -142,13 +195,9 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       for (const [socket, messages] of follows) for (const one of messages) if (one.type === type) event(socket, one.id, content)
     },
     broken,
+    meters,
     /** Changes a state and tells who follows it. */
-    set: (id: string, state: string, attributes: Record<string, unknown> = {}) => {
-      states[id] = { s: state, a: { ...states[id]?.a, ...attributes } }
-      for (const [socket, messages] of follows) for (const { id: number, type, entity_ids } of messages) {
-        if (type === 'subscribe_entities' && (entity_ids?.includes(id) ?? true)) event(socket, number, { c: { [id]: { '+': { s: state, a: attributes } } } })
-      }
-    },
+    set,
     stop: () => new Promise<void>((resolve) => {
       for (const socket of server.clients) socket.terminate()
       server.close()

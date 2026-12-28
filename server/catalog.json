@@ -1,6 +1,6 @@
 [
   {
-    "id": "ha", "name": "Home Assistant", "what": "Lights, heating, sensors, calendars, music and weather at home", "isPopular": true,
+    "id": "ha", "name": "Home Assistant", "what": "Lights, heating, ventilation, energy, sensors, calendars, music and weather at home", "isPopular": true,
     "connect": "home-assistant", "address": "{address}",
     "key": { "label": "Token", "help": "In Home Assistant: your profile, Security, Long-lived access tokens. Make it as a user who may only do what your screens may do." },
     "docs": "https://developers.home-assistant.io/docs/api/websocket", "sure": "high", "why": "Built in, on its documented WebSocket. The new actions are only tried with a pretend home."

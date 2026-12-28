@@ -23,6 +23,7 @@ const AFTER: Readonly<Record<string, { domains: readonly string[], becomes: (now
   volume_set: { domains: ['media_player'], becomes: (_, { volume_level }) => ({ attributes: { volume_level } }) },
   set_temperature: { domains: ['climate'], becomes: (_, { temperature }) => (temperature === undefined ? {} : { attributes: { temperature } }) },
   set_hvac_mode: { domains: ['climate'], becomes: (_, { hvac_mode }) => ({ state: String(hvac_mode) }) },
+  set_preset_mode: { domains: ['climate', 'fan'], becomes: (_, { preset_mode }) => ({ attributes: { preset_mode } }) },
   set_value: { domains: ['input_number', 'number', 'input_text', 'text'], becomes: (_, { value }) => ({ state: String(value) }) },
   select_option: { domains: ['input_select', 'select'], becomes: (_, { option }) => ({ state: String(option) }) },
 }

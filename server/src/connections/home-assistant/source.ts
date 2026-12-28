@@ -1,6 +1,6 @@
 import type { Source } from '../../things/kinds.ts'
 import { OFFERS, openOffer } from './actions.ts'
-import type { Entity } from './data.ts'
+import type { Entity, HomeData } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
 import { takeMessages } from './messages.ts'
 import { openPhones } from './phones.ts'
@@ -39,10 +39,15 @@ export const homeAssistant: Source<null> = {
     /** A sign-in can still be under way after `close`. What it gives then is of a connection that is gone. */
     const phones = signIn && openPhones(access, { kept: signIn.kept, keep: async (value) => { if (!closing.signal.aborted) await signIn.keep(value) } })
     if (phones && senses) tellSensors(phones, senses.screens, senses.read, say, closing.signal)
-    const { connection, reach, want, close } = followHome(access, wanted, (data) => news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) }), say, post && phones && takeMessages(phones, post, say))
+    let entities: HomeData['entities'] = {}
+    const show = (data: HomeData) => {
+      entities = data.entities
+      news({ isAway: data.isAway, at: data.at, things: thingsOf(Object.keys(data.entities), data) })
+    }
+    const { connection, reach, want, close } = followHome(access, wanted, show, say, post && phones && takeMessages(phones, post, say))
     return {
       act: async (id, action, value) => {
-        const order = orderFor(id, action, value)
+        const order = orderFor(id, action, value, entities[id]?.attributes)
         const current = connection()
         if (!current) throw new Error('Home Assistant is away.')
         try {

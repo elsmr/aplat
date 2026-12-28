@@ -56,6 +56,21 @@ export const pretendNorish = async () => {
       if (path === '/groceries') return [200, data.groceries]
       if (path === '/stores') return [200, data.stores]
       if (path.startsWith('/planned-recipes?')) return [200, data.planned]
+      if (path === '/planned-recipes' && request.method === 'POST') {
+        const { recipeId, date, slot, title } = JSON.parse(Buffer.concat(chunks).toString())
+        if (!date || !slot || !recipeId === !title) return [400, {}]
+        const id = uuid(30 + data.planned.length)
+        data.planned = [...data.planned, { id, date, slot, sortOrder: 1, itemType: 'recipe', recipeId, title: null, version: 1, recipeName: 'Soup', recipeImage: null, servings: 4, calories: 300 }]
+        return [200, { id }]
+      }
+      const [, planned, version] = /^\/planned-recipes\/([^/?]+)\?version=(\d+)$/.exec(path) ?? []
+      if (planned && request.method === 'DELETE') {
+        const known = Object(data.planned.find((one) => Object(one).id === planned))
+        if (!known.id) return [404, { message: 'Not found' }]
+        if (known.version !== Number(version)) return [200, { success: false, stale: true }]
+        data.planned = data.planned.filter((one) => one !== known)
+        return [200, { success: true, stale: false }]
+      }
       if (path === `/recipes/${uuid(50)}`) return [200, data.recipe]
       if (path === '/recipes/search') return [200, { recipes: [data.recipe], total: 1 }]
       const [, id, what] = /^\/groceries\/([^/]+)\/(done|undone)$/.exec(path) ?? []

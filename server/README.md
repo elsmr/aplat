@@ -234,7 +234,7 @@ These commands do the same without a restart, under the same rules as those for 
 
 Add `"home": true` to each screen whose `url` may use the things. A dashboard gets what you connect to it, see above. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 
-Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, media players, sensors, weather, calendars, scenes, lists and meals, and change only lights and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. No thing changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, fans, media players, sensors, weather, calendars, scenes, lists and meals. They can change only lights, climate, fans, media players and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. No thing changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people cannot be in the list, and a garage door is never shown.
 
 In the page:
 
@@ -242,15 +242,29 @@ In the page:
 const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members, others }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
+await home.act('living.heating', 'set', 20.5) // or 'mode', 'auto'
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
 img.src = await home.picture('dinners', recipe.picture)
 ```
 
 `listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `src/things/kinds.ts` has the fields, units and words of every kind.
 
-`act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
+`act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim`, `set`, `mode` and `volume` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 
 A light is where Home Assistant says: `area` is a name and `floor` is `{ name, level }`, 0 on the ground floor, both null when nobody filled it in. One with `isDimmable` false is always at 0 or 100. `members` is null for one lamp; for a group it has the names of its lamps on this page, and `others` is how many more there are.
+
+| Kind | What can be in `can` |
+|---|---|
+| `light` | `switch` with true or false, `dim` with 0 to 100 |
+| `climate` | `set` with a temperature in the unit of the home, `mode` with `auto`, `comfort` or `eco` |
+| `fan` | `mode` with `auto`, `low`, `medium`, `high` or `away` |
+| `media` | `play`, `pause` and `next` with true, `volume` with 0 to 100 |
+| `scene` | `start` with true |
+| `list` | `tick` with `{ item, done }` |
+
+`mode` of heating and of a fan is one of these words, or null when it is on something else. `modes` has those that this one knows, by the presets in Home Assistant whose name starts with the word, like "Comfort temperature". `act` ends when Home Assistant took the order. What became of it comes with `listen`, sometimes a few seconds later.
+
+`weather` has `hourly` and `daily`, with `precipitation` in mm. Home Assistant tells by itself when there is a new forecast, Open-Meteo is asked every 15 minutes. How far ahead is up to the source, often 48 hours and 6 days, and the first hours can be over.
 
 `ask` is for what is too much to follow, and needs its name in `can`, like a change. `picture` only takes a `picture` that this page got from the same thing, in what it hears or in an answer. It gives the whole picture as text for an `img`, at most 5 MB, so keep it instead of asking again.
 
@@ -281,11 +295,18 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 
 | App | Its actions |
 |---|---|
-| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `list_events`, `history` |
+| `ha` | `states`, which tells a change at once, `call_service`, `ask_service` for services that only answer, `calendar`, `list_events`, `history`, `energy_history` |
 | `calendar` | `list_events`, with the same answer as that of `ha` |
-| `norish` | `get_planned_recipes`, `get_recipe`, `search_recipes`, `list_groceries`, `list_stores`, `get_picture`, `set_grocery_done`, `add_grocery` |
+| `norish` | `get_planned_recipes`, `get_recipe`, `search_recipes`, `list_groceries`, `list_stores`, `get_picture`, `set_grocery_done`, `add_grocery`, `plan_recipe`, `unplan_recipe` |
 | an MCP server | its tools. One that does not say that it only looks counts as one that may change something |
 | an API | `request` with `method`, `path`, `query` and `body`. Only `GET` changes nothing. `path` cannot leave the address that you gave |
+
+**Energy.** `energy_history` with `period` `hour`, `day` or `month` gives `{ unit: "kWh", rows: [{ start, from, sun, to, used }] }`: from the grid, made by the sun, to the grid, and `used` = from + sun - to. It takes the meters of the energy dashboard in Home Assistant, or those that you name in `meters`.
+
+- Null is not known, so do not draw it as 0. That is when there are no statistics, and when a meter went back or jumped by more than a home can use (100 kWh in an hour, 500 in a day). Days are counted from hours and months from days, so that such a jump does not hide in a long time.
+- `used` is not known either when more went to the grid than the sun made, because then a meter missed something, or when there is a battery, which we do not count yet.
+- A meter that started in the middle of a month counts from there, and nothing says so.
+- Home Assistant has an hour when it is over.
 
 Connect them with these commands, under the same rules as those for dashboards:
 
@@ -333,7 +354,7 @@ While someone makes or tries a dashboard, its connections can be replaced. The p
 
 - **A real screen is always live**, and nothing can set it otherwise. An agent gets `look`, can choose `made-up`, and never `live`. The preview in the app is `look` until you choose something else for that dashboard.
 - **Made-up data** comes from `sample.json` where that says something, else from the form of earlier real answers, else from the schema that the app gives for its answer. Without any of those the page is told what to do. The same `seed` gives the same data. `state` makes it `empty`, `many`, `long`, `missing` or `away`.
-- **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries. It ends there. Scenes, scripts, history and all other apps: the call succeeds, with the example answer if there is one, and nothing else changes. We do not guess.
+- **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries, and planning recipes. It ends there. Scenes, scripts, history and all other apps: the call succeeds, with the example answer if there is one, and nothing else changes. We do not guess.
 - **What would have happened** is in a list: the agent gets it with `look` and `try_action`.
 
 What is remembered of an answer is in `screens.json.tries` next to the settings, that only you can read: the names of its fields, how long lists and texts are, what sort of text it is, numbers and dates rounded to a range, and words like `open` or `in_progress`. Not what was in it. Two things to know: a field called `type`, `status`, `category` or alike keeps its words when they are short and look like code, and when an app uses names of people in small letters as names of fields, they can be taken for that. It is deleted with the connection, and when that gets another address or key.

@@ -55,21 +55,22 @@ export const mealsOf = (planned: readonly Row[]): Meal[] => {
   })
 }
 
+/** A recipe can have every line twice, in metric and in American units. Gives those that it is set to, in order. */
+export const linesOf = (list: unknown, { systemUsed: system }: Row) => {
+  const all = rowsOf(list).toSorted(byOrder)
+  const own = all.filter(({ systemUsed }) => systemUsed === system)
+  return own.length ? own : all
+}
+
 export const recipeOf = (json: unknown): Recipe => {
   const recipe: Row = Object(json)
   const title = textOf(recipe.name)
   if (!title) throw new Error('Norish sent something strange.')
-  /** A recipe can have every line twice, in metric and in American units. */
-  const linesOf = (list: unknown) => {
-    const all = rowsOf(list).toSorted(byOrder)
-    const own = all.filter(({ systemUsed }) => systemUsed === recipe.systemUsed)
-    return own.length ? own : all
-  }
   const [prepare, cook] = [numberOf(recipe.prepMinutes), numberOf(recipe.cookMinutes)]
   return {
     title,
-    ingredients: linesOf(recipe.recipeIngredients).map((row) => lineOf(row.ingredientName, row)).filter(Boolean),
-    steps: linesOf(recipe.steps).flatMap(({ step }) => textOf(step, MOST_FOR_STEP) ?? []),
+    ingredients: linesOf(recipe.recipeIngredients, recipe).map((row) => lineOf(row.ingredientName, row)).filter(Boolean),
+    steps: linesOf(recipe.steps, recipe).flatMap(({ step }) => textOf(step, MOST_FOR_STEP) ?? []),
     minutes: numberOf(recipe.totalMinutes) ?? (prepare === null && cook === null ? null : (prepare ?? 0) + (cook ?? 0)),
     picture: rowsOf(recipe.images).toSorted(byOrder).map(({ image }) => pictureOf(image)).find(Boolean) ?? null,
   }

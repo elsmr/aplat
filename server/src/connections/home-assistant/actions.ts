@@ -2,6 +2,7 @@ import type { Connection } from 'home-assistant-js-websocket'
 import { LIST_EVENTS, answerOf, momentIn, spanOf, today } from '../../things/appointments.ts'
 import type { KnownAction, Offer } from '../../things/kinds.ts'
 import { afterService } from './after.ts'
+import { metersIn, rowsOf, spanOf as rowsAsked } from './energy.ts'
 import { readEntities } from './data.ts'
 import type { HomeData } from './data.ts'
 import { reasonOf } from './follow.ts'
@@ -46,6 +47,14 @@ export const OFFERS: readonly KnownAction[] = [
   {
     name: 'history', changes: false, input: { type: 'object', properties: { ids: IDS, start: MOMENT, end: MOMENT }, required: ['ids'] },
     what: 'What something was before: { "<entity_id>": [{ state, last_changed }] }. Without start the last 24 hours.',
+  },
+  {
+    name: 'energy_history', changes: false,
+    input: { type: 'object', properties: {
+      period: { type: 'string', enum: ['hour', 'day', 'month'] }, start: MOMENT, end: MOMENT,
+      meters: { type: 'object', properties: { from: IDS, sun: IDS, to: IDS }, description: 'Only for a home without an energy dashboard: the ids of the statistics that count kWh.' },
+    } },
+    what: 'How much electricity the home used, per hour, day or month: { unit: "kWh", rows: [{ start, from, sun, to, used }] }. `from` came from the grid, `sun` was made by the sun, `to` went to the grid, and `used` = from + sun - to. Null is not known, like when a meter jumped: never show it as 0. Without start and end the hours of today, the last 30 days or the last 12 months. The last day and month are not over yet, an hour comes when it is over. `every` 600 is enough.',
   },
 ]
 
@@ -105,6 +114,13 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
     const connection = await reach()
     return connection.sendMessagePromise<T>(message).catch((error) => { throw new Error(`Home Assistant did not do it: ${reasonOf(error)}`) })
   }
+  const metersFor = async (given: unknown) => {
+    if (given) return { from: idsIn({ ids: Object(given).from }) ?? [], sun: idsIn({ ids: Object(given).sun }) ?? [], to: idsIn({ ids: Object(given).to }) ?? [], hasBattery: false }
+    return metersIn(await send({ type: 'energy/get_prefs' }).catch((error) => {
+      if (/No prefs/.test(reasonOf(error))) return null
+      throw error
+    }))
+  }
   /** The list is long, so what we know is good enough until something is not in it. */
   let services: Services = {}
   const readServices = async () => { services = await send<Services>({ type: 'get_services' }); return services }
@@ -156,6 +172,17 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
         start_time: momentOf(input.start, new Date(Date.now() - 24 * HOUR)), end_time: momentOf(input.end, new Date()),
       })
       return Object.fromEntries(Object.entries(answer).map(([id, all]) => [id, all.map(({ s, lc, lu }) => ({ state: s, last_changed: dateOf(lc ?? lu) }))]))
+    },
+    energy_history: async (input) => {
+      const asked = rowsAsked(input, new Date())
+      const { hasBattery, ...meters } = await metersFor(input.meters)
+      const ids = Object.values(meters).flat()
+      if (!ids.length) throw new Error('Home Assistant has no energy dashboard yet. Fill it in there, or say in "meters" which statistics count.')
+      const statistics = asked.starts.length ? await send<Parameters<typeof rowsOf>[0]>({
+        type: 'recorder/statistics_during_period', start_time: asked.from.toISOString(), end_time: asked.until.toISOString(),
+        statistic_ids: ids, period: asked.part, units: { energy: 'kWh' }, types: ['change'],
+      }) : {}
+      return { unit: 'kWh', rows: rowsOf(statistics, meters, asked, hasBattery) }
     },
   }
 

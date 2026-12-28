@@ -115,6 +115,10 @@ test('a pretended change is seen until the page is opened again', async (t) => {
   assert.deepEqual(heard, [['Milk', 'Bread', 'Soap x'], ['Milk x', 'Bread', 'Soap x'], ['Milk x', 'Bread', 'Soap x', 'Leek']])
   assert.deepEqual(names(await trial.call('norish', 'list_groceries', {})), heard[2])
   end()
+  const plan = async () => (await trial.call('norish', 'get_planned_recipes', {}) as any[]).map(({ slot, recipeName }) => [slot, recipeName])
+  await trial.call('norish', 'plan_recipe', { recipeId: uuid(50), date: '2026-12-28', slot: 'Lunch' })
+  await trial.call('norish', 'unplan_recipe', { id: uuid(21), version: 1 })
+  assert.deepEqual(await plan(), [['Dinner', 'Soup'], ['Lunch', 'Soup']])
 
   const lamps = async (from = trial) => (await from.call('ha', 'states', { kind: 'light' }) as any[]).map(({ state, attributes }) => [state, attributes.brightness])
   assert.deepEqual(await lamps(), [['on', 128], ['off', undefined]])

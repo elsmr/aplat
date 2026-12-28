@@ -823,7 +823,7 @@ const fromNothing = async (port: number) => {
   assert.ok((await command('GET', 'connections/house/things')).some(({ id }: { id: string }) => id === 'light.lamp'))
   await command('POST', 'things/sky', { from: 'house', id: 'weather.town' })
   await command('POST', 'dashboards/lamps/needs', { sky: { thing: 'sky' } })
-  await until('the weather arrives', () => inPage('views.at(-1).things.sky?.daily.length === 1 && views.at(-1).things.sky.hourly.length === 1'))
+  await until('the weather arrives', () => inPage('views.at(-1).things.sky?.daily.length === 6 && views.at(-1).things.sky.hourly.length === 48'))
   await inPage('views = [views.at(-1)]; 0')
   await command('POST', 'things/lamp', { from: 'house', id: 'light.lamp', can: ['dim'] })
   const { needs } = (await command('GET', 'dashboards'))[0]
@@ -839,7 +839,7 @@ const fromNothing = async (port: number) => {
 
   await command('POST', 'connections/house', { fields: { token: '' } })
   await wait(4000)
-  assert.ok(await inPage('views.every(({ things: { sky } }) => sky.daily.length === 1 && sky.hourly.length === 1 && sky.oldSince === null)'), 'the weather never went away')
+  assert.ok(await inPage('views.every(({ things: { sky } }) => sky.daily.length === 6 && sky.hourly.length === 48 && sky.oldSince === null)'), 'the weather never went away')
   assert.equal(await inPage('views.length'), 3, 'the page heard only of the lamp, and that it may dim it')
   assert.equal(page(), first, 'the page was never loaded again')
   assert.deepEqual((await command('DELETE', 'things/lamp')).usedBy, ['lamps'])
@@ -924,7 +924,7 @@ const run = async () => {
   assert.equal((await pictureOf('pretend', 'chip')).different, '15')
   await turnOver()
   await inPage('views = []; home.listen((view) => views.push(view)); 0')
-  await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 1'))
+  await until('the home reaches the page', () => inPage('views.at(-1)?.things.weather?.daily.length === 6'))
   assert.deepEqual(await inPage('[Object.keys(views.at(-1).things), views.at(-1).things.lamp, typeof require, home.version]'),
     [['lamp', 'other', 'weather', 'shopping', 'dinners'], { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50, isDimmable: true, area: 'Kitchen', floor: { name: 'Ground floor', level: 0 }, members: null, others: 0 }, 'undefined', 1])
   home.set('light.lamp', 'on', { brightness: 255 })
