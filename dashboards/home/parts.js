@@ -32,7 +32,7 @@ export const batteryMark = ({ percent, isLow, isCharging }, height) => {
 }
 const FAN = 'M12 20.500 1.180 9.890A15.150 15.150 0 0 1 22.820 9.890z'
 /** The connection as a fan: full when it is good, half when it is weak, with a cross when something does not answer. */
-export const connectionMark = (state, size) => html`<svg class="connection" width="${size}" height="${size}" viewBox="0 2 24 21" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Connection"><path d="${FAN}" fill="${state === 'good' ? 'currentColor' : 'none'}"/>${state === 'weak' && html`<path d="M12 20.500 6.400 15A7.850 7.850 0 0 1 17.600 15z" fill="currentColor"/>`}${state === 'off' && html`<path d="m9.700 8.800 4.600 4.600m0-4.600-4.600 4.600" stroke-width="2.200"/>`}</svg>`
+export const connectionMark = (state, size) => html`<svg class="connection" width="${size}" height="${Math.round(size * 0.7125)}" viewBox="0 4.4 24 17.1" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Connection"><path d="${FAN}" fill="${state === 'good' ? 'currentColor' : 'none'}"/>${state === 'weak' && html`<path d="M12 20.500 6.400 15A7.850 7.850 0 0 1 17.600 15z" fill="currentColor"/>`}${state === 'off' && html`<path d="m9.700 8.800 4.600 4.600m0-4.600-4.600 4.600" stroke-width="2.200"/>`}</svg>`
 
 export const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
 export const countdown = (end) => { const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }

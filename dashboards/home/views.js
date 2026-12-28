@@ -1,6 +1,6 @@
 /**
  * The views, each with a file of its own. Each is a function that gets `app` and gives, all optional except `pages`:
- * - `pages`: by name, `{ title, back, hasDock, hasTimers, isThere, opened, aside, draw, drawn }`. Only `draw` must be there. All get what comes after the name: "12" for `Recipe:12`.
+ * - `pages`: by name, `{ title, back, hasDock, hasTimers, isThere, opened, aside, keepsAside, draw, drawn }`. Only `draw` must be there. `aside` stands at the right in the head and gives way to a message, unless it `keepsAside`. All get what comes after the name: "12" for `Recipe:12`.
  * - `state`: what it remembers at the start. Later it is `app.my`, and `app.set({ … })` changes a part of it and draws.
  * - `does`: what its buttons do, by the name in `on`. When one fails, its reason stands at the finger. `typed`, `entered` and `focused`: the same for the letters, the black key and the cursor of a `field`.
  * - `fails`: what the page says when what was entered in a field fails, `{ groceries: (text) => `${text} is not on the list` }`.

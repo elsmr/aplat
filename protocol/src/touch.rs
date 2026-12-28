@@ -40,7 +40,7 @@ impl Hand {
             .any(|contact| other.find(contact.id).is_some())
     }
 
-    fn has_same_fingers(&self, other: &Self) -> bool {
+    pub(crate) fn has_same_fingers(&self, other: &Self) -> bool {
         self.count() == other.count()
             && self
                 .contacts()

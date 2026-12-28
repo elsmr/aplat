@@ -1,7 +1,11 @@
 /** The clock with its timers, and the calendar. */
 import { clockOf, dateOf } from './things.js'
-import { TIMER_FAILS, html, icon, old, on, opens, pill, round, stepper, today } from './parts.js'
+import { TIMER_FAILS, html, icon, old, on, opens, pill, pressed, round, stepper, today } from './parts.js'
 
+/** Each is a font in `clock.css`. The first is the usual one. */
+export const DIGITS = ['plain', 'slab', 'round', 'stencil', 'tall', 'thin']
+/** Nobody chooses for longer, and a page of clocks that stays would be stored on the screen every minute. */
+const CHOOSING = 120_000
 const MINUTES = [5, 10, 20, 45]
 const dayStart = (at, later = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() + later)
 const isSameDay = (a, b) => dayStart(a).getTime() === dayStart(b).getTime()
@@ -19,18 +23,22 @@ export const monthOf = (at) => {
 export const eventsOn = (events, day) => events.filter(({ start, end }) => start < dayStart(day, 1) && (start >= dayStart(day) || end > dayStart(day)))
 /** Home Assistant is asked for eight days, see `follow.ts`. */
 const KNOWN_DAYS = 7
+const fontOf = (digits) => html`style="font-family:clock-${digits}"`
 const whenOn = ({ isWhole, start }, day) => (isWhole || start < dayStart(day) ? 'All day' : clockOf(start))
 
 export const time = (app) => {
   const chosen = () => (app.my.day ? dayOf(app.my.day) : dayStart(new Date()))
   const month = () => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth() + app.my.month, 1) }
   return {
-    state: { minutes: 15, month: 0, day: null },
+    state: { minutes: 15, month: 0, day: null, digits: app.kept?.('digits', (name) => DIGITS.includes(name)) ?? DIGITS[0], chooseUntil: null },
+    says: () => ({ font: fontOf(app.my.digits) }),
+    everySecond: () => { if (app.page.name === 'Digits' && Date.now() > app.my.chooseUntil) app.back() },
     apps: () => [app.home.calendar && ['Calendar', 'calendar-days'], ['Clock', 'clock']].filter(Boolean),
     does: {
       minutes: (by) => app.set({ minutes: Math.min(180, Math.max(1, app.my.minutes + Number(by))) }),
       day: (day) => app.set({ day }),
       month: (by) => app.set({ month: app.my.month + Number(by) }),
+      digits: (digits) => { app.keep('digits', digits); app.set({ digits }); app.back() },
     },
     pages: {
       Clock: {
@@ -38,11 +46,19 @@ export const time = (app) => {
         draw: () => {
           const now = new Date()
           const { sunTimes: { rise, set } } = app.home
-          return html`<p class="large" data-live="clock">${clockOf(now)}</p>${app.home.calendar ? html`<button class="date" ${opens('Calendar')} ${today()}>${dateOf(now)}</button>` : html`<p class="date" ${today()}>${dateOf(now)}</p>`}
+          return html`<button class="time" ${opens('Digits')} data-fails="The clock did not change" ${fontOf(app.my.digits)} data-live="clock">${clockOf(now)}</button>${app.home.calendar ? html`<button class="date" ${opens('Calendar')} ${today()}>${dateOf(now)}</button>` : html`<p class="date" ${today()}>${dateOf(now)}</p>`}
             <div class="sun">${[['sunrise', rise], ['sunset', set]].map(([sign, at]) => at && html`<p>${icon(sign, 72)}${clockOf(at)}</p>`)}</div>
             <div class="usual"><h2>Timer</h2><div class="pills">${MINUTES.map((minutes) => pill(`${minutes} min`, on('addTimer', minutes, TIMER_FAILS)))}</div></div>
             <div class="own-timer">${stepper(`${app.my.minutes} min`, on('minutes', -1), on('minutes', 1))}${pill('Start', on('addTimer', app.my.minutes, TIMER_FAILS), { sign: 'timer', isDark: true })}</div>
             <div class="running">${app.timerChips()}</div>`
+        },
+      },
+      Digits: {
+        title: () => 'Clock',
+        opened: () => app.set({ chooseUntil: Date.now() + CHOOSING }),
+        draw: () => {
+          const now = new Date()
+          return html`<ol data-until="${new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes() + 1).toISOString()}">${DIGITS.map((name) => html`<li><button class="time" ${on('digits', name, 'The clock did not change')} ${fontOf(name)} ${pressed(name === app.my.digits)}>${clockOf(now)}</button></li>`)}</ol>`
         },
       },
       Calendar: {

@@ -326,6 +326,7 @@ const start = (ipcRenderer) => {
     const next = pace(nth)
     rubbing = { ...rubbing, timer: setTimeout(rubWords, next.wait, nth + 1, next.count) }
   }
+  /** A tap with two fingers is a hold too, and then there is no finger that lifts: only one word goes. */
   const beginRubbing = () => {
     follow()
     if (!typing || typing.voice) return
@@ -334,6 +335,7 @@ const start = (ipcRenderer) => {
     rubbing = { value: whole, at, timer: 0 }
     set({ more: null, heard: null })
     rubWords(1, 1)
+    if (!isPressed) endRubbing()
   }
   const endRubbing = () => {
     if (!rubbing) return

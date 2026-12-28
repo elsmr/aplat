@@ -1,5 +1,6 @@
 /**
  * Holding, the same on every page: what has `data-hold` gets the event `hold` once when a finger stays on it for about half a second, and lifting then is no click.
+ * A tap with two fingers does the same at once.
  * The server puts this into every page before its own scripts, so a page loads nothing.
  */
 
@@ -34,6 +35,16 @@ addEventListener('pointerdown', (event) => {
 }, true)
 addEventListener('pointermove', ({ clientX, clientY }) => { if (press && Math.hypot(clientX - press.x, clientY - press.y) >= TREMBLES) forget() }, true)
 for (const end of ['pointerup', 'pointercancel', 'fingers']) addEventListener(end, forget, true)
+/** A slider has the finger itself, with `touch-action` as on any touch screen, so holding it means nothing. */
+const isSlider = (element) => element.closest('[role="slider"], input[type="range"]') !== null || getComputedStyle(element).touchAction === 'none'
+/** A tap of two fingers is the same without waiting. The server knows it, and tells where the first of them landed. */
+const holdAt = (_, { x, y }) => {
+  const there = document.elementFromPoint(x, y)
+  const thing = there?.closest('[data-hold]')
+  if (thing && !isSlider(there)) thing.dispatchEvent(new CustomEvent('hold', { bubbles: true, detail: thing.dataset.hold }))
+}
+if (process.type === 'renderer') require('electron').ipcRenderer.on('hold:at', holdAt)
+
 /** A click without a finger, like one of the page itself, has no `detail`. */
 addEventListener('click', (event) => {
   if (!isSpent || !event.detail) return
