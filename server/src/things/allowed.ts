@@ -26,15 +26,20 @@ export const readAllowed = (json: unknown, connections: ReadonlyMap<string, { so
   }))
 }
 
+/** What the connections have of the kinds that some dashboard wants all of. */
+export type Found = { from: string, id: string, kind: Kind }
+
 /** What the owner chose for one need of a dashboard: the thing, and what the dashboard may do with it. */
 export type Right = { thing: string, can: readonly string[] }
 
 /**
  * What a dashboard gets for its needs, by its own names. It never gets more than it asks for, than the owner gave it, or than the thing allows.
- * So a dashboard that starts to ask for more has to wait for the owner.
+ * So a dashboard that starts to ask for more has to wait for the owner. A need for `many` gets all of its kind that was `found`, each
+ * under a name like "lights/house/light.counter", except what has a name of its own already.
  */
-export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyMap<string, Right>, allowed: Allowed) => {
-  const all = Object.entries(needs).map(([name, { kind, can, optional }]) => {
+export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyMap<string, Right>, allowed: Allowed, found: readonly Found[] = []) => {
+  const all = Object.entries(needs).map(([name, { kind, can, optional, many = false }]) => {
+    if (many) return { name, kind, can, optional, many, thing: null, problem: null, given: null }
     const right = rights.get(name)
     const thing = allowed.get(right?.thing ?? '')
     const [forbidden, waiting] = [thing, right].map((one) => can.filter((what) => !one?.can.includes(what)))
@@ -45,8 +50,12 @@ export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyM
     const given = can.filter((what) => thing?.can.includes(what) && right?.can.includes(what))
     return { name, kind, can, optional, thing: right?.thing ?? null, problem, given: thing?.kind === kind ? { ...thing, can: given } : null }
   })
+  const named = all.flatMap(({ name, given }) => (given ? [[name, given] as const] : []))
+  const isNamed = (one: Found) => named.some(([, { from, id }]) => from === one.from && id === one.id)
+  const others = found.filter((one) => !isNamed(one))
+  const every = all.filter(({ many }) => many).flatMap(({ name, kind, can }) => others.filter((one) => one.kind === kind).map(({ from, id }) => [`${name}/${from}/${id}`, { from, id, kind, can }] as const))
   return {
-    allowed: new Map(all.flatMap(({ name, given }) => (given ? [[name, given] as const] : []))) as Allowed,
+    allowed: new Map([...named, ...every]) as Allowed,
     needs: all.map(({ given, ...need }) => need),
   }
 }
@@ -71,7 +80,7 @@ export const viewOf = (allowed: Allowed, news: ReadonlyMap<string, News>, mayCha
     const members = thing.kind === 'light' && thing.members?.flatMap((member) => all.find(([, one]) => one.from === from && one.id === member)?.[0] ?? [])
     const named = members && { members, others: thing.members!.length - members.length }
     const awaySince = isAway ? (at ?? new Date(0)).toISOString() : null
-    return [[name, { ...thing, ...named, label: thing.label ?? name, can: can.filter((what) => mayChange || !ACTIONS[kind][what]), oldSince: earliest(awaySince, thing.oldSince) }]]
+    return [[name, { area: null, floor: null, ...thing, ...named, label: thing.label ?? name, can: can.filter((what) => mayChange || !ACTIONS[kind][what]), oldSince: earliest(awaySince, thing.oldSince) }]]
   })),
 })
 export type View = ReturnType<typeof viewOf>

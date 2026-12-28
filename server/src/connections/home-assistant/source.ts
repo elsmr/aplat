@@ -4,6 +4,7 @@ import type { Entity, HomeData } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
 import { takeMessages } from './messages.ts'
 import { openPhones } from './phones.ts'
+import { placesIn } from './list.ts'
 import { tellSensors } from './sensors.ts'
 import { isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
 
@@ -23,10 +24,14 @@ export const homeAssistant: Source<null> = {
   list: async (_, secret) => {
     const connection = await connectTo(accessOf(secret)).catch((error) => { throw new Error(explain(error)) })
     try {
-      const states = await inTime(connection.sendMessagePromise<(Entity & { entity_id: string })[]>({ type: 'get_states' }))
+      const [states, places] = await Promise.all([
+        inTime(connection.sendMessagePromise<(Entity & { entity_id: string })[]>({ type: 'get_states' })), inTime(placesIn(connection)).catch(() => new Map() as Awaited<ReturnType<typeof placesIn>>),
+      ])
       return states.flatMap(({ entity_id: id, attributes }) => {
         const kind = kindOf(id)
-        return kind && isSafe(id, attributes) ? [{ id, kind, label: textOf(attributes.friendly_name) ?? id }] : []
+        /** `restored` is what an integration left behind. */
+        const isHidden = places.get(id)?.isHidden || attributes.restored === true
+        return kind && isSafe(id, attributes) ? [{ id, kind, label: textOf(attributes.friendly_name) ?? id, ...(isHidden && { isHidden }) }] : []
       })
     } finally {
       connection.close()

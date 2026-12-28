@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { questionFor, viewOf, wishFor } from './allowed.ts'
-import type { Allowed, View, Wish } from './allowed.ts'
+import type { Allowed, Found, View, Wish } from './allowed.ts'
 import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
-import type { Connection, News, Screens, SecretFile, Source } from './kinds.ts'
+import type { Connection, Kind, News, Offered, Screens, SecretFile, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }
@@ -20,6 +20,9 @@ const MOST_PICTURES_WAITING = 100
 const TOGETHER = 50
 /** After a connection is opened again, pages keep what they had until all of it had the time to arrive. */
 const SETTLING = 3000
+/** A home does not tell when it has something new. */
+const BETWEEN_LOOKS = 3_600_000
+const LOOK_AGAIN = 30_000
 /** For signing in and one answer, with a person who waits for it. */
 const MOST_FOR_TRYING = 15_000
 
@@ -126,6 +129,12 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   let opened: ReadonlyMap<string, Opened> = new Map()
   let news: ReadonlyMap<string, News> = new Map()
   let soon: NodeJS.Timeout | undefined
+  /** What each connection has, as it said last, and the kinds of which some page wants all. */
+  let offered: ReadonlyMap<string, readonly Offered[]> = new Map()
+  let sought: ReadonlySet<Kind> = new Set()
+  /** Those that are asked now, or did not answer just now. */
+  const looking = new Set<string>()
+  const found = (): Found[] => [...offered].flatMap(([from, all]) => all.filter(({ kind }) => sought.has(kind)).map(({ id, kind }) => ({ from, id, kind })))
 
   const tell = () => {
     soon = undefined
@@ -143,7 +152,12 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       tellSoon()
     }
     if (isSettling) setTimeout(() => { isSettling = false; publish() }, SETTLING)
-    const hear = (newest: News) => { self.latest = newest; publish() }
+    const hear = (newest: News) => {
+      const isBack = self.latest?.isAway && !newest.isAway
+      self.latest = newest
+      publish()
+      if (isBack && !self.isClosed) lookIn([name])
+    }
     const tellLog = (text: string) => {
       if (self.isClosed) return
       self.said = text
@@ -167,9 +181,11 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   const become = (next: ThingsSettings, changed?: string) => {
     const before = opened
     current = next
+    offered = new Map([...offered].filter(([name]) => next.connections.has(name) && name !== changed))
+    if (changed) looking.delete(changed)
     opened = new Map([...next.connections].map(([name, one]) => {
       const like = JSON.stringify([one.source.kind, one.settings, one.access])
-      const wanted = [...new Set([...next.allowed.values()].filter(({ from }) => from === name).map(({ id }) => id))]
+      const wanted = [...new Set([...next.allowed.values(), ...found()].filter(({ from }) => from === name).map(({ id }) => id))]
       const old = before.get(name)
       const isSame = old?.like === like && name !== changed
       if (old && isSame && wanted.length === old.wanted.length && wanted.every((id) => old.wanted.includes(id))) return [name, old]
@@ -184,8 +200,9 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     for (const [name, old] of before) if (!opened.has(name)) close(old)
     news = new Map([...news].filter(([name]) => opened.get(name)?.wanted.length))
     tellSoon()
+    const unseen = [...next.connections.keys()].filter((name) => !offered.has(name))
+    if (unseen.length) lookIn(unseen)
   }
-  become(first)
 
   /** Whether a connection works. One that nothing is chosen from is not followed, so nobody knows. */
   const stateOf = (name: string): { state: 'works' | 'away' | 'starting' | 'unused', awaySince: Date | null, problem: string | null } => {
@@ -201,6 +218,33 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     const { source, settings, access } = current.connections.get(name)!
     return inTime(source.list(settings, accessIn(access)), MOST_FOR_TRYING)
   }
+  /** Asks what is there, when some page wants all of a kind, and follows what is new. One that does not answer is asked again, and what it had stays. */
+  const lookIn = async (names: readonly string[], isAnyway = false) => {
+    if (!sought.size && !isAnyway) return
+    const free = names.filter((name) => !looking.has(name) && current.connections.get(name)?.source.hasThings !== false)
+    free.forEach((name) => looking.add(name))
+    const all = await Promise.all(free.map(async (name) => [name, await offer(name).catch(() => null)] as const))
+    all.filter(([, those]) => those).forEach(([name]) => looking.delete(name))
+    const answers = all.flatMap(([name, those]) => (those && current.connections.has(name) ? [[name, those.filter(({ isHidden }) => !isHidden)] as const] : []))
+    const before = JSON.stringify(found())
+    offered = new Map([...offered, ...answers])
+    if (JSON.stringify(found()) !== before) become(current)
+    const silent = all.filter(([, those]) => !those).map(([name]) => name)
+    if (silent.length) setTimeout(() => { silent.forEach((name) => looking.delete(name)); lookIn(silent) }, LOOK_AGAIN).unref()
+  }
+  /** From now on `found` has all of these kinds. */
+  const seek = (kinds: readonly Kind[]) => {
+    if (kinds.every((kind) => sought.has(kind))) return
+    sought = new Set([...sought, ...kinds])
+    become(current)
+  }
+  /** How many things of each kind there are now. */
+  const count = async (): Promise<Readonly<Partial<Record<Kind, number>>>> => {
+    await lookIn([...current.connections.keys()], true)
+    return Object.fromEntries(Object.entries(Object.groupBy([...offered.values()].flat(), ({ kind }) => kind)).map(([kind, all = []]) => [kind, all.length]))
+  }
+  setInterval(() => lookIn([...current.connections.keys()]), BETWEEN_LOOKS).unref()
+  become(first)
 
   const connectionOf = (name: unknown, from: string): Connection => {
     const { connection, latest } = opened.get(from) ?? {}
@@ -296,5 +340,5 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       }
     },
   })
-  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer, offers }
+  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer, offers, found, seek, count }
 }

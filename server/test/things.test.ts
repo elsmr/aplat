@@ -146,3 +146,38 @@ test('a wish without an answer fails and lets the next one go, and only so many 
   const many = await Promise.allSettled(Array.from({ length: 30 }, () => press(false)))
   assert.equal(many.filter(({ status }) => status === 'rejected').length, 9)
 })
+
+test('everything of a kind is followed once a page wants it, also what comes later, and a source that was away is asked again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const settled = async () => { for (let i = 0; i < 5; i++) { await new Promise(setImmediate); t.mock.timers.tick(60) } }
+  let ids: string[] | null = null
+  let news: (news: News) => void = () => {}
+  const tell = (wanted: readonly string[], isAway = false) => news({ isAway, at: new Date(), things: Object.fromEntries(wanted.map((id) => [id, light])) })
+  const house: Source = {
+    ...source((_, _secret, wanted, hear) => {
+      news = hear
+      tell(wanted)
+      return { act: async () => {}, want: (next) => tell(next), close: () => {} }
+    }),
+    list: async () => {
+      if (!ids) throw new Error('away')
+      return ids.map((id) => ({ id, kind: 'light', label: id, ...(id === 'hidden' && { isHidden: true }) }))
+    },
+  }
+  const things = openThings({ connections: new Map([['house', { source: house, settings: null, access: null }]]), allowed: new Map(), mayChange: true }, () => {})
+  const names = () => things.found().map(({ id }) => id)
+  things.seek(['light'])
+  await settled()
+  assert.deepEqual(names(), [])
+  ids = ['one', 'hidden']
+  t.mock.timers.tick(30_000)
+  await settled()
+  assert.deepEqual([names(), things.stateOf('house').state], [['one'], 'works'])
+  ids = ['one', 'two']
+  tell(['one'], true)
+  tell(['one'])
+  await settled()
+  assert.deepEqual([names(), await things.count()], [['one', 'two'], { light: 2 }])
+  const page = things.only(() => new Map(things.found().map(({ from, id, kind }) => [`lights/${from}/${id}`, { from, id, kind, can: [] }])))
+  assert.deepEqual(Object.keys(page.now().things), ['lights/house/one', 'lights/house/two'])
+})

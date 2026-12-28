@@ -5,7 +5,8 @@ import type { Entity, HomeData } from '../src/connections/home-assistant/data.ts
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.ts'
 import { norish } from '../src/connections/norish/source.ts'
-import { readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
+import { readDashboard } from '../src/dashboards/dashboard.ts'
+import { connect, readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
 import type { News, Source } from '../src/things/kinds.ts'
 import { VENTILATION, ZONE } from './pretend-home.ts'
 
@@ -20,7 +21,8 @@ const allowed = read({
   'weather': { id: 'weather.town' },
   'anna': { id: 'calendar.anna' },
 })
-const where = { isDimmable: true, area: null, floor: null, members: null, others: 0 }
+const nowhere = { area: null, floor: null }
+const where = { ...nowhere, isDimmable: true, members: null, others: 0 }
 const home = (entities: Record<string, Entity>): HomeData => ({ ...nothingKnown, isAway: false, at: new Date(0), entities })
 const see = (data: HomeData) =>
   viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]]), true).things
@@ -51,9 +53,9 @@ test('a page sees only allowed things, and of those only what it needs', () => {
   assert.deepEqual(things, {
     'kitchen.counter': { kind: 'light', label: 'Lamp', can: ['switch', 'dim'], isThere: true, oldSince: null, isOn: true, level: 50, ...where },
     'hall': { kind: 'light', label: 'hall', can: [], isThere: false, oldSince: null, isOn: false, level: 0, ...where },
-    'blind': { kind: 'cover', label: 'blind', can: [], isThere: true, oldSince: null, state: 'open', position: 40 },
-    'music': { kind: 'media', label: 'music', can: [], isThere: true, oldSince: null, state: 'playing', title: 'Song', volume: 25 },
-    'weather': { kind: 'weather', label: 'weather', can: [], isThere: true, state: 'rainy', temperature: 10, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', hourly: [], daily: [{
+    'blind': { kind: 'cover', label: 'blind', can: [], isThere: true, oldSince: null, ...nowhere, state: 'open', position: 40 },
+    'music': { kind: 'media', label: 'music', can: [], isThere: true, oldSince: null, state: 'playing', title: 'Song', volume: 25, isTv: false, ...nowhere },
+    'weather': { kind: 'weather', label: 'weather', can: [], isThere: true, ...nowhere, state: 'rainy', temperature: 10, unit: '°C', oldSince: '1970-01-01T00:00:00.000Z', hourly: [], daily: [{
       datetime: '2026-12-25T00:00:00Z', condition: null, temperature: 0, templow: null, precipitation: 25.4, precipitation_probability: null, wind_speed: null, wind_bearing: null, humidity: null,
     }] },
   })
@@ -142,8 +144,21 @@ test('Home Assistant gets only orders that we know', () => {
 test('a scene that was never started is there, and one that is gone is not', () => {
   const states = { 'scene.new': 'unknown', 'scene.used': '2026-12-25T18:00:00+00:00', 'scene.gone': 'unavailable' }
   const data = home(Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { state, attributes: {} }])))
-  const common = { kind: 'scene', label: null, oldSince: null }
+  const common = { kind: 'scene', label: null, oldSince: null, ...nowhere }
   assert.deepEqual(thingsOf(Object.keys(states), data), {
     'scene.new': { ...common, isThere: true, startedAt: null }, 'scene.used': { ...common, isThere: true, startedAt: '2026-12-25T18:00:00+00:00' }, 'scene.gone': { ...common, isThere: false, startedAt: null },
   })
+})
+
+test('a page can get all lamps of a home, but never all scenes or sensors, and nothing twice', () => {
+  const asks = (kind: string) => readDashboard(JSON.stringify({ name: 'x', needs: { all: { kind, many: true } } })).needs
+  for (const kind of ['scene', 'sensor', 'lock']) assert.throws(() => asks(kind), /"all"/, kind)
+  assert.deepEqual(asks('light'), { all: { kind: 'light', can: [], optional: true, many: true } })
+  const { needs } = readDashboard(JSON.stringify({ name: 'x', needs: { counter: { kind: 'light', can: ['dim'] }, lights: { kind: 'light', can: ['dim'], many: true } } }))
+  const found = [['light.lamp', 'light'], ['light.new', 'light'], ['cover.window', 'cover']].map(([id, kind]) => ({ from: 'home', id, kind: kind as 'light' }))
+  const given = connect(needs, new Map([['counter', { thing: 'kitchen.counter', can: ['dim'] }]]), allowed, found)
+  assert.deepEqual([...given.allowed].map(([name, { id, can }]) => [name, id, can]), [['counter', 'light.lamp', ['dim']], ['lights/home/light.new', 'light.new', ['dim']]])
+  assert.deepEqual(given.needs.map(({ problem }) => problem), [null, null])
+  assert.equal(wishFor(given.allowed, 'lights/home/light.new', 'dim', 40).id, 'light.new')
+  for (const name of ['lights/home/cover.window', 'lights/home/lock.front', 'lights']) assert.throws(() => wishFor(given.allowed, name, 'dim', 40), /may not/)
 })

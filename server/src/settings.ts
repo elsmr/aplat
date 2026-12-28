@@ -264,10 +264,10 @@ export const removeScreen = (text: string, id: string) => {
 
 type Json = Readonly<Record<string, any>>
 /** The text of screens.json with other connections, things, or what dashboards get and do. All else stays. */
-export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json }) => object) => {
+export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, mayChange?: unknown }) => object) => {
   const settings = parse(text)
-  const { connections = {}, things = {}, dashboards = {}, messages = {} } = settings
-  return textOf({ ...settings, ...change({ connections, things, dashboards, messages }) })
+  const { connections = {}, things = {}, dashboards = {}, messages = {}, mayChange } = settings
+  return textOf({ ...settings, ...change({ connections, things, dashboards, messages, mayChange }) })
 }
 
 /** The same settings without some things, also where dashboards use them. */

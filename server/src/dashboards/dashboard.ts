@@ -1,5 +1,5 @@
 import { MAIL } from '../messages/messages.ts'
-import { ACTIONS, rightsOf } from '../things/kinds.ts'
+import { ACTIONS, MANY, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'
 
 /** Something of a home that an app knows, as a page needs it. */
@@ -119,13 +119,14 @@ export const readDashboard = (text: string): Dashboard => {
     uses: uses as Dashboard['uses'],
     messages: [...messages],
     needs: Object.fromEntries(Object.entries(needs).map(([one, wish]) => {
-      const { kind, can = [], optional = false } = Object(wish)
+      const { kind, can = [], optional = false, many = false } = Object(wish)
       need(/^[a-z0-9][a-z0-9.-]{0,39}$/.test(one), `The need "${one}" may only have small letters, digits, dots and dashes.`)
       need(typeof kind === 'string' && Object.hasOwn(ACTIONS, kind), `The need "${one}" must have a "kind": ${Object.keys(ACTIONS).join(', ')}.`)
       const possible = rightsOf(kind as Kind)
       need(Array.isArray(can) && can.every((what) => possible.includes(what)), `The need "${one}" can only have in "can": ${possible.join(', ') || 'nothing'}.`)
       need(typeof optional === 'boolean', `"optional" of the need "${one}" must be true or false.`)
-      return [one, { kind: kind as Kind, can: [...can], optional }]
+      need(typeof many === 'boolean' && (!many || MANY.includes(kind as Kind)), `"many" of the need "${one}" must be true or false, and true only for: ${MANY.join(', ')}.`)
+      return [one, { kind: kind as Kind, can: [...can], optional: optional || many, ...(many && { many }) }]
     })),
   }
 }

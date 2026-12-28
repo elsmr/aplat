@@ -38,7 +38,7 @@ const start = (settings = {}) => {
   const actions = openActions({ connected: () => withIds(home.offers()).map((one) => ({ ...one, name: one.title })) })
   const manage = openManager({
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
-    connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed),
+    connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found()),
     rehearsals: { wayOf: () => 'look', choose: () => 'look' }, wantsMore: async () => false, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
   })
   const call = async (method: string, path: string, body?: object) => {
@@ -268,4 +268,18 @@ test('calendars are added and taken away by name, and an address never comes bac
   await call('DELETE', 'connections/calendar')
   assert.equal(existsSync(secret), false)
   assert.ok(!heard.join().includes('hidden'))
+})
+
+test('Home is one of the examples, says what it may do, and to add it lets it do that unless someone switched changes off', async () => {
+  for (const [before, after] of [[undefined, true], [false, false], [true, true]] as const) {
+    const { call, saved, folder } = start({ mayChange: before })
+    const [home] = (await call('GET', 'examples')).body
+    assert.deepEqual([home.id, /lamps, heating and music/.test(home.about), typeof home.ask], ['home', true, 'string'])
+    const { id } = (await call('POST', 'dashboards', { example: 'month' })).body
+    assert.deepEqual([id, saved().mayChange], ['month', before])
+    assert.equal((await call('POST', 'dashboards', { example: 'home' })).body.id, 'home')
+    assert.equal(saved().mayChange, after)
+    assert.deepEqual([existsSync(`${folder}/dashboards/home/things.js`), existsSync(`${folder}/dashboards/home/test`)], [true, false])
+    assert.match((await call('POST', 'dashboards/home/needs', { lights: null })).body.problem, /by itself/)
+  }
 })

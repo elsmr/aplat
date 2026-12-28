@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import type { Uses } from '../actions/visit.ts'
+import type { Dashboard } from '../dashboards/dashboard.ts'
 
-/** `starts` are the ids of scenes, scripts and the like. `ours` are versions from before there was something from others in it. */
-type Grant = { uses: Uses, starts: Uses, ours: readonly string[] }
+/** `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `ours` are versions from before there was something from others in it. */
+type Grant = { uses: Uses, starts: Uses, every?: Uses, ours: readonly string[] }
 type Granted = Readonly<Record<string, Grant>>
 const NOTHING: Grant = { uses: {}, starts: {}, ours: [] }
 
@@ -21,6 +22,12 @@ const only = (uses: Uses, isIn: (app: string, action: string) => boolean): Uses 
   Object.fromEntries(Object.entries(uses).map(([app, names]) => [app, names.filter((name) => isIn(app, name))] as const).filter(([, names]) => names.length))
 export const join = (a: Uses, b: Uses): Uses =>
   Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((app) => [app, [...new Set([...a[app] ?? [], ...b[app] ?? []])]]))
+
+type Needs = Dashboard['needs']
+/** Also to see them is something to say yes to. */
+const SEE = 'see'
+/** What it wants of all things of a kind: { light: ["see", "dim"] }. */
+export const everyIn = (needs: Needs): Uses => Object.values(needs).filter(({ many }) => many).map(({ kind, can }): Uses => ({ [kind]: [SEE, ...can] })).reduce(join, {})
 
 /**
  * What the person said yes to, for each dashboard with something from others in it. Our own dashboards are not in it and get all that they use.
@@ -41,12 +48,18 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     /** What it gets of what it uses, and of what was chosen to be started. */
     of: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, isIn(of(dashboard).uses)) : uses),
     startsOf: (dashboard: string, chosen: Uses): Uses => only(chosen, isIn(of(dashboard).starts)),
+    /** Its needs, without all things of a kind that nobody said yes to. */
+    needsOf: (dashboard: string, needs: Needs): Needs => (!isFromOthers(dashboard) ? needs : Object.fromEntries(Object.entries(needs).flatMap(([name, need]) => {
+      const given = of(dashboard).every?.[need.kind] ?? []
+      return !need.many ? [[name, need]] : given.includes(SEE) ? [[name, { ...need, can: need.can.filter((what) => given.includes(what)) }]] : []
+    }))),
     /** What nobody said yes to. */
     waiting: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, one) => !isIn(of(dashboard).uses)(app, one)) : {}),
+    waitingEvery: (dashboard: string, needs: Needs): Uses => (isFromOthers(dashboard) ? only(everyIn(needs), (kind, one) => !isIn(of(dashboard).every ?? {})(kind, one)) : {}),
     waitingStarts: (dashboard: string, chosen: Uses): Uses => (isFromOthers(dashboard) ? only(chosen, (app, one) => !isIn(of(dashboard).starts)(app, one)) : {}),
     /** All that it may do from now on. It counts once it is saved. `before` are the versions of now. */
-    give: (dashboard: string, uses: Uses, starts: Uses, before: readonly string[] = []) =>
-      set(dashboard, { uses, starts, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),
+    give: (dashboard: string, uses: Uses, starts: Uses, every: Uses, before: readonly string[] = []) =>
+      set(dashboard, { uses, starts, every, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),
   }
 }
 export type Grants = ReturnType<typeof openGrants>

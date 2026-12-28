@@ -10,11 +10,11 @@ const KINDS = ['light', 'cover', 'climate', 'fan', 'scene', 'script', 'media_pla
 
 type Thing = { id: string, name: string, area: string, notes: string[] }
 type State = { entity_id: string, attributes: { friendly_name?: string, device_class?: string } }
-type Entry = { entity_id: string, area_id: string | null, device_id: string | null, hidden_by: string | null }
+type Entry = { entity_id: string, area_id: string | null, device_id: string | null, hidden_by: string | null, entity_category?: string | null }
 
 const kindOf = (id: string) => id.split('.')[0]
 
-/** Where every thing is, by the id of the entity. An area that it has itself goes before that of its device. An old Home Assistant has no floors. */
+/** Where every thing is, by the id of the entity. An area that it has itself goes before that of its device. An old Home Assistant has no floors. What only sets up or checks a device, like its status light, counts as hidden. */
 export const placesIn = async (connection: Connection) => {
   const ask = <T>(type: string) => connection.sendMessagePromise<T>({ type })
   const [floors, areas, devices, entries] = await Promise.all([
@@ -26,9 +26,9 @@ export const placesIn = async (connection: Connection) => {
   const floorOf = new Map(floors.map(({ floor_id, name, level }) => [floor_id, { name, level }]))
   const areaOf = new Map(areas.map(({ area_id, name, floor_id }) => [area_id, { name, floor: floorOf.get(floor_id ?? '') ?? null }]))
   const areaOfDevice = new Map(devices.map(({ id, area_id }) => [id, area_id]))
-  return new Map(entries.map(({ entity_id, area_id, device_id, hidden_by }) => {
+  return new Map(entries.map(({ entity_id, area_id, device_id, hidden_by, entity_category }) => {
     const { name: area = '', floor = null } = areaOf.get(area_id ?? areaOfDevice.get(device_id ?? '') ?? '') ?? {}
-    return [entity_id, { area, floor, isHidden: Boolean(hidden_by) }]
+    return [entity_id, { area, floor, isHidden: Boolean(hidden_by || entity_category) }]
   }))
 }
 
