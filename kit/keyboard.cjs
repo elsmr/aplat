@@ -387,7 +387,10 @@ const start = (ipcRenderer) => {
   addEventListener('focusout', () => setTimeout(settle), true)
   addEventListener('click', (event) => {
     const [target] = event.composedPath()
-    if (isTyped(target)) setTimeout(() => { if (document.activeElement === target) open(target) })
+    if (isTyped(target)) setTimeout(() => {
+      const now = document.activeElement
+      if (now === target || isInPlaceOf(now, target)) open(now)
+    })
   }, true)
   /** The page hears of spoken words when they are sure, and then as if they were typed: else it would look for something else every second. */
   for (const type of ['input', 'compositionstart', 'compositionupdate', 'compositionend']) addEventListener(type, (event) => {
