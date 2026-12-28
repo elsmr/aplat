@@ -27,6 +27,11 @@ export const measure = (smallest) => {
   const isOver = (a, b) => a.boxes.some((p) => b.boxes.some((q) => p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom))
   const page = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
 
+  const scrolls = [...document.querySelectorAll('body *')].filter((element) => {
+    const { overflowX, overflowY } = getComputedStyle(element)
+    const can = (how) => ['auto', 'scroll'].includes(how)
+    return (can(overflowY) && element.scrollHeight > element.clientHeight + 1) || (can(overflowX) && element.scrollWidth > element.clientWidth + 1)
+  })
   const seen = rootsIn(document.documentElement).flatMap(textsIn).flatMap((node) => {
     const element = node.parentElement ?? node.getRootNode().host
     if (!element || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || ['SCRIPT', 'STYLE', 'TITLE'].includes(element.tagName)) return []
@@ -36,18 +41,14 @@ export const measure = (smallest) => {
     if (!boxes.length) return []
     const size = parseFloat(getComputedStyle(element).fontSize) * scaleOf(element)
     const clips = []
-    for (let one = element; one && one !== document.body && one !== document.documentElement; one = parentOf(one)) {
+    const scroller = scrolls.find((one) => one.contains(element))
+    for (let one = element; one && one !== scroller && one !== document.body && one !== document.documentElement; one = parentOf(one)) {
       if (/hidden|clip/.test(getComputedStyle(one).overflow) && !one.ownerSVGElement) clips.push(one.getBoundingClientRect())
     }
-    return [{ boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [page, ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))) }]
+    return [{ boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [...(scroller ? [] : [page]), ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))), isFurther: !!scroller && boxes.some((text) => isCutBy(text, scroller.getBoundingClientRect(), size)) }]
   })
-  const whole = seen.filter(({ isCut }) => !isCut)
+  const whole = seen.filter(({ isCut, isFurther }) => !isCut && !isFurther)
   const { scrollWidth, scrollHeight } = document.scrollingElement ?? document.documentElement
-  const scrolls = [...document.querySelectorAll('body *')].filter((element) => {
-    const { overflowX, overflowY } = getComputedStyle(element)
-    const can = (how) => ['auto', 'scroll'].includes(how)
-    return (can(overflowY) && element.scrollHeight > element.clientHeight + 1) || (can(overflowX) && element.scrollWidth > element.clientWidth + 1)
-  })
   const missing = performance.getEntriesByType('resource').filter(({ responseStatus }) => responseStatus >= 400)
   return {
     missing: missing.slice(0, MOST).map(({ name }) => decodeURIComponent(new URL(name).pathname.slice(1))),

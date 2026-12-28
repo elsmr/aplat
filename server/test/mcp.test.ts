@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { openStore } from '../src/dashboards/store.ts'
 import { wordsFor } from '../src/mcp/look.ts'
+import type { Found } from '../src/mcp/look.ts'
 import { openMcp } from '../src/mcp/mcp.ts'
 import { INSTRUCTIONS, mix, openTools } from '../src/mcp/tools.ts'
 import { panels } from '../src/panels/panel.ts'
@@ -124,6 +125,8 @@ test('looking gives a picture for any size, and says what is missing', async () 
   }
   assert.match((await use('look')).text, /Give "dashboard"/)
   assert.deepEqual(mix({ at: 'now', a: { x: 1, y: 1 } }, { a: { y: 2 }, b: { z: 3 } }), { at: 'now', a: { x: 1, y: 2 }, b: { z: 3 } })
+  const long = { missing: [], small: [], cut: [], over: [], scrolls: ['Soup'], tooWide: 0, tooHigh: 0 } satisfies Found
+  assert.deepEqual([panels.trmnl, panels['reterminal-e1003']].map((panel) => wordsFor(panel, long).length), [1, 0], 'one finger scrolls, where there is one')
   assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], over: [['a', 'b']], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', '"a" and "b" are on top of each other.', 'The page is 9 px higher than the screen, and that part is never seen.'])
 })
 
