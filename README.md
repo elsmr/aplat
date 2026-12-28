@@ -8,7 +8,7 @@ Status: a server draws dashboards as web pages, and the screen shows them live, 
 |---|---|
 | [`server/`](server/README.md) | keeps a page open per screen, sends what changes, talks to apps and agents |
 | `dashboards/`, [`kit/`](kit/rules.md) | the Home dashboard; what agents build new ones with, and examples |
-| `app/` | the app: screens, dashboards and data |
+| `app/`, [`design/`](design/README.md) | the app: screens, dashboards and data; its brand and components |
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
 | [`installer/`](installer/README.md) | puts the firmware on a screen over USB, from a web page |
 | [`docker/`](docker/README.md) | runs the server on a NAS or another computer that is always on |

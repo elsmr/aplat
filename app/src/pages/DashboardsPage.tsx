@@ -1,5 +1,4 @@
-import { Button, Page, Screen, Section, State } from 'aplat-design'
-import { Anchor } from 'etikit/behaviour'
+import { Anchor, Button, Page, Screen, Section, State } from 'aplat-design'
 import { useChange, useDashboards, useDeleted, useDrawing, useScreens } from '../api.ts'
 import { drawingOf, noScreen } from '../hardware.ts'
 import { Examples } from '../parts/Examples.tsx'

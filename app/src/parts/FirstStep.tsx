@@ -41,7 +41,7 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
   const canCable = 'serial' in navigator || 'usb' in navigator
   if (error) return <Alert tone="danger" title={error.message} />
   if (!data) return null
-  if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it in the folder “installer” with npm install and npm run build. A public one comes later." />
+  if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with bun run build in the folder “installer”. A public one comes later." />
   const { installer, given } = data
   const open = () => {
     stop.current()

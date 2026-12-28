@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { Field, FieldRow, Form, Orientation, Screen, Segmented } from 'aplat-design'
-import { columns, Stage, title } from 'aplat-design/designs/parts/pages'
-import { cn, PageTitle } from 'etikit/behaviour'
+import { columns, Field, FieldRow, Form, Orientation, PageTitle, Screen, Segmented, Stage } from 'aplat-design'
+import { cn } from 'cn'
 import { useChange, useDrawing, useNear, useScreens } from '../api.ts'
 import { hardware, shapeOf, triedOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
@@ -54,7 +53,7 @@ export function AddScreenPage() {
         className={cn(columns, 'max-w-none md:grid-cols-[clamp(20rem,30vw,27rem)_minmax(0,1fr)_auto] md:grid-rows-[auto_1fr]')}
       >
         <div className="flex min-h-0 flex-col gap-4 md:row-span-2">
-          <PageTitle className={title} />
+          <PageTitle />
           <input
             type="search" aria-label="Search screens" placeholder="Search screens" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }}
             className={cn(input, 'w-full shrink-0')}
