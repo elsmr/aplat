@@ -132,10 +132,11 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
   const steps = await encode(sound)
   const heard = await freely(steps, [])
   if (!words.length || !heard.all.length) return heard.all
-  if (heard.all.length > MOST_SHORT) return withLostLetters((await freely(steps, words)).all, words)
+  const inSentence = async () => withLostLetters((await freely(steps, words)).all, words)
+  if (heard.all.length > MOST_SHORT) return inSentence()
   const { text, instead } = chosen(heard, await nearest(steps, words))
-  const written = text === null ? withLostLetters(heard.all, words) : [{ text, from: heard.all[0].from, to: heard.all.at(-1)!.to }]
-  return [{ ...written[0], instead }, ...written.slice(1)]
+  const written = text !== null ? [{ text, from: heard.all[0].from, to: heard.all.at(-1)!.to }] : heard.all.length > 1 ? await inSentence() : heard.all
+  return written.map((word, i) => (i ? word : { ...word, instead }))
 }
 
 parentPort!.on('message', async ({ number, sound, words }: { number: number, sound: Int16Array, words: readonly string[] }) => {
