@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { parentPort, workerData } from 'node:worker_threads'
 import * as ort from 'onnxruntime-web'
-import { openKnown, withLostLetters } from './known.ts'
+import { isNear, openKnown, openOnly, sayable, withLostLetters } from './known.ts'
 import { madeLouder } from './level.ts'
 import type { Word } from './stream.ts'
 
@@ -20,6 +20,10 @@ const SECONDS = 0.08
 const LEAST = 3200
 /** So many texts are followed at a time. */
 const WIDTH = 4
+/** The same when it only hears known names: they are far apart, and the right one may begin badly. */
+const WIDTH_KNOWN = 8
+/** So many words are something short. */
+const MOST_SHORT = 4
 /** A piece of a known word may be so much less likely than the best one, as the logarithm of a chance. */
 const NEARLY = 8
 const MOST_IN_ONE_STEP = 10
@@ -63,9 +67,16 @@ const wordsOf = (parts: readonly Word[]) => parts.reduce<readonly Word[]>((words
   return [...words.slice(0, -1), { ...last, text: last.text + text, to: /[\p{L}\p{N}]/u.test(text) ? to : last.to }]
 }, [])
 
-const hear = async (sound: Int16Array, words: readonly string[]) => {
-  const steps = await encode(sound)
-  const extra = openKnown(words)
+type Search = {
+  /** How many texts are followed at a time. */
+  width: number
+  /** What a text gets extra, and whether it `isOver`. */
+  extra: (text: string, isOver?: boolean) => number
+  /** The pieces that may come after a text, out of what the model thinks of each. */
+  after: (text: string, chances: Float32Array) => readonly number[]
+}
+/** The likeliest texts for a sound, the best first. */
+const search = async (steps: readonly ort.Tensor[], { width, extra, after }: Search) => {
   const guess = (one: Omit<Guess, 'total'>): Guess => ({ ...one, total: one.likely + extra(one.text, one.at >= steps.length) })
   /** Everything that can come after a guess. */
   const goOn = async ({ at, text, parts, likely, last, memory, inStep }: Guess): Promise<Guess[]> => {
@@ -74,26 +85,49 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
     const [chances, waits] = [numbers.subarray(0, NONE + 1), numbers.subarray(NONE + 1, NONE + 1 + STEPS)]
     const wait = best(waits, [0, 1, 2, 3, 4], 1)[0]
     const all = logOfSum(chances)
-    const top = best(chances, usable, WIDTH)
-    const before = extra(text)
-    const hoped = words.length ? usable.filter((i) => chances[i] > chances[top[0]] - NEARLY && !top.includes(i) && pieces[i].trim() && extra(text + pieces[i]) > before) : []
-    const after = [...top, ...hoped].map((i) => {
+    const next = after(text, chances).map((i) => {
       const part = { text: pieces[i], from: at * SECONDS, to: (at + Math.max(1, wait)) * SECONDS }
       const step = wait || (inStep + 1 >= MOST_IN_ONE_STEP ? 1 : 0)
       return guess({ at: at + step, text: text + pieces[i], parts: [...parts, part], likely: likely + chances[i] - all, last: i, memory: [said.output_states_1, said.output_states_2], inStep: step ? 0 : inStep + 1 })
     })
-    return [...after, guess({ at: at + Math.max(1, wait), text, parts, likely: likely + chances[NONE] - all, last, memory, inStep: 0 })]
+    return [...next, guess({ at: at + Math.max(1, wait), text, parts, likely: likely + chances[NONE] - all, last, memory, inStep: 0 })]
   }
   let open: readonly Guess[] = steps.length ? [guess({ at: 0, text: '', parts: [], likely: 0, last: NONE, memory: [empty(), empty()], inStep: 0 })] : []
   let done: readonly Guess[] = []
   while (open.length) {
     const first = open.reduce((a, b) => (b.at < a.at ? b : a))
     const all = [...done, ...open.filter((one) => one !== first), ...await goOn(first)].sort((a, b) => b.total - a.total)
-    const different = all.filter((one, i) => all.findIndex(({ text, at }) => text === one.text && at === one.at) === i)
-    done = different.filter(({ at }) => at >= steps.length).slice(0, 1)
-    open = different.filter(({ at }) => at < steps.length).slice(0, WIDTH)
+    const different = all.filter((one, i) => all.findIndex(({ text, at }) => text === one.text && Math.min(at, steps.length) === Math.min(one.at, steps.length)) === i)
+    done = different.filter(({ at }) => at >= steps.length).slice(0, width)
+    open = different.filter(({ at }) => at < steps.length).slice(0, width)
   }
-  return withLostLetters(wordsOf(done[0]?.parts ?? []), words)
+  return done
+}
+
+/** Something short in a field that knows names is mostly one of them. So then it hears once more, and only those, and takes the likeliest when that is near enough to what it heard first. */
+const nearest = async (steps: readonly ort.Tensor[], heard: Guess, words: readonly string[]) => {
+  const { mayFollow, find } = openOnly(sayable(words), pieces)
+  const [known] = await search(steps, {
+    width: WIDTH_KNOWN,
+    extra: (text, isOver) => (isOver && find(text) === null ? -Infinity : 0),
+    after: (text, chances) => best(chances, usable.filter((i) => mayFollow(text, i)), WIDTH_KNOWN),
+  })
+  const text = known && known.total > -Infinity ? find(known.text) : null
+  return text !== null && isNear({ text, likely: known.likely }, heard) ? text : null
+}
+
+const hear = async (sound: Int16Array, words: readonly string[]) => {
+  const steps = await encode(sound)
+  const extra = openKnown(words)
+  const [heard] = await search(steps, { width: WIDTH, extra, after: (text, chances) => {
+    const top = best(chances, usable, WIDTH)
+    const before = extra(text)
+    const hoped = words.length ? usable.filter((i) => chances[i] > chances[top[0]] - NEARLY && !top.includes(i) && pieces[i].trim() && extra(text + pieces[i]) > before) : []
+    return [...top, ...hoped]
+  } })
+  const all = wordsOf(heard?.parts ?? [])
+  const known = words.length && all.length && all.length <= MOST_SHORT ? await nearest(steps, heard, words) : null
+  return known === null ? withLostLetters(all, words) : [{ text: known, from: all[0].from, to: all.at(-1)!.to }]
 }
 
 parentPort!.on('message', async ({ number, sound, words }: { number: number, sound: Int16Array, words: readonly string[] }) => {

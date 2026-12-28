@@ -7,6 +7,41 @@ const LEAST_LETTERS = 5
 const bare = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const isLetter = (sign: string | undefined) => sign !== undefined && /[\p{L}\p{N}]/u.test(sign)
 
+/** Shorter words out of a name are mostly like "met" and "de". */
+const LEAST_IN_NAME = 4
+/** Of a name, so many words one after the other are something that one can say. */
+const MOST_OF_NAME = 3
+/** How much less likely a known word may be than what was heard, as the logarithm of a chance: so much, one more for each letter, and never more than the last. In a trial of 100 words the right one was 4 to 10 less likely, and one that nobody said 12 to 60. */
+const DOUBT = 3
+const MOST_DOUBT = 10.5
+
+/** Only letters and digits, with one space between words. */
+const spelled = (text: string) => bare(text).replace(/[^\p{L}\p{N}]+/gu, ' ')
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1)
+
+/** What someone may say who means one of these names: all of it, or some words out of it. Gives how each is written, by its letters. */
+export const sayable = (names: readonly string[]): ReadonlyMap<string, string> => {
+  const parts = names.flatMap((name) => {
+    const words = name.split(/[^\p{L}\p{M}\p{N}'’-]+/u).filter(Boolean)
+    const isMeant = (word: string) => spelled(word).trim().length >= LEAST_IN_NAME
+    return words.flatMap((_, i) => Array.from({ length: MOST_OF_NAME }, (_, more) => words.slice(i, i + more + 1))).filter((some) => isMeant(some[0]) && isMeant(some.at(-1)!)).map((some) => capital(some.join(' ')))
+  })
+  return new Map([...parts, ...names].map((text) => [spelled(text).trim(), text]))
+}
+
+/** For a search that hears nothing but these: which pieces of words can come after a text, and whether it is one of them. */
+export const openOnly = (texts: ReadonlyMap<string, string>, pieces: readonly string[]) => {
+  const beginnings = new Set([...texts.keys()].flatMap((text) => Array.from({ length: text.length + 1 }, (_, i) => text.slice(0, i))))
+  const letters = pieces.map(spelled)
+  return {
+    mayFollow: (text: string, piece: number) => letters[piece].trim() !== '' && beginnings.has(`${spelled(text)}${letters[piece]}`.trimStart().replaceAll('  ', ' ')),
+    find: (text: string) => texts.get(spelled(text).trim()) ?? null,
+  }
+}
+
+/** Whether a known text is near enough to take it for what was heard. */
+export const isNear = (known: { text: string, likely: number }, heard: { likely: number }) => heard.likely - known.likely <= Math.min(MOST_DOUBT, DOUBT + known.text.length)
+
 /** How much of `word` is in `text` from `at` on: all of it, or as far as a text goes that is not over. */
 const covered = (text: string, at: number, word: string, isOver: boolean) => {
   const rest = text.slice(at, at + word.length)
