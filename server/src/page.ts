@@ -149,8 +149,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `keyboard` says which letters are on the keys, `ear` is the microphone of the screen. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () => 'QWERTY', ear = () => undefined }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keyboard?: () => string, ear?: () => Ear | undefined }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `keyboard` says which letters are on the keys, `ear` is the microphone of the screen, and `did` hears when a finger did something that only the page knows. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
+export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () => 'QWERTY', ear = () => undefined, did = () => {} }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keyboard?: () => string, ear?: () => Ear | undefined, did?: (what: 'hold' | 'turn') => void }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -362,7 +362,11 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
       focus(page, top !== null)
       if (top === null) ear()?.enough(false)
     })
-    page.ipc.on('scroll:turned', () => { turnsUntil = performance.now() + MOST_FOR_TURN })
+    page.ipc.on('scroll:turned', (_, isSwipe: boolean) => {
+      turnsUntil = performance.now() + MOST_FOR_TURN
+      if (isSwipe) did('turn')
+    })
+    page.ipc.on('hold:was', () => did('hold'))
     page.ipc.on('scroll:is', (_, number: number, is: boolean) => {
       if (number !== drags || !waiting) return
       const [drag, ...later] = waiting
@@ -531,7 +535,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
   const isOwn = async ({ direction, edge, fingers }: Gesture): Promise<boolean> => {
     const page = contents()
     const detail = JSON.stringify({ direction, edge, fingers })
-    return page ? Promise.race([runIn(page, `!dispatchEvent(new CustomEvent('gesture', { cancelable: true, detail: ${detail} }))`), wait(MOST_FOR_SAYING, false)]) : false
+    return page ? await Promise.race([runIn(page, `!dispatchEvent(new CustomEvent('gesture', { cancelable: true, detail: ${detail} }))`), wait(MOST_FOR_SAYING, false)]) === true : false
   }
 
   return {

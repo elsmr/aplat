@@ -17,7 +17,8 @@ import { seal } from '../../firmware/sign.ts'
 import { GREYS } from '../../kit/picture.js'
 import { blank, cutOut, paste, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
-import { macOf } from '../src/protocol.ts'
+import { ANSWERS, SETS } from '../src/gestures.ts'
+import { macOf, ticksMessage } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
 import { isNight } from '../src/speaker.ts'
@@ -246,6 +247,12 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   await knock('right', key, {}, 1500, 0, [], { speaks: 4, says: [[12, 1, 122, 13]] })
   assert.equal(await isTopWhite(), true, 'but not over a page that shows how the screen is')
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[12, 0, 0, 0]] })
+  const kept = (millivolts: number) => [24, 1, millivolts & 255, millivolts >> 8, ...Array(12).fill(1)]
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [kept(3856), [12, 4, 16, 15]] })
+  const { body: resting } = await command('screens')
+  assert.equal(resting.find(({ id }: { id: string }) => id === 'right').charger.limit, 3.856)
+  assert.deepEqual(await stateOf(), { volts: 3.856, battery: { power: 'full', percent: 50 } }, 'one that rests at half is not full')
+  await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [kept(4208), [12, 0, 0, 0]] })
   await knock('right', key, {}, 700, 0, [], { speaks: 4, says: [[20, 102, 8, 148, 17], [20, 103, 8, 148, 17]] })
   const { body: { air, tooWarm, click } } = await command('screens/right', { tooWarm: 1.5 })
   assert.deepEqual([air, tooWarm, click], [{ celsius: 20, humidity: 49, isRoom: true }, 1.5, 0])
@@ -698,13 +705,14 @@ const several = async (command: Command, pageOf: (id: string) => WebContents, wi
 const fingers = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
   const plain = `<body style="margin:0;background:#fff;font:200px serif">Start`
   const many = `<body style="margin:0;background:#fff;font:200px serif"><p></p><button data-hold="lamp" style="position:absolute;left:300px;top:600px;width:300px;height:300px">Lamp</button>
+    <button style="position:absolute;left:1300px;top:600px;width:300px;height:300px">Plain</button>
     <div role="slider" data-hold="slider" style="position:absolute;left:900px;top:600px;width:300px;height:300px;background:#000"></div><input style="position:absolute;left:300px;top:300px;width:600px;height:100px"><script>
     heard = []
     const show = (to) => { document.querySelector('p').textContent = shown = 'many ' + to; aplat.pages(2, to, show) }
     show(1)
     addEventListener('hold', ({ detail }) => heard.push('hold ' + detail))
     addEventListener('click', () => heard.push('click'))
-    addEventListener('gesture', (event) => { heard.push(event.detail.direction + ' ' + event.detail.fingers); if (globalThis.isMine) event.preventDefault() })
+    addEventListener('gesture', (event) => { heard.push(event.detail.direction + ' ' + event.detail.fingers); if (event.detail.direction === 'down') document.querySelector('p').textContent += '!'; if (globalThis.isMine) event.preventDefault() })
   </script>`
   for (const [name, html] of [['start', plain], ['many', many]]) await command(`dashboards/${name}`, { version: null, files: { 'dashboard.json': JSON.stringify({ name }), 'index.html': html } })
   const inPage = (code: string) => pageOf('pretend')?.mainFrame.executeJavaScript(code).catch(() => null)
@@ -712,23 +720,57 @@ const fingers = async (command: Command, pageOf: (id: string) => WebContents, wi
   const hand = (count: number, x: number, y: number) => Array.from({ length: count }, (_, id) => ({ id, x: x + id * 180, y, size: 20 }))
   const up = (from: number) => touch([...[0, 1, 2, 3, 4].map((i) => ({ ms: 25, fingers: hand(3, 700, from - i * 50) })), { ms: 20, fingers: [] }])
   const tapOfTwo = (x: number, y: number) => touch([{ ms: 0, fingers: hand(1, x, y) }, { ms: 30, fingers: hand(2, x, y) }, { ms: 60, fingers: [] }])
+  /** What the buzzer would have played since the last time, by name, and how long after the finger. */
+  const sounds = async (since = 0) => {
+    await wait(350)
+    const all: string = await window.webContents.executeJavaScript(`(() => { const { dataset } = document.querySelector('canvas'); const all = dataset.heard ?? ''; dataset.heard = ''; return all })()`)
+    return all.trim().split(' ').filter(Boolean).map((one) => one.split('@')).map(([hex, at]) => ({ name: ANSWERS.find((what) => ticksMessage(SETS[0][what]).toString('hex') === hex), ms: Number(at) - since }))
+  }
+  const namesOf = (all: Awaited<ReturnType<typeof sounds>>) => (isNight(new Date()) ? null : all.map(({ name }) => name))
+  const expected = (...names: string[]) => (isNight(new Date()) ? null : names)
   const shownNow = async () => (await command('screens')).body.find(({ id }: { id: string }) => id === 'pretend').dashboard
-  await command('screens/pretend', { dashboards: ['many', 'start'], dashboard: 'many' })
+  await command('screens/pretend', { dashboards: ['many', 'start'], dashboard: 'many', click: 1 })
   await until('the page is there', async () => await inPage('shown') === 'many 1')
   await wait(1500)
 
+  await inPage('heard = []; 0')
   await tapOfTwo(350, 700)
-  await wait(300)
+  assert.deepEqual([namesOf(await sounds()), await inPage('heard.splice(0)')], [expected('hold'), ['hold lamp']], 'a tap of two fingers')
+  const landed = Date.now()
+  await touch([{ ms: 0, fingers: hand(1, 350, 700) }])
+  await wait(900)
+  const whileThere = await sounds(landed)
+  await touch([{ ms: 0, fingers: [] }])
+  assert.deepEqual([namesOf(whileThere), namesOf(await sounds()), await inPage('heard.splice(0)')], [expected('hold'), expected(), ['hold lamp']], 'one that stays is heard while it is there, and lifting is nothing')
+  console.log(`holding is heard ${whileThere[0]?.ms} ms after the finger landed`)
   await tapOfTwo(950, 700)
   await wait(300)
   await tapOfTwo(1500, 1200)
   await wait(300)
-  assert.deepEqual(await inPage('heard.splice(0)'), ['hold lamp'], 'not on a slider, and nothing where nothing can be held')
+  await tapOfTwo(1350, 700)
+  await wait(300)
+  assert.deepEqual(await inPage('heard.splice(0)'), [], 'not on a slider, on nothing, or on a button that nobody can hold')
+  assert.deepEqual(namesOf(await sounds()), expected())
+  const swipe = async (across: number, down: number) => {
+    await touch([{ ms: 0, fingers: hand(2, 900, 700) }, { ms: 50, fingers: hand(2, 900 + across / 2, 700 + down / 2) }])
+    const since = Date.now()
+    await touch([{ ms: 0, fingers: hand(2, 900 + across, 700 + down) }, { ms: 50, fingers: [] }])
+    return sounds(since)
+  }
+  const [answered, silent] = [await swipe(0, 200), await swipe(0, -200)]
+  assert.deepEqual([namesOf(answered), namesOf(silent)], [expected('down'), expected()], 'only one that the page draws something for')
+  const turned = await swipe(200, 0)
+  assert.deepEqual(namesOf(turned), expected('right'))
+  console.log(`a sound comes ${turned[0]?.ms} ms after the finger when the server turns, and ${answered[0]?.ms} ms when the page draws`)
+  assert.equal(await inPage('shown'), 'many 0')
+  await inPage('show(1); heard = []; 0')
+  await wait(1500)
 
   await inPage('isMine = true; 0')
   await up(700)
   await wait(500)
   assert.deepEqual([await inPage('shown'), await inPage('heard.splice(0)')], ['many 1', ['up 3']], 'a page keeps it for itself')
+  await sounds()
   await inPage('isMine = false; 0')
   await touch([{ ms: 0, fingers: hand(1, 400, 350) }, { ms: 40, fingers: [] }])
   await until('the keyboard is there', () => inPage(`document.activeElement.matches('input')`))
@@ -736,6 +778,7 @@ const fingers = async (command: Command, pageOf: (id: string) => WebContents, wi
   await up(1300)
   await until('its first page shows', async () => await inPage('shown') === 'many 0')
   assert.equal(await inPage(`document.activeElement.matches('input')`), false, 'the keyboard is gone')
+  assert.deepEqual(namesOf(await sounds()), expected('home'), 'one sound for the hand')
 
   await command('screens/pretend', { dashboards: ['start', 'many'], dashboard: 'many' })
   await wait(1500)
@@ -748,7 +791,11 @@ const fingers = async (command: Command, pageOf: (id: string) => WebContents, wi
   const ring = (mm: number) => [0, 1, 2, 3].map((id) => ({ id, x: Math.round(900 + Math.cos(id * Math.PI / 2) * mm * 9), y: Math.round(700 + Math.sin(id * Math.PI / 2) * mm * 9), size: 20 }))
   await touch([...[45, 40, 34, 28, 22].map((mm) => ({ ms: 30, fingers: ring(mm) })), { ms: 20, fingers: [] }])
   await until('a pinch goes there too', async () => await shownNow() === 'start')
-  await command('screens/pretend', { pinch: null, dashboard: null })
+  assert.deepEqual(namesOf(await sounds())?.slice(-1), expected('home')?.slice(-1))
+  assert.equal((await command('screens/pretend/sounds', { set: 9 })).code, 400)
+  assert.deepEqual((await command('screens/pretend/sounds', { set: 1, name: 'turn' })).body, { plays: ['turn'] })
+  assert.deepEqual((await sounds()).map(({ name }) => name), ['turn'], 'for somebody who listens, also at night')
+  await command('screens/pretend', { pinch: null, click: 0, dashboard: null })
   await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
   await inPage('storm = false; 0')
   console.log('ok: three fingers up go Home from everywhere, a tap of two is a hold, and a pinch only where it is allowed')

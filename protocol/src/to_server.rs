@@ -4,6 +4,7 @@ use it8951::Area;
 use crate::{
     Air, Battery, Contact, Hand, Nonce, Proof, VERSION, Verdict,
     alone::{Glass, Moment},
+    charger::Kept,
 };
 
 /// A hello with two texts of 64 bytes.
@@ -61,6 +62,9 @@ pub enum ToServer<'a> {
         centi_celsius: Option<i16>,
     },
     Air(Air),
+    /// What the charger was told about the battery: after each time that USB came, and when it did
+    /// not have that any more.
+    Charger(Kept),
     /// There is a microphone. The sound itself comes from `Ear::seal`.
     HasMicrophone,
 }
@@ -153,6 +157,7 @@ impl ToServer<'_> {
                 &set_s.unwrap_or(u32::MAX).to_le_bytes(),
                 &centi_celsius.unwrap_or(i16::MIN).to_le_bytes(),
             ]),
+            Self::Charger(kept) => join(&[&[24], &kept.to_bytes()]),
             Self::Air(Air {
                 centi_celsius,
                 centi_percent,
@@ -177,7 +182,11 @@ fn join(parts: &[&[u8]]) -> Option<Bytes> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Power, alone::Base};
+    use crate::{
+        Power,
+        alone::Base,
+        charger::{Limit, Outcome},
+    };
 
     #[test]
     fn hello_starts_with_the_version_and_the_texts() {
@@ -225,6 +234,16 @@ mod tests {
             centi_percent: 4550,
         };
         assert_eq!(bytes(ToServer::Air(air)), [20, 106, 255, 198, 17]);
+        let kept = Kept {
+            limit: Limit::HALF,
+            outcome: Outcome::Written,
+            found: [1, 2, 3, 4, 5, 6],
+            now: [7, 8, 9, 10, 11, 12],
+        };
+        assert_eq!(
+            bytes(ToServer::Charger(kept)),
+            [24, 1, 16, 15, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        );
         assert_eq!(bytes(ToServer::Wants(4096)), [15, 0, 16, 0, 0]);
         assert_eq!(bytes(ToServer::Update(Verdict::NotWritten)), [16, 7]);
         assert_eq!(

@@ -17,6 +17,8 @@ import type { Picked } from './dashboards/dashboard.ts'
 import { CHOSEN } from './share/package.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import { ANSWERS, SETS, isSoft } from './gestures.ts'
+import type { Answer } from './gestures.ts'
 import type { OpenScreen } from './server.ts'
 import type { openRehearsals } from './rehearse/rehearsals.ts'
 import { withBack } from './screens/round.ts'
@@ -36,7 +38,7 @@ type Parts = {
   /** The settings, which also hold the keys. */
   file: string
   store: Store
-  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update'>[]
+  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update' | 'sounds'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
   actions: Pick<Actions, 'list'>
@@ -246,6 +248,18 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const release = await readFile(releaseFileOf(file)).catch(() => { throw new Error('There is no new version. Make one first, see docs/08.') })
     screen.update(readRelease(release))
     return screen.state()
+  }
+
+  /** Lets hear what gestures sound like. A `set` stays until the server starts again. `ticks` are for trying others. */
+  const playSounds = (id: string, { set, name, ticks }: Record<string, any>) => {
+    const screen = screens.find((one) => one.id === id)
+    if (!screen) throw new Error(`There is no screen "${id}".`)
+    if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
+    if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
+    if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[40, 2, 14], [40, 4, 2]]: 1 to 10 times pushes of 1 to 40 microseconds, 1 to 4 of them, and the rest after those, at least 2 milliseconds. All of it at most 80.')
+    if (set !== undefined) screen.sounds.choose(set)
+    screen.sounds.play(name && [name as Answer], ticks && [ticks])
+    return { plays: ticks ? ['ticks'] : name ? [name] : ANSWERS }
   }
 
   /** Loads a dashboard again where it is shown, when there is something new. */
@@ -551,7 +565,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())
     if (route === 'POST screens') return add(parse(body))
@@ -578,6 +592,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'GET dashboards/id/offers') return offersFor(id)
     if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
     if (route === 'POST screens/id/update') return startUpdate(id)
+    if (route === 'POST screens/id/sounds') return playSounds(id, parse(body))
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))

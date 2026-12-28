@@ -286,6 +286,8 @@ const connect = async () => {
     if (kind === 25 && current.isWelcome) takeGreys(current, view)
     if (kind === 11 && current.isWelcome) show(current, view)
     if (kind === 9 && current.isWelcome) readBack(view)
+    /** A browser cannot play what the buzzer does. */
+    if (kind === 28 && current.isWelcome) device.canvas.dataset.heard = `${device.canvas.dataset.heard ?? ''}${new Uint8Array(data).toHex()}@${Date.now()} `
     if (kind === 26 && current.isWelcome) hearAsked(view)
     if (kind === 27 && current.isWelcome) deafen()
   }

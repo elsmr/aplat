@@ -62,9 +62,15 @@ export type FromScreen =
   | { kind: 'wantsPage', at: number, count: number }
   | ClockReading
   | Air & { kind: 'air' }
+  | Kept & { kind: 'charger' }
   | { kind: 'wifi', name: string }
   | { kind: 'ears' }
   | Sealed
+
+/** What the charger of a screen was told: `written` when it did not have this limit any more, `off` when it did not take it, so it does not charge. */
+const OUTCOMES = ['right', 'written', 'off'] as const
+/** `limit` in volts. The registers 1, 2, 4, 5, 8 and 9 of the charger as they were `found` and as they are `now`, in hex. */
+export type Kept = { outcome: typeof OUTCOMES[number], limit: number, found: string, now: string }
 
 export const newNonce = () => randomBytes(32)
 
@@ -172,6 +178,15 @@ export const runsMessage = (name: Buffer) => Buffer.concat([Buffer.of(21), name]
 
 /** From now on a tap sounds like this, 0 for nothing. */
 export const clickMessage = (number: number) => Buffer.of(23, number)
+/** Soft ticks of the buzzer, each of some pushes like the third click has them: how long those are in microseconds, how many, and the rest after them in milliseconds. */
+export type Ticks = readonly (readonly [push: number, count: number, rest: number])[]
+/** What a gesture sounds like. The screen skips what is louder than the third click or longer than 80 ms, see `Ticks` in `protocol/src/sound.rs`. */
+export const ticksMessage = (ticks: Ticks) => {
+  const message = Buffer.alloc(1 + ticks.length * 4)
+  message.writeUInt8(28, 0)
+  ticks.forEach(([push, count, rest], i) => { message.writeUInt8(push, 1 + i * 4); message.writeUInt8(count, 2 + i * 4); message.writeUInt16LE(Math.round(rest * 1000), 3 + i * 4) })
+  return message
+}
 export const soundMessage = (sound: Sound) => Buffer.of(24, SOUNDS.indexOf(sound) + 1)
 
 const numbered = (kind: number, number: number) => {
@@ -234,6 +249,11 @@ const readBattery = (data: Buffer): FromScreen | null => {
   return power && data.length === 4 ? { kind: 'battery', power, volts: power === 'none' ? null : data.readUInt16LE(2) / 1000 } : null
 }
 
+const readKept = (data: Buffer): FromScreen | null => {
+  const outcome = OUTCOMES[data[1]]
+  return outcome && data.length === 16 ? { kind: 'charger', outcome, limit: data.readUInt16LE(2) / 1000, found: data.toString('hex', 4, 10), now: data.toString('hex', 10) } : null
+}
+
 const readVerdict = (data: Buffer): FromScreen | null => {
   const verdict = VERDICTS[data[1]]
   return verdict && data.length === 2 ? { kind: 'update', verdict } : null
@@ -283,6 +303,7 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
     case 21: return data.length > 1 && data.length <= 33 ? { kind: 'wifi', name: data.toString('utf8', 1) } : null
     case 22: return data.length === 1 ? { kind: 'ears' } : null
     case 23: return readSound(data)
+    case 24: return readKept(data)
     default: return { kind: 'unknown' }
   }
 }

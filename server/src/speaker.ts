@@ -1,9 +1,14 @@
-import { clickMessage, soundMessage } from './protocol.ts'
+import { ANSWERS, SETS } from './gestures.ts'
+import type { Answer } from './gestures.ts'
+import { clickMessage, ticksMessage, soundMessage } from './protocol.ts'
+import type { Ticks } from './protocol.ts'
 import type { Sound } from './things/kinds.ts'
 
 /** From this hour to the other one there is no click, and only what is urgent makes a sound. */
 const NIGHT = { from: 22, to: 7 }
 const BETWEEN_SOUNDS = 10_000
+/** Between two sounds that somebody wants to compare. */
+const BETWEEN_ANSWERS = 1200
 const TIMER_EVERY = 20_000
 /** When nobody is there to stop it. */
 const TIMER_FOR = 180_000
@@ -18,6 +23,8 @@ export const openSpeaker = (first: number) => {
   let told = 0
   let send: ((message: Buffer) => void) | null = null
   let rang = -Infinity
+  let sounds = SETS[0]
+  let playing: NodeJS.Timeout | undefined
   /** To be called now and then, because the night begins and ends by itself. */
   const tell = (now = new Date()) => {
     const next = isNight(now) ? 0 : click
@@ -33,7 +40,20 @@ export const openSpeaker = (first: number) => {
       told = 0
       tell(now)
     },
-    stop: () => { send = null },
+    stop: () => { send = null; clearTimeout(playing) },
+    /** What a gesture did, by the same rules as the click. The screen adds its own: only with a cable, and one sound for a hand. */
+    answer: (what: Answer, now = new Date()) => { if (click && !isNight(now)) send?.(ticksMessage(sounds[what])) },
+    /** From now on until a restart, gestures sound like this set, counted from 1. */
+    choose: (set: number) => { sounds = SETS[set - 1] },
+    /** For somebody who listens, so at any time. One after the other, all of the set that is chosen when nothing else is given. */
+    play: (names: readonly Answer[] = ANSWERS, all: readonly Ticks[] = names.map((what) => sounds[what])) => {
+      clearTimeout(playing)
+      const next = ([first, ...rest]: readonly Ticks[]) => {
+        if (first) send?.(ticksMessage(first))
+        if (rest.length) playing = setTimeout(next, BETWEEN_ANSWERS, rest)
+      }
+      next(all)
+    },
     become: (next: number, now?: Date) => { click = next; tell(now) },
     ring: (sound: Sound, isUrgent: boolean, now = new Date()) => {
       if (!send || (isNight(now) && !isUrgent) || +now - rang < BETWEEN_SOUNDS) return

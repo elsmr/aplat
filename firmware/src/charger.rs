@@ -7,7 +7,10 @@ use esp_hal::{
     peripherals::{ADC1, GPIO1},
 };
 
-use protocol::{Battery, Power};
+use protocol::{
+    Battery, Power,
+    charger::{Kept, Limit, Registers, keep_to, told},
+};
 
 use crate::board::Bus;
 
@@ -89,11 +92,43 @@ impl Meter {
         Ok([read(&mut bus, STATUS)?, read(&mut bus, FAULTS)?])
     }
 
+    /// Makes the charger keep to a limit. Returns nothing if it does not answer.
+    pub fn keep_to(&self, limit: Limit) -> Option<Kept> {
+        let mut bus = self.bus.borrow_mut();
+        let charger = &mut Charger(&mut bus);
+        let found = told(charger).ok()?;
+        let outcome = (1..TRIES)
+            .fold(keep_to(charger, limit), |result, _| {
+                result.or_else(|_| keep_to(charger, limit))
+            })
+            .ok()?;
+        Some(Kept {
+            limit,
+            outcome,
+            found,
+            now: told(charger).ok()?,
+        })
+    }
+
     pub fn millivolts(&mut self) -> Result<u16, adc::Error> {
         let sum = (0..SAMPLES).try_fold(0, |sum, _| {
             Ok(sum + u32::from(self.adc.read_blocking(&mut self.pin)?))
         })?;
         Ok((sum * 2 / u32::from(SAMPLES)) as u16)
+    }
+}
+
+struct Charger<'a, 'b>(&'a mut I2c<'b, Blocking>);
+
+impl Registers for Charger<'_, '_> {
+    type Error = Error;
+
+    fn read(&mut self, register: u8) -> Result<u8, Error> {
+        read(self.0, register)
+    }
+
+    fn write(&mut self, register: u8, value: u8) -> Result<(), Error> {
+        self.0.write(ADDRESS, &[register, value])
     }
 }
 

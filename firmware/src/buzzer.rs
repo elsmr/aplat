@@ -5,7 +5,7 @@ use esp_hal::{
     rmt::{LoopMode, PulseCode, Rmt, RmtConfig, TxChannel, TxConfig, TxLoop},
     time::Rate,
 };
-use protocol::Note;
+use protocol::{MOST_PARTS, Note, Part, Ticks};
 use static_cell::StaticCell;
 
 /// The magnetic buzzer MLT-8530 behind a transistor. It makes no tone of its own, and takes up to
@@ -38,5 +38,18 @@ impl Buzzer {
                 .inspect_err(|error| log::warn!("{note:?} cannot be played: {error}"))
                 .ok()
         })?
+    }
+
+    /// Starts all ticks at once, so that the rests between them are exact. They end by themselves.
+    pub fn tick(&mut self, ticks: &Ticks) -> Option<TxLoop<'_>> {
+        let mut parts = ticks.parts();
+        let codes: [PulseCode; MOST_PARTS] = core::array::from_fn(|_| {
+            let Part { has_current, us } = parts.next().unwrap_or_default();
+            PulseCode::new_clamped(Level::from(has_current), us[0], Level::Low, us[1])
+        });
+        self.0
+            .transmit_loop(&codes[..ticks.parts().count()], LoopMode::Finite(1))
+            .inspect_err(|error| log::warn!("{ticks:?} cannot be played: {error}"))
+            .ok()
     }
 }
