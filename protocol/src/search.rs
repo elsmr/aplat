@@ -85,6 +85,8 @@ pub struct Search {
     found: Option<Ipv4Addr>,
     asked: Option<Ipv4Addr>,
     failures: u32,
+    /// A server without our key was there, since the last round.
+    is_refused: bool,
     away_since: Option<u64>,
     must_wait: bool,
     round: Option<Round>,
@@ -124,6 +126,7 @@ impl Search {
             .is_some_and(|since| now >= max(since + PATIENCE_S, self.rests_until));
         if is_due && network.is_some_and(|network| network.ends().is_some()) {
             self.round = Some(Round::default());
+            self.is_refused = false;
             return self.next(now, network, has_cable);
         }
         if self.must_wait {
@@ -150,9 +153,10 @@ impl Search {
         };
     }
 
-    /// There is no connection, or no more.
-    pub fn lost(&mut self, trouble: Trouble, now: u64) {
-        if trouble == Trouble::NoWifi {
+    /// There is no connection, or no more. Returns what to say about it: a server that refused us is
+    /// worth more than an address where nobody is.
+    pub fn lost(&mut self, trouble: Trouble, now: u64) -> Trouble {
+        if trouble.is_wifi() {
             *self = Self {
                 written: self.written,
                 found: self.found,
@@ -160,8 +164,9 @@ impl Search {
                 must_wait: true,
                 ..Self::default()
             };
-            return;
+            return trouble;
         }
+        self.is_refused |= trouble == Trouble::Stranger;
         self.away_since.get_or_insert(now);
         match (&mut self.round, self.asked) {
             (Some(round), Some(stranger)) => round.strangers.push(stranger).unwrap_or(()),
@@ -169,6 +174,10 @@ impl Search {
                 self.failures += 1;
                 self.must_wait = true;
             }
+        }
+        match self.is_refused {
+            true => Trouble::Stranger,
+            false => trouble,
         }
     }
 
@@ -399,6 +408,18 @@ mod tests {
         assert_eq!(told.met[..2], [(1, Some(at(77))), (11, None)]);
         live(&mut search, HOME, true, Some(OLD), &[], 999);
         assert_eq!((search.found, search.written), (None, Some(OLD)));
+    }
+
+    #[test]
+    fn says_that_a_server_does_not_know_us_until_the_next_round_finds_none() {
+        let mut search = lost();
+        assert_eq!(search.lost(Trouble::Stranger, 1), Trouble::Stranger);
+        assert_eq!(search.lost(Trouble::NoServer, 2), Trouble::Stranger);
+        live(&mut search, HOME, true, None, &[], 60);
+        assert_eq!(search.lost(Trouble::NoServer, 60), Trouble::NoServer);
+        search.lost(Trouble::Stranger, 61);
+        search.proved();
+        assert_eq!(search.lost(Trouble::NoServer, 62), Trouble::NoServer);
     }
 
     #[test]

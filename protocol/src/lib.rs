@@ -19,6 +19,7 @@
 mod air;
 pub mod alone;
 mod battery;
+pub mod cable;
 pub mod charger;
 mod from_server;
 mod key;
@@ -36,7 +37,7 @@ pub use air::Air;
 pub use battery::{Battery, Gauge, Holding, Level, Nap, Power, may_start};
 pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
-pub use notice::{Notice, Trouble, notice};
+pub use notice::{Notice, Tries, Trouble, Troubles};
 pub use release::{PART_BYTES, Release, SEALED_BYTES, Verdict};
 pub use search::{AT_ONCE, Network, Next, Search, who_has};
 pub use settings::{MAX_SETTINGS, Settings};
