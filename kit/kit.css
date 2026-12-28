@@ -14,13 +14,19 @@
   --gap: calc(5 * var(--mm));
   --round: calc(3 * var(--mm));
   --touch: calc(14 * var(--mm));
+  /*
+   * At these weights all stems of a text are equally wide once it is black and white, on 227 dots per inch from the usual distance. In between, some letters are a pixel fatter than the next.
+   * So take these and never a number of your own. `server/test/stems.ts` measures them.
+   */
+  --medium: 525;
+  --bold: 630;
   /* What someone else wrote can be long. After so many lines a text ends with …. */
   --lines: 3;
 }
 
 *, ::before, ::after { margin: 0; padding: 0; box-sizing: border-box }
 ul, ol { list-style: none }
-body { background: #fff; color: #000; overflow: hidden; user-select: none; font: 500 var(--text)/1.24 Inter, sans-serif; letter-spacing: -.012em }
+body { background: #fff; color: #000; overflow: hidden; user-select: none; font: var(--medium) var(--text)/1.24 Inter, sans-serif; letter-spacing: -.012em }
 /* Every digit as wide as the next, so that a new minute changes only the digits that differ. */
 .value, time, .hours { font-variant-numeric: tabular-nums }
 /* The page itself. Give it `grid-template` in the page, with `minmax(0, 1fr)` for what may shrink. */
@@ -28,9 +34,9 @@ main { display: grid; gap: var(--gap); height: 100vh; padding: var(--edge); over
 main > *, .list, .timeline { min-width: 0; min-height: 0 }
 
 /* Four sizes: small, text, title and the number that leads. */
-small, .small { font-size: .76em; font-weight: 500; letter-spacing: 0 }
-b, h2, strong { font-weight: 650 }
-h1 { font-size: 2em; font-weight: 650; line-height: 1.08; letter-spacing: -.035em; margin-left: -.03em }
+small, .small { --medium: 460; --bold: 600; font-size: .76em; font-weight: var(--medium); letter-spacing: 0 }
+b, h2, strong { font-weight: var(--bold) }
+h1 { font-size: 2em; font-weight: 660; line-height: 1.08; letter-spacing: -.035em; margin-left: -.03em }
 h2 { font-size: 1em; padding-bottom: .4em; border-bottom: var(--line) solid }
 [data-shape=low] h1, [data-shape=tall] h1 { font-size: 1.75em }
 h1, h2, p, b, strong, small, .text { overflow-wrap: anywhere }
@@ -45,7 +51,7 @@ main > header { display: flex; justify-content: space-between; align-items: base
 .old, .lost { display: flex; align-items: center; gap: .4em } .old { font-size: calc(.76 * var(--text)); line-height: 1.2; margin-top: .5em; white-space: nowrap }
 
 .number { display: flex; flex-direction: column } .number > p { line-height: 1.2 }
-.number .value { line-height: .95 } .number strong { font-size: 3.4em; letter-spacing: -.05em; margin-left: -.04em; white-space: nowrap } .number strong small { font-size: .5em; font-weight: 650; letter-spacing: -.02em; margin-left: .15em }
+.number .value { line-height: .95 } .number strong { font-size: 3.4em; letter-spacing: -.05em; margin-left: -.04em; white-space: nowrap } .number strong small { font-size: .5em; font-weight: var(--bold); letter-spacing: -.02em; margin-left: .15em }
 .giant { height: 100%; text-align: center } .giant .value { flex: 1; min-height: 0; container-type: size; display: grid; place-content: center } .giant strong { font-size: min(104cqh, 97cqw / var(--ems)); font-weight: 600; margin: 0 }
 .giant > p:not(.old, .lost) { font-size: 1.3em } .giant .old { justify-content: center }
 
@@ -54,14 +60,14 @@ main > header { display: flex; justify-content: space-between; align-items: base
 .text { display: block } .row > b { --lines: 1; flex: 0 1 auto; max-width: 45%; text-align: right } .row small, .timeline small { --lines: 1 } .row > .icon, .notice > .icon { flex: none }
 .tick { flex: none; width: 1.1em; height: 1.1em; border: var(--line) solid; border-radius: .26em; display: grid; place-items: center } .tick .icon { width: .9em; height: .9em; stroke-width: 3 }
 .done { text-decoration: line-through; text-decoration-thickness: var(--line) }
-.list .more, .days .more { font-weight: 650; padding: .32em 0 } .list [data-scroll], .timeline [data-scroll], .days [data-scroll] { overflow: hidden auto }
+.list .more, .days .more { font-weight: var(--bold); padding: .32em 0 } .list [data-scroll], .timeline [data-scroll], .days [data-scroll] { overflow: hidden auto }
 
 .timeline li { display: grid; grid-template-columns: 2.7em auto minmax(0, 1fr); gap: 0 .6em; padding-bottom: .62em; position: relative } .timeline li:last-child { padding-bottom: 0 }
-.timeline time { font-weight: 650; white-space: nowrap } .timeline time.small { line-height: 1.63 } .timeline i { width: .62em; height: .62em; margin-top: .31em; border: var(--line) solid; border-radius: 50%; background: #fff; position: relative; z-index: 1 } .timeline .past i { background: #000 }
+.timeline time { font-weight: var(--bold); white-space: nowrap } .timeline time.small { line-height: 1.63 } .timeline i { width: .62em; height: .62em; margin-top: .31em; border: var(--line) solid; border-radius: 50%; background: #fff; position: relative; z-index: 1 } .timeline .past i { background: #000 }
 .timeline li:not(:last-child)::after { content: ''; position: absolute; left: calc(2.7em + .6em + .31em - var(--line) / 2); top: .6em; bottom: -.4em; width: var(--line); background: #000 }
-.timeline .more { display: block; padding-left: 4.52em; font-weight: 650 }
+.timeline .more { display: block; padding-left: 4.52em; font-weight: var(--bold) }
 
-.days { display: flex; flex-direction: column; min-height: 0; font-size: .82em; line-height: 1.2 } .days b { font-weight: 650 } .day { white-space: nowrap }
+.days { display: flex; flex-direction: column; min-height: 0; font-size: .82em; line-height: 1.2 } .days b { font-weight: var(--bold) } .day { white-space: nowrap }
 .table { flex: 1; min-height: 0; font-size: .93em; display: grid; grid-template: auto repeat(var(--rows), minmax(0, 1fr)) / calc(17 * var(--mm)) repeat(var(--days), minmax(0, 1fr)) } .table > * { border-top: var(--line) solid; padding: .5em .3em .1em .4em; min-width: 0; min-height: 0 } .table > b:not(.day) { padding-left: 0 }
 .table ul { overflow: hidden } .table li + li { margin-top: .4em } .table .more { padding: 0 } .table small { display: block; font-size: 1em } .table .day, .table > :first-child { border: 0 } .table .day.today { border-radius: .4em .4em 0 0 }
 .day.today { background: #000; color: #fff } .table ul.today { border-inline: var(--line) solid } .table .last.today { border-bottom: var(--line) solid }
@@ -85,10 +91,10 @@ main > header { display: flex; justify-content: space-between; align-items: base
 .notice > .old { width: 100% }
 
 button { font: inherit; color: inherit; letter-spacing: inherit; background: none; border: 0; text-align: left; cursor: pointer }
-button:not(.row) { min-height: var(--touch); padding: 0 1.2em; border: var(--line) solid; border-radius: calc(var(--touch) / 2); font-weight: 650; display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap }
+button:not(.row) { min-height: var(--touch); padding: 0 1.2em; border: var(--line) solid; border-radius: calc(var(--touch) / 2); font-weight: var(--bold); display: flex; align-items: center; justify-content: center; gap: .5em; white-space: nowrap }
 button.main { background: #000; color: #fff; border-color: #000 } .black button:not(.row) { background: #fff; color: #000; border-color: #fff }
 button.row { min-height: calc(12.5 * var(--mm)) }
 /* Seen at once, and as long as it is being done. A black one turns white. */
 button:not(.main):is(:active, [aria-busy=true]), button:not(.row)[aria-pressed=true] { background: #000; color: #fff } button.main:is(:active, [aria-busy=true]) { background: #fff; color: #000 } .black button:not(.row):is(:active, [aria-busy=true]) { background: #000; color: #fff }
 
-.failed { position: fixed; inset: auto 0 0; display: flex; align-items: center; gap: .6em; padding: .45em var(--edge); background: #fff; border-top: calc(2 * var(--line)) solid; font-weight: 650 }
+.failed { position: fixed; inset: auto 0 0; display: flex; align-items: center; gap: .6em; padding: .45em var(--edge); background: #fff; border-top: calc(2 * var(--line)) solid; font-weight: var(--bold) }
