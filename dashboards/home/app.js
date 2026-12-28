@@ -140,7 +140,7 @@ const draw = () => {
   const { name, about } = page()
   const own = viewOf(name).pages[name]
   const isStart = name === START
-  const message = !isStart && !['Messages', 'Quiet'].includes(name) && notice(own.hasTimers)
+  const message = !isStart && !['Messages', 'Quiet', 'Quick'].includes(name) && notice(own.hasTimers)
   const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message || own.aside?.(about)}</header>`
   const next = textOf(isOnlyRead() ? onlyRead({ home, mail: mailNow(), battery })
     : html`<div class="on-${name.toLowerCase()}"><div class="page">${own.draw(about)}</div>${!isStart && bar()}${own.hasDock && dock(appOf.home)}${corner()}${problem()}</div>`)
