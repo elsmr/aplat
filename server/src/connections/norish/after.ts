@@ -21,7 +21,7 @@ export const afterPlanning: Shows = (input, { action, input: asked, answer }) =>
   const { from, to } = Object(asked)
   if (action !== 'get_planned_recipes' || !Array.isArray(answer) || (from && date < from) || (to && date > to)) return answer
   const same = answer.find((one) => one.recipeId === recipeId)
-  return [...answer, { itemType: 'recipe', title: null, recipeName: 'Recipe', recipeImage: null, servings: null, calories: null, ...same, id: `pretended-${date}-${recipeId}`, recipeId, date, slot, version: 1 }]
+  return [...answer, { itemType: 'recipe', title: null, recipeName: 'Recipe', recipeImage: null, servings: null, calories: null, ...same, id: `pretended-${date}-${slot}-${recipeId}`, recipeId, date, slot, version: 1 }]
 }
 export const afterUnplanning: Shows = (input, { action, answer }) =>
   (action === 'get_planned_recipes' && Array.isArray(answer) ? answer.filter((one) => one.id !== Object(input).id) : answer)

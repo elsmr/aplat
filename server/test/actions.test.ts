@@ -292,6 +292,22 @@ test('Norish: a recipe is planned on a day and taken off again, and the meals on
   assert.equal(kitchen.heard.length, count)
 })
 
+test('Norish: a day has more than a dinner, also the same recipe twice, and one goes without the others', async (t) => {
+  const kitchen = await pretendNorish()
+  t.after(kitchen.stop)
+  let moments: readonly (string | null)[] = []
+  const date = new Date(Date.now() + 3 * 24 * 3_600_000).toLocaleDateString('sv')
+  const connection = norish.open(null, { url: kitchen.url, key: KEY }, ['meals'], ({ things }) => { if (things.meals?.kind === 'meals') moments = things.meals.meals.filter(({ day }) => day === date).map(({ moment }) => moment) }, () => {})
+  t.after(connection.close)
+  const actions = only('norish', connection.offer!)
+  for (const slot of ['Snack', 'Dinner', 'Lunch', 'Breakfast']) await actions.call('norish', 'plan_recipe', { recipeId: uuid(50), date, slot })
+  await until(() => moments.join() === 'breakfast,lunch,dinner,snack')
+  const planned = await actions.call('norish', 'get_planned_recipes', { from: date, to: date }) as { id: string, date: string, slot: string, version: number }[]
+  const { id, version } = planned.find((one) => one.date === date && one.slot === 'Lunch')!
+  await actions.call('norish', 'unplan_recipe', { id, version })
+  await until(() => moments.join() === 'breakfast,dinner,snack')
+})
+
 test('the catalog is whole, can be searched, and gives connections their ids', () => {
   assert.ok(catalog.length >= 12)
   assert.equal(new Set(catalog.map(({ id }) => id)).size, catalog.length)

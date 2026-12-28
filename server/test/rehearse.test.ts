@@ -119,6 +119,10 @@ test('a pretended change is seen until the page is opened again', async (t) => {
   await trial.call('norish', 'plan_recipe', { recipeId: uuid(50), date: '2026-12-28', slot: 'Lunch' })
   await trial.call('norish', 'unplan_recipe', { id: uuid(21), version: 1 })
   assert.deepEqual(await plan(), [['Dinner', 'Soup'], ['Lunch', 'Soup']])
+  await trial.call('norish', 'plan_recipe', { recipeId: uuid(50), date: '2026-12-28', slot: 'Snack' })
+  const { id } = (await trial.call('norish', 'get_planned_recipes', {}) as any[]).find(({ slot }) => slot === 'Snack')
+  await trial.call('norish', 'unplan_recipe', { id, version: 1 })
+  assert.deepEqual(await plan(), [['Dinner', 'Soup'], ['Lunch', 'Soup']], 'only that one')
 
   const lamps = async (from = trial) => (await from.call('ha', 'states', { kind: 'light' }) as any[]).map(({ state, attributes }) => [state, attributes.brightness])
   assert.deepEqual(await lamps(), [['on', 128], ['off', undefined]])
