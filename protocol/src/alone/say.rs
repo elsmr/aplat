@@ -82,7 +82,11 @@ impl Turn {
 
     /// Returns where a pixel of the sign of the battery is on the glass.
     fn on_glass(self, x: u16, y: u16) -> [u16; 2] {
-        let width = if self.0.is_multiple_of(2) { WIDTH } else { UPRIGHT };
+        let width = if self.0.is_multiple_of(2) {
+            WIDTH
+        } else {
+            UPRIGHT
+        };
         let [x, y] = [width - FROM_EDGE - BATTERY_SIZE + x, FROM_EDGE + y];
         match self.0 {
             0 => [x, y],
