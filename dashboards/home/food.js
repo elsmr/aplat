@@ -133,10 +133,9 @@ const MOST_PEOPLE = 24
 const isCooking = ({ id, step, day, count }) => typeof id === 'string' && Number.isInteger(step) && step >= 0 && typeof day === 'string' && (count === null || (Number.isFinite(count) && count > 0))
 /** Photos that come together, so that the screen changes once for them. */
 const TOGETHER = 10
-/** How many recipes are in view, and how many stand ready below those. */
-const IN_VIEW = 10
+/** How many recipes can be in view, with a row that is cut. */
+const IN_VIEW = 12
 const IN_VIEW_TYPING = 6
-const READY = 20
 /** In ms without scrolling. */
 const STANDS = 250
 /** From large to small, for a step that has to fit. */
@@ -190,10 +189,9 @@ export const food = (app) => {
   const isTyping = (name) => Boolean(app.isTyping(name))
   /** `at` is the first in view. */
   const hitsNow = () => {
-    const all = hits()
     const first = Math.floor(app.my.at / TOGETHER) * TOGETHER
     const last = app.my.at + (isTyping('recipes') ? IN_VIEW_TYPING : IN_VIEW)
-    return { shown: all.slice(0, app.my.at + IN_VIEW + READY), isInView: (i) => i >= first && i < last, isTogether: (i) => (other) => Math.floor(i / TOGETHER) === Math.floor(other / TOGETHER) }
+    return { shown: hits(), isInView: (i) => i >= first && i < last, isTogether: (i) => (other) => Math.floor(i / TOGETHER) === Math.floor(other / TOGETHER) }
   }
   const peopleFor = (id) => { const own = ofToday(app.my.people); return own?.id === id ? own.count : cooking()?.id === id && cooking().count ? cooking().count : known(id).servings }
   const timesFor = (id) => { const { servings } = known(id); return servings ? peopleFor(id) / servings : 1 }
@@ -322,7 +320,7 @@ export const food = (app) => {
         const { shown, isInView, isTogether } = hitsNow()
         const [first] = lists()
         const isBusy = settling || (search() && !answerTo(ASK.search(search())).answer && !answerTo(ASK.search(search())).problem)
-        const photo = (i) => pictured(shown.filter((_, other) => isInView(i) && isInView(other) && isTogether(i)(other)).map(({ image }) => image))
+        const photo = (i) => pictured(!isInView(i) ? [] : shown.filter((_, other) => isInView(other) && isTogether(i)(other)).map(({ image }) => image))
         return html`${field('recipes', { hint: 'Search recipes', sign: 'search', type: 'search', value: app.my.query, words: names() })}
           ${!isTyping('recipes') && html`<div class="filters">${filtersOf(recipes()).map((one) => html`<button class="pill" ${on('filter', one)} ${pressed(app.my.filter === one)}>${capital(one)}</button>`)}</div>`}
           <div class="hits ${isTyping('recipes') && 'typing'}" data-scroll="recipes ${app.my.filter} ${plain(app.my.query)}">${shown.length ? shown.map((one, i) => hit(photo(i), day)(one)) : html`<div>${!first.answer ? waiting(first, 'The recipes') : html`<h2>${isBusy ? 'One moment' : 'Nothing found'}</h2>`}</div>`}</div>`
