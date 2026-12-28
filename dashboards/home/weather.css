@@ -1,12 +1,12 @@
 /* All of it only on this page: names like `week` can be in another view too. */
 #screen .on-weather {
-  .now { left: 112px; top: 190px; width: 820px } .week { left: 960px; top: 180px; width: 800px } .tabs { left: 112px; top: 900px } .reset { right: 112px; top: 894px } .hours { left: 0; top: 1020px }
+  .now { left: 112px; top: 190px; width: 820px } .week { left: 940px; top: 180px; width: 820px } .tabs { left: 112px; top: 900px } .reset { right: 112px; top: 894px } .hours { left: 0; top: 1020px }
 
   .now p:first-child { display: flex; align-items: center; gap: 36px; height: 250px } .now p:first-child b { font-size: 250px; font-weight: 500; letter-spacing: -.055em; line-height: 1 }
   .now h2 { font-size: 68px; margin: 36px 0 12px } .now h2 + p { margin-bottom: 44px }
   .signs { display: flex; align-items: center; gap: 52px; font-size: 44px } .signs span { display: flex; align-items: center; gap: 16px }
 
-  .week > * { width: 100%; height: 114px; border-radius: 28px; display: grid; grid-template-columns: 160px 80px 130px 80px 1fr 90px; align-items: center } .week span, .week b:last-child { text-align: right } .week small { white-space: nowrap }
+  .week > * { width: 100%; height: 114px; border-radius: 28px; display: grid; grid-template-columns: 160px 80px 144px 130px 1fr 118px; align-items: center } .week span, .week b:last-child { text-align: right } .week small { white-space: nowrap }
   .range { margin: 0 14px } .range path { stroke: currentColor; stroke-width: 4 } .range rect { fill: currentColor }
 
   /* From edge to edge, so that one sees that it goes on. */

@@ -50,7 +50,7 @@ export const outlookOf = (weather, now) => {
 const WINDS = [[62, 'Storm'], [39, 'Strong'], [20, 'Fresh'], [6, 'Light'], [0, 'Calm']]
 export const windOf = (speed) => (speed == null ? null : WINDS.find(([from]) => speed >= from)[1])
 
-const RANGE = 230
+const RANGE = 160
 const row = (scale, now, hours) => ({ at, condition, high, low, rain }) => {
   const first = hours.findIndex((hour) => isSameDay(hour.at, at))
   const inside = html`<b>${isSameDay(at, now) ? 'Today' : weekday(at, 'short')}</b><i>${signOf(condition) && icon(signOf(condition), 68)}</i><small>${rain >= 0.5 && `${Math.round(rain)} mm`}</small><span>${low !== null && `${low}°`}</span>
