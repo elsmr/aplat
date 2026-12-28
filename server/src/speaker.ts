@@ -1,4 +1,4 @@
-import { ANSWERS, SETS } from './gestures.ts'
+import { ANSWERS, SETS, USUAL } from './gestures.ts'
 import type { Answer } from './gestures.ts'
 import { clickMessage, ticksMessage, soundMessage } from './protocol.ts'
 import type { Ticks } from './protocol.ts'
@@ -23,7 +23,7 @@ export const openSpeaker = (first: number) => {
   let told = 0
   let send: ((message: Buffer) => void) | null = null
   let rang = -Infinity
-  let sounds = SETS[0]
+  let sounds = USUAL
   let playing: NodeJS.Timeout | undefined
   /** To be called now and then, because the night begins and ends by itself. */
   const tell = (now = new Date()) => {

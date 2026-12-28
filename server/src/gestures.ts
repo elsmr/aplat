@@ -43,3 +43,5 @@ export const SETS: readonly Sounds[] = [
     hold: [[...FULL, 55], [...SOFT, LEAST_REST]], turn: [[FAINT[0], 1, LEAST_REST]],
   },
 ]
+/** The one he chose by ear on the kitchen screen. */
+export const USUAL = SETS[2]

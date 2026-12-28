@@ -17,7 +17,7 @@ import { seal } from '../../firmware/sign.ts'
 import { GREYS } from '../../kit/picture.js'
 import { blank, cutOut, paste, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
-import { ANSWERS, SETS } from '../src/gestures.ts'
+import { ANSWERS, USUAL } from '../src/gestures.ts'
 import { macOf, ticksMessage } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
@@ -724,7 +724,7 @@ const fingers = async (command: Command, pageOf: (id: string) => WebContents, wi
   const sounds = async (since = 0) => {
     await wait(350)
     const all: string = await window.webContents.executeJavaScript(`(() => { const { dataset } = document.querySelector('canvas'); const all = dataset.heard ?? ''; dataset.heard = ''; return all })()`)
-    return all.trim().split(' ').filter(Boolean).map((one) => one.split('@')).map(([hex, at]) => ({ name: ANSWERS.find((what) => ticksMessage(SETS[0][what]).toString('hex') === hex), ms: Number(at) - since }))
+    return all.trim().split(' ').filter(Boolean).map((one) => one.split('@')).map(([hex, at]) => ({ name: ANSWERS.find((what) => ticksMessage(USUAL[what]).toString('hex') === hex), ms: Number(at) - since }))
   }
   const namesOf = (all: Awaited<ReturnType<typeof sounds>>) => (isNight(new Date()) ? null : all.map(({ name }) => name))
   const expected = (...names: string[]) => (isNight(new Date()) ? null : names)
