@@ -1,5 +1,5 @@
 /**
- * Parakeet, a model that turns speech into text, in a worker of its own: it takes 1.1 GB, 1.5 while it starts, and ends when nobody has spoken for a while.
+ * Parakeet, a model that turns speech into text, in a worker of its own: it takes up to 1.5 GB, and ends when nobody has spoken for a while.
  * It runs in WebAssembly, so there is no program to install, and it needs no graphics card.
  */
 import { readFileSync } from 'node:fs'
