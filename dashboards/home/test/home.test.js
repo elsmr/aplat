@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
 import { climate, nextAir, warmer } from '../climate.js'
 import { amountFor } from '../food.js'
@@ -7,7 +8,7 @@ import { textOf } from '../parts.js'
 import { changed, rowsOf, withAway } from '../quick.js'
 import { chargesIn, lengthOf, lineOf, nextMorning, sinceOf } from '../screen.js'
 import { homeOf } from '../things.js'
-import { monthOf } from '../time.js'
+import { DIGITS, monthOf, time } from '../time.js'
 
 const at = (clock) => new Date(`2026-12-28T${clock}`)
 const thing = (kind, fields) => ({ kind, label: null, can: { light: ['dim'], scene: ['start'], list: ['tick'] }[kind] ?? [], isThere: true, oldSince: null, ...fields })
@@ -181,4 +182,14 @@ test('a scene of the pretend home leaves the other rooms as they are', async () 
     return [...new Set(Object.keys(lamps).filter((name) => lamps[name] !== before[name]).map((name) => name.split('.')[0]))]
   }
   assert.deepEqual([await roomsOf('mood.cooking'), await roomsOf('mood.dining'), await roomsOf('mood.tv')], [['kitchen'], ['kitchen', 'dining'], ['living']])
+})
+
+test('every letter of the clock has a font of a few kB, and a letter that nobody has any more is the usual one', () => {
+  const css = readFileSync(new URL('../clock.css', import.meta.url), 'utf8')
+  for (const name of DIGITS) {
+    assert.match(css, new RegExp(`font-family: clock-${name}; src: url\\(fonts/clock-${name}.woff2\\)`))
+    assert.ok(statSync(new URL(`../fonts/clock-${name}.woff2`, import.meta.url)).size < 4096)
+  }
+  const digitsFor = (saved) => time({ kept: (_, isRight) => (isRight(saved) ? saved : null) }).state.digits
+  assert.deepEqual([digitsFor('wide'), digitsFor('gone')], ['wide', DIGITS[0]])
 })
