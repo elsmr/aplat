@@ -59,8 +59,14 @@ export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, 
   let socket: InstanceType<typeof WebSocket>
   let isLeft = false
   let connections = 0
+  let changes = 0
+  let runs = firmware
   let coming: NodeJS.Timeout
 
+  const become = (next: Picture) => {
+    if (!next.equals(glass)) changes += 1
+    glass = next
+  }
   const connect = () => {
     const mine = randomBytes(32)
     let theirs: Buffer
@@ -68,14 +74,13 @@ export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, 
     const answer = (data: Buffer): readonly Buffer[] => {
       if (data[0] === 1) {
         theirs = data.subarray(2)
-        return [Buffer.concat([Buffer.of(2, SPEAKS), numbered(0, session).subarray(1), Buffer.of(id.length), Buffer.from(id), Buffer.of(firmware.length), Buffer.from(firmware), mine, macOf('screen', secret, theirs, mine)])]
+        return [Buffer.concat([Buffer.of(2, SPEAKS), numbered(0, session).subarray(1), Buffer.of(id.length), Buffer.from(id), Buffer.of(runs.length), Buffer.from(runs), mine, macOf('screen', secret, theirs, mine)])]
       }
       if (data[0] === 3) {
         assert.ok(data.subarray(5).equals(macOf('server', secret, mine, theirs)), 'the server proves that it has the key')
-        const isFirst = session === 0
         session = data.readUInt32LE(1)
         connections += 1
-        return [Buffer.of(17, 0, isFirst ? 1 : 0, ...Array(9).fill(0))]
+        return [Buffer.of(17, 0, connections === 1 ? 1 : 0, ...Array(9).fill(0))]
       }
       const area = () => ({ x: data.readUInt16LE(5), y: data.readUInt16LE(7), width: data.readUInt16LE(9), height: data.readUInt16LE(11) })
       const done = numbered(5, data.length < 5 ? 0 : data.readUInt32LE(1))
@@ -83,11 +88,11 @@ export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, 
         const { width, height } = area()
         const pixels = data[14] ? lz4.uncompressSync(Buffer.concat([numbered(0, width / 8 * height).subarray(1), data.subarray(15)])) : data.subarray(15)
         chip = paste(chip, area(), pixels)
-        if (!data[13]) glass = paste(glass, area(), pixels)
+        if (!data[13]) become(paste(glass, area(), pixels))
         return [done]
       }
       if (data[0] === 11) {
-        glass = paste(glass, area(), cutOut(chip, area()))
+        become(paste(glass, area(), cutOut(chip, area())))
         return [done]
       }
       return data[0] === 25 ? [done] : hears(data)
@@ -120,6 +125,14 @@ export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, 
     glass: () => glass,
     /** How often it was let in. */
     connections: () => connections,
+    /** How often something else came on the glass. */
+    changes: () => changes,
+    /** With another firmware. What is on the glass stays there. */
+    startAgain: (next: string) => {
+      runs = next
+      session = 0
+      socket.terminate()
+    },
     /** Ends when the glass has exactly the page that is open now, and `isIt` says that this is the right one. Gives the glass. */
     shows: (what: string, isIt: (glass: Picture) => boolean | Promise<boolean>) => until(`${id} shows ${what}`, async () => {
       const now = glass
@@ -131,4 +144,11 @@ export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, 
       socket.terminate()
     },
   }
+}
+
+/** Adds a screen with this name and hangs it on the wall. The key goes the way of the installer. */
+export const addScreen = async (aplat: Aplat, name: string, options?: Parameters<typeof openScreen>[2]) => {
+  const { id } = await aplat.ask('screens', { name, model: 'reterminal-e1003' })
+  const { given } = await aplat.ask(`screens/${id}/installer`, {})
+  return openScreen(aplat, given, options)
 }

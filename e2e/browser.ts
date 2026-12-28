@@ -10,7 +10,9 @@ const MOST = 15_000
 /** Looks again in each frame of the page, until `look` finds something. */
 const inPage = (what: string, look: string) => `new Promise((resolve, reject) => {
   const names = (one) => [one.getAttribute('aria-label'), one.labels?.[0]?.innerText, one.innerText].map((name) => name?.trim() ?? '')
-  const find = (name) => [...document.querySelectorAll('a, button, input, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && names(one).some((own) => own.startsWith(name)))
+  /** Behind a question that is open nothing can be pressed. */
+  const asked = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].findLast((one) => one.checkVisibility() && !one.closest('[data-slot=toast]')) ?? document
+  const find = (name) => [...asked().querySelectorAll('a, button, input, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && names(one).some((own) => own.startsWith(name)))
   const end = performance.now() + ${MOST}
   let before = ''
   const again = () => {
@@ -22,8 +24,8 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
   again()
 })`
 
-/** Someone with a browser, who finds things by the words on them. */
-export const openBrowser = async ({ port, folder }: Aplat) => {
+/** Someone with a browser, who finds things by the words on them. One that `isHere`, at the computer of Aplat, needs no code. */
+export const openBrowser = async ({ port, folder }: Aplat, isHere = false) => {
   const { child, gone } = startElectron(`${folder}/browser`, [WINDOW, `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, '--force-prefers-reduced-motion'], true)
   const waiting = new Map<number, PromiseWithResolvers<any>>()
   const ready = Promise.withResolvers<void>()
@@ -54,12 +56,15 @@ export const openBrowser = async ({ port, folder }: Aplat) => {
   }`) })
   const press = async (name: string) => { await wish({ press: await find(name) }) }
   return {
-    open: (path = '') => wish({ open: `http://${NAME}:${port}/${path}` }),
+    open: (path = '') => wish({ open: `http://${isHere ? '127.0.0.1' : NAME}:${port}/${path}` }),
+    text: () => wish({ run: 'document.body.innerText' }),
     press,
     fill: async (name: string, text: string) => {
       await press(name)
       await wish({ type: text })
     },
+    /** In the only place of the page for a file. */
+    choose: (file: string) => wish({ file }),
     sees: (words: string) => wish({ run: inPage(`the words "${words}"`, `() => document.body.innerText.includes(${JSON.stringify(words)})`) }),
     /** What went wrong in its pages and nobody caught. */
     errors: () => errors.filter((error) => error.startsWith('Uncaught')),

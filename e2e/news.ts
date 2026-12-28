@@ -9,7 +9,7 @@ export const openNews = () => {
     now.resolve(false)
   }
   /** Gives what `look` found. `most` is only for when it never comes, and then `explain` says more. */
-  const until = async <T>(what: string, look: () => T | Promise<T>, most = 20_000, explain = () => ''): Promise<NonNullable<T>> => {
+  const until = async <T>(what: string, look: () => T | Promise<T>, most = 20_000, explain = () => ''): Promise<NonNullable<Exclude<T, false>>> => {
     const over = Promise.withResolvers<true>()
     const timer = setTimeout(over.resolve, most, true)
     try {
@@ -17,7 +17,7 @@ export const openNews = () => {
         // Taken before the look, so that nothing falls between the two.
         const happens = next.promise
         const found = await look()
-        if (found) return found
+        if (found) return found as NonNullable<Exclude<T, false>>
         if (await Promise.race([happens, over.promise])) throw new Error(`Waited too long until ${what}.${explain()}`)
       }
     } finally {
