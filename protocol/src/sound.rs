@@ -46,7 +46,7 @@ impl Note {
 const CLICKS: [Note; 6] = [
     Note::pushes(1, 100, 1000),
     Note::pushes(1, 300, 1000),
-    Note::pushes(4, 30, 370),
+    Note::pushes(4, 20, 370),
     Note::pushes(8, 90, 370),
     Note::pushes(10, 60, 250),
     Note::pushes(4, 150, 740),
@@ -308,9 +308,9 @@ mod tests {
     #[test]
     fn a_tick_is_the_third_click_and_nothing_louder() {
         let click = click(3).unwrap();
-        assert_eq!(click, [Note::pushes(4, 30, 370)]);
-        let one = parse(&[(30, 4, 2000)]).unwrap();
-        let all = [[30, 340], [30, 340], [30, 340], [30, 2340]].map(|us| Part {
+        assert_eq!(click, [Note::pushes(4, 20, 370)]);
+        let one = parse(&[(20, 4, 2000)]).unwrap();
+        let all = [[20, 350], [20, 350], [20, 350], [20, 2350]].map(|us| Part {
             has_current: true,
             us,
         });
@@ -320,22 +320,22 @@ mod tests {
 
     #[test]
     fn what_comes_over_the_network_is_soft_and_short_or_nothing() {
-        let two = parse(&[(30, 1, 2000), (1, 4, 60_000)]).unwrap();
+        let two = parse(&[(20, 1, 2000), (1, 4, 60_000)]).unwrap();
         assert_eq!((two.parts().count(), two.lasts_us()), (6, 63_850));
-        assert!(parse(&[(30, 4, 6520); 10]).is_some());
+        assert!(parse(&[(20, 4, 6520); 10]).is_some());
         let wrong: [&[(u8, u8, u16)]; 9] = [
             &[],
             &[(0, 4, 5000)],
             &[(41, 4, 5000)],
-            &[(30, 0, 5000)],
-            &[(30, 5, 5000)],
-            &[(30, 4, 1999)],
-            &[(30, 4, 6521); 10],
-            &[(30, 4, 20_000); 4],
-            &[(30, 1, 2000); 11],
+            &[(20, 0, 5000)],
+            &[(20, 5, 5000)],
+            &[(20, 4, 1999)],
+            &[(20, 4, 6521); 10],
+            &[(20, 4, 20_000); 4],
+            &[(20, 1, 2000); 11],
         ];
         assert!(wrong.iter().all(|ticks| parse(ticks).is_none()));
-        assert_eq!(Ticks::parse(&[30, 4, 0]), None);
+        assert_eq!(Ticks::parse(&[20, 4, 0]), None);
     }
 
     #[test]

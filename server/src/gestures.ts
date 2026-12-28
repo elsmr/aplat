@@ -6,14 +6,14 @@ export type Answer = typeof ANSWERS[number]
 type Sounds = Readonly<Record<Answer, Ticks>>
 
 /** The same limits as in `protocol/src/sound.rs`: no tick louder than the third click, no tone, and soon over. In microseconds and milliseconds. */
-const [LONGEST_PUSH, MOST_PUSHES, PERIOD, LEAST_REST, MOST_TICKS, LONGEST] = [30, 4, 0.37, 2, 10, 80]
+const [LONGEST_PUSH, MOST_PUSHES, PERIOD, LEAST_REST, MOST_TICKS, LONGEST] = [20, 4, 0.37, 2, 10, 80]
 const isUpTo = (value: unknown, most: number) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= most
 export const isSoft = (ticks: unknown): ticks is Ticks => Array.isArray(ticks) && ticks.length > 0 && ticks.length <= MOST_TICKS
   && ticks.every((one) => Array.isArray(one) && one.length === 3 && isUpTo(one[0], LONGEST_PUSH) && isUpTo(one[1], MOST_PUSHES) && one[2] >= LEAST_REST && one[2] <= LONGEST)
   && ticks.reduce((sum, [, count, rest]) => sum + count * PERIOD + rest, 0) <= LONGEST
 
 /** The third click, that he chose for a tap, and softer ones of the same kind. */
-const [FULL, SOFT, FAINT] = [[30, 4], [30, 2], [19, 2]] as const
+const [FULL, SOFT, FAINT] = [[20, 4], [20, 2], [12, 2]] as const
 type Strength = readonly [push: number, count: number]
 /** Ticks with these rests between them. */
 const ticks = (each: Strength, ...rests: readonly number[]): Ticks => [...rests, LEAST_REST].map((rest) => [...each, rest] as const)
@@ -40,6 +40,6 @@ export const SETS: readonly Sounds[] = [
     up: [[...FAINT, 16], [...SOFT, 11], [...FULL, LEAST_REST]], down: [[...FULL, 11], [...SOFT, 16], [...FAINT, LEAST_REST]],
     left: [[...FAINT, 20], [...SOFT, LEAST_REST]], right: [[...SOFT, 20], [...FAINT, LEAST_REST]],
     home: [[...FAINT, 13], [...SOFT, 9], [...SOFT, 26], [...FULL, LEAST_REST]],
-    hold: [[...FULL, 55], [...SOFT, LEAST_REST]], turn: [[25, 1, LEAST_REST]],
+    hold: [[...FULL, 55], [...SOFT, LEAST_REST]], turn: [[FAINT[0], 1, LEAST_REST]],
   },
 ]

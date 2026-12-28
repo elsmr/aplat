@@ -492,7 +492,7 @@ mod tests {
         );
         assert_eq!(FromServer::parse(&[23]), Err(Invalid::Message));
         assert!(matches!(
-            FromServer::parse(&[28, 30, 4, 0, 40]),
+            FromServer::parse(&[28, 20, 4, 0, 40]),
             Ok(FromServer::Ticks(_))
         ));
         assert_eq!(
