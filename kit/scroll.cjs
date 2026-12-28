@@ -188,7 +188,7 @@ const start = ({ ipcRenderer, webFrame }, mm) => {
     if (!scrolling) return
     scrolling.moved = scrolling.from - at[scrolling.axis]
     if (!scrolling.turns) move(scrolling.before + scrolling.moved)
-    else if (Math.abs(scrolling.moved) >= scrolling.element[scrolling.side.shown] * TURNS_AFTER) turnOnce()
+    else if (Math.abs(scrolling.moved) >= here(scrolling)?.[scrolling.side.shown] * TURNS_AFTER) turnOnce()
   }
   /** Whether something there scrolls that way. If not, the finger is for the page. */
   const begin = ({ from, to, isPressed }) => {
