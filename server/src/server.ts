@@ -47,7 +47,6 @@ import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
 import type { Judge } from './page.ts'
-import { panels } from './panels/panel.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
@@ -58,7 +57,7 @@ import { withDots } from './screens/dots.ts'
 import { holds, inShades, openPictures } from './screens/picture.ts'
 import { after, dueNow, keptOf, openRound, turnFrom } from './screens/round.ts'
 import type { Direction } from './screens/round.ts'
-import { actOnPage, pictureOnGlass } from './screens/turned.ts'
+import { actOnPage, glassOf, pictureOnGlass } from './screens/turned.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
 import { openGrants } from './share/grants.ts'
@@ -179,8 +178,6 @@ const homeAddress = (port: number) => {
 
 /** Of a panel only what the app needs. */
 const shapeOf = ({ width, height, dpi, shades, touch, listens }: Panel) => ({ width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' })
-/** What the device has, when its page is turned. */
-const glassOf = ({ model, panel }: Screen): Panel => (panel.listens === 'always' ? { ...panels[model as keyof typeof panels], touch: panel.touch } : panel)
 
 type Page = ReturnType<typeof openPage>
 type Guarded = ReturnType<typeof openGuarded>
@@ -239,8 +236,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   /** Pages to keep that were drawn, the newest last. */
   let kept: readonly { dashboard: string | null, address: string, page: Packed | null, at: number }[] = []
   let drift: Drift | null = null
-  const boxesOnly = (picture: Picture, from: Picture) => (keeper.running()?.boxes ?? []).reduce((result, box) => paste(glass, result, box, cutOut(glass, from, box)), picture)
-  /** Where the screen drew digits until now. They may be in a page that is only half there, so this waits until that is shown. */
+  const boxesOnly = (picture: Picture, from: Picture) => [...keeper.running()?.boxes ?? [], ...left].reduce((result, box) => paste(glass, result, box, cutOut(glass, from, box)), picture)
+  /** Where the screen drew digits until now, and still has them. They may be in a page that is only half there, so this waits until that is shown, or until a look at the chip is over. */
   let left: readonly Area[] = []
   /** While the screen draws the digits, their places count as empty. */
   const keeper = openKeeper(say, () => isStill(ink) && hand.is === 'up', (own) => {
@@ -600,16 +597,17 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
         if (said.below !== 'white') ink = foundAgain(ink, said.below === 'page' ? keeper.find(said.name) : isKnown ? 'same' : null, said.drew)
         const found = said.below === 'page' ? kept.find(({ page }) => page?.name.equals(said.name)) : undefined
         if (found && found.dashboard !== round.shown() && round.all().includes(found.dashboard)) {
-          below = found.page?.picture ?? below
-          if (!cover && below) {
+          // What it keeps is as on the glass, so of a turned page there is no picture to draw our own lines on.
+          const last = found.page?.picture ?? null
+          below = screen.turn ? null : last ?? below
+          if (!cover) {
             bare = below
-            picture = pictureOnGlass(screen.panel, screen.turn, glass, below)
+            picture = last ?? below ?? picture
           }
           goTo(found.dashboard)
         }
         if (said.below === 'page' || said.drew.length) say(`It went on alone, with ${said.below === 'page' ? 'a page that it kept' : 'the page that it had'}`)
-        // What it keeps, and the places of the digits in it, are not turned.
-        if (said.canStore && !screen.turn) {
+        if (said.canStore) {
           keeper.start((message) => from.send(message), speaks)
           keepSoon()
           lookForMarks()
@@ -709,8 +707,10 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     }
   }
   const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
+  /** Changes when a screen comes or goes while the server runs. */
+  let atHome: readonly { id: string, name: string }[] = everyScreen.map(({ id, name }) => ({ id, name }))
   const signInFor = (name: string): SignIn => ({
-    screens: everyScreen.map(({ id, name }) => ({ id, name })),
+    screens: atHome,
     kept: keptIn(keptFileOf(file, name)),
     keep: (value) => keep(keptFileOf(file, name), value),
   })
@@ -730,7 +730,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   }
   const screensFor = (name: string): Screens => ({
     ...(messages.from.includes(name) && { post: postFor(name) }),
-    ...(sensors.includes(name) && { senses: { ...signInFor(name), screens: screens.map(({ id, name }) => ({ id, name })), read: sensed } }),
+    ...(sensors.includes(name) && { senses: { ...signInFor(name), screens: atHome.filter(({ id }) => id !== pretend?.id), read: sensed } }),
   })
   const home = openThings(things, log, screensFor)
   const apps = () => withIds(home.offers())
@@ -846,6 +846,13 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }
   everyScreen.forEach(put)
+  /** A home makes a device for each screen when its connection opens. */
+  const tellHomes = () => {
+    const next = all.map((one) => ({ id: one.id, name: one.state().name }))
+    if (next.map(({ id }) => id).join() === atHome.map(({ id }) => id).join()) return
+    atHome = next
+    for (const name of new Set([...messages.from, ...sensors])) if (owned.things.connections.has(name)) home.become(owned.things, name)
+  }
   /** For everybody who writes dashboards: what comes from others stays marked. */
   const written = markedStore(store, grants, () => sharing.strangers())
   /** What is at an address of ours: the newest version, an older one, that of a screen, an example, or something from someone else that nobody said yes to. */
@@ -883,7 +890,9 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
   const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, put, take,
+    file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, wantsMore: (id) => sharing.wantsMore(id),
+    put: (screen) => { put(screen); tellHomes() },
+    take: (id) => { take(id); tellHomes() },
     ownInstaller: async () => (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
     invite: pictures.invite,
@@ -907,6 +916,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     secrets: () => [...owned.things.connections.values()].flatMap(({ access }) => secretsIn(access && keptIn(access), (host) => publicHosts.has(host))),
     people: () => [...owned.things.connections.values()].flatMap(({ access }) => Object.keys(Object(Object(access && keptIn(access)).calendars))),
     shownOn: (dashboard) => all.filter((screen) => screen.state().dashboards.includes(dashboard)).map(({ id }) => id),
+    given: (dashboard) => { for (const screen of all) if (screen.state().dashboards.includes(dashboard)) screen.reload(dashboard) },
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
   })
   const tools = [...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)]

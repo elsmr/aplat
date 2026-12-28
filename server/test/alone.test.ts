@@ -5,12 +5,14 @@ import { test } from 'node:test'
 import { withLine } from '../src/alone/line.ts'
 import { openKeeper } from '../src/alone/keeper.ts'
 import { nameOf, pack, signsOf, zoneAt } from '../src/alone/pack.ts'
+import type { Size } from '../src/panels/panel.ts'
 import type { Mark, Own, Packed } from '../src/alone/pack.ts'
 import { follow, wordsOf } from '../src/alone/drift.ts'
 import { isRight, isStillThere, textAt, withoutDigits } from '../src/alone/own.ts'
 import { blank, cutOut, foundAgain, newInk, paste, plan, wholePage } from '../src/areas.ts'
 import type { Ink } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
+import { pictureOnGlass } from '../src/screens/turned.ts'
 import { read, timeMessage } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']
@@ -18,7 +20,7 @@ const NOW = Date.UTC(2026, 11, 27, 13, 45, 26)
 const black = (width: number, height: number) => Buffer.alloc(width / 8 * height)
 
 /** A white page with a black box, a clock whose sign n has n + 1 black columns, and words that are over at midnight. */
-const page = () => {
+const page = (PANEL: Size = panels['reterminal-e1003']) => {
   const font = { fontFamily: 'Pretend' }
   const signs = signsOf(Array.from({ length: 11 }, (_, sign) => {
     const row = Buffer.alloc(3)
@@ -46,6 +48,19 @@ test('a screen can read the page that the server packs', () => {
   const parts = pack(PANEL, picture, marks, signs, touches, false)!
   assert.ok(packed.bytes.subarray(-parts.bytes.length).equals(parts.bytes))
   assert.equal(pack(PANEL, picture, [], [], [], false), null)
+})
+
+test('a page that hangs upright is packed as it is on the glass', () => {
+  const upright = { width: 1400, height: 1872 }
+  const { picture, marks, signs, touches } = page(upright)
+  const onGlass = (one: Buffer) => pictureOnGlass(upright, 90, PANEL, one)
+  const packed = pack(PANEL, onGlass(picture), marks, signs, touches.slice(1), true, { page: upright, turn: 90 })!
+  assert.ok(packed.bytes.equals(readFileSync(new URL('../../protocol/tests/upright.bin', import.meta.url))), 'the same as in protocol/tests/alone.rs')
+  assert.ok(packed.picture!.equals(onGlass(paste(upright, picture, { x: 208, y: 110, width: 80, height: 20 }, Buffer.alloc(200, 0xff)))))
+  const { own } = pack(PANEL, onGlass(picture), marks, signs, touches.slice(1), false, { page: upright, turn: 90 })!
+  assert.ok(isStillThere(own!, marks) && isRight(own!, NOW))
+  assert.ok(withoutDigits(PANEL, own!, onGlass(picture), NOW)!.equals(packed.picture!))
+  for (const turn of [180, 270] as const) assert.ok(pack(PANEL, pictureOnGlass(turn === 180 ? PANEL : upright, turn, PANEL, page(turn === 180 ? PANEL : upright).picture), marks, signs, [], true, { page: turn === 180 ? PANEL : upright, turn }))
 })
 
 test('a page with buttons and without a clock is worth telling, and the screen draws nothing of it', () => {

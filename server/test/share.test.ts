@@ -38,7 +38,7 @@ const home = (all: readonly Listed[] = [HA]) => {
   const file = `${root}/granted`
   const grants = openGrants(file, async (granted) => writeFileSync(file, JSON.stringify(granted)))
   const sharing = openSharing({
-    store, grants, folder: `${root}/shared`, actions: { list: async () => [...all] }, secrets: () => [TOKEN], people: () => ['Kees'], hasRights: (name) => name === 'known', shownOn: () => ['hall'],
+    store, grants, folder: `${root}/shared`, actions: { list: async () => [...all] }, secrets: () => [TOKEN], people: () => ['Kees'], hasRights: (name) => name === 'known', shownOn: () => ['hall'], given: () => {},
     look: async (id, _, wish) => { looks.push([id.startsWith('shared-'), wish]); return { picture: Buffer.from('png'), problems: [], pretended: [], madeUp: [] } },
     ask: async (connection, action) => { asked.push(`${connection} ${action}`); return action === 'states' ? STATES : { 'calendar.noor': [{ summary: 'Dentist at noon' }] } },
   })

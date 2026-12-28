@@ -227,12 +227,14 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
   return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
 }
 
-/** The text of screens.json with another name, other dashboards, another click, correction or shape for one screen. Without a dashboard it shows its url again. */
+/** The text of screens.json with another name, other dashboards, another click, correction or shape for one screen. Without a dashboard it shows its url again, or nothing. */
 export const changeScreen = (text: string, id: string, { name, click, tooWarm, turn, touch, mac, ...round }: { name?: string, click?: unknown, tooWarm?: unknown, turn?: unknown, touch?: unknown, mac?: unknown } & Round) => {
   const settings = parse(text)
   /** `null` takes one out. */
   const plain = Object.fromEntries(Object.entries({ name, click, tooWarm, turn, touch, mac }).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
-  const change = (one: object) => ({ ...one, ...plain, ...(Object.values(round).every((value) => value === undefined) ? {} : changeRound(one, round)) })
+  /** One that has nothing left to show says so, or it would look like a mistake. */
+  const orNothing = (one: { dashboard?: unknown, url?: unknown }) => (one.dashboard === undefined && one.url === undefined ? { ...one, dashboard: null } : one)
+  const change = (one: object) => ({ ...one, ...plain, ...(Object.values(round).every((value) => value === undefined) ? {} : orNothing({ ...one, ...plain, ...changeRound(one, round) })) })
   const { screens, pretend } = settings
   const isPretend = id === PRETEND && pretend !== undefined
   need(isPretend || (Array.isArray(screens) && screens.some((one) => Object(one).id === id)), `There is no screen "${id}" in the settings.`)

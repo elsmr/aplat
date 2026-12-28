@@ -18,6 +18,8 @@ test('all that was saved for one wish is one turn, and what is being made is the
   assert.deepEqual(turnsOf(versions.slice(1), job).at(-1)?.version, '2')
   assert.equal(turnsOf([], { ...job, by: null })[0].version, null)
   assert.deepEqual(turnsOf(versions, { ...job, isOver: true }).length, 3)
+  const back = [version('6', null, { text: 'Put today back', by: null }), version('5', null, { text: 'Deleted Today', by: null }), ...versions.slice(1)]
+  assert.deepEqual(turnsOf(back, null).map(({ said }) => said), ['Changed by hand', 'A clock', 'Put back'])
 })
 
 test('a screen is on the version that it shows, also when that is an older one', () => {

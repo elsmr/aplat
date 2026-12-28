@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import { blank, pasteColours } from '../areas.ts'
 import type { Picture } from '../areas.ts'
 import { oneAtATime } from '../dashboards/store.ts'
+import { glassOf, pictureOnGlass } from '../screens/turned.ts'
 import type { Screen } from '../settings.ts'
 import { findMarks, findTouches, showSign } from './marks.js'
 import { SIGNS, pack, signsOf } from './pack.ts'
@@ -79,13 +80,14 @@ export const openDrawer = (open: Open) => {
       const [marks, touches] = [await marksOf(page), await touchesOf(page)]
       const picture = await capture(page, { x: 0, y: 0, width: screen.panel.width, height: screen.panel.height })
       await learn(screen, page, marks)
-      return pack(screen.panel, picture, marks, signsFor(screen, marks), touches, true)
+      const [glass, hung] = [glassOf(screen), { page: screen.panel, turn: screen.turn }]
+      return pack(glass, pictureOnGlass(screen.panel, screen.turn, glass, picture), marks, signsFor(screen, marks), touches, true, hung)
     })),
-    /** The parts that go on of a page that is on the glass already, and what can be touched there. */
+    /** The parts that go on of a page that is on the glass already, and what can be touched there. `picture` is as on the glass. */
     parts: async (screen: Screen, picture: Picture, marks: readonly Mark[], touches: readonly Touch[]): Promise<Packed | null> => {
       const isKnown = () => marks.every((mark) => { const key = keyOf(screen, mark); return key === null || known.has(key) })
       if (!isKnown()) await inTurn(async () => { if (!isKnown()) await see(screen, '', (page) => learn(screen, page, marks)) })
-      return pack(screen.panel, picture, marks, signsFor(screen, marks), touches, false)
+      return pack(glassOf(screen), picture, marks, signsFor(screen, marks), touches, false, { page: screen.panel, turn: screen.turn })
     },
   }
 }

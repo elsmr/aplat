@@ -40,6 +40,8 @@ type Parts = {
   shownOn: (dashboard: string) => readonly string[]
   /** Whether the owner once gave something to a dashboard with this name. */
   hasRights: (dashboard: string) => boolean
+  /** A dashboard that was here already may do more now, so its pages have to start again. */
+  given: (dashboard: string) => void
 }
 
 const MOST_WAITING = 10
@@ -61,7 +63,7 @@ const without = (files: Files, isGone: (path: string) => boolean): Files => new 
 const aboutFor = (dashboard: Dashboard) => `${JSON.stringify(Object.fromEntries(Object.entries(dashboard).filter(([, value]) => value && Object.keys(value).length)), null, 2)}\n`
 
 /** Dashboards that go to others and come from others. */
-export const openSharing = ({ store, folder, look, actions, ask, secrets, people: known, grants, shownOn, hasRights }: Parts) => {
+export const openSharing = ({ store, folder, look, actions, ask, secrets, people: known, grants, shownOn, hasRights, given: tellGiven }: Parts) => {
   let waiting: ReadonlyMap<string, Waiting> = new Map()
 
   /** Looks at it with made-up data in each size, and keeps it until the server stops or others came after it. */
@@ -187,6 +189,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const given = await knownIn(asked.uses)
     if (!isNew) {
       await grants.give(id, given, asked.starts)
+      tellGiven(id)
       return id
     }
     const { files, into } = held(id)
@@ -218,8 +221,11 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     return { ...said, version: null, id: (await hold({ dashboard: { ...page, uses }, files: all, looked: [] }, undefined, { into: { name, base, by } })).id }
   }
 
+  /** Whether a dashboard of this home waits for another yes. */
+  const wantsMore = async (id: string) => grants.isFromOthers(id) && asking(id).then(() => true, () => false)
+
   return {
-    share, take, takeFile, choose, asking, agree, useBlock,
+    wantsMore, share, take, takeFile, choose, asking, agree, useBlock,
     /** What came from others and nobody said yes to yet. */
     strangers: () => [...waiting.values()].filter(({ into, isOurs }) => !into && !isOurs).map(({ files }) => files),
     /** The files of one that waits, for its page. */

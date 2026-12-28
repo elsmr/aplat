@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Page, Screen, Section, State, useParams } from 'aplat-design'
 import { ask, useChange, useDashboards } from '../api.ts'
@@ -16,7 +16,7 @@ export function SharedPage() {
     const answer = await fetch('/api/shared', { method: 'POST', body: file })
     const said = await answer.json()
     if (!answer.ok) throw new Error(said.problem)
-    go(`/shared/${said.id}`)
+    go(`/dashboards/shared/${said.id}`)
   }
   return (
     <Page title="Something from someone else" body="Choose the file that you got. You see it with made-up data first, and nothing at home is asked." back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
@@ -47,6 +47,13 @@ function Asks({ asked: { id, words, mark, isNew, isPart, seen, name } }: { asked
       </Section>
     </>
   )
+}
+
+/** Agents and the log name these pages by their short address, and the menu marks a page by where it is. */
+export function MovedPage() {
+  const { id } = useParams<{ id?: string }>()
+  useEffect(() => { void go(id ? `/dashboards/shared/${id}` : '/dashboards/by/others', true) }, [id])
+  return null
 }
 
 /** What something from someone else may do here. Only a person can say yes to it. */

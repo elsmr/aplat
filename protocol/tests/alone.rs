@@ -8,6 +8,8 @@ use protocol::{
 use sha2::{Digest, Sha256};
 
 const PAGE: &[u8] = include_bytes!("page.bin");
+/// The same page for a screen that hangs upright, turned clockwise by 90 degrees.
+const UPRIGHT: &[u8] = include_bytes!("upright.bin");
 /// 2026-12-27 13:45:26 in UTC.
 const NOW: Moment = 1_798_379_126;
 const MIDNIGHT: Moment = 1_798_412_400;
@@ -92,8 +94,8 @@ fn at(moment: Moment) -> Now {
     }
 }
 
-#[test]
-fn a_page_of_the_server_goes_on_without_it() {
+/// A screen that got this page and then lost its server.
+fn alone_with(page: &[u8]) -> Alone<Memory> {
     let flash = Memory(vec![0; 40 * SECTOR as usize]);
     let mut alone = Alone::new(Some(Shelf::open(flash, [0; 4])));
     let zone = Zone {
@@ -111,8 +113,8 @@ fn a_page_of_the_server_goes_on_without_it() {
     );
     let keep = FromServer::Keep {
         place: 1,
-        name: Sha256::digest(PAGE)[..8].try_into().unwrap(),
-        size: PAGE.len() as u32,
+        name: Sha256::digest(page)[..8].try_into().unwrap(),
+        size: page.len() as u32,
     };
     let mut answer = alone.hear(keep, at(NOW));
     while let Some(ToServer::WantsPage {
@@ -120,11 +122,16 @@ fn a_page_of_the_server_goes_on_without_it() {
         count: count @ 1..,
     }) = answer
     {
-        let data = &PAGE[from as usize..][..count.into()];
+        let data = &page[from as usize..][..count.into()];
         answer = alone.hear(FromServer::PagePart { at: from, data }, at(NOW));
     }
     alone.lose(at(NOW));
+    alone
+}
 
+#[test]
+fn a_page_of_the_server_goes_on_without_it() {
+    let mut alone = alone_with(PAGE);
     let mut glass = Glass(vec![0xFF; ROW * 1404]);
     let words = Area {
         x: 656,
@@ -165,4 +172,18 @@ fn a_page_of_the_server_goes_on_without_it() {
     glass.settle(&mut alone, MIDNIGHT);
     assert_eq!((glass.clock(), glass.count(words)), ("00:00".into(), 0));
     assert!(glass.is_black(880, 880), "the rest of the page stays");
+}
+
+#[test]
+fn a_page_that_hangs_upright_is_the_same_one_turned() {
+    let (mut flat, mut upright) = (alone_with(PAGE), alone_with(UPRIGHT));
+    let [mut one, mut other] = [(); 2].map(|()| Glass(vec![0xFF; ROW * 1404]));
+    for moment in [NOW, NOW + 34, MIDNIGHT] {
+        one.settle(&mut flat, moment);
+        other.settle(&mut upright, moment);
+        // The upper edge of the glass is for the signs of the screen itself, which do not turn.
+        for (x, y) in (96..1000).flat_map(|y| (96..1300).map(move |x| (x, y))) {
+            assert_eq!(one.is_black(x, y), other.is_black(1871 - y, x), "{x} {y}");
+        }
+    }
 }

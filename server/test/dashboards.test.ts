@@ -178,7 +178,7 @@ test('commands change the file in one step and only the screens concerned, and n
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const manage = openManager({
     file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()),
-    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), rehearsals: { wayOf: () => 'look', choose: () => 'look' }, own: () => {},
+    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), rehearsals: { wayOf: () => 'look', choose: () => 'look' }, wantsMore: async () => false, own: () => {},
   })
   const post = async (path: string, body: object) => {
     const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))
@@ -204,7 +204,7 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 2], [200, 3]])
   assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
-  for (const [method, path] of [['GET', 'nope'], ['PUT', 'screens/a'], ['DELETE', 'dashboards/clock'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
+  for (const [method, path] of [['GET', 'nope'], ['PUT', 'screens/a'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
   rmSync(root, { recursive: true })
 })
 
@@ -239,6 +239,93 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).screens.map(({ id }: { id: string }) => id), ['kuche-2'])
   await store.ready
   rmSync(root, { recursive: true })
+})
+
+test('a deleted dashboard leaves its screens, keeps its name and its versions, and can be put back', async () => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  writeFileSync(file, JSON.stringify({ port: 1, screens: [{ id: 'hall', name: 'Hall', key: 'ab'.repeat(32), dashboards: ['month', 'week'], dashboard: 'month' }, { id: 'bed', name: 'Bed', key: 'cd'.repeat(32), dashboard: 'month' }] }))
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const store = openStore(join(root, 'dashboards'))
+  const shows: Record<string, string[]> = { hall: ['month', 'week'], bed: ['month'] }
+  const screens = Object.keys(shows).map((id) => ({ id, state: () => ({ id, dashboard: shows[id][0] ?? null, dashboards: shows[id] }), reload: () => {}, become: (next: Screen) => { shows[id] = [...next.dashboards] } }))
+  const manage = openManager({ file, store, screens, owned: () => ({ things, rights: new Map(), mail: new Map() }) } as unknown as Parameters<typeof openManager>[0])
+  const command = async (method: string, path: string, body = '{}') => { const answer = await manage(method, `/api/${path}`, body); return { code: answer.code, body: Object(answer.body) } }
+  const { version } = (await command('POST', 'dashboards', '{ "example": "month" }')).body
+  await store.save('week', null, files('week'))
+  await store.save('month', version, new Map([['index.html', Buffer.from('two')]]), { keepFor: ['hall'] })
+
+  assert.deepEqual((await command('DELETE', 'dashboards/month')).body, { id: 'month', screens: ['hall', 'bed'] })
+  assert.deepEqual([shows, (await store.list()).map(({ id }) => id), store.keptOn('month', 'hall')], [{ hall: ['week'], bed: [] }, ['week'], null])
+  assert.deepEqual((await command('GET', 'deleted')).body.map(({ id, name }: { id: string, name: string }) => [id, name]), [['month', 'Month']])
+  assert.equal((await command('DELETE', 'dashboards/month')).code, 400)
+  await assert.rejects(store.save('month', null, files('other')), /was deleted/)
+  assert.equal((await command('POST', 'dashboards', '{ "example": "month" }')).body.id, 'month-2')
+
+  assert.equal((await command('POST', 'dashboards/month/put-back')).code, 200)
+  assert.deepEqual([(await store.file('month', 'index.html'))?.bytes.toString(), (await store.versions('month')).length, await store.deleted()], ['two', 4, []])
+  await assert.rejects(store.putBack('month'), /was not deleted/)
+  await store.goBack('month', (await store.versions('month'))[0].version, version)
+  rmSync(root, { recursive: true })
+})
+
+/** A home with these dashboards on its screens. `now` reads the settings, and what each screen shows. */
+const homeWith = async (on: Record<string, object>) => {
+  const root = folder()
+  const file = join(root, 'screens.json')
+  writeFileSync(file, JSON.stringify({ port: 1, screens: Object.entries(on).map(([id, round], i) => ({ id, name: id, key: `${i}a`.repeat(32), ...round })) }))
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const store = openStore(join(root, 'dashboards'))
+  for (const name of ['month', 'week', 'time', 'glance']) await store.save(name, null, files(name))
+  const settings = () => JSON.parse(readFileSync(file, 'utf8')).screens as { id: string, dashboard: string | null, dashboards?: string[], turns?: object }[]
+  const shown = new Map(settings().map(({ id, dashboard }) => [id, dashboard]))
+  const screens = settings().map(({ id }) => ({
+    id, reload: () => {}, state: () => { const one = settings().find((one) => one.id === id)!; return { id, dashboard: shown.get(id) ?? null, dashboards: one.dashboards ?? (one.dashboard ? [one.dashboard] : []) } },
+    become: ({ dashboard, dashboards }: Screen, isChosen: boolean) => { if (isChosen || !dashboards.includes(shown.get(id)!)) shown.set(id, dashboard) },
+  }))
+  /** Opened anew for each command, as after a restart. */
+  const command = async (method: string, path: string, body = {}) => {
+    const manage = openManager({ file, store: openStore(join(root, 'dashboards')), screens, owned: () => ({ things, rights: new Map(), mail: new Map() }), take: (id: string) => { screens.splice(screens.findIndex((one) => one.id === id), 1) } } as unknown as Parameters<typeof openManager>[0])
+    const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
+    assert.equal(answer.code, 200, JSON.stringify(answer.body))
+    return Object(answer.body)
+  }
+  const now = () => Object.fromEntries(screens.map((one) => [one.id, [one.state().dashboards.join(), one.state().dashboard]]))
+  return { command, now, settings, shown, end: () => rmSync(root, { recursive: true }) }
+}
+
+test('a dashboard that is put back stands where it was on each screen, and is shown where it was shown', async () => {
+  const { command, now, settings, end } = await homeWith({ hall: { dashboards: ['month', 'week', 'time'], dashboard: 'week', turns: { from: { month: '07:00', week: '20:00' } } }, bed: { dashboard: 'week' }, den: { dashboard: 'time' } })
+  const before = [now(), settings()]
+  assert.deepEqual((await command('DELETE', 'dashboards/week')).screens, ['hall', 'bed'])
+  assert.deepEqual(now(), { hall: ['month,time', 'month'], bed: ['', null], den: ['time', 'time'] })
+  assert.deepEqual((await command('POST', 'dashboards/week/put-back')).screens, ['hall', 'bed'])
+  assert.deepEqual([now(), settings()], before)
+  await end()
+})
+
+test('a screen for which someone chose something else since is left alone, and so is one that is gone', async () => {
+  const all = { dashboards: ['month', 'week', 'time'], dashboard: 'month' }
+  const { command, now, shown, end } = await homeWith({ same: all, added: all, other: all, turned: all, single: { dashboard: 'month' }, gone: { dashboard: 'month' } })
+  await command('DELETE', 'dashboards/month')
+  await command('POST', 'screens/added', { dashboards: ['week', 'time', 'glance'] })
+  await command('POST', 'screens/other', { dashboard: 'time' })
+  await command('POST', 'screens/single', { dashboard: 'glance' })
+  await command('DELETE', 'screens/gone')
+  shown.set('turned', 'time')
+  assert.deepEqual((await command('POST', 'dashboards/month/put-back')).screens, ['same', 'turned'])
+  assert.deepEqual(now(), { same: ['month,week,time', 'month'], added: ['week,time,glance', 'week'], other: ['week,time', 'time'], turned: ['month,week,time', 'time'], single: ['glance', 'glance'] })
+  await end()
+})
+
+test('of several that were deleted each gets its place back, whichever comes first', async () => {
+  for (const order of [['month', 'week'], ['week', 'month']]) {
+    const { command, now, end } = await homeWith({ hall: { dashboards: ['month', 'week', 'time'], dashboard: 'time' }, bed: { dashboards: ['month', 'week'], dashboard: 'month' } })
+    for (const id of ['month', 'week']) await command('DELETE', `dashboards/${id}`)
+    for (const id of order) await command('POST', `dashboards/${id}/put-back`)
+    assert.deepEqual([now().hall, now().bed[0]], [['month,week,time', 'time'], 'month,week'])
+    await end()
+  }
 })
 
 test('an example becomes a dashboard, and going back leaves the screens alone', async () => {

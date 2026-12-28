@@ -32,7 +32,6 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
         <p className="text-muted-foreground">{factsOf(screen)}</p>
         {batteryOf(screen) && <p className="text-muted-foreground">{batteryOf(screen)}</p>}
         {!isWaiting(screen) && <Status tone={screen.isOnline ? 'neutral' : 'danger'}>{awayOf(screen) ?? 'It is connected'}</Status>}
-        {isPretend && <Button label="Open it in the browser" href="/pretend" />}
         {Object.values(screen.troubles ?? {}).map((trouble) => <Status key={trouble} tone="danger">{trouble}</Status>)}
         <UpdateNote screen={screen} />
         <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3">

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Ask, Button, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
+import { Alert, Ask, Button, notify, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
 import { columns, Stage, title } from 'aplat-design/designs/parts/pages'
 import { PageTitle } from 'etikit/behaviour'
-import { PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useScreens, useVersions, useWork } from '../api.ts'
+import { ask, PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useRefresh, useScreens, useVersions, useWork } from '../api.ts'
 import { drawingOf, noScreen } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { Choices } from '../parts/Choices.tsx'
@@ -143,21 +143,33 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
   <Page title="Dashboard"><State query={{ ...query, data: undefined, ...(query.data ? { error: new Error(`There is no such ${what}.`), isPending: false } : {}) }} what={what}>{() => null}</State></Page>
 
 function Known({ dashboard }: { dashboard: Dashboard }) {
-  const { id, name, uses, problem, trouble, way } = dashboard
+  const { id, name, uses, problem, trouble, wantsMore, way } = dashboard
   const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
-  const [change, askFor] = [useChange(), useAskFor()]
+  const [change, refresh, askFor] = [useChange(), useRefresh(), useAskFor()]
   const job = work.data?.jobs.findLast((one) => one.dashboard === id && !one.isOver) ?? null
   const newest = versions.data?.[0]?.version ?? null
   // Each step of an agent can be a new version.
   useEffect(() => { void versions.refetch() }, [job?.steps.length, job?.isOver])
   if (!versions.data || !screens) return <Loading query={kept(versions)} what="dashboard" />
+  const on = screens.filter((screen) => screen.dashboards.includes(id)).map((screen) => screen.name)
+  /** The kit leaves a message with an action open, so this closes it. */
+  const undo = (event?: MouseEvent) => {
+    const message = (event?.currentTarget as Element | undefined)?.closest('[data-slot=toast]')
+    message?.querySelector<HTMLElement>('[data-slot=toast-close]')?.click()
+    change(`dashboards/${id}/put-back`).catch(({ message }: Error) => notify(`${name} is not back`, { body: message }))
+  }
+  const remove = async () => {
+    await ask(`dashboards/${id}`, {}, 'DELETE')
+    // Away first, because here there is nothing left to ask for.
+    await go('/dashboards', true)
+    void refresh()
+    void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: undo } })
+  }
   const turns = turnsOf(versions.data, job)
   if (!turns.length) return <Loading query={{ ...versions, data: true }} what="dashboard" />
   return (
     <>
       <Lost queries={[versions]} />
-      {!problem && trouble && <Alert tone="warning" title={trouble} body="Your screens go on with the version before." />}
-      {problem && <Alert tone="danger" title="No screen can show the newest version" body={`${problem} Go back to an older one.`} />}
       <OneDashboard
         name={name} moves={`dashboard-${id}`} turns={turns} screens={screens} uses={uses} firstWay={way}
         shownOf={({ version }) => (version ? { id, version } : null)}
@@ -167,9 +179,12 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         onBack={({ version }) => change(`dashboards/${id}/back`, { version: newest, to: version, keep: true })}
         onStop={job ? () => change(`work/${job.id}`, {}, 'DELETE') : undefined}
       >
+        {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} />}
+        {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/dashboards/shared/${id}` }} />}
         <Missing uses={uses} />
         <Waits dashboard={dashboard} />
         {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} />}
+        <Button label={`Delete ${name}`} intent="quiet" confirm={`${on.length ? `It goes off ${listOf(on)}. ` : ''}Its versions stay, so you can put it back.`} onClick={remove} />
       </OneDashboard>
     </>
   )

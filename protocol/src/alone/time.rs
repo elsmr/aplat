@@ -84,6 +84,7 @@ impl Ticking {
     };
     /// Half a second, like a person who sets a clock by hand.
     const MOST_OFF_MS: u64 = 500;
+    const MOST_BETWEEN_LOOKS_MS: u64 = 20;
     /// So long after it was let go, the PCF8563 counts its first second.
     /// <https://www.nxp.com/docs/en/data-sheet/PCF8563.pdf>, chapter 8.10
     const FIRST_SECOND_MS: u64 = 508;
@@ -103,9 +104,16 @@ impl Ticking {
         Some((moment + (since / 1000) as u32, (since % 1000) as u16))
     }
 
-    /// Notes that the chip turned to a second. A chip that nobody trusts does not count.
-    pub fn turn(&mut self, moment: Moment, up: u64) {
-        self.turned = self.turned.map(|_| (up, moment));
+    /// Notes that the chip turned to a second between two looks. A chip that nobody trusts does not
+    /// count.
+    ///
+    /// Returns whether that says when. While the Wi-Fi starts, nobody looks for half a second.
+    pub fn turn(&mut self, moment: Moment, [before, after]: [u64; 2]) -> bool {
+        let is_sure = after.saturating_sub(before) <= Self::MOST_BETWEEN_LOOKS_MS;
+        if is_sure {
+            self.turned = self.turned.map(|_| (after, moment));
+        }
+        is_sure
     }
 
     /// Hears the right time. Returns whether the chip has to be set to it, see `start`.
@@ -238,14 +246,19 @@ mod tests {
     fn a_clock_that_is_right_is_left_alone() {
         let mut clock = Ticking::UNSURE;
         assert_eq!((clock.now(9), clock.start(9)), (None, None));
-        clock.turn(NOW, 9);
+        clock.turn(NOW, [4, 9]);
         assert_eq!(clock.now(9), None, "nobody trusts the chip yet");
         assert!(clock.hear(NOW, 300, 10_300));
         assert_eq!(clock.now(12_250), Some((NOW + 2, 250)));
         assert!(!clock.hear(NOW + 10, 400, 20_000), "400 ms slow");
         assert_eq!(clock.now(20_000), Some((NOW + 10, 0)));
         assert!(!clock.hear(NOW + 9, 500, 20_000), "500 ms fast");
-        clock.turn(NOW + 20, 30_100);
+        assert!(
+            !clock.turn(NOW + 20, [29_600, 30_043]),
+            "nobody looked in between"
+        );
+        assert_eq!(clock.now(30_100), Some((NOW + 20, 100)));
+        assert!(clock.turn(NOW + 20, [30_094, 30_100]));
         assert_eq!(clock.now(30_100), Some((NOW + 20, 0)));
         assert!(clock.hear(NOW + 20, 501, 30_100));
         assert_eq!(clock.now(30_100), Some((NOW + 20, 501)));
