@@ -36,7 +36,7 @@ import { judgeOnce, openGuarded } from './dashboards/guard.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { openDoor } from './door.ts'
-import { devicesFileOf, keptFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
+import { devicesFileOf, keptFileOf, layoutsFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -46,7 +46,7 @@ import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { openPage } from './page.ts'
-import type { Judge } from './page.ts'
+import type { Judge, Keys } from './page.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
@@ -76,7 +76,7 @@ import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
 import type { Home } from './things/things.ts'
-import { HOLD, cut, follow, hold, letGo, noHand, readTouches } from './touch.ts'
+import { HOLD, cut, follow, hold, letGo, noHand, noTyping, readTouches, typed } from './touch.ts'
 import type { Finger } from './touch.ts'
 import { openUpdates } from './update.ts'
 import type { Release } from './update.ts'
@@ -206,6 +206,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let session = 0
   let socket: WebSocket | null = null
   let hand = noHand(glass)
+  let typing = noTyping
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
   let overdue: NodeJS.Timeout | undefined
@@ -287,7 +288,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   }
   /** `isNewest` says whether nobody looked again since. */
   const partsNow = async (isNewest: () => boolean) => {
-    const [contents, seen] = [cover ? null : round.page().contents(), picture]
+    const [contents, seen] = [cover || isTypedOn() ? null : round.page().contents(), picture]
     const marks = contents && seen ? await marksOf(contents) : []
     const now = Date.now()
     const own = keeper.running()
@@ -355,7 +356,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const isLow = () => { const now = battery.state().battery; return now?.power === 'battery' && now.percent !== null && now.percent < LOW }
   const show = (newest: Picture) => {
     bare = newest
-    const dotted = cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
+    const dotted = isTypedOn() || cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
     const line = isLow() && (cover || !round.page().showsStatus()) ? 'Battery low' : cover ? null : round.page().sign?.()
     picture = pictureOnGlass(screen.panel, screen.turn, glass, line ? withLine(screen.panel, dotted, line) : dotted)
     update()
@@ -420,6 +421,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     }
   }
   const top = () => cover?.page ?? round.page()
+  /** Then nothing of the page is for the screen to keep or to draw on. */
+  const isTypedOn = () => top().keysFrom() !== null
   /** The page below stays open and hears nothing. */
   const take = (next: Cover | null) => {
     move(cut(hand, performance.now()))
@@ -445,7 +448,21 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     coming = next
   }
   const stopMail = mail.listen(() => coverWith(mail.covering()))
-  const touch = (fingers: readonly Finger[]) => { if (glass.touch !== 'none') move(follow(hand, fingers, performance.now())) }
+  const isOnKey = ({ x, y }: Finger) => {
+    const at = actOnPage(screen.panel, screen.turn, { kind: 'mouse', phase: 'down', x, y })
+    return at.kind === 'mouse' && at.y >= (top().keysFrom() ?? Infinity)
+  }
+  const touch = (fingers: readonly Finger[]) => {
+    if (glass.touch === 'none') return
+    const now = typed(typing, fingers, isOnKey)
+    typing = now.typing
+    const { hand: next, acts } = follow(hand, now.fingers, performance.now())
+    move({ hand: next, acts: now.isTyping ? acts.filter(({ kind }) => kind !== 'ended') : acts })
+  }
+  const loseHand = () => {
+    typing = noTyping
+    move(letGo(hand, performance.now()))
+  }
 
   const ask = (from: WebSocket, strip: Area) => new Promise<ReadBack | null>((resolve) => {
     answer = resolve
@@ -564,7 +581,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       socket?.close(REPLACED)
       stopWaiting()
       answer(null)
-      move(letGo(hand, performance.now()))
+      loseHand()
       session = isKnown ? session : randomInt(1, 2 ** 32)
       ink = isKnown ? resume(ink) : newInk(glass)
       socket = newest
@@ -585,7 +602,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       keeper.stop()
       stopWaiting()
       answer(null)
-      move(letGo(hand, performance.now()))
+      loseHand()
       say('Screen is gone')
     },
     hear: (from: WebSocket, said: Said) => {
@@ -782,7 +799,15 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       home.stateOf, () => screen()?.clean(),
     )
   }
-  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port) }, show, say, async () => {
+  let layouts: Readonly<Record<string, string>> = Object(keptIn(layoutsFileOf(file)))
+  const keysOf = (id: string): Keys => ({
+    layout: () => layouts[id] ?? null,
+    choose: (layout) => {
+      layouts = { ...layouts, [id]: layout }
+      keep(layoutsFileOf(file), layouts).catch(({ message }) => log(id, `The layout of the keyboard is not kept: ${message}`))
+    },
+  })
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keys: keysOf(screen.id) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!

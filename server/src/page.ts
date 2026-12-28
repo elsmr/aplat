@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
+import { LAYOUTS } from '../../kit/keyboard.cjs'
 import { openVisit } from './actions/visit.ts'
 import type { Grant } from './actions/visit.ts'
 import type { Sniffer, Told } from './air.ts'
@@ -33,6 +35,8 @@ const MOST_PAGES = 12
 const KEYS = { left: 'Left', right: 'Right' }
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
+/** Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
+const TYPED_IN = 'input { caret-animation: manual } input:focus { outline: 4px solid }'
 const LIKE_A_FINGER = `
   addEventListener('dragstart', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
@@ -55,6 +59,8 @@ export type Judge = {
   /** It worked, and then an error left it empty. It opens again by itself. */
   fell: (problem: string) => void
 }
+/** Which letters the keyboard of a screen has. */
+export type Keys = { layout: () => string | null, choose: (layout: string) => void }
 type Press = { kind: 'press', which: keyof typeof KEYS }
 
 const isEmptyNow = async (panel: Panel, page: WebContents) => isEmpty(inShades(panel, 0, (await page.capturePage()).toBitmap()).pixels)
@@ -63,6 +69,14 @@ const isThrown = (message: string, file: string) => message.startsWith('Uncaught
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
+
+/** Our windows never have the focus, and without it a page does not show where someone types: no cursor, and nothing for `:focus`. */
+const focus = (page: WebContents, isTypedOn: boolean) => {
+  if (isTypedOn === page.debugger.isAttached()) return
+  if (!isTypedOn) return page.debugger.detach()
+  page.debugger.attach()
+  page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
+}
 
 /** Ends when what the page has now is also in its pictures, with the right letters. */
 const drawn = async (page: WebContents) => {
@@ -77,6 +91,11 @@ const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
 app.setMaxListeners(0)
 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
+/** What every page gets, also one that may do nothing. */
+const FOR_ALL = ['hold.cjs', 'keyboard.cjs'].map((name) => fileURLToPath(new URL(`../../kit/${name}`, import.meta.url)))
+const LOOK_OF_KEYS = readFileSync(new URL('../../kit/keyboard.css', import.meta.url), 'utf8')
+/** The keyboard never begins higher than this part of the screen, so there is always room for gestures. */
+const HIGHEST_KEYS = 0.35
 
 /** What a page knows of its screen from the start. */
 const factsOf = (name: string, { width, height, dpi, shades, touch, listens }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' }))}`
@@ -97,6 +116,11 @@ const openWindow = (partition: string, { width, height }: Size, isSealed: boolea
   return window
 }
 
+const giveToAll = (own: Session) => {
+  const known = own.getPreloadScripts().map(({ filePath }) => filePath)
+  for (const filePath of FOR_ALL) if (!known.includes(filePath)) own.registerPreloadScript({ type: 'frame', filePath })
+}
+
 const refuseEverything = (own: Session) => {
   own.setPermissionRequestHandler((_, _permission, answer) => answer(false))
   own.setPermissionCheckHandler(() => false)
@@ -112,7 +136,7 @@ const refuseEverything = (own: Session) => {
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
 /** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
+export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keys?: Keys }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -142,6 +166,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   let lacking: readonly string[] = []
   let showsStatus = false
   let pages = ONE_PAGE
+  let keysFrom: number | null = null
 
   const release = () => {
     isHeld = false
@@ -207,6 +232,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     if (judge) isHeld = true
     showsStatus = false
     pages = ONE_PAGE
+    keysFrom = null
     await sealed
     await judge?.begin()
     const gets = await getsOf()
@@ -260,6 +286,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     })
     page.on('dom-ready', () => {
       page.insertCSS(NO_SELECTING).catch(() => {})
+      page.insertCSS(TYPED_IN, { cssOrigin: 'user' }).catch(() => {})
       runIn(page, LIKE_A_FINGER)
       if (state === 'loading') {
         clearTimeout(timer)
@@ -275,6 +302,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
       if (!isMainFrame || isSameDocument) return
       isLeaving = true
+      keysFrom = null
       leftAt = performance.now()
     })
     page.on('did-stop-loading', () => { if (isLeaving) drawAgain() })
@@ -293,6 +321,13 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     })
     page.on('content-bounds-updated', (event) => event.preventDefault())
     page.on('will-prevent-unload', (event) => event.preventDefault())
+
+    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keys?.layout() ?? null, mm: panel.dpi / 25.4 }))
+    page.ipc.on('keys:at', (_, top: number | null) => {
+      keysFrom = top !== null && top >= panel.height * HIGHEST_KEYS ? top : null
+      focus(page, top !== null)
+    })
+    page.ipc.on('keys:layout', (_, layout) => { if (Object.hasOwn(LAYOUTS, layout)) keys?.choose(layout) })
   }
 
   const stop = () => {
@@ -392,12 +427,13 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
   }
 
   refuseEverything(own)
+  giveToAll(own)
   load()
 
   /** Null while there is no page. */
   const contents = () => (state !== 'open' || !window || window.isDestroyed() ? null : window.webContents)
 
-  /** Touch events crash Electron 45, so a finger is a mouse here. */
+  /** A finger is a mouse here: when one finger lifts as a touch event, Electron 45 crashes as a whole. */
   const mouse = (phase: 'down' | 'move' | 'up', x: number, y: number) => {
     const type = ({ down: 'mouseDown', move: 'mouseMove', up: 'mouseUp' } as const)[phase]
     contents()?.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, modifiers: phase === 'up' ? [] : ['leftbuttondown'] })
@@ -430,6 +466,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard }: Pick<Screen, 
     isWaiting: () => isWaiting(),
     /** It says itself how the battery is. */
     showsStatus: () => showsStatus,
+    /** From here down is the keyboard, null while there is none. */
+    keysFrom: () => keysFrom,
     /** It may still miss pictures or things. */
     isFresh: () => performance.now() - leftAt < TOO_LONG,
     close: () => {

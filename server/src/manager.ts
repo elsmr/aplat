@@ -65,6 +65,8 @@ export const usedFileOf = (file: string) => `${file}.used-keys`
 export const triesFileOf = (file: string) => `${file}.tries`
 /** Who may open Aplat from elsewhere: only the hash of each key. */
 export const devicesFileOf = (file: string) => `${file}.devices`
+/** Which layout the keyboard of each screen has. */
+export const layoutsFileOf = (file: string) => `${file}.layouts`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 
