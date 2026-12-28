@@ -29,6 +29,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 | Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
 | Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |
 | Is it well? | `docker compose ps` says `healthy`. Docker starts it again after a crash, but not when it is only `unhealthy` |
+| Speaking instead of typing | `docker compose exec -e ELECTRON_RUN_AS_NODE=1 aplat server/node_modules/electron/dist/electron server/src/voice/files.ts /data/screens.json`, once: 402 MB in the volume. While someone speaks it takes up to 1.5 GB of memory more, and that is free again 5 minutes later. Not tried in a container |
 | Another port | change only the first number in `ports` |
 | A folder of your own | write `./data:/data` in the place of `data:/data`, and give that folder to user 1000 first: `mkdir data && sudo chown 1000 data` |
 

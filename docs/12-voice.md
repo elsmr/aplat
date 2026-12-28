@@ -1,6 +1,6 @@
 # Talking to the screen
 
-Research only, 27 December 2026. Nothing here ran on our device. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
+Speaking instead of typing works in the server and on the pretend screen, see "Speaking instead of typing" and "What the two say" at the end. The firmware cannot do it yet. The rest is research from 27 December 2026: nothing of it ran on our device. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
 
 **In short: yes, it can.** Someone already talks to Home Assistant through the microphone of an E1003. For us the shortest way is: hold a button, the screen sends the sound to our server, our server gives it to Home Assistant, and the answer comes back as text on the glass. No wake word, so it listens only while a finger is on the button.
 
@@ -46,3 +46,34 @@ There is no speaker, only a buzzer. So the question appears as it was understood
 1. **Does it hear well enough?** (1 h, no firmware of ours.) Install Seeed's `MicRecordToSD` with a card, or a program of ours that writes ten seconds to the USB log. Speak from 0.5, 1 and 3 m and listen to it. If 1 m is not clear, stop here.
 2. **Does Home Assistant understand it?** (30 min, on the Mac.) Send that file to `assist_pipeline/run` from `stt` to `intent`, with "turn on the kitchen lamp".
 3. **Then decide.** What is left: a program part for I2S, one new message for sound, the page for question and answer, and encryption. Days, not an evening.
+
+## Speaking instead of typing
+
+The keyboard has a key with a microphone when the screen has one and the model is there. It is not there for a password, an address or a number. One tap: "Listening". It stops after 1.5 seconds of silence, by a tap, or after 15 seconds. The text goes in where the cursor is, and one tap takes it back.
+
+- **The model** is Parakeet Ultra, 402 MB, CC BY 4.0. It knows 25 languages, Dutch, French and English among them, and runs on the processor, in WebAssembly, so nothing has to be installed. `node src/voice/files.ts <your screens.json>` in `server/` fetches it, once. Without it there is no key.
+- **The words that a field knows** (its `<datalist>`) help: a known word wins from one that sounds like it.
+- **One way in:** `openSpeech(folder).hear(sound, words)` in `server/src/voice/speech.ts` turns sound into text and knows nothing of screens.
+- **The sound is nowhere but in memory.** It is not in a file and not in the log, and neither is the text.
+
+## What the two say
+
+For the firmware. Numbers are little endian. `HMAC` is HMAC-SHA256 with the key of the screen, as for the proofs.
+
+| # | From | Name | Fields |
+|---|---|---|---|
+| 22 | screen | has a microphone | nothing. Once, after the welcome |
+| 25 | server | listen | listening u32 |
+| 26 | server | enough | listening u32 |
+| 23 | screen | sound | listening u32, count u32, sealed sound, tag 16 bytes |
+
+1. **The key** of a connection is all 32 bytes of `HMAC("voice" + server nonce + screen nonce)`, with the nonces of the challenge and the hello of this connection. So each connection has another one, and it is never sent.
+2. **Sound** is 16 000 samples a second, one channel, i16. A piece has at most 8000 samples; 1600 (0.1 s, 3225 bytes with all around it) is good.
+3. **Sealed** with AES-256-GCM. The nonce is 12 bytes: count u32, then eight zeros. The additional data is the 9 bytes in front: 23, listening, count. The tag is 16 bytes.
+4. **`count` starts at 0 with each connection and goes up by one with each piece**, also when a new listening starts. It never starts again within a connection: the same count twice with one key would give the sound away. The server refuses a count that is not higher than the last.
+5. **The screen listens only when a finger was on the glass in the last 2 seconds**, else it ignores 25. Only the first message is proven, so somebody on the network could make up a 25. They could not read the sound.
+6. It stops at a 26, when the connection ends, and by itself after 16 seconds. A new 25 takes the place of the one before.
+7. A piece without samples (only the tag) says that it hears nothing more, or that the microphone does not work.
+8. The LED is on for exactly as long as the microphone has power.
+
+To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` × 32 the key of the connection is `cf86e564fa8d2e2057ccd6c36a6e65543880666b2614b6812b6475da4aaab989`. The samples 1, -2, 3 as piece 7 of listening 5 are the message `1705000000070000008da6dbd773aaff77eddf3abc432d8349004a7fce9d1f`.
