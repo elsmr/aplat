@@ -97,6 +97,76 @@ pub fn may_start(Battery { power, millivolts }: Battery, has_slept: bool) -> boo
     power != Power::Battery || millivolts >= least
 }
 
+/// Whether pins outside of the low-power domain can be held in deep sleep.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Holding {
+    Unknown,
+    /// It sleeps with that now, and nobody knows yet whether it wakes.
+    Trying,
+    Impossible,
+}
+
+/// What a screen with an empty battery knows of its sleep. It fits in one register, because nothing
+/// else keeps its power.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nap {
+    pub holding: Holding,
+    /// Looks for USB since the battery was found empty.
+    pub looks: u16,
+}
+
+/// In the upper half, so that whatever is in there after all power was gone means nothing.
+const OURS: u32 = 0x5EE9 << 16;
+const MOST_LOOKS: u16 = 0x3FFF;
+
+impl Nap {
+    pub const NONE: Self = Self {
+        holding: Holding::Unknown,
+        looks: 0,
+    };
+
+    pub const fn from_bits(bits: u32) -> Self {
+        if bits & 0xFFFF_0000 != OURS {
+            return Self::NONE;
+        }
+        Self {
+            holding: match bits & 0b11 {
+                1 => Holding::Trying,
+                2 => Holding::Impossible,
+                _ => Holding::Unknown,
+            },
+            looks: (bits as u16) >> 2,
+        }
+    }
+
+    pub const fn to_bits(self) -> u32 {
+        OURS | (self.looks as u32) << 2 | self.holding as u32
+    }
+
+    pub const fn looked(self) -> Self {
+        let looks = if self.looks < MOST_LOOKS {
+            self.looks + 1
+        } else {
+            MOST_LOOKS
+        };
+        Self { looks, ..self }
+    }
+
+    /// Returns after how many seconds to look for USB, because nothing that comes with it is on a pin
+    /// that wakes the ESP32.
+    ///
+    /// Often in the first ten minutes, when somebody who saw the sign gets a cable, then for three
+    /// hours less often. One look takes about 4 uAh (calculated), so all of these take 2 mAh, and
+    /// from then on it is 1.1 mAh a day, a quarter of what the sleep itself takes.
+    pub const fn pause_s(self) -> u32 {
+        match self.looks {
+            0..60 => 10,
+            60..420 => 30,
+            _ => 300,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,6 +220,44 @@ mod tests {
             millivolts: 2500,
         };
         assert!(may_start(on_usb, true));
+    }
+
+    #[test]
+    fn a_nap_fits_in_a_register_that_can_have_anything_in_it() {
+        for holding in [Holding::Unknown, Holding::Trying, Holding::Impossible] {
+            for looks in 0..=MOST_LOOKS {
+                let nap = Nap { holding, looks };
+                assert_eq!(Nap::from_bits(nap.to_bits()), nap);
+                assert!(nap.looked().looks == looks + 1 || looks == MOST_LOOKS);
+            }
+        }
+        for bits in [0, u32::MAX, 0x5EE8_0001, 0x1234_5678] {
+            assert_eq!(Nap::from_bits(bits), Nap::NONE);
+        }
+    }
+
+    #[test]
+    fn it_looks_often_at_first_and_seldom_in_the_long_run() {
+        const DAY_S: u32 = 86_400;
+        let looks_until = |end_s: u32| {
+            let (mut nap, mut now_s) = (Nap::NONE, 0);
+            while now_s < end_s {
+                now_s += nap.pause_s();
+                nap = nap.looked();
+            }
+            (u32::from(nap.looks), nap)
+        };
+        assert_eq!(looks_until(600).0, 60);
+        assert_eq!(looks_until(600 + 3 * 3600).0, 420);
+        let (first_day, nap) = looks_until(DAY_S);
+        assert!(first_day < 700, "{first_day}");
+        let worst_uah = 12;
+        assert!(DAY_S / nap.pause_s() * worst_uah < 5000);
+        let forever = Nap {
+            looks: MOST_LOOKS,
+            ..nap
+        };
+        assert_eq!(forever.looked().pause_s(), 300);
     }
 
     #[test]

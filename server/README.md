@@ -169,7 +169,7 @@ A screen with firmware from 27 December 2026 or later goes on alone. An older on
 - It shows no clock when it is not sure of the time: after the battery and USB were both away, until the server is back.
 - When the server is back, the screen says what is on its glass, and gets only what differs. There is a flash only after a start without a page.
 
-Below 20% of the battery every page says so at the top, except one that listens to `aplat.status` and shows it itself. At 3.3 V the screen writes "Battery empty", takes the voltage off the panel and sleeps, until a button is pressed or, looking every five minutes, there is USB power.
+Below 20% of the battery every page gets the sign of it at the top right, except one that listens to `aplat.status` and shows it itself. At 3.3 V the screen draws an empty battery there, takes the voltage off the panel and sleeps, until a button is pressed or there is USB power. It looks for that every 10 seconds for ten minutes, every 30 seconds for three hours, and then every five minutes.
 
 `src/alone/` packs the pages, `../protocol/src/alone/` decides what the screen does with them.
 

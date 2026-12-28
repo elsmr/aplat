@@ -117,6 +117,11 @@ enum News {
 #[esp_hal::main]
 async fn main(spawner: Spawner) -> ! {
     let mut peripherals = esp_hal::init(Config::default().with_cpu_clock(CpuClock::max()));
+    board::sleep_on_without_usb(&mut bus(
+        peripherals.I2C0.reborrow(),
+        peripherals.GPIO19.reborrow(),
+        peripherals.GPIO20.reborrow(),
+    ));
     let trial = Trial::start(peripherals.FLASH.reborrow());
     let settings = Settings::parse(read_settings(peripherals.FLASH.reborrow()));
     let charger = settings
