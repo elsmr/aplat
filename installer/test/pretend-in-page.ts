@@ -1,4 +1,4 @@
-/** The port of `pretend.ts` in a page, for `npm run dev` and an address with `?pretend`. The dev server runs the emulator. */
+/** The port of `pretend.ts` in a page, for `bun run dev` and an address with `?pretend`. The dev server runs the emulator. */
 type Answer = { id: number, bytes?: number[], error?: string }
 
 export const pretendPort = (): SerialPort => {
