@@ -46,7 +46,11 @@ const icon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`
 const key = (sign) => `<button data-key="${escape(sign)}">${escape(sign)}</button>`
 const rub = '<button data-does="rub" data-hold="clear" class="big">' + icon('rub') + '</button>'
 
-const pad = (beside, go) => `<div class="pad">${[...'123'].map(key).join('')}${rub}${[...'456'].map(key).join('')}${button('go', escape(go), 'go')}${[...'789'].map(key).join('')}<span></span>${key('0')}${beside ? key(beside) : ''}</div>`
+const none = '<span></span>'
+/** The last two at the right are where the letters have them too. */
+const pad = (beside, go) => `<div class="pad">${[
+  ...[...'123'].map(key), none, ...[...'456'].map(key), none, ...[...'789'].map(key), rub, none, key('0'), beside ? key(beside) : none, button('go', escape(go), 'go'),
+].join('')}</div>`
 
 const letters = ({ words, layout, isUpper, signs, more, go }) => {
   const letter = (sign) => {

@@ -13,7 +13,7 @@ const SIDES = {
 
 let scrolling = null
 let isHeld = false
-/** Where everything with a name in `data-scroll` stands. */
+/** Where everything with a name in `data-scroll` stands that is not at its start. */
 const places = new Map()
 
 const deepest = (x, y, root = document) => {
@@ -37,7 +37,15 @@ const scrollerAt = (element, side) => {
 
 const nameOf = (element) => element.dataset?.scroll
 const named = (name) => document.querySelector(`[data-scroll="${CSS.escape(name)}"]`)
-const remember = (element) => { if (nameOf(element)) places.set(nameOf(element), { element, left: element.scrollLeft, top: element.scrollTop }) }
+/** Only while something is not at its start. Being watched makes Chromium draw every text anew that a page sets, also to what it was, and then such a page never comes to rest. */
+const watch = () => (places.size ? redrawn.observe(document, { childList: true, subtree: true }) : redrawn.disconnect())
+const remember = (element) => {
+  const { scrollLeft: left, scrollTop: top } = element
+  if (!nameOf(element)) return
+  if (left || top) places.set(nameOf(element), { element, left, top })
+  else places.delete(nameOf(element))
+  watch()
+}
 const move = (to) => {
   const { element, name, side: { place } } = scrolling
   const now = element.isConnected || !name ? element : named(name)
@@ -72,7 +80,7 @@ addEventListener('hold', () => { isHeld = true }, true)
 
 addEventListener('scroll', ({ target }) => { if (target !== document) remember(target) }, true)
 /** A page that draws itself anew has new elements, which begin at the start. This comes before anyone sees them. */
-new MutationObserver(() => {
+const redrawn = new MutationObserver(() => {
   const here = [...document.querySelectorAll('[data-scroll]')]
   for (const name of places.keys()) if (!here.some((element) => nameOf(element) === name)) places.delete(name)
   for (const element of here) {
@@ -81,4 +89,5 @@ new MutationObserver(() => {
     Object.assign(element, { scrollLeft: was.left, scrollTop: was.top })
     remember(element)
   }
-}).observe(document, { childList: true, subtree: true })
+  watch()
+})

@@ -20,7 +20,7 @@ svg { width: 1.16em; height: 1.16em; fill: none; stroke: currentColor; stroke-wi
 .words button + button { border-left: var(--line) solid; border-radius: 0 }
 
 .pad { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: var(--row); font-size: 1.16em; padding-top: calc(1.5 * var(--mm)) }
-.pad .go { grid-row: 2 / 5; grid-column: 4; margin: calc(1.3 * var(--mm)) 0 }
+.pad .go { margin: calc(1.3 * var(--mm)) 0; font-size: .64em }
 
 .more { --side: calc(15.7 * var(--mm)); position: absolute; bottom: calc(var(--below) + var(--mm)); left: clamp(var(--mm), calc(var(--at) - var(--side) * var(--count) / 2), calc(100vw - var(--side) * var(--count) - var(--mm))); display: flex; background: #000; color: #fff; border-radius: calc(4 * var(--mm)); outline: calc(.9 * var(--mm)) solid #fff }
 .more button { width: var(--side); height: calc(1.1 * var(--row)) }

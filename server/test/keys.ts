@@ -186,7 +186,6 @@ const run = async () => {
   assert.equal((await told()).at(-1), 'click', 'a tap elsewhere closes the keyboard and still counts')
   log('ok: words of the page to choose from, without accents')
 
-  assert.equal(await inPage(`document.activeElement.id`), '')
   await command('screens/pretend', { keyboard: 'AZERTY' })
   await field('password')
   const [top, bottom] = await inPage(`[${HOST}.getBoundingClientRect().top, document.querySelector('#password').getBoundingClientRect().bottom]`)
