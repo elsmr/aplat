@@ -10,6 +10,6 @@
   .range { margin: 0 14px } .range path { stroke: currentColor; stroke-width: 4 } .range rect { fill: currentColor }
 
   /* From edge to edge, so that one sees that it goes on. */
-  .hours { width: 1872px; height: 360px; padding: 0 var(--edge); overflow: auto hidden; scroll-snap-type: none } .hours svg { overflow: visible; position: relative } .night { top: 40px; height: 240px; right: auto; bottom: auto }
+  .hours { width: 1872px; height: 360px; padding: 0 var(--edge); overflow: auto hidden; scroll-snap-type: none } .hours svg { overflow: visible; position: relative } .night { top: 20px; height: 260px; right: auto; bottom: auto }
   text { font: var(--small); text-anchor: middle } .day { font: var(--small-bold) } .hours path { stroke: #000; stroke-width: 4 } .hours .column { fill: #000; stroke: none } .hours .curve { fill: none; stroke-width: 7; stroke-linecap: round } .most { font: var(--small-bold) } .degrees { font: var(--text-bold) }
 }

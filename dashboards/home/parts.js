@@ -39,9 +39,9 @@ export const batteryMark = ({ percent, isLow, isCharging }, height) => {
 const fan = (radius, top) => { const [x, y] = [radius * 0.7282, radius * 0.6853]; return [['M', 12, 21.3 - top], ['L', 12 - x, 21.3 - y - top], ['A', radius, radius, '0', '0', '1', 12 + x, 21.3 - y - top], ['Z']] }
 /** The connection as a fan: full when it is good, half when it is weak, with a cross when something does not answer. */
 export const connectionMark = (state, size) => {
-  const [height, whole] = [Math.round(size * 0.7125), fan(16, 4.4)]
-  return html`<span class="connection" style="width:${size}px;height:${height}px" role="img" aria-label="Connection">${state !== 'good' && rest(scaled(whole, size / 24))}<svg width="${size}" height="${height}" viewBox="0 0 24 17.1">
-    ${state === 'off' ? html`<path d="m9.700 4.400 4.600 4.600m0-4.600-4.600 4.600" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>` : html`<path d="${scaled(state === 'good' ? whole : fan(8.8, 4.4), 1)}"/>`}</svg></span>`
+  const [height, whole] = [Math.round(size * 0.671), fan(16, 5.3)]
+  return html`<span class="connection" style="width:${size}px;height:${height}px" role="img" aria-label="Connection">${state !== 'good' && rest(scaled(whole, size / 24))}<svg width="${size}" height="${height}" viewBox="0 0 24 16.1">
+    ${state === 'off' ? html`<path d="m9.700 3.500 4.600 4.600m0-4.600-4.600 4.600" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>` : html`<path d="${scaled(state === 'good' ? whole : fan(8.8, 5.3), 1)}"/>`}</svg></span>`
 }
 
 export const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
