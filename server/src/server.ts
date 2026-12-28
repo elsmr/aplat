@@ -847,7 +847,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   /** With an error that the page of the screen has too, a page is still worth keeping. */
   const isInTrouble = ({ id, dashboard }: Screen) => !!dashboard && !!all.find((one) => one.id === id)?.state().troubles[dashboard]
   /** What a screen would show, where nothing that the page does has an effect. Messages and the battery would soon be wrong there. */
-  const drawer = openDrawer((screen, address, changed, broke) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
+  const drawer = openDrawer((screen, address, changed, broke) => openPage({ ...screen, keyboard: undefined, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
     const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
