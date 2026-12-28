@@ -1,7 +1,7 @@
 import { devices, known as emulated } from '../../../devices/devices.ts'
-import type { Device, Model, Part, Setting } from '../../../devices/devices.ts'
+import type { Chosen, Device, Model, Part, Setting } from '../../../devices/devices.ts'
 
-export type { Size } from '../../../devices/devices.ts'
+export type { Chosen, Size } from '../../../devices/devices.ts'
 /** A device as a page sees it: turned like its screen, and with `touch` 'none' where that is switched off. */
 export type Panel = Device & { touch: 'many' | 'one' | 'none' }
 
@@ -19,10 +19,8 @@ export const known = allOf(emulated)
 
 export const pixels = ({ dpi }: Panel, millimetres: number) => Math.round(millimetres * dpi / 25.4)
 
-/** What a person set for the parts of a screen, by the names in its settings. */
-export type Chosen = { touch: boolean, keyboard: string, click: number, tooWarm: number | null, deepClean: boolean }
 const settingsIn = (parts: readonly Part[]) => parts.flatMap(({ name, settings = [] }) => settings.map((setting) => ({ ...setting, part: name })))
-const ALL = new Map(settingsIn(Object.values<Device>(devices).flatMap(({ parts }) => parts)).map((one) => [one.name, one]))
+const ALL: ReadonlyMap<string, Setting & { part: string }> = new Map(settingsIn(Object.values<Device>(devices).flatMap(({ parts }) => parts)).map((one) => [one.name, one]))
 export const isSetting = (name: string) => ALL.has(name)
 
 /** Null when this value is right, else what it has to be. */

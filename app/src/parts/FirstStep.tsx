@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Section, Status } from 'aplat-design'
 import { ask, useChange, useNear } from '../api.ts'
-import { pathOf, triedOf } from '../hardware.ts'
+import { deviceOf } from '../hardware.ts'
 import type { Screen } from '../words.ts'
 
 const Steps = ({ children }: { children: readonly React.ReactNode[] }) => (
@@ -101,11 +101,10 @@ function ByAddress({ screen: { id }, isBrowser }: { screen: Screen, isBrowser: b
 
 /** What someone has to do before a new screen shows anything. */
 export function FirstStep({ screen }: { screen: Screen }) {
-  const path = pathOf(screen)
+  const { joins } = deviceOf(screen)
   return (
     <Section title={`Connect ${screen.name}`}>
-      {path === 'cable' ? <ByCable screen={screen} /> : path === 'trmnl' ? <Trmnl screen={screen} /> : <ByAddress screen={screen} isBrowser={path === 'browser'} />}
-      {triedOf(path) && <p className="max-w-[62ch] text-muted-foreground">{triedOf(path)}</p>}
+      {joins === 'cable' ? <ByCable screen={screen} /> : joins === 'trmnl' ? <Trmnl screen={screen} /> : <ByAddress screen={screen} isBrowser={joins === 'browser'} />}
       <Status>{`Waiting for ${screen.name}`}</Status>
     </Section>
   )

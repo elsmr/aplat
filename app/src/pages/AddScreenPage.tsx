@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { columns, Field, FieldRow, Form, Orientation, PageTitle, Screen, Segmented, Stage } from 'aplat-design'
 import { cn } from 'cn'
 import { useChange, useDrawing, useNear, useScreens } from '../api.ts'
-import { hardware, shapeOf, triedOf } from '../hardware.ts'
+import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 
 const OTHER = 'Another one'
 const list = 'w-[calc(100%+1.75rem)] max-w-none -mx-3.5 flex-col bg-transparent ring-0 [&>label]:justify-between [&>label]:text-foreground [&>label]:hover:bg-subtle [&>label]:has-checked:bg-surface [&>label]:has-checked:text-foreground [&>label]:has-focus-visible:outline-ring! [&_span]:text-base [&_span]:text-muted-foreground'
-const optionsOf = (all: readonly Hardware[]) => all.map(({ name, inches, path }) => ({ value: name, label: name, hint: `${inches} inch${path === 'cable' ? ', touch' : ''}` }))
-const NEAR = 'trmnl'
+const optionsOf = (all: readonly Hardware[]) => all.map((one) => ({ value: one.name, label: one.name, hint: hintOf(one) }))
+const NEAR = 'near'
+const FEW = 4
 
 const input = 'h-(--control-h) rounded-lg border bg-surface px-3 text-base outline-ring placeholder:text-muted-foreground placeholder:opacity-100'
 const ROOMS = ['Kitchen', 'Hallway', 'Living room', 'Bedroom', 'Office']
@@ -29,20 +30,19 @@ export function AddScreenPage() {
   const [size, setSize] = useState<Partial<Filled>>(usual)
   const [isTurned, turn] = useState(false)
   const words = search.trim().toLowerCase()
-  const found = hardware.filter(({ name, isPopular }) => (words ? name.toLowerCase().includes(words) : isPopular))
-  const trmnl = hardware.find(({ model }) => model === 'trmnl')!
-  const own: Hardware = { name: 'Your screen', pixels: [Math.max(200, size.across || 0), Math.max(200, size.down || 0)], inches: Math.max(2, size.inches || 0), shades: Number(size.shades ?? 16) as Hardware['shades'], model: 'other', path: 'browser' }
+  const found = words ? hardware.filter(({ name }) => name.toLowerCase().includes(words)) : hardware.slice(0, FEW)
+  const trmnl = hardware.find(({ joins }) => joins === 'trmnl')!
+  const [width, height, inches] = [Math.max(200, size.across || 0), Math.max(200, size.down || 0), Math.max(2, size.inches || 0)]
+  const own = anyScreen({ width, height, dpi: Math.round(Math.hypot(width, height) / inches), shades: Number(size.shades ?? 16) as Hardware['shades'] })
   const model = chosen === NEAR ? trmnl : hardware.find(({ name }) => name === chosen) ?? own
   const shape = shapeOf(model, isTurned)
   const picture = useDrawing(`_example.${shape.touch ? 'month' : 'time'}`, shape)
-  const [across, down] = model.pixels
   const way = shape.width > shape.height ? 'landscape' : 'portrait'
   const pick = (name: string) => { choose(name); turn(false) }
 
   const add = async () => {
-    const [width, height] = model.pixels
     const { id } = await change<{ id: string }>('screens', {
-      name: name.trim() || room, model: model.model, ...(isTurned && { turn: 90 }), ...(model.model === 'other' && { size: { width, height, inches: model.inches, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }),
+      name: name.trim() || room, model: model.model, ...(isTurned && { turn: 90 }), ...(model.model === 'other' && { size: { width, height, inches, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }),
     })
     go(`/screens/${id}`, true)
   }
@@ -59,9 +59,9 @@ export function AddScreenPage() {
             className={cn(input, 'w-full shrink-0')}
           />
           <div className="-mx-3.5 min-h-0 overflow-x-hidden overflow-y-auto px-3.5 md:flex-1">
-            {!words && strangers.length > 0 && <><h2 className="mb-1 text-base font-medium">On your network</h2><Segmented label="On your network" options={[{ value: NEAR, label: 'TRMNL', hint: '7.5 inch' }]} value={chosen} onChange={pick} className={list} /></>}
+            {!words && strangers.length > 0 && <><h2 className="mb-1 text-base font-medium">On your network</h2><Segmented label="On your network" options={[{ value: NEAR, label: 'TRMNL', hint: hintOf(trmnl) }]} value={chosen} onChange={pick} className={list} /></>}
             {!words && strangers.length > 0 && <h2 className="mt-5 mb-1 text-base font-medium">Popular</h2>}
-            <Segmented label="Screens" options={[...optionsOf(found), { value: OTHER, label: words && !found.length ? 'Not in the list? Add its size' : OTHER, hint: 'Any size' }]} value={chosen} onChange={pick} className={list} />
+            <Segmented label="Screens" options={[...optionsOf(found), { value: OTHER, label: words && !found.length ? 'Not in the list? Add its size' : OTHER, hint: 'any size, untested' }]} value={chosen} onChange={pick} className={list} />
             {chosen === OTHER && (
               <div className="mt-3 flex flex-col gap-3.5 pb-1">
                 <FieldRow className="grid-flow-col auto-cols-fr gap-x-3"><Field name="across" label="Pixels wide" type="number" min={200} max={4000} /><Field name="down" label="Pixels high" type="number" min={200} max={4000} /><Field name="inches" label="Inches" type="number" min={2} max={60} step={0.1} /></FieldRow>
@@ -70,13 +70,13 @@ export function AddScreenPage() {
             )}
           </div>
         </div>
-        <div className="@container md:col-span-2"><Screen screen={{ ...model, pixels: isTurned ? [down, across] : [across, down] }} picture={picture} moves="new" within={['100cqw', 'calc(var(--high) - 3rem)']} className="max-md:mx-auto" /></div>
+        <div className="@container md:col-span-2"><Screen screen={drawn(model, model.name, isTurned ? { ...model, width: model.height, height: model.width } : model)} picture={picture} moves="new" within={['100cqw', 'calc(var(--high) - 3rem)']} className="max-md:mx-auto" /></div>
         <div className="flex flex-col gap-3 self-start">
           <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">Name<input value={name} onChange={(event) => setName(event.target.value)} placeholder={room} maxLength={60} autoComplete="off" className={cn(input, 'w-52 text-foreground')} /></label>
-            <Orientation value={way} onChange={(next) => turn(next === (across > down ? 'portrait' : 'landscape'))} />
+            <Orientation value={way} onChange={(next) => turn(next === (model.width > model.height ? 'portrait' : 'landscape'))} />
           </div>
-          <p className="max-w-[52ch] text-pretty text-muted-foreground">{shape.touch ? 'You can press things on it.' : 'To look at: Aplat does not hear a touch on it.'} {triedOf(model.path)}</p>
+          <p className="max-w-[52ch] text-pretty text-muted-foreground">{shape.touch ? 'You can press things on it.' : 'To look at: Aplat does not hear a touch on it.'}{!model.isTried && ' Untested.'}</p>
         </div>
       </Form>
     </Stage>

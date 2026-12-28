@@ -1,18 +1,19 @@
+import type { Chosen } from '../../devices/devices.ts'
+
 export type Shape = { width: number, height: number, dpi: number, shades: number, touch: boolean, isLive: boolean }
 export type Turns = { every: number } | { from: Record<string, string> }
 export type Update = { version: string, step: 'sending' | 'starting' | 'trial' | 'done' | 'failed', percent: number, problem: string | null }
-export type Screen = {
+export type Screen = Chosen & {
   id: string, name: string, model: string, panel: Shape, turn: 0 | 90 | 180 | 270
   dashboard: string | null, dashboards: string[], turns: Turns | null, hasUrl: boolean
   /** The older version of its dashboard that it still shows, null for the newest. */
   olderVersion: string | null
   /** What is wrong with its dashboards, by their id. It shows a version before that works. */
   troubles?: Record<string, string>
-  keyboard: 'QWERTY' | 'AZERTY'
-  /** Which sound a tap makes, 0 for none. */
-  click: number
   isOnline: boolean, lastSeen: string | null, firmware: string | null, update: Update | null
   battery: { power: 'battery' | 'charging' | 'full' | 'usb' | 'none', percent: number | null } | null
+  /** What its thermometer says, `isRoom` when that is corrected for the warmth of the device. */
+  air: { celsius: number, humidity: number, isRoom: boolean } | null
 }
 export type Uses = Record<string, string[]>
 export type Need = { name: string, kind: string, can: string[], problem: string | null }

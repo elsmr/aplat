@@ -11,18 +11,18 @@ import { ToneIcon } from './Status.tsx'
 
 type Without<K extends string> = { [P in K]?: never }
 type Props = { name: string; label: string; hint?: string; className?: string } & (
-  | ({ type?: 'text' | 'password'; maxLength?: number } & Without<'options' | 'min' | 'max' | 'step'>)
-  | ({ type: 'number'; min?: number; max?: number; /** Adds buttons that change the number by this much. */ step?: number } & Without<'options' | 'maxLength'>)
-  | ({ /** A select with more than 10 options can be searched. */ type: 'select' | 'segmented'; options: readonly Option[] } & Without<'min' | 'max' | 'maxLength' | 'step'>)
-  | ({ type: 'switch' } & Without<'options' | 'min' | 'max' | 'maxLength' | 'step'>)
+  | ({ type?: 'text' | 'password'; maxLength?: number } & Without<'optional' | 'options' | 'min' | 'max' | 'step'>)
+  | ({ type: 'number'; min?: number; max?: number; /** Adds buttons that change the number by this much. */ step?: number; /** It may stay empty. */ optional?: boolean } & Without<'options' | 'maxLength'>)
+  | ({ /** A select with more than 10 options can be searched. */ type: 'select' | 'segmented'; options: readonly Option[] } & Without<'optional' | 'min' | 'max' | 'maxLength' | 'step'>)
+  | ({ type: 'switch' } & Without<'optional' | 'options' | 'min' | 'max' | 'maxLength' | 'step'>)
 )
 
 /** The message for a value that cannot be saved, or undefined. */
-const problem = ({ type = 'text', label, min, max, maxLength = 200 }: Props, value: Value | undefined): string | undefined => {
+const problem = ({ type = 'text', label, min, max, maxLength = 200, optional }: Props, value: Value | undefined): string | undefined => {
   const text = String(value ?? '').trim()
   // A switch has two valid positions.
   if (type === 'switch') return undefined
-  if (!text) return `${label} is required.`
+  if (!text) return optional ? undefined : `${label} is required.`
   if (type === 'number' && !Number.isFinite(Number(text))) return 'Enter a number.'
   if (min !== undefined && Number(text) < min) return `Enter ${min} or more.`
   if (max !== undefined && Number(text) > max) return `Enter ${max} or less.`
@@ -51,7 +51,7 @@ export function Field(props: Props) {
   const set = (next: Value | null) => form.set(name, next ?? '')
   // Not before someone had a chance to fill it in.
   const wrong = form.isTried || (isLeft && text) ? problem(props, value) : undefined
-  const said = { 'aria-invalid': !!wrong, 'aria-required': type !== 'switch', 'aria-describedby': [hint && `${id}-hint`, wrong && `${id}-error`].filter(Boolean).join(' ') || undefined }
+  const said = { 'aria-invalid': !!wrong, 'aria-required': type !== 'switch' && !props.optional, 'aria-describedby': [hint && `${id}-hint`, wrong && `${id}-error`].filter(Boolean).join(' ') || undefined }
   const shared = { ...said, id, onBlur: () => setLeft(true) }
   const small = 'text-xs text-muted-foreground'
   const below = (

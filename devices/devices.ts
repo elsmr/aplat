@@ -31,8 +31,10 @@ export type Change = {
   traces: { changed: Trace, same: Trace }
 }
 
+/** What a person set for the parts of a screen, by the names in its settings. */
+export type Chosen = { touch: boolean, keyboard: string, click: number, tooWarm: number | null, deepClean: boolean }
 /** What a person can set. `name` is that in the settings of the screen, `usual` counts until someone sets it, and null is "nobody knows yet". */
-export type Setting = { name: string, label: string, hint?: string } & (
+export type Setting = { name: keyof Chosen, label: string, hint?: string } & (
   | { type: 'switch', usual: boolean }
   | { type: 'choice', options: readonly (string | number)[], usual: string | number }
   | { type: 'number', min: number, max: number, step: number, usual: number | null }
@@ -107,13 +109,14 @@ const toWhite = [[0, 0], [15, 0.14], [30, 0.37], [45, 0.58], [60, 0.72], [75, 0.
 const settings = {
   touch: { name: 'touch', label: 'You can press things on it', type: 'switch', usual: true },
   keyboard: { name: 'keyboard', label: 'Keyboard', type: 'choice', options: ['QWERTY', 'AZERTY'], usual: 'QWERTY' },
-  click: { name: 'click', label: 'Tap sound, 0 is none', hint: 'Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery.', type: 'choice', options: [0, 1, 2, 3, 4, 5, 6], usual: 0 },
+  click: { name: 'click', label: 'Tap sound', hint: 'Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery.', type: 'choice', options: [0, 1, 2, 3, 4, 5, 6], usual: 0 },
   tooWarm: { name: 'tooWarm', label: 'So many °C too warm', hint: 'The device warms its own sensor. Compare it with another thermometer.', type: 'number', min: -10, max: 10, step: 0.5, usual: null },
   deepClean: { name: 'deepClean', label: 'Clean it at night', hint: 'The whole page flashes once, against traces.', type: 'switch', usual: true },
 } as const satisfies Record<string, Setting>
 
+const display = { kind: 'display', name: 'Display' } as const
 /** For one that fetches a picture. */
-const fetches = { columns: { step: 8, from: 'left' }, rows: { step: 8 }, listens: 'sometimes', parts: [{ kind: 'display', name: 'Display' }], isTried: false } as const
+const fetches = { columns: { step: 8, from: 'left' }, rows: { step: 8 }, listens: 'sometimes', parts: [display], isTried: false } as const
 
 const emulated = {
   /**
@@ -140,7 +143,7 @@ const emulated = {
     name: 'reTerminal E1003', isTried: true, joins: 'cable', housing: 'light',
     width: 1872, height: 1404, dpi: 227, shades: 2, columns: { step: 32, from: 'right' }, rows: { step: 16 }, listens: 'always',
     parts: [
-      { kind: 'display', name: 'Display', settings: [settings.deepClean] },
+      { ...display, settings: [settings.deepClean] },
       { kind: 'touch', name: 'Touch', fingers: 'many', settings: [settings.touch, settings.keyboard] },
       { kind: 'button', id: 'left', name: 'Left button' }, { kind: 'button', id: 'right', name: 'Right button' }, { kind: 'button', id: 'green', name: 'Green button' },
       { kind: 'buzzer', name: 'Buzzer', settings: [settings.click] },
@@ -165,7 +168,7 @@ const emulated = {
     frame: { width: 224, height: 187, left: 7.2, top: 8, radius: 3, colour: [0.8, 0.8, 0.8] },
   },
   /**
-   * The first TRMNL, 7.5 inch. Its only button wakes it, no page hears of that.
+   * The first TRMNL, 7.5 inch. Its only button wakes it, no page hears of that. It tells its battery when it asks for a picture.
    * - Pixels, dpi, `paper`: sheet, GDEY075T7, gives back 35 %, https://www.laskakit.cz/user/related_files/gdey075t7.pdf. That
    *   the TRMNL has this panel is a guess. The tint is that of the E1003.
    * - `ink` (contrast 10), `frame` (size): sheet, https://trmnl.com/products/og/spec-sheet. Where the glass is in it is a guess.
@@ -176,6 +179,7 @@ const emulated = {
    */
   trmnl: {
     ...fetches, name: 'TRMNL', joins: 'trmnl', housing: 'dark', width: 800, height: 480, dpi: 124, shades: 2,
+    parts: [display, { kind: 'battery', name: 'Battery' }],
     glass: {
       paper: [0.35, 0.35, 0.326], ink: [0.035, 0.035, 0.035], toBlack, toWhite,
       changes: {
@@ -220,7 +224,7 @@ export const known: Readonly<Record<keyof typeof emulated, Emulated>> = emulated
 
 const reader = { ...fetches, joins: 'browser', housing: 'dark', hasChin: true, dpi: 300, shades: 16 } as const
 const board = { ...fetches, joins: 'address', housing: 'light' } as const
-/** All that Aplat knows. The numbers of those below are from their makers, without a link, and nobody checked them on a device. */
+/** All that Aplat knows, the most common first. The numbers of those below are from their makers, without a link, and nobody checked them on a device. */
 export const devices = {
   ...emulated,
   'kobo-clara': { ...reader, name: 'Kobo Clara', width: 1072, height: 1448 },

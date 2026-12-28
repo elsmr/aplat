@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, Page, Screen, Section, State } from 'aplat-design'
 import { useParams } from 'wouter'
 import { ask, useChange, useDashboards } from '../api.ts'
-import { hardware } from '../hardware.ts'
+import { drawn, hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 
 type Asked = { id: string, name: string, about: string, words: string[], mark: string, isNew: boolean, isPart: boolean, seen: { screen: string, picture: string }[] }
@@ -32,14 +32,14 @@ function Asks({ asked: { id, words, mark, isNew, isPart, seen, name } }: { asked
   const taken = useDashboards().data?.map((one) => one.id) ?? []
   const start = idFrom(name)
   const free = [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))
-  const drawn = hardware.find(({ model }) => model === seen[0]?.screen)
+  const device = hardware.find(({ model }) => model === seen[0]?.screen)
   const agree = async () => {
     const { dashboard } = await change<{ dashboard: string }>(`shared/${id}`, { ...(isNew && !isPart && { name: free }), mark })
     go(`/dashboards/${dashboard}`, true)
   }
   return (
     <>
-      {drawn && <div className="@container"><Screen screen={drawn} picture={`data:image/png;base64,${seen[0].picture}`} alt="" within={['100cqw', '50svh']} /><p className="mt-2 text-muted-foreground">With made-up data</p></div>}
+      {device && <div className="@container"><Screen screen={drawn(device, device.name, device)} picture={`data:image/png;base64,${seen[0].picture}`} alt="" within={['100cqw', '50svh']} /><p className="mt-2 text-muted-foreground">With made-up data</p></div>}
       <Section title={isNew ? 'If you say yes' : 'It asks for more than before'}>
         <ul className="ml-5 max-w-[62ch] list-disc space-y-1.5">{words.map((one) => <li key={one}>{one}</li>)}</ul>
         <p className="text-muted-foreground">If it ever wants more than this, you are asked again.</p>
