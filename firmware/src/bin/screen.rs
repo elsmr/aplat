@@ -80,7 +80,7 @@ const BATTERY_EVERY: Duration = Duration::from_secs(60);
 const TEMPERATURE_EVERY: Duration = Duration::from_secs(60);
 
 /// To be found with `bin/mic.rs`.
-const SPEED: Speed = Speed::Fast;
+const SPEED: Speed = Speed::Slow;
 
 /// Moving ink takes so much current that the voltage of the battery drops.
 static IS_CHANGING: AtomicBool = AtomicBool::new(true);
@@ -459,7 +459,8 @@ async fn play(buzzer: Buzzer) {
 #[embassy_executor::task]
 async fn listen(microphone: Microphone) {
     static ROOM: ConstStaticCell<[u8; MOST_PIECE]> = ConstStaticCell::new([0; MOST_PIECE]);
-    let give = || EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Sound).is_ok();
+    let give =
+        |size| EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Sound(size)).is_ok();
     MICROPHONE.run(microphone, SPEED, ROOM.take(), give).await
 }
 

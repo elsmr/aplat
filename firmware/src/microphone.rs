@@ -1,13 +1,13 @@
 //! The microphone. It has power only while someone listens, and the light is on for exactly as long.
 
-use core::{cell::RefCell, hint::black_box};
+use core::{cell::RefCell, hint::black_box, mem::take};
 
 use embassy_sync::{
     blocking_mutex::{Mutex, raw::CriticalSectionRawMutex},
     pipe::Pipe,
     signal::Signal,
 };
-use embassy_time::{Duration, Instant, with_timeout};
+use embassy_time::{Duration, Instant, Timer, with_timeout};
 use esp_hal::{
     dma::{AhbGdmaChannel, DmaRxStreamBuf},
     dma_rx_stream_buffer,
@@ -30,8 +30,10 @@ const ROOM_BYTES: usize = 2 * 2 * SAMPLES;
 const PART_BYTES: usize = 2 * SAMPLES / 4;
 /// Longer than any part of the sound takes.
 const PATIENCE: Duration = Duration::from_millis(500);
-/// Pieces that wait for the network. What comes when there is no room is lost.
-const WAITING: usize = 2;
+/// Pieces that wait for the network, 0.4 seconds. What comes when there is no room is lost.
+const WAITING: usize = 4;
+/// To look again for room to say that a listening is over.
+const TRY_AGAIN: Duration = Duration::from_millis(50);
 
 /// The clock that the microphone gets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +44,7 @@ pub enum Speed {
     Fast,
 }
 
-/// The microphone did not send anything, or the program came too late for it.
+/// The microphone did not send anything.
 #[derive(Clone, Copy, Debug)]
 pub struct NoSound;
 
@@ -102,7 +104,8 @@ impl Microphone {
         }
     }
 
-    /// Records until `take` does not want any more.
+    /// Records until `take` does not want any more. When the program is too late for a while, for
+    /// example because it writes to the flash, that part is missing and it goes on.
     pub async fn record(
         &mut self,
         speed: Speed,
@@ -132,7 +135,8 @@ impl Microphone {
             }
         };
         let mut bytes = [0; 64];
-        let end = 'sound: loop {
+        let (mut gaps, mut is_new) = (0, true);
+        let (end, receiver, buffer) = 'sound: loop {
             let mut filled = 0;
             while filled < SAMPLES {
                 let most = bytes.len().min(2 * (SAMPLES - filled));
@@ -145,18 +149,34 @@ impl Microphone {
                 }
                 filled += count / 2;
                 if count > 0 {
+                    is_new = false;
                     continue;
                 }
                 let more = recording.wait_for_available_async();
-                if !matches!(with_timeout(PATIENCE, more).await, Ok(Ok(()))) {
-                    break 'sound Err(NoSound);
+                let is_full = match with_timeout(PATIENCE, more).await {
+                    Ok(Ok(())) => continue,
+                    Ok(Err(_)) => true,
+                    Err(_) => false,
+                };
+                let (receiver, buffer) = recording.stop();
+                if !is_full || is_new {
+                    break 'sound (Err(NoSound), receiver, buffer);
                 }
+                // The power stays on, else the microphone would thump again.
+                (gaps, is_new) = (gaps + 1, true);
+                recording = match receiver.read(buffer) {
+                    Ok(recording) => recording,
+                    Err((_, receiver, buffer)) => break 'sound (Err(NoSound), receiver, buffer),
+                };
             }
             if !take(self.samples) {
-                break Ok(());
+                let (receiver, buffer) = recording.stop();
+                break (Ok(()), receiver, buffer);
             }
         };
-        let (receiver, buffer) = recording.stop();
+        if gaps > 0 {
+            log::warn!("too late for the microphone {gaps} times");
+        }
         drop(on);
         drop(receiver);
         self.buffer = Some(buffer);
@@ -191,7 +211,7 @@ impl Listener {
         }
     }
 
-    /// Whole pieces of sound, each `MOST_PIECE` long, that only the server can read.
+    /// Whole pieces of sound that only the server can read.
     pub fn sealed(&self) -> &Pipe<CriticalSectionRawMutex, { WAITING * MOST_PIECE }> {
         &self.sealed
     }
@@ -219,61 +239,89 @@ impl Listener {
         self.has_news.signal(());
     }
 
-    /// Records whenever the server may hear something.
+    /// Records whenever the server may hear something, without the first tenth of a second: there the
+    /// microphone thumps when it gets power, louder than a voice. What is left of that later is quiet.
     ///
-    /// * `give` - tells that a piece is in `sealed`, and returns whether there was room for that
+    /// * `give` - tells that a piece of so many bytes is in `sealed`, and returns whether there was
+    ///   room for that
     pub async fn run(
         &self,
         mut microphone: Microphone,
         speed: Speed,
         room: &mut [u8; MOST_PIECE],
-        give: impl Fn() -> bool,
+        give: impl Fn(usize) -> bool,
     ) -> ! {
         loop {
             let Some(listening) = self.listening() else {
-                self.has_news.wait().await;
+                match self.over() {
+                    None => self.has_news.wait().await,
+                    Some(over) if self.seal(over, &[], room, &give) => {
+                        self.with_ear(Ear::has_told);
+                    }
+                    Some(_) => Timer::after(TRY_AGAIN).await,
+                }
                 continue;
             };
+            let mut is_thump = true;
             let end = microphone
                 .record(speed, |samples| {
                     if self.listening() != Some(listening) {
                         return false;
                     }
-                    self.seal(listening, samples, room, &give);
+                    if !take(&mut is_thump) {
+                        self.seal(listening, samples, room, &give);
+                    }
                     true
                 })
                 .await;
             log::info!("listened: {end:?}");
+            if end.is_err() {
+                self.with_ear(Ear::give_up);
+            }
         }
     }
 
     fn listening(&self) -> Option<u32> {
-        self.with(|state| state.ear.as_ref().and_then(|ear| ear.listening(now())))
+        self.with_ear(|ear| ear.listening(now())).flatten()
     }
 
+    fn over(&self) -> Option<u32> {
+        self.with_ear(|ear| ear.over(now())).flatten()
+    }
+
+    /// Returns whether the piece is on its way.
+    ///
     /// Takes the ear out for that, because it takes some milliseconds, and the radio cannot wait for
     /// a lock that long. No other task runs in between.
     fn seal(
         &self,
         listening: u32,
-        samples: &[i16; SAMPLES],
+        samples: &[i16],
         room: &mut [u8; MOST_PIECE],
-        give: impl Fn() -> bool,
-    ) {
+        give: impl Fn(usize) -> bool,
+    ) -> bool {
+        if self.sealed.free_capacity() < MOST_PIECE {
+            return false;
+        }
         let Some(mut ear) = self.with(|state| state.ear.take()) else {
-            return;
+            return false;
         };
         let piece = ear.seal(listening, samples, room);
         self.with(|state| state.ear = Some(ear));
-        let has_room = self.sealed.free_capacity() >= MOST_PIECE;
-        if let Some(mut rest) = piece.filter(|_| has_room && give()) {
-            while let Ok(count) = self.sealed.try_write(rest) {
-                rest = &rest[count..];
-                if rest.is_empty() {
-                    break;
-                }
+        let Some(mut rest) = piece.filter(|piece| give(piece.len())) else {
+            return false;
+        };
+        while !rest.is_empty() {
+            match self.sealed.try_write(rest) {
+                Ok(count) => rest = &rest[count..],
+                Err(_) => return false,
             }
         }
+        true
+    }
+
+    fn with_ear<R>(&self, act: impl FnOnce(&mut Ear) -> R) -> Option<R> {
+        self.with(|state| state.ear.as_mut().map(act))
     }
 
     fn with<R>(&self, act: impl FnOnce(&mut State) -> R) -> R {

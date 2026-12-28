@@ -28,8 +28,8 @@ use esp_hal::rng::Rng;
 use it8951::Area;
 use log::info;
 use protocol::{
-    Bytes, Ear, FromServer, Hand, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, MOST_PIECE, Settings,
-    ToServer, Touches, Trouble,
+    Bytes, Ear, FromServer, Hand, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer,
+    Touches, Trouble,
 };
 
 use crate::{
@@ -135,8 +135,8 @@ pub enum Event {
         connection: u32,
         area: Area,
     },
-    /// A piece of sound follows in `MICROPHONE`.
-    Sound,
+    /// A piece of sound with so many bytes follows in `MICROPHONE`.
+    Sound(usize),
 }
 
 /// Why there is no connection.
@@ -173,7 +173,8 @@ impl From<Invalid> for Lost {
 /// Buffers for the connection, used again by the next one.
 pub struct Buffers {
     from_network: [u8; 16 * 1024],
-    to_network: [u8; 2 * 1024],
+    /// Sound is 32 kB a second, and what is on its way stays here until the server has it.
+    to_network: [u8; 6 * 1024],
     message: [u8; MAX_FROM_SERVER],
 }
 
@@ -614,8 +615,8 @@ async fn send(
                 let size = usize::from(area.width / 8) * usize::from(area.height);
                 send_piped(writer, &start, size, copied).await?;
             }
-            Either5::Third(Event::Sound) => {
-                send_piped(writer, &[], MOST_PIECE, MICROPHONE.sealed()).await?;
+            Either5::Third(Event::Sound(size)) => {
+                send_piped(writer, &[], size, MICROPHONE.sealed()).await?;
             }
             Either5::Third(Event::Done(_) | Event::Read { .. }) => {}
             Either5::Fourth(()) => send_message(writer, state()).await?,
