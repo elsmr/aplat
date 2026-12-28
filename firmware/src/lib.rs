@@ -1,9 +1,14 @@
 #![no_std]
 
 #[cfg(feature = "screen")]
+extern crate alloc as heap;
+
+#[cfg(feature = "screen")]
 pub mod alone;
 pub mod board;
 pub mod buzzer;
+#[cfg(feature = "screen")]
+pub mod cable;
 pub mod canvas;
 pub mod care;
 pub mod charger;

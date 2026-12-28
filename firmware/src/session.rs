@@ -160,6 +160,7 @@ impl Lost {
     pub const fn trouble(self) -> Trouble {
         match self {
             Self::NoWifi => Trouble::NoWifi,
+            Self::Refused | Self::WrongKey => Trouble::Stranger,
             _ => Trouble::NoServer,
         }
     }

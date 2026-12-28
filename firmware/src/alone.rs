@@ -16,7 +16,7 @@ use esp_bootloader_esp_idf::partitions::{
 use esp_hal::{flash::Flash as Chip, peripherals::FLASH};
 use log::{info, warn};
 use protocol::{
-    FromServer, Level, ToServer,
+    FromServer, Level, ToServer, Trouble,
     alone::{
         Action, Alone, Flash, Glass, Moment, Now, Order as Next, Owner, SECTOR, Shelf, Ticking,
     },
@@ -185,6 +185,8 @@ pub struct Keeper {
     events: &'static Events,
     fingers: &'static Fingers,
     left: &'static Left,
+    /// Why there is no connection, apart from the Wi-Fi.
+    pub trouble: Trouble,
 }
 
 impl Keeper {
@@ -219,6 +221,7 @@ impl Keeper {
             events,
             fingers,
             left,
+            trouble: Trouble::NoServer,
         }
     }
 
@@ -273,7 +276,7 @@ impl Keeper {
     pub async fn draw(&mut self) {
         loop {
             let mut frame = self.frames.send().await;
-            let now = now_at(Instant::now(), self.time, self.left);
+            let now = now_at(Instant::now(), self.time, self.left, self.trouble);
             let Some(Next { action, area }) = self.alone.next(now, &mut frame.bits) else {
                 return;
             };
@@ -290,22 +293,23 @@ impl Keeper {
     }
 
     fn now(&self) -> Now {
-        now_at(Instant::now(), self.time, self.left)
+        now_at(Instant::now(), self.time, self.left, self.trouble)
     }
 
     /// Returns when the next second begins that changes something.
     pub fn next_look(&self) -> Instant {
         let up = Instant::now();
         let over = self.time.get().now(up.as_millis()).map_or(0, |(_, ms)| ms);
-        let rest = self.alone.rest(now_at(up, self.time, self.left));
+        let now = now_at(up, self.time, self.left, self.trouble);
+        let rest = self.alone.rest(now);
         up + Duration::from_secs(rest.into()) - Duration::from_millis(over.into())
     }
 }
 
-fn now_at(up: Instant, time: &Time, left: &Left) -> Now {
+fn now_at(up: Instant, time: &Time, left: &Left, trouble: Trouble) -> Now {
     Now {
         battery: left.lock(|level| level.get()),
-        has_wifi: wifi::is_joined(),
+        trouble: trouble.unless(wifi::trouble()),
         up: up.as_secs(),
         moment: time.get().now(up.as_millis()).map(|(moment, _)| moment),
     }

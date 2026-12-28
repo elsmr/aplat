@@ -12,6 +12,7 @@ use e1003::{
     alone::{Keeper, Left, Time},
     board::{self, Board, COMMAND_CLOCK, Clock, Controls, Result, Thermometer, bus, still_alive},
     buzzer::Buzzer,
+    cable::{self, SETTINGS_OFFSET, WANTS_RADIO},
     charger::{self, Meter},
     knock::knock,
     microphone::{MICROPHONE, Microphone, Speed},
@@ -35,28 +36,28 @@ use embassy_sync::{
 use embassy_time::{Duration, Instant, Ticker, Timer, with_timeout};
 use esp_backtrace as _;
 use esp_hal::{
-    Config,
+    Blocking, Config,
     clock::CpuClock,
     flash::Flash,
     gpio::Input,
     peripherals::{FLASH, TIMG0},
     system::Stack,
     timer::timg::{MwdtStage, TimerGroup, Wdt},
+    uart::UartRx,
 };
 use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
 use protocol::{
     Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, MOST_PIECE, Next, Power, Search, Settings,
-    Taps, ToServer, Trouble,
+    Taps, ToServer, Trouble, Troubles,
     charger::{Limit, Outcome},
-    may_start, notice,
+    may_start,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
-const SETTINGS_OFFSET: u32 = 0x9000;
 /// Next to the memory that the bootloader leaves behind.
 const HEAP_BYTES: usize = 36 * 1024;
 const DISPLAY_STACK_BYTES: usize = 12 * 1024;
@@ -125,7 +126,8 @@ async fn main(spawner: Spawner) -> ! {
         peripherals.GPIO20.reborrow(),
     ));
     let trial = Trial::start(peripherals.FLASH.reborrow());
-    let settings = Settings::parse(read_settings(peripherals.FLASH.reborrow()));
+    let kept = read_settings(peripherals.FLASH.reborrow());
+    let settings = Settings::parse(kept);
     let charger = settings
         .is_ok_and(|settings| !settings.has_battery)
         .then(|| {
@@ -199,16 +201,19 @@ async fn main(spawner: Spawner) -> ! {
         &LEFT,
     );
     spawner.spawn(watch_clock(radio.clock).expect("started once"));
+    spawner.spawn(hear_cable(radio.cable, kept, settings.is_ok()).expect("started once"));
     let work = async {
         match settings {
             Ok(settings) => {
-                let stack = wifi::join(spawner, radio.wifi, &settings);
+                let stack = wifi::start(spawner, radio.wifi, Some(&settings));
                 let updates = Updates::new(trial, radio.flash);
                 stay_connected(stack, &settings, &mut keeper, updates).await
             }
             Err(name) => {
                 warn!("setting {name} is missing or wrong");
                 NEWS.send(News::Lost(Trouble::NoSettings)).await;
+                select(forget_events(), WANTS_RADIO.wait()).await;
+                wifi::start(spawner, radio.wifi, None);
                 forget_events().await
             }
         }
@@ -288,8 +293,8 @@ async fn stay_connected(
         if lost == Lost::Replaced {
             start_new_version();
         }
-        NEWS.send(News::Lost(lost.trouble())).await;
-        search.lost(lost.trouble(), Instant::now().as_secs());
+        keeper.trouble = search.lost(lost.trouble(), Instant::now().as_secs());
+        NEWS.send(News::Lost(keeper.trouble)).await;
         connection += 1;
     }
 }
@@ -323,7 +328,7 @@ async fn try_to_show(
         Ok(News::Lost(trouble)) => trouble,
         _ => Trouble::NoServer,
     });
-    let mut since = Instant::now();
+    let mut troubles = Troubles::default();
     let mut must_sleep = false;
     loop {
         still_alive();
@@ -336,8 +341,9 @@ async fn try_to_show(
             EVENTS.send(Event::Done(ticket)).await;
         }
         IS_CHANGING.store(page.is_changing(), Ordering::Relaxed);
-        let seconds = since.elapsed().as_secs();
-        page.tell(notice(trouble, seconds, page.has_picture(), page.notice()))?;
+        let now = Instant::now().as_secs();
+        troubles.hear(trouble.map(|trouble| trouble.unless(wifi::trouble())), now);
+        page.tell(troubles.notice(now, page.has_picture(), page.notice()))?;
         match select3(frames.receive(), NEWS.receive(), next_look(&page)).await {
             Either3::First(frame) if page.has_room(frame.order, frame.area)? => {
                 match frame.order {
@@ -351,12 +357,7 @@ async fn try_to_show(
             Either3::Second(News::Temperature(celsius)) => page.set_temperature(celsius),
             Either3::Second(News::Sleep) => must_sleep = true,
             Either3::Second(News::Connected) => trouble = None,
-            Either3::Second(News::Lost(now)) => {
-                if trouble.is_none() {
-                    since = Instant::now();
-                }
-                trouble = Some(now);
-            }
+            Either3::Second(News::Lost(now)) => trouble = Some(now),
             Either3::Third(()) => {}
         }
     }
@@ -506,6 +507,11 @@ async fn watch_clock(clock: Clock) {
         report(told);
     })
     .await
+}
+
+#[embassy_executor::task]
+async fn hear_cable(cable: UartRx<'static, Blocking>, kept: &'static [u8], has_settings: bool) {
+    cable::listen(cable, kept, has_settings).await
 }
 
 /// * `meter` - missing if there is no battery
