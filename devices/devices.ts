@@ -56,6 +56,8 @@ export type Device = {
     toBlack: readonly (readonly [ms: number, share: number])[]
     toWhite: readonly (readonly [ms: number, share: number])[]
     changes: Record<Kind, Change>
+    /** How black and white dots become a photo in four greys, and go back, for a screen that can. `places` is how light those are, 0 to 1. */
+    greys?: { places: readonly [number, number, number, number], change: Change }
     /** How many areas can change at the same time. */
     atOnce: number
     /** After so many ms without a change the voltage is off, and the next change starts later. */
@@ -87,6 +89,8 @@ export const devices = {
    *   200 and dark after 600, and a flash repairs 200 and not all of 600. How many steps "slightly" and "dark" are is a guess. What
    *   was just driven white is lighter than the paper, 15 times no more than once, and how much is a guess: 2 steps looked too strong. Some minutes later nobody
    *   saw that any more, also after 600 changes, but here it stays.
+   * - `greys`: ours. How light they are was judged by eye (docs/07), and the time is that of the two passes at 22 °C, 4 and 2
+   *   pushes with 2 of rest after each (it8951/src/photo.rs). Here the ink takes the straight way. Nobody saw it on the glass yet.
    * - `atOnce`, `table`, `sleeps`: ours (firmware/src/page.rs).
    * - `frame`: sheet for the size, https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/. Where the glass is in it is
    *   read from the front view there, a few mm unsure. The colour is a guess.
@@ -105,6 +109,7 @@ export const devices = {
           table: 0, traces: { changed: [0, 0.75], same: [0, 0.75] },
         },
       },
+      greys: { places: [0, 0.25, 0.75, 1], change: { changed: [['new', 94], ['rest', 23.5]], same: [], table: 0, traces: { changed: [0, 0], same: [0, 0] } } },
       atOnce: 16, sleeps: { after: 20_000, wakes: 150 },
     },
     frame: { width: 224, height: 187, left: 7.2, top: 8, radius: 3, colour: [0.8, 0.8, 0.8] },

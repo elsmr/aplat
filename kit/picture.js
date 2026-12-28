@@ -6,6 +6,18 @@ const GAMMA = 1.35
 const CLIPPED = 0.01
 const NEIGHBOURS = [[1, 0, 7 / 16], [-1, 1, 3 / 16], [0, 1, 5 / 16], [1, 1, 1 / 16]]
 const MOST_KEPT = 24
+/** How light the two greys are on the glass, 0 to 1. Judged by eye on the device, see docs/07. */
+const [DARK, LIGHT] = [0.25, 0.75]
+/**
+ * Red, green and blue of a pixel of a photo that becomes grey on a screen that can. Each is on the side of the middle where
+ * its `dot` is, so everywhere else it is that dot. No text or icon has these colours, they are a little green.
+ */
+export const GREYS = [
+  { dot: 0, isLight: false, colour: [60, 100, 60] },
+  { dot: 0, isLight: true, colour: [90, 120, 90] },
+  { dot: 1, isLight: false, colour: [120, 150, 120] },
+  { dot: 1, isLight: true, colour: [170, 200, 170] },
+]
 
 /** Greys from 0 to 1, stretched so that the picture has real black and real white. */
 export const greysOf = ({ data }) => {
@@ -15,9 +27,9 @@ export const greysOf = ({ data }) => {
   return high - low < 0.05 ? greys : greys.map((grey) => Math.min(1, Math.max(0, (grey - low) / (high - low))))
 }
 
-/** Every pixel becomes a shade, and what that is off goes to its neighbours. Gives values from 0 to 1. */
-export const dither = (greys, width, shades) => {
-  const light = shades === 2 ? greys.map((grey) => grey ** GAMMA) : Float32Array.from(greys)
+/** Every pixel becomes what `choose` says, and what that is off goes to its neighbours. */
+const spread = (wantedOf, width, choose) => {
+  const light = Float32Array.from(wantedOf)
   const height = light.length / width
   for (let y = 0; y < height; y++) {
     const way = y % 2 ? -1 : 1
@@ -25,7 +37,7 @@ export const dither = (greys, width, shades) => {
       const x = way > 0 ? i : width - 1 - i
       const at = y * width + x
       const wanted = light[at]
-      light[at] = Math.min(1, Math.max(0, Math.round(wanted * (shades - 1)) / (shades - 1)))
+      light[at] = choose(wanted, at)
       for (const [dx, dy, part] of NEIGHBOURS) {
         const [nx, ny] = [x + dx * way, y + dy]
         if (nx >= 0 && nx < width && ny < height) light[ny * width + nx] += (wanted - light[at]) * part
@@ -33,6 +45,22 @@ export const dither = (greys, width, shades) => {
     }
   }
   return light
+}
+const asSeen = (greys) => greys.map((grey) => grey ** GAMMA)
+/** Every pixel becomes a shade. Gives values from 0 to 1. */
+export const dither = (greys, width, shades) =>
+  spread(shades === 2 ? asSeen(greys) : greys, width, (wanted) => Math.min(1, Math.max(0, Math.round(wanted * (shades - 1)) / (shades - 1))))
+
+const nearest = (all, wanted) => all.reduce((best, one) => (Math.abs(one - wanted) < Math.abs(best - wanted) ? one : best))
+/** The same photo in four greys, for a pixel that is a dot already: a black one never becomes white, and a white one never black. */
+export const inGreys = (greys, width, dots) =>
+  spread(asSeen(greys), width, (wanted, at) => nearest(dots[at] ? [DARK, LIGHT, 1] : [0, DARK, LIGHT], wanted))
+/** Red, green and blue for every pixel. */
+const coloursOf = (greys, width, shades) => {
+  const dots = dither(greys, width, shades)
+  const plain = (light) => Array(3).fill(Math.round(light * 255))
+  if (shades !== 2) return Array.from(dots, plain)
+  return Array.from(inGreys(greys, width, dots), (light, at) => GREYS.find(({ dot, isLight }) => dot === dots[at] && light === (isLight ? LIGHT : DARK))?.colour ?? plain(light))
 }
 
 const load = async (src) => {
@@ -74,7 +102,7 @@ export const paint = async (canvas, shades) => {
   if (made.has(key)) return put()
   try {
     const pixels = cut(await load(picture), width, height, Boolean(whole))
-    dither(greysOf(pixels), width, shades).forEach((light, i) => pixels.data.fill(Math.round(light * 255), i * 4, i * 4 + 3))
+    coloursOf(greysOf(pixels), width, shades).forEach((colour, i) => pixels.data.set(colour, i * 4))
     made = new Map([...[...made].slice(1 - MOST_KEPT), [key, pixels]])
     put()
   } catch {

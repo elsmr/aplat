@@ -106,7 +106,7 @@ export const openDevice = (parent, device, { monitorDpi, light = 1, hasTraces = 
   return {
     canvas,
     /** Resolves when it is done. See `change` in `glass.js`. */
-    change: async (/** @type {{ kind: Kind, area: Area, pixels: Uint8Array }} */ next) => {
+    change: async (/** @type {{ kind: Kind | 'grey', area: Area, pixels: Uint8Array }} */ next) => {
       glass = change(glass, next, performance.now())
       const { end } = glass.changes.at(-1)
       if (!isMoving && !isFast) move()

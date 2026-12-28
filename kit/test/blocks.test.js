@@ -4,7 +4,7 @@ import { test } from 'node:test'
 globalThis.aplat = { screen: { name: 'Hall', width: 800, height: 480, dpi: 124, shades: 2, touch: false } }
 const { button, clock, countdown, days, html, list, month, notice, number, screen, until } = await import('../blocks.js')
 const { textOf } = await import('../page.js')
-const { dither, greysOf } = await import('../picture.js')
+const { GREYS, dither, greysOf, inGreys } = await import('../picture.js')
 
 const right = { answer: [], problem: null, age: null, source: 'norish' }
 const waiting = { ...right, answer: null }
@@ -48,6 +48,17 @@ test('a photo becomes black and white, and stays as light as it was in the middl
   assert.deepEqual([...new Set(dots)].toSorted(), [0, 1])
   const part = (from, to) => dots.filter((_, i) => i % 64 >= from && i % 64 < to).reduce((sum, one) => sum + one, 0) / (64 * (to - from))
   assert.ok(part(0, 8) < 0.1 && part(56, 64) > 0.85 && part(28, 36) > 0.25 && part(28, 36) < 0.6)
+})
+
+test('in four greys a photo is as light as in dots, with a third of their roughness, and no dot turns into its opposite', () => {
+  const greys = Float32Array.from({ length: 64 * 64 }, (_, i) => i % 64 / 63)
+  const dots = dither(greys, 64, 2)
+  const four = inGreys(greys, 64, dots)
+  const [mean, rough] = [(all) => all.reduce((sum, one) => sum + one, 0) / all.length, (all) => all.reduce((sum, one, i) => sum + (one - greys[i] ** 1.35) ** 2, 0)]
+  assert.deepEqual([...new Set(four)].toSorted(), [0, 0.25, 0.75, 1])
+  assert.ok(four.every((one, i) => one !== 1 - dots[i]))
+  assert.ok(Math.abs(mean(four) - mean(dots)) < 0.02 && rough(four) < rough(dots) / 3, `${rough(four) / rough(dots)}`)
+  for (const { dot, colour: [red, green, blue] } of GREYS) assert.equal(Number(red * 0.2126 + green * 0.7152 + blue * 0.0722 > 127.5), dot)
 })
 
 test('a clock and a countdown say how they go on without the server, and what is over goes away', () => {

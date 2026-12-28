@@ -1,11 +1,11 @@
-/** @import { Device, Kind, Size } from '../devices/devices.ts' */
+/** @import { Change, Device, Kind, Size } from '../devices/devices.ts' */
 
 /**
  * The glass of an e-ink device over time. Pure: the same changes at the same times always give the same picture.
  * All times are in milliseconds, from any start, and never go back.
  *
  * @typedef {Size & { x: number, y: number }} Area
- * @typedef {{ area: Area, wanted: Uint8Array, rule: Device['glass']['changes'][Kind], start: number, end: number }} Running
+ * @typedef {{ area: Area, wanted: Uint8Array, rule: Change, start: number, end: number }} Running
  * @typedef {{ device: Device, shades: Uint8Array, traces: Int16Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
  */
 
@@ -64,15 +64,15 @@ const shiftOf = ({ width, columns: { step, from } }, area) => (from === 'right' 
  * Changes a part of the glass. It waits while something there still changes, or while the device cannot do more at a time.
  *
  * @param {Glass} glass
- * @param {{ kind: Kind, area: Area, pixels: Uint8Array }} change `pixels` as `inShades` gives them: packed from the high bits down, the width of the area a multiple of 8
+ * @param {{ kind: Kind | 'grey', area: Area, pixels: Uint8Array }} change `pixels` as `inShades` gives them: packed from the high bits down, the width of the area a multiple of 8
  * @param {number} at
  * @returns {Glass} The last of `changes` is this one, with its `start` and `end`.
  */
 export const change = (glass, { kind, area, pixels }, at) => {
   const now = settle(glass, at)
   const { device, shades, changes } = now
-  const { atOnce, sleeps, changes: rules } = device.glass
-  const [rule, bits, shift] = [rules[kind], Math.log2(device.shades), shiftOf(device, area)]
+  const { atOnce, sleeps, changes: rules, greys } = device.glass
+  const [rule, bits, shift] = [kind === 'grey' ? greys.change : rules[kind], Math.log2(device.shades), shiftOf(device, area)]
   const wanted = new Uint8Array(area.width * area.height)
   for (let y = 0, i = 0; y < area.height; y++) {
     for (let x = shift; x < area.width + shift; x++, i++) {
@@ -97,7 +97,8 @@ const shareAfter = (curve, ms) => {
 }
 
 /** Where a shade rests between ink (0) and paper (1). Its steps look equal, as the datasheets say. */
-const placeOf = ({ shades, glass: { paper, ink } }, shade) => {
+const placeOf = ({ shades, glass: { paper, ink, greys } }, shade) => {
+  if (shades === greys?.places.length) return greys.places[shade]
   const [dark, light] = [ink, paper].map(brightness)
   return (fromLightness(between(toLightness(dark), toLightness(light), shade / (shades - 1))) - dark) / (light - dark)
 }

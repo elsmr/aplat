@@ -15,10 +15,13 @@ export const SKIPS_UNKNOWN = 4
 export const TELLS_GLASS = 5
 /** From this version on it draws the digits of clocks while it is connected too, and knows the time to the millisecond. */
 export const DRAWS_DIGITS = 6
+/** From this version on it shows photos in grey, and brings them back to dots by itself before anything else changes there. */
+export const SHOWS_GREYS = 7
 /** The oldest version that a screen may speak. Any newer one is fine too: both sides skip what they do not know. */
 const OLDEST = 3
 const MOST_FINGERS = 5
-const LOOKS = { plain: 0, flash: 2 }
+const LOOKS = { plain: 0, flash: 2, grey: 3 }
+const KINDS = { area: 4, greys: 25 }
 
 /** How many different clicks there are. */
 export const CLICKS = 6
@@ -70,11 +73,11 @@ export const welcome = (session: number, key: Buffer, challenged: Buffer, nonce:
   return Buffer.concat([head, macOf('server', key, nonce, challenged)])
 }
 
-export const areaMessage = ({ number, x, y, width, height, waits, pixels }: Sending) => {
+export const areaMessage = ({ kind, number, x, y, width, height, waits, pixels }: Sending) => {
   const packed = lz4.compressSync(pixels).subarray(4)
   const isSmaller = packed.length < pixels.length
   const head = Buffer.alloc(15)
-  head.writeUInt8(4, 0)
+  head.writeUInt8(KINDS[kind], 0)
   head.writeUInt32LE(number, 1);
   [x, y, width, height].forEach((value, i) => head.writeUInt16LE(value, 5 + i * 2))
   head.writeUInt8(waits ? 1 : 0, 13)

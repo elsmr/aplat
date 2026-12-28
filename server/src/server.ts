@@ -26,8 +26,8 @@ import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
 import { examples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
-import { blank, countDifferent, cutOut, deepClean, finish, foundAgain, isDeepCleanDue, isInTheMiddle, isStill, newInk, paste, plan, resume, wholePage } from './areas.ts'
-import type { Area, Picture } from './areas.ts'
+import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
+import type { Area, Greys, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
@@ -53,7 +53,7 @@ import { openPage } from './page.ts'
 import type { Judge } from './page.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
-import { DRAWS_DIGITS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
+import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
@@ -93,6 +93,11 @@ const TOGETHER = 5
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
 const MINUTE = 60_000
+/** After the last finger, and after the last change in a photo, it stays dots for so long. */
+const REST = 1000
+/** Each time that a photo goes to grey and back is a small push for its white, and thousands of those make it grey. One in which something keeps changing stays dots for a while. */
+const MOST_BACK = 3
+const BACK_COUNTS = 60 * MINUTE
 /** In percent. Then the screen says so on every page, some hours before it stops. */
 const LOW = 20
 /** Between two cleanings that a page asks for. */
@@ -196,6 +201,14 @@ type OpenCover = (screen: Screen, message: string, show: (picture: Picture) => v
 type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
+/** Our own signs lie over a photo, and those pixels do not become grey. */
+const greysOnGlass = (greys: Greys | null, onGlass: (picture: Picture) => Picture, page: Picture, shown: Picture): Greys | null => {
+  if (!greys) return null
+  const [middle, plain] = [Buffer.from(onGlass(greys.middle)), onGlass(page)]
+  if (plain !== shown) for (let i = 0; i < middle.length; i++) middle[i] |= plain[i] ^ shown[i]
+  return { middle, light: onGlass(greys.light) }
+}
+
 /** One screen: its page, a message that covers it, and the connection when there is one. */
 const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[]) => {
   let screen = first
@@ -207,6 +220,13 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let below: Picture | null = null
   /** What `picture` is without our own line. */
   let bare: Picture | null = null
+  /** Of its photos, as they are on the glass. */
+  let greys: Greys | null = null
+  /** What was drawn in the last second. */
+  let drawn: readonly { area: Area, at: number }[] = []
+  /** Photos that went back to dots because of something small in them. */
+  let backs: readonly { area: Area, at: number }[] = []
+  let resting: NodeJS.Timeout | undefined
   let cover: Cover | null = null
   /** Takes over when it has something to show. */
   let coming: Cover | null = null
@@ -338,14 +358,39 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       ink = foundAgain(ink, 'same', left)
       left = []
     }
-    send(plan(ink, bare ?? picture, top().isScrolling() ? 'scrolls' : hand.is === 'dragging' ? 'drags' : null))
+    if (speaks >= SHOWS_GREYS) ink = forgetPhotos(ink, greys)
+    const next = plan(ink, bare ?? picture, top().isScrolling() ? 'scrolls' : hand.is === 'dragging' ? 'drags' : null)
+    if (next.send.length || !greys || speaks < SHOWS_GREYS) return send(next)
+    ink = next.ink
+    send(planPhotos(ink, bare ?? picture, greys, isCalm))
+  }
+  const isCalm = (area: Area) => {
+    const now = Date.now()
+    const isIn = (one: { area: Area }) => overlap(one.area, area)
+    return hand.is === 'up' && now - (lastTouched?.getTime() ?? 0) >= REST && !drawn.some((one) => now - one.at < REST && isIn(one))
+      && backs.filter((one) => now - one.at < BACK_COUNTS && isIn(one)).length < MOST_BACK
+  }
+  /** Keeps in mind what is drawn, for `isCalm`, and looks again when that is over. */
+  const remember = ({ ink: { photos }, send }: ReturnType<typeof plan>) => {
+    const at = Date.now()
+    const changes = send.filter((one) => one.kind === 'area' || (one.kind === 'show' && one.look !== 'grey'))
+    if (!changes.length) return
+    const isSmall = (photo: Area) => changes.filter((one) => overlap(one, photo)).reduce((sum, { width, height }) => sum + width * height, 0) < photo.width * photo.height / 4
+    backs = [...backs.filter((one) => at - one.at < BACK_COUNTS), ...ink.photos.filter((photo) => !photos.includes(photo) && isSmall(photo)).map((area) => ({ area, at }))]
+    drawn = [...drawn.filter((one) => at - one.at < REST), ...changes.map((area) => ({ area, at }))]
+    lookSoon()
+  }
+  const lookSoon = () => {
+    clearTimeout(resting)
+    if (speaks >= SHOWS_GREYS && greys) resting = setTimeout(update, REST)
   }
   const send = (next: ReturnType<typeof plan>) => {
     if (!socket) return
+    remember(next)
     if (next.ink.round && !ink.round && !keeper.running()) keeper.shows(null)
     ink = next.ink
     if (next.send.some((one) => one.kind === 'show' && one.look === 'flash')) lastFlash = new Date()
-    for (const one of next.send) socket.send(one.kind === 'area' ? areaMessage(one) : showMessage(one))
+    for (const one of next.send) socket.send(one.kind === 'show' ? showMessage(one) : areaMessage(one))
     if (ink.underWay.length) overdue ??= setTimeout(giveUp, MOST_FOR_DONE)
   }
   /** Returns whether the screen could do it now. */
@@ -370,8 +415,11 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     bare = newest
     const dotted = isTypedOn() || cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
     const line = isLow() && (cover || !round.page().showsStatus()) ? 'Battery low' : cover ? null : round.page().sign?.()
-    picture = pictureOnGlass(screen.panel, screen.turn, glass, line ? withLine(screen.panel, dotted, line) : dotted)
+    const onGlass = (picture: Picture) => pictureOnGlass(screen.panel, screen.turn, glass, picture)
+    picture = onGlass(line ? withLine(screen.panel, dotted, line) : dotted)
+    greys = greysOnGlass(greysIn(newest), onGlass, newest, picture)
     update()
+    lookSoon()
     lookForMarks()
   }
   const on = (dashboard: string | null): Screen => ({ ...screen, dashboard })
@@ -468,6 +516,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     if (glass.touch === 'none') return
     const now = typed(typing, fingers, isOnKey)
     typing = now.typing
+    lookSoon()
     const { hand: next, acts } = follow(hand, now.fingers, performance.now())
     move({ hand: next, acts: now.isTyping ? acts.filter(({ kind }) => kind !== 'ended') : acts })
   }
@@ -567,7 +616,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       return png(size, pixels, bits)
     },
     close: () => {
-      for (const timer of [held, soon, overdue, keepAt, marksAt, nights, tellings, turnings]) clearTimeout(timer)
+      for (const timer of [held, soon, resting, overdue, keepAt, marksAt, nights, tellings, turnings]) clearTimeout(timer)
       stopMail()
       stopBattery()
       speaker.stop()
@@ -640,6 +689,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
           if (!cover) {
             bare = below
             picture = last ?? below ?? picture
+            greys = null
           }
           goTo(found.dashboard)
         }

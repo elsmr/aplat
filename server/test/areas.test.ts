@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import * as areas from '../src/areas.ts'
-import { MOST, countDifferent, deepClean, finish, isDeepCleanDue, isStill, overlap, plan, resume } from '../src/areas.ts'
-import type { Area, Ink, Picture, Sending, Showing } from '../src/areas.ts'
+import { MOST, countDifferent, deepClean, finish, forgetPhotos, greysIn, isDeepCleanDue, isStill, overlap, plan, planPhotos, resume } from '../src/areas.ts'
+import type { Area, Greys, Ink, Picture, Sending, Showing } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import type { Panel } from '../src/panels/panel.ts'
 import { areaMessage, showMessage } from '../src/protocol.ts'
@@ -152,7 +152,7 @@ const obey = (screen: ReturnType<typeof newScreen>, one: Sending | Showing) => {
 
 const models: Record<string, (roll: Roll) => Panel> = { 'the reTerminal E1003': () => PANEL, 'a TRMNL': () => panels.trmnl, 'any other panel': randomPanel }
 for (const [name, panelFor] of Object.entries(models)) test(`with random changes, random done and dropouts nothing under way overlaps and the ink ends at the page, on ${name}`, () => {
-  const seen = { flash: 0, plain: 0, dropouts: 0 }
+  const seen = { flash: 0, plain: 0, grey: 0, dropouts: 0 }
   for (let seed = 1; seed <= 60; seed++) {
     const roll = dice(seed)
     const panel = panelFor(roll)
@@ -206,7 +206,8 @@ for (const [name, panelFor] of Object.entries(models)) test(`with random changes
     assert.ok(ink.standing.equals(page) && isStill(ink), `seed ${seed}`)
     assert.equal(flashes, 1, 'only a new screen flashes')
   }
-  const { plain, ...always } = seen
+  const { plain, grey, ...always } = seen
+  assert.equal(grey, 0, 'nobody asked for photos')
   assert.ok(Object.values(always).every((count) => count > 20), JSON.stringify(seen))
   if (name === 'the reTerminal E1003') assert.ok(plain > 20, JSON.stringify(seen))
 })
@@ -217,7 +218,7 @@ test('the firmware on the wall gets the same bytes as ever for the same pictures
   let [ink, page] = [newInk(), blank()]
   const send = (next: ReturnType<typeof plan>) => {
     ink = next.ink
-    for (const one of next.send) hash.update(one.kind === 'area' ? areaMessage(one) : showMessage(one))
+    for (const one of next.send) hash.update(one.kind === 'show' ? showMessage(one) : areaMessage(one))
   }
   for (let i = 0; i < 600; i++) {
     const [x, y] = [roll(117) * 16, roll(HEIGHT)]
@@ -228,6 +229,102 @@ test('the firmware on the wall gets the same bytes as ever for the same pictures
     if (roll(60) === 0) ink = resume(ink)
   }
   assert.equal(hash.digest('hex'), 'f2fefd8b6598aba0fd25639b88341c6d5f9201f7dea9cdd173a43191e8a13b45')
+})
+
+/** The four greys of `kit/picture.js` as the browser gives them: blue, green, red. */
+const MARKS = [[60, 100, 60], [90, 120, 90], [120, 150, 120], [170, 200, 170]].map((mark) => Buffer.from([...mark, 255]))
+const photoOn = (page: Picture, area: Area, pixel: (i: number) => Buffer) =>
+  areas.pasteColours(PANEL, page, area, Buffer.concat(Array.from({ length: area.width * area.height }, (_, i) => pixel(i))))
+
+test('a photo is dots in the page and brings its greys, and a grey text does not', () => {
+  const area = { x: 16, y: 2, width: 8, height: 1 }
+  const text = Buffer.from([90, 90, 90, 255])
+  const page = photoOn(blank(), area, (i) => [...MARKS, text, Buffer.alloc(4, 255)][i % 6])
+  const { middle, light } = greysIn(page)!
+  const at = 2 * 234 + 2
+  assert.deepEqual([page[at], middle[at], light[at]], [0b00110100, 0b00001100, 0b01011101])
+  assert.equal(countDifferent(middle, blank()), 6)
+  const gone = areas.pasteColours(PANEL, page, area, Buffer.alloc(32, 255))
+  assert.equal(greysIn(gone), null)
+})
+
+test('photos turn grey in small strips and then at once, and a change in one waits for nothing', () => {
+  const photo = { x: 400, y: 160, width: 320, height: 320 }
+  const page = photoOn(blank(), photo, (i) => MARKS[i % 4])
+  const greys = greysIn(page)!
+  let ink = finishAll(plan(finishAll(plan(inkOf(blank()), page).ink), page).ink)
+  assert.deepEqual(planPhotos(ink, page, greys, () => false).send, [])
+  const strips: Area[] = []
+  while (true) {
+    const { send, ink: next } = planPhotos(ink, page, greys, () => true)
+    assert.deepEqual(planPhotos(next, page, greys, () => true).send, [], 'one at a time')
+    ink = finishAll(next)
+    if (send[0].kind === 'show') {
+      assert.deepEqual(send.map(({ look, ...one }: any) => [look, place(one)]), [['grey', photo]])
+      break
+    }
+    assert.ok(send.length === 1 && send[0].kind === 'greys' && send[0].pixels.length <= 8192)
+    assert.equal(areaMessage(send[0])[0], 25)
+    strips.push(...send)
+  }
+  assert.equal(strips.reduce((sum, { height }) => sum + height, 0), photo.height)
+  assert.deepEqual(planPhotos(ink, page, greys, () => true).send, [])
+  assert.equal(ink.photos.length, 1)
+  const beside = plan(ink, fill(page, { x: 720, y: 160, width: 32, height: 32 }))
+  assert.deepEqual([beside.send.length, beside.ink.photos.length], [1, 1])
+  const inside = plan(ink, fill(page, { x: 432, y: 192, width: 32, height: 32 }))
+  assert.deepEqual([inside.send.length, inside.ink.photos.length], [1, 0])
+})
+
+test('with random photos the glass ends as the page: grey where it has photos, and black and white everywhere else', () => {
+  let turned = 0
+  for (let seed = 1; seed <= 25; seed++) {
+    const roll = dice(seed)
+    let [ink, page] = [newInk(), blank()]
+    let screen = { ...newScreen(PANEL), loaded: { middle: blank(), light: blank() }, shown: { middle: blank(), light: blank() }, photos: [] as Area[] }
+    const both = (to: Greys, from: Greys, area: Area): Greys => ({ middle: areas.paste(PANEL, to.middle, area, areas.cutOut(PANEL, from.middle, area)), light: areas.paste(PANEL, to.light, area, areas.cutOut(PANEL, from.light, area)) })
+    const none = { middle: blank(), light: blank() }
+    const take = (one: Sending | Showing) => {
+      const back = screen.photos.filter((photo) => overlap(photo, one))
+      screen = { ...screen, photos: screen.photos.filter((photo) => !back.includes(photo)), shown: back.reduce((shown, photo) => both(shown, none, photo), screen.shown) }
+      if (one.kind === 'greys') {
+        const half = one.pixels.length / 2
+        const loaded = { middle: areas.paste(PANEL, screen.loaded.middle, one, one.pixels.subarray(0, half)), light: areas.paste(PANEL, screen.loaded.light, one, one.pixels.subarray(half)) }
+        screen = { ...screen, loaded }
+      } else if (one.kind === 'show' && one.look === 'grey') {
+        turned++
+        assert.ok(areas.cutOut(PANEL, screen.memory, one).equals(areas.cutOut(PANEL, screen.ink, one)), 'the dots are on the glass')
+        screen = { ...screen, photos: [...screen.photos, one], shown: both(screen.shown, screen.loaded, one) }
+        assert.ok(screen.photos.length <= 8)
+      } else screen = { ...screen, ...obey(screen, one) }
+    }
+    const step = (isCalm: () => boolean) => {
+      const greys = greysIn(page)
+      const next = plan(forgetPhotos(ink, greys), page)
+      const { send, ink: after } = next.send.length || !greys ? next : planPhotos(next.ink, page, greys, isCalm)
+      for (const one of send) assert.ok(ink.underWay.every((other) => !overlap(one, other)), `seed ${seed}`)
+      send.forEach(take)
+      ink = after
+      return send.length
+    }
+    for (let i = 0; i < 40; i++) {
+      const { x, y, width, height } = randomArea(PANEL, roll, 300, 200)
+      const area = { x: x & ~15, y, width: (width + 15) & ~15, height }
+      const kind = roll(4)
+      if (area.x + area.width <= WIDTH && roll(3) === 0) page = photoOn(page, area, (at) => (kind === 0 ? Buffer.alloc(4, 255) : kind === 1 ? MARKS[3] : MARKS[at * 7 % 11 % 4]))
+      step(() => roll(3) > 0)
+      if (roll(4)) ink = finishAll(ink)
+      if (roll(20) === 0) ink = resume(ink)
+    }
+    do ink = finishAll(ink)
+    while (step(() => true))
+    assert.ok(screen.ink.equals(page), `seed ${seed}`)
+    const greys = greysIn(page) ?? none
+    const isWhole = ink.photos.length < 8
+    if (isWhole) assert.ok(screen.shown.middle.equals(greys.middle), `seed ${seed}`)
+    for (const photo of ink.photos) assert.ok(areas.cutOut(PANEL, screen.shown.light, photo).equals(areas.cutOut(PANEL, greys.light, photo)))
+  }
+  assert.ok(turned > 100, String(turned))
 })
 
 test('a change that touches an area under way waits as a whole, unless a finger drags', () => {

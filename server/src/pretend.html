@@ -16,7 +16,7 @@ import { openDevice } from '/emulator/canvas.js'
 const LOAD = 10
 /** A bright room: the paper is nearly as white as the monitor. */
 const LIGHT = 2
-const FLASH = 2
+const LOOKS = { 2: 'flash', 3: 'grey' }
 const BUTTONS = ['left', 'right', 'green']
 const TOUCH = { many: ' Mouse is touch, with Shift two fingers. A touch screen works too.', one: ' Mouse is touch. A touch screen works too.', none: '' }
 /** Stands for the memory of the display chip: an area can be in it and not on the screen. */
@@ -37,14 +37,20 @@ ghosting.onchange = () => {
 }
 /** The model of screen that this one pretends to be. */
 let panel = null
+/** Also in its memory: what each pixel of a photo becomes, 1 dark and 2 light, or 0 when it stays black or white. */
+let greys = null
+/** Areas that are grey now. */
+let photos = []
 let device = null
-/** The ink stays when the server comes back, unless it is another model now. The messages only know black and white, whatever the model can. */
+/** The ink stays when the server comes back, unless it is another model now. The messages only know dots and the four greys of a photo, whatever the model can. */
 const become = (newest) => {
   if (JSON.stringify(newest) === JSON.stringify(panel)) return
   panel = newest
   device?.close()
   Object.assign(memory.canvas, { width: panel.width, height: panel.height })
-  device = openDevice(document.body, { ...panel, shades: 2 }, { monitorDpi: Number(asked.get('monitor')), light: Number(asked.get('light') ?? LIGHT), hasTraces: ghosting.checked, isFast: asked.has('fast'), onFingers, onButton })
+  greys = new Uint8Array(panel.width * panel.height)
+  photos = []
+  device = openDevice(document.body, { ...panel, shades: panel.glass.greys ? 4 : 2 }, { monitorDpi: Number(asked.get('monitor')), light: Number(asked.get('light') ?? LIGHT), hasTraces: ghosting.checked, isFast: asked.has('fast'), onFingers, onButton })
 }
 const isEdge = (x) => x === 0 || x === panel.width || (panel.columns.from === 'right' ? panel.width - x : x) % panel.columns.step === 0
 
@@ -95,31 +101,65 @@ const bitsOf = ({ x, y, width, height }) => {
   new Uint32Array(memory.getImageData(x, y, width, height).data.buffer).forEach((pixel, i) => { if (pixel & 0xff) bits[i >> 3] |= 0x80 >> (i & 7) })
   return bits
 }
-const showFromMemory = (area, kind) => device.change({ kind, area, pixels: bitsOf(area) })
+const loadGreys = ({ x, y, width, height }, bits) => {
+  const isSet = (i) => bits[i >> 3] & 0x80 >> (i & 7)
+  for (let i = 0; i < width * height; i++) greys[(y + Math.floor(i / width)) * panel.width + x + i % width] = isSet(i) ? 0 : isSet(width * height + i) ? 2 : 1
+}
+/** For a glass with four shades each pixel has two bits. */
+const pixelsOf = (area, isGrey) => {
+  const bits = bitsOf(area)
+  if (!panel.glass.greys) return bits
+  const pixels = new Uint8Array(bits.length * 2)
+  for (let i = 0; i < bits.length * 8; i++) {
+    const grey = isGrey && greys[(area.y + Math.floor(i / area.width)) * panel.width + area.x + i % area.width]
+    pixels[i >> 2] |= (grey || (bits[i >> 3] & 0x80 >> (i & 7) ? 3 : 0)) << 6 - 2 * (i & 3)
+  }
+  return pixels
+}
+const showFromMemory = (area, kind) => device.change({ kind, area, pixels: pixelsOf(area, kind === 'grey') })
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+/** Like the real screen, that brings photos back to dots before anything else is loaded or shown there. */
+const makeRoom = async (area) => {
+  const there = photos.filter((photo) => overlaps(photo, area))
+  photos = photos.filter((photo) => !there.includes(photo))
+  await Promise.all(there.map((photo) => device.change({ kind: 'grey', area: photo, pixels: pixelsOf(photo, false) })))
+  device.canvas.dataset.photos = photos.length
+}
 
 /** Does the work of one message, then says `done`. Overlapping work is a mistake of the server. */
 const work = async (from, view, doIt) => {
   const [x, y, width, height] = [5, 7, 9, 11].map((at) => view.getUint16(at, true))
   const area = { number: view.getUint32(1, true), x, y, width, height }
-  const touches = underWay.some((other) => x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height)
+  const touches = underWay.some((other) => overlaps(other, area))
   if (touches || !isEdge(x) || !isEdge(x + width) || y % panel.rows.step) device.canvas.dataset.mistakes = Number(device.canvas.dataset.mistakes ?? 0) + 1
   underWay = [...underWay, area]
   device.canvas.dataset.moving = underWay.length
+  await makeRoom(area)
   await doIt(area)
   underWay = underWay.filter((other) => other !== area)
   device.canvas.dataset.moving = underWay.length
   if (from === socket) send(message(5, (done) => { done.setUint8(0, 5); done.setUint32(1, area.number, true) }))
 }
 
-const takeArea = (from, view) => work(from, view, async (area) => {
+const pixelsIn = (view, size) => {
   const data = new Uint8Array(view.buffer, 15)
-  load(area, view.getUint8(14) === 1 ? unpack(data, area.width / 8 * area.height) : data)
+  return view.getUint8(14) === 1 ? unpack(data, size) : data
+}
+const takeGreys = (from, view) => work(from, view, async (area) => {
+  loadGreys(area, pixelsIn(view, area.width / 4 * area.height))
+  await wait(LOAD)
+})
+const takeArea = (from, view) => work(from, view, async (area) => {
+  load(area, pixelsIn(view, area.width / 8 * area.height))
   await (view.getUint8(13) === 1 ? wait(LOAD) : showFromMemory(area, 'plain'))
 })
 
 const show = (from, view) => work(from, view, async (area) => {
-  device.canvas.dataset.looks = `${device.canvas.dataset.looks ?? ''}${view.getUint8(13)}`
-  await showFromMemory(area, view.getUint8(13) === FLASH ? 'flash' : 'plain')
+  const look = LOOKS[view.getUint8(13)] ?? 'plain'
+  if (look === 'grey') photos = [...photos, area]
+  else device.canvas.dataset.looks = `${device.canvas.dataset.looks ?? ''}${view.getUint8(13)}`
+  device.canvas.dataset.photos = photos.length
+  await showFromMemory(area, look)
 })
 
 const readBack = (view) => {
@@ -130,6 +170,10 @@ const readBack = (view) => {
   answer.set(bitsOf({ x, y, width, height }), 9)
   send(answer)
 }
+
+/** One that shows greys speaks the version for it, and says first what is on its glass: what the server knows, or white. */
+const [OLD, WITH_GREYS] = [3, 7]
+const speaks = () => (panel.glass.greys ? WITH_GREYS : OLD)
 
 const connect = async () => {
   const { id, key, panel: newest } = await (await fetch('/pretend/key')).json()
@@ -147,7 +191,7 @@ const connect = async () => {
     if (kind === 1 && view.getUint8(1) === 3) {
       theirs = new Uint8Array(data, 2)
       const [name, firmware] = [id, 'pretend'].map((part) => text.encode(part))
-      current.send(join([2, 3], new Uint8Array(Uint32Array.of(session).buffer), [name.length], name, [firmware.length], firmware, mine, await mac('screen', theirs, mine)))
+      current.send(join([2, speaks()], new Uint8Array(Uint32Array.of(session).buffer), [name.length], name, [firmware.length], firmware, mine, await mac('screen', theirs, mine)))
     }
     if (kind === 3) {
       const expected = mac('server', mine, theirs)
@@ -155,11 +199,14 @@ const connect = async () => {
       underWay = []
       current.isWelcome = true
       if (!same(new Uint8Array(data, 5), await expected)) return current.close()
+      const last = session
       session = view.getUint32(1, true)
       failures = 0
+      if (speaks() > OLD) send(join([17, 0, last === session ? 0 : 1], new Uint8Array(9)))
       say(`Connected.${TOUCH[panel.touch]}${panel.buttons.length ? ' The arrow keys and Escape are the buttons.' : ''}`)
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
+    if (kind === 25 && current.isWelcome) takeGreys(current, view)
     if (kind === 11 && current.isWelcome) show(current, view)
     if (kind === 9 && current.isWelcome) readBack(view)
   }

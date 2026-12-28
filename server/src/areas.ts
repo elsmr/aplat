@@ -1,9 +1,14 @@
+import { GREYS } from '../../kit/picture.js'
 import type { Panel, Size } from './panels/panel.ts'
 
 /** The most areas under way at a time. */
 export const MOST = 8
 
 const MOST_BYTES = 32768
+/** Of each of the two pictures of a photo. It is little, because what a finger does waits behind it for some milliseconds. */
+const MOST_GREY_BYTES = 4096
+/** The screen keeps no more photos grey at a time. */
+const MOST_PHOTOS = 8
 /** Two areas become one when that costs at most this many extra pixels. */
 const EXTRA = 16384
 /** Hours in which nobody minds a flash. */
@@ -13,10 +18,16 @@ const UNTOUCHED = 10 * 60_000
 export type Area = { x: number, y: number, width: number, height: number }
 /** One bit per pixel, 8 in a byte, the left one in the high bit, 1 is white. */
 export type Picture = Buffer
-/** Goes to the memory of the display chip, and `waits` there for a `Showing` or is shown at once. */
-export type Sending = Area & { kind: 'area', number: number, waits: boolean, pixels: Buffer }
+/**
+ * What makes the dots of a photo grey, two pictures. A pixel leaves its black or white where `middle` is 0, and becomes light
+ * where `light` is 1, else dark.
+ */
+export type Greys = { middle: Picture, light: Picture }
+/** Goes to the memory of the display chip, and `waits` there for a `Showing` or is shown at once. Of `greys` the two pictures follow each other. */
+export type Sending = Area & { kind: 'area' | 'greys', number: number, waits: boolean, pixels: Buffer }
 /** Shows what waits in the memory, in one go. */
-export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'flash' }
+export type Showing = Area & { kind: 'show', number: number, look: 'plain' | 'flash' | 'grey' }
+type Photo = Area & { greys: Greys }
 /** A large change on its way to being shown at once. The page may move on meanwhile, this does not. */
 type Round = { page: Picture, areas: readonly Area[], toSend: readonly Area[], look: Showing['look'] }
 /** What the server knows about the ink. */
@@ -30,6 +41,10 @@ export type Ink = {
   unknown: Uint8Array
   underWay: readonly (Sending | Showing)[]
   round: Round | null
+  /** Those that are grey. The screen brings them back to dots by itself before it does anything else there. */
+  photos: readonly Photo[]
+  /** The next ones, and what of them is not in the memory yet. */
+  coming: { photos: readonly Photo[], toSend: readonly (Area & { greys: Greys })[] } | null
   /** Nothing of ours was ever shown. */
   isNew: boolean
   next: number
@@ -73,8 +88,8 @@ export const aligned = (panel: Panel, area: Area) => {
 const meet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 /** Strips that fit in one message. */
-const toAreas = (panel: Panel) => (box: Box): Area[] => {
-  const rows = Math.floor(MOST_BYTES / (toArea(panel)(box).width / 8 * panel.rows.step))
+const toAreas = (panel: Panel, most = MOST_BYTES) => (box: Box): Area[] => {
+  const rows = Math.floor(most / (toArea(panel)(box).width / 8 * panel.rows.step))
   return Array.from({ length: Math.ceil((box.bottom - box.top) / rows) }, (_, i) =>
     toArea(panel)({ ...box, top: box.top + i * rows, bottom: Math.min(box.top + (i + 1) * rows, box.bottom) }))
 }
@@ -175,16 +190,18 @@ export const wholePage = (panel: Panel) => toAreas(panel)(pageOf(panel))
 
 export const newInk = (panel: Panel): Ink => ({
   panel, standing: blank(panel), shown: blank(panel),
-  unknown: new Uint8Array(columnsOf(panel) * rowsOf(panel)).fill(1), underWay: [], round: null, isNew: true, next: 1,
+  unknown: new Uint8Array(columnsOf(panel) * rowsOf(panel)).fill(1), underWay: [], round: null, photos: [], coming: null, isNew: true, next: 1,
 })
 
 /** The same screen after a dropout: what was under way may or may not have arrived. */
 export const resume = (ink: Ink): Ink => ({
   ...ink,
   shown: ink.standing,
-  unknown: fill(ink.panel, ink.unknown, [...ink.underWay, ...ink.round?.areas ?? []].map(toBox(ink.panel)), 1),
+  unknown: fill(ink.panel, ink.unknown, [...ink.underWay, ...ink.round?.areas ?? [], ...ink.photos].map(toBox(ink.panel)), 1),
   underWay: [],
   round: null,
+  photos: [],
+  coming: null,
 })
 
 /**
@@ -250,13 +267,19 @@ const goOn = (ink: Ink, round: Round): Plan => {
 
 export type Plan = { ink: Ink, send: readonly (Sending | Showing)[] }
 
+/** Without the photos that go back to dots because of what is sent. */
+const withoutPhotos = ({ ink, send }: Plan): Plan => {
+  const stays = (photo: Area) => !send.some((one) => overlap(one, photo))
+  return { send, ink: { ...ink, photos: ink.photos.filter(stays), coming: ink.coming?.photos.every(stays) ? ink.coming : null } }
+}
+
 /** The strongest cleaning there is: the page goes to black, to white and back, all of it or a `share` from the left. */
 export const deepClean = (ink: Ink, share = 1): Plan => {
   if (!isStill(ink)) return { ink, send: [] }
   const page = pageOf(ink.panel)
   const part = { ...page, right: Math.ceil(page.right * share) }
   const show: Showing = { ...toArea(ink.panel)(part), kind: 'show', number: ink.next, look: 'flash' }
-  return { send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1) } }
+  return withoutPhotos({ send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1) } })
 }
 
 /** Once a day, at night, when nobody touched the screen for a while. One that `flashed` today, for any reason, is clean. */
@@ -272,7 +295,8 @@ export const isDeepCleanDue = (now: Date, flashed: Date | null, touched: Date | 
  * While a finger drags, its free part goes ahead, because following the finger matters more then.
  * While it scrolls, all goes at once, else some lines would be further than others. What the page was meanwhile is never sent.
  */
-export const plan = (ink: Ink, page: Picture, finger: 'drags' | 'scrolls' | null = null): Plan => {
+export const plan = (ink: Ink, page: Picture, finger: 'drags' | 'scrolls' | null = null): Plan => withoutPhotos(planPage(ink, page, finger))
+const planPage = (ink: Ink, page: Picture, finger: 'drags' | 'scrolls' | null): Plan => {
   if (ink.round) return goOn(ink, ink.round)
   const { panel } = ink
   const changes = differences(panel, ink.shown, page, ink.unknown)
@@ -296,10 +320,74 @@ export const plan = (ink: Ink, page: Picture, finger: 'drags' | 'scrolls' | null
   return { ...sent, ink: { ...sent.ink, shown: pasteAll(panel, ink.shown, page, now), unknown: fill(panel, ink.unknown, sentBoxes, 0) } }
 }
 
+const cutGreys = (size: Size, { middle, light }: Greys, area: Area): Greys => ({ middle: cutOut(size, middle, area), light: cutOut(size, light, area) })
+const sameGreys = (a: Greys, b: Greys) => a.middle.equals(b.middle) && a.light.equals(b.light)
+
+/** A photo that the page does not have any more can still have the same dots: a light one on a page that is white now. So its place is drawn again. */
+export const forgetPhotos = (ink: Ink, greys: Greys | null): Ink => {
+  const old = ink.photos.filter((photo) => !greys || !sameGreys(photo.greys, cutGreys(ink.panel, greys, photo)))
+  if (!old.length || ink.round) return ink
+  return { ...ink, photos: ink.photos.filter((photo) => !old.includes(photo)), unknown: fill(ink.panel, ink.unknown, old.map(toBox(ink.panel)), 1) }
+}
+
+/** The photos of the page that are only dots yet. */
+const photosIn = (ink: Ink, page: Picture, greys: Greys, isCalm: (area: Area) => boolean): Photo[] => {
+  const { panel } = ink
+  const taken = ink.photos.map(toBox(panel))
+  const grid = fill(panel, differences(panel, greys.middle, blank(panel), new Uint8Array(ink.unknown.length)), taken, 0)
+  const isDrawn = (area: Area) => !ink.underWay.some((one) => overlap(one, area)) && cutOut(panel, ink.shown, area).equals(cutOut(panel, page, area))
+  return boxes(panel, grid, taken).map(toArea(panel)).filter((area) => isCalm(area) && isDrawn(area))
+    .slice(0, MOST_PHOTOS - ink.photos.length).map((area) => ({ ...area, greys: cutGreys(panel, greys, area) }))
+}
+
+/**
+ * What to send now so that photos that are calm turn grey. For when `plan` has nothing to send.
+ *
+ * One small strip after the other goes to the memory, and only then all photos turn at once.
+ */
+export const planPhotos = (ink: Ink, page: Picture, greys: Greys, isCalm: (area: Area) => boolean): Plan => {
+  const { panel } = ink
+  const isBusy = ink.underWay.some((one) => one.kind === 'greys' || (one.kind === 'show' && one.look === 'grey'))
+  if (ink.round || isBusy || ink.unknown.includes(1)) return { ink, send: [] }
+  const goesOn = ink.coming?.photos.every((photo) => isCalm(photo) && sameGreys(photo.greys, cutGreys(panel, greys, photo)))
+  const photos = goesOn ? ink.coming!.photos : photosIn(ink, page, greys, isCalm)
+  if (!photos.length) return { ink: { ...ink, coming: null }, send: [] }
+  const strips = () => photos.map(toBox(panel)).flatMap(toAreas(panel, MOST_GREY_BYTES)).map((area) => ({ ...area, greys: cutGreys(panel, greys, area) }))
+  const [strip, ...toSend] = goesOn ? ink.coming!.toSend : strips()
+  if (strip) {
+    const { greys: { middle, light }, ...area } = strip
+    const sent: Sending = { ...area, kind: 'greys', waits: true, number: ink.next, pixels: Buffer.concat([middle, light]) }
+    return { send: [sent], ink: { ...ink, underWay: [...ink.underWay, sent], next: numberAfter(ink.next, 1), coming: { photos, toSend } } }
+  }
+  const send = photos.map(({ greys: _, ...area }, i): Showing => ({ ...area, kind: 'show', look: 'grey', number: numberAfter(ink.next, i) }))
+  return { send, ink: { ...ink, underWay: [...ink.underWay, ...send], next: numberAfter(ink.next, send.length), photos: [...ink.photos, ...photos], coming: null } }
+}
+
+/** What belongs to a picture of a page with photos. A picture itself is only dots, and most of all that handles one needs no more. */
+const greysOf = new WeakMap<Picture, Greys>()
+export const greysIn = (picture: Picture): Greys | null => greysOf.get(picture) ?? null
+
+/** Whether a pixel of this colour becomes light. */
+const LIGHT = new Map(GREYS.map(({ isLight, colour: [red, green, blue] }) => [(0xff000000 | red << 16 | green << 8 | blue) >>> 0, isLight]))
+
+/** The greys of a part of a colour picture. Null when it has none. */
+const readGreys = (from: Uint32Array): Greys | null => {
+  let greys: Greys | null = null
+  for (let i = 0; i < from.length; i++) {
+    if (from[i] === 0xffffffff || from[i] === 0xff000000) continue
+    const isLight = LIGHT.get(from[i])
+    if (isLight === undefined) continue
+    greys ??= { middle: Buffer.alloc(from.length / 8, 0xff), light: Buffer.alloc(from.length / 8, 0xff) }
+    greys.middle[i >> 3] &= ~(0x80 >> (i & 7))
+    if (!isLight) greys.light[i >> 3] &= ~(0x80 >> (i & 7))
+  }
+  return greys
+}
+
 /** 1 when a pixel (blue in the low byte, then green and red) is at least half as bright as white. */
 const isLight = (pixel: number) => ((pixel & 255) * 18 + (pixel >>> 8 & 255) * 183 + (pixel >>> 16 & 255) * 55) >>> 15
 
-/** Puts a part of a colour picture (blue, green, red, alpha) into a page as black and white. */
+/** Puts a part of a colour picture (blue, green, red, alpha) into a page as black and white, and what is a photo there into `greysIn`. */
 export const pasteColours = (size: Size, picture: Picture, area: Area, colours: Buffer): Picture => {
   const from = new Uint32Array(colours.buffer, colours.byteOffset, area.width * area.height)
   const pixels = Buffer.alloc(from.length / 8)
@@ -308,5 +396,12 @@ export const pasteColours = (size: Size, picture: Picture, area: Area, colours: 
     for (let bit = 0; bit < 8; bit++) byte = byte << 1 | isLight(from[i * 8 + bit])
     pixels[i] = byte
   }
-  return paste(size, picture, area, pixels)
+  const result = paste(size, picture, area, pixels)
+  const [before, now] = [greysIn(picture), readGreys(from)]
+  if (before || now) {
+    const pasted = (what: keyof Greys) => paste(size, before?.[what] ?? blank(size), area, now?.[what] ?? blank(area))
+    const middle = pasted('middle')
+    if (!middle.equals(blank(size))) greysOf.set(result, { middle, light: pasted('light') })
+  }
+  return result
 }
