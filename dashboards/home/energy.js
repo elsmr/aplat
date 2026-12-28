@@ -68,11 +68,10 @@ export const partsMissing = (bars) => {
 const watt = (value) => (value === null ? '–' : value >= 1000 ? `${(value / 1000).toFixed(1)} kW` : `${value} W`)
 const kwh = (value) => (value === null ? '–' : value >= 100 ? String(Math.round(value)) : value.toFixed(1))
 
-/** For a line on Home. */
-export const nowOf = ({ sun, use, grid }) => {
-  if (use === null) return sun ? { title: `${watt(sun)} from the sun`, about: '' } : null
-  const about = grid === null ? '' : grid < 0 ? `${watt(-grid)} to the grid` : !sun ? 'All from the grid' : grid === 0 ? 'All from the sun' : sun >= grid ? 'Mostly sun' : 'Mostly grid'
-  return { title: `${watt(use)} in use`, about }
+/** For a line on Home: what is used, and what the sun gives. */
+export const nowOf = ({ sun, use }) => {
+  if (use === null) return sun ? { title: watt(sun), about: 'Sun' } : null
+  return { title: watt(use), about: sun ? `Sun ${watt(sun)}` : 'In use' }
 }
 
 /** Where the circles stand, and how large. */
@@ -90,6 +89,9 @@ const flow = ({ sun, use, grid, hasSun }) => html`<svg class="flow" width="1648"
   ${hasSun && wire(SUN, HOME, sun)}${grid !== null && grid < 0 ? wire(HOME, GRID, -grid) : wire(GRID, HOME, grid)}
   ${hasSun && circle(SUN, 'sun', 'Sun', sun)}${circle(HOME, 'house', 'Home', use, true)}${circle(GRID, 'utility-pole', grid < 0 ? 'To the grid' : 'Grid', grid === null ? null : Math.abs(grid))}</svg>`
 
+/** The form of a bar: round at the top, straight where it stands. */
+export const column = (x, y, width, height) => { const r = Math.min(10, height); return `M${x} ${y + height}V${y + r}q0 ${-r} ${r} ${-r}h${width - 2 * r}q${r} 0 ${r} ${r}V${y + height}z` }
+
 const [WIDTH, SCALE, TALL, TOP] = [1518, 130, 330, 20]
 const STEPS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
 /** From the grid is black, own sun is open and stands on it, what was sent goes down from the line. */
@@ -105,7 +107,7 @@ const chart = (bars, chosen) => {
     const [x, width, middle] = [i * step + gap / 2, step - gap, (i + 0.5) * step]
     const [grid, sun, out] = [from * scale, own * scale, to * scale]
     const end = base - grid - sun
-    return html`${grid > 1 && html`<rect x="${x}" y="${base - grid}" width="${width}" height="${grid}"/>`}${sun > 6 && html`<rect class="sun" x="${x + 2}" y="${end + 2}" width="${width - 4}" height="${sun - 2}"/>`}
+    return html`${grid > 1 && (sun > 6 ? html`<rect x="${x}" y="${base - grid}" width="${width}" height="${grid}"/>` : html`<path d="${column(x, base - grid, width, grid)}"/>`)}${sun > 6 && html`<path class="sun" d="${column(x + 2, end + 2, width - 4, sun - 2)}"/>`}
       ${out > 6 && html`<rect class="sent" x="${x + 2}" y="${base + 6}" width="${width - 4}" height="${out - 4}"/>`}
       ${isUnknown && html`<text x="${middle}" y="${end - 20}">?</text>`}${label && html`<text class="${isTight && 'start'} ${chosen === i && 'chosen'}" x="${isTight ? x : middle}" y="${TOP + TALL + 60}">${label}</text>`}
       ${chosen === i && html`<path d="M${middle - 20} ${end - (isUnknown ? 90 : 40)}h40l-20 26z"/>`}`
