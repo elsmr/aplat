@@ -127,10 +127,12 @@ test('Home Assistant gets only orders that we know', () => {
     said('climate.a', 'set', 20.5, { temperature: 18 }), said('climate.a', 'set', 20, { temperature: null, target_temp_low: 18, target_temp_high: 26 }), said('climate.a', 'set', 27, { target_temp_low: 18, target_temp_high: 26 }),
     said('climate.a', 'mode', 'auto', ZONE), said('climate.a', 'mode', 'comfort', ZONE), said('fan.a', 'mode', 'away', VENTILATION),
     said('media_player.a', 'play', true), said('media_player.a', 'pause', true), said('media_player.a', 'next', true), said('media_player.a', 'volume', 35),
+    said('media_player.a', 'on', true), said('media_player.a', 'off', true), said('media_player.a', 'volume_up', true), said('media_player.a', 'volume_down', true),
   ], [
     ['climate.set_temperature', { temperature: 20.5 }], ['climate.set_temperature', { target_temp_low: 20, target_temp_high: 26 }], ['climate.set_temperature', { target_temp_low: 27, target_temp_high: 27 }],
     ['climate.set_hvac_mode', { hvac_mode: 'auto' }], ['climate.set_preset_mode', { preset_mode: 'Comfort temperature' }], ['fan.set_preset_mode', { preset_mode: 'Away' }],
     ['media_player.media_play', {}], ['media_player.media_pause', {}], ['media_player.media_next_track', {}], ['media_player.volume_set', { volume_level: 0.35 }],
+    ['media_player.turn_on', {}], ['media_player.turn_off', {}], ['media_player.volume_up', {}], ['media_player.volume_down', {}],
   ])
   for (const [id, action, value] of [['climate.a', 'mode', 'comfort'], ['climate.a', 'mode', 'Building protection'], ['climate.a', 'set', '20'], ['fan.a', 'mode', 'low'], ['fan.a', 'switch', true], ['media_player.a', 'start', true], ['lock.front', 'switch', true], ['cover.garage', 'switch', true], ['script.leave', 'switch', true], ['script.leave', 'start', true], ['light.lamp', 'start', true], ['light.a,lock.front', 'switch', true], ['light.lamp', 'constructor', 1], ['light.lamp', 'switch', 'x']] as const) {
     assert.throws(() => orderFor(id, action, value), id)

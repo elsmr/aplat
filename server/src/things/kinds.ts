@@ -97,7 +97,7 @@ export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Change>>>> =
   /** The source knows how warm it may be, and refuses the rest. */
   climate: { set: { read: (value) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 10) / 10 : null), canSkip: true }, mode: oneOf(WORDS.heating) },
   fan: { mode: oneOf(WORDS.fan) },
-  media: { play: GO, pause: GO, next: GO, volume: LEVEL },
+  media: { on: GO, off: GO, play: GO, pause: GO, next: GO, volume: LEVEL, volume_up: GO, volume_down: GO },
   list: {
     tick: {
       read: (value) => {

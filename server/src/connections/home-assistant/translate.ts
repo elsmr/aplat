@@ -129,8 +129,9 @@ const ORDERS: Readonly<Partial<Record<HomeKind, Readonly<Record<string, Say>>>>>
   },
   fan: { mode: (value, now) => setPreset(presetsOf(WORDS.fan, now).get(value as 'auto')) },
   media: {
-    play: () => ['media_play'], pause: () => ['media_pause'], next: () => ['media_next_track'],
+    on: () => ['turn_on'], off: () => ['turn_off'], play: () => ['media_play'], pause: () => ['media_pause'], next: () => ['media_next_track'],
     volume: (value) => (typeof value === 'number' ? ['volume_set', { volume_level: value / 100 }] : null),
+    volume_up: () => ['volume_up'], volume_down: () => ['volume_down'],
   },
 }
 
