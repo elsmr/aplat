@@ -53,7 +53,7 @@ The keyboard has a key with a microphone when the screen has one and the model i
 
 - **The model** is Parakeet Ultra, 402 MB, CC BY 4.0. It knows 25 languages, Dutch, French and English among them, and runs on the processor, in WebAssembly, so nothing has to be installed. `node src/voice/files.ts <your screens.json>` in `server/` fetches it, once. Without it there is no key.
 - **The words that a field knows** (its `<datalist>`) help: a known word wins from one that sounds like it.
-- **Why this model.** 31 short lines in Dutch, French and English, spoken by the voices of a Mac, on 4 threads of an M2 Pro, 28 December 2026. No person has spoken to it yet.
+- **Why this model.** 31 short lines in Dutch, French and English, spoken by the voices of a Mac, on 4 threads of an M2 Pro, 28 December 2026. Of real voices only one was tried since, and he was content.
 
   | Model | Download | Words right: clean, soft, very noisy | Time |
   |---|---|---|---|
