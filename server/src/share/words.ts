@@ -38,14 +38,14 @@ const wordsOf = (uses: Dashboard['uses'], all: readonly Listed[]): AppWords[] =>
 const changes = ({ kind, can }: Need) => can.some((what) => Object.hasOwn(ACTIONS[kind], what))
 const KINDS: Readonly<Record<string, string>> = { light: 'lights', cover: 'blinds', climate: 'heating', fan: 'ventilation', media: 'music and TV', sensor: 'sensors', weather: 'the weather', calendar: 'calendars', scene: 'scenes', list: 'lists', meals: 'meals' }
 /** Everything of one kind, with how much that is in this home now. */
-const everyOf = (kind: string, needs: readonly Need[], count: Count) => {
-  const now = count?.[kind as Kind] ?? 0
-  return `Gets all ${KINDS[kind] ?? kind} of your home at once${needs.some(changes) ? ', and can change them at any time' : ''}. ${count ? `Now that is ${now || 'nothing'}, and what` : 'What'} comes later is in it too.`
+const everyOf = (kind: string, needs: readonly Need[], count?: Count) => {
+  const now = count === undefined ? 'What' : count === null ? 'How many that are cannot be seen now, and what' : `Now that is ${count[kind as Kind] ?? 'nothing'}, and what`
+  return `Gets all ${KINDS[kind] ?? kind} of your home at once${needs.some(changes) ? ', and can change them at any time' : ''}. ${now} comes later is in it too.`
 }
-type Count = Readonly<Partial<Record<Kind, number>>> | null
+export type Count = Readonly<Partial<Record<Kind, number>>> | null
 
-/** Everything someone has to know before they say yes. `count` is how many things of each kind this home has, null for a home that we do not know. `isGiven` when things and messages were allowed before. */
-export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' | 'messages'>, all: readonly Listed[], starts: Readonly<Record<string, readonly Picked[]>> = {}, count: Count = null, isGiven = false): string[] => {
+/** Everything someone has to know before they say yes. `count` is how many things of each kind this home has, null when nobody can say, left out when it is for another home. `isGiven` when things and messages were allowed before. */
+export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' | 'messages'>, all: readonly Listed[], starts: Readonly<Record<string, readonly Picked[]>> = {}, count?: Count, isGiven = false): string[] => {
   const apps = wordsOf(uses, all)
   const kinds = Object.groupBy(Object.values(needs).filter(({ many }) => !many), ({ kind }) => kind)
   const every = Object.entries(Object.groupBy(Object.values(needs).filter(({ many }) => many), ({ kind }) => kind))

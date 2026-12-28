@@ -17,6 +17,7 @@ import type { Files, Package } from './package.ts'
 import { findPrivate, swap, swapChosen, textsIn } from './private.ts'
 import type { Found, Known } from './private.ts'
 import { say } from './words.ts'
+import type { Count } from './words.ts'
 
 type Seen = { screen: string, picture: Buffer, problems: readonly string[] }
 /** Not saved: it came from someone, or is about to go to someone. */
@@ -36,8 +37,8 @@ type Parts = {
   /** Who the owner gave a calendar. */
   people: () => readonly string[]
   grants: Grants
-  /** How many things of each kind there are in this home. */
-  count: () => Promise<NonNullable<Parameters<typeof say>[3]>>
+  /** How many things of each kind there are in this home, null when nobody can say. */
+  count: () => Promise<Count>
   /** The screens that show this dashboard. They keep what they have until someone shows them the newest. */
   shownOn: (dashboard: string) => readonly string[]
   /** Whether the owner once gave something to a dashboard with this name. */

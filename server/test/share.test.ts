@@ -159,6 +159,7 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
 test('the words are ours, also when nobody knows an action', async () => {
   assert.deepEqual(say({ uses: { nope: ['x'] }, needs: {}, messages: [] }, []), ['Uses "nope", an app that this Aplat does not know. That part shows nothing. If you ever connect it, you are asked again.', 'It changes nothing.'])
   assert.deepEqual(say({ uses: {}, needs: {}, messages: [] }, []), ['It asks nothing of your home and changes nothing.'])
+  assert.match(say({ uses: {}, needs: { lights: { kind: 'light', can: [], optional: true, many: true } }, messages: [] }, [], {}, null)[0], /How many that are cannot be seen now, and what comes later/)
   const { sharing } = home()
   assert.deepEqual(await Promise.all(['/api/screens', '/shared', '/shared/nope'].map((path) => answerShared(sharing, 'GET', path, async () => Buffer.of()))), [null, null, null])
   assert.deepEqual((await Promise.all(['/shared/files/x.aplat', '/api/shared/nope'].map((path) => answerShared(sharing, 'GET', path, async () => Buffer.of())))).map((one) => one?.code), [404, 400])

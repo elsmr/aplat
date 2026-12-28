@@ -1,5 +1,5 @@
 import { MAIL } from '../messages/messages.ts'
-import { ACTIONS, MANY, rightsOf } from '../things/kinds.ts'
+import { ACTIONS, MANY, isMany, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'
 
 /** Something of a home that an app knows, as a page needs it. */
@@ -125,8 +125,8 @@ export const readDashboard = (text: string): Dashboard => {
       const possible = rightsOf(kind as Kind)
       need(Array.isArray(can) && can.every((what) => possible.includes(what)), `The need "${one}" can only have in "can": ${possible.join(', ') || 'nothing'}.`)
       need(typeof optional === 'boolean', `"optional" of the need "${one}" must be true or false.`)
-      need(typeof many === 'boolean' && (!many || MANY.includes(kind as Kind)), `"many" of the need "${one}" must be true or false, and true only for: ${MANY.join(', ')}.`)
-      return [one, { kind: kind as Kind, can: [...can], optional: optional || many, ...(many && { many }) }]
+      need(typeof many === 'boolean' && (!many || isMany(kind)), `"many" of the need "${one}" must be true or false, and true only for: ${MANY.join(', ')}.`)
+      return [one, many && isMany(kind) ? { kind, can: [...can], optional: true, many: true } : { kind: kind as Kind, can: [...can], optional }]
     })),
   }
 }

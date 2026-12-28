@@ -76,7 +76,7 @@ import { shareTools } from './share/tools.ts'
 import { answerShared } from './share/web.ts'
 import { openAlarm, openSpeaker } from './speaker.ts'
 import { noStatus, openStatus } from './status.ts'
-import { connect } from './things/allowed.ts'
+import { connect, manyIn } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
@@ -929,11 +929,8 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   }
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(grants.needsOf(dashboard, needs), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
-  /** The things for its page. What it wants all of is followed from now on. */
-  const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => {
-    home.seek(Object.values(grants.needsOf(dashboard, needs)).filter(({ many }) => many).map(({ kind }) => kind))
-    return home.only(() => connected(dashboard, needs).allowed)
-  }
+  /** The things for its page. */
+  const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => home.only(() => connected(dashboard, needs).allowed, manyIn(grants.needsOf(dashboard, needs)))
   /** Without the file there are no examples. One that is wrong must not keep the page away. */
   const samplesOf = async (dashboard: string, say: (text: string) => void, from: Pick<Store, 'file'> = store): Promise<Samples> => {
     try {

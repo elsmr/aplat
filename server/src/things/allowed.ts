@@ -1,5 +1,5 @@
-import { ACTIONS, QUESTIONS, rightsOf } from './kinds.ts'
-import type { Kind, Need, News, Source, Value } from './kinds.ts'
+import { ACTIONS, QUESTIONS, isMany, nameOfMany, rightsOf } from './kinds.ts'
+import type { Kind, ManyKind, Need, News, Offered, Source, Value } from './kinds.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: a source often cannot limit what we may do. */
 export type Allowed = ReadonlyMap<string, { from: string, id: string, kind: Kind, can: readonly string[] }>
@@ -26,8 +26,12 @@ export const readAllowed = (json: unknown, connections: ReadonlyMap<string, { so
   }))
 }
 
-/** What the connections have of the kinds that some dashboard wants all of. */
-export type Found = { from: string, id: string, kind: Kind }
+export type Found = { from: string, id: string, kind: ManyKind }
+/** What the connections have of the kinds that some page wants all of. */
+export const foundIn = (offered: ReadonlyMap<string, readonly Offered[]>, kinds: ReadonlySet<ManyKind>): readonly Found[] =>
+  [...offered].flatMap(([from, all]) => all.flatMap(({ id, kind }) => (isMany(kind) && kinds.has(kind) ? [{ from, id, kind }] : [])))
+/** The kinds that a dashboard wants all of. */
+export const manyIn = (needs: Readonly<Record<string, Need>>): readonly ManyKind[] => Object.values(needs).flatMap((need) => (need.many ? [need.kind] : []))
 
 /** What the owner chose for one need of a dashboard: the thing, and what the dashboard may do with it. */
 export type Right = { thing: string, can: readonly string[] }
@@ -53,7 +57,7 @@ export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyM
   const named = all.flatMap(({ name, given }) => (given ? [[name, given] as const] : []))
   const isNamed = (one: Found) => named.some(([, { from, id }]) => from === one.from && id === one.id)
   const others = found.filter((one) => !isNamed(one))
-  const every = all.filter(({ many }) => many).flatMap(({ name, kind, can }) => others.filter((one) => one.kind === kind).map(({ from, id }) => [`${name}/${from}/${id}`, { from, id, kind, can }] as const))
+  const every = all.filter(({ many }) => many).flatMap(({ name, kind, can }) => others.filter((one) => one.kind === kind).map(({ from, id }) => [nameOfMany(name, { from, id }), { from, id, kind, can }] as const))
   return {
     allowed: new Map([...named, ...every]) as Allowed,
     needs: all.map(({ given, ...need }) => need),

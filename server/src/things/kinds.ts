@@ -72,10 +72,15 @@ export type Kind = keyof Fields
 type Common = { label: string | null, isThere: boolean, oldSince: string | null, area?: string | null, floor?: Floor | null }
 export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 
-/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. */
-export type Need = { kind: Kind, can: readonly string[], optional: boolean, many?: boolean }
 /** Of these a dashboard can have all. Never of scenes, because one can have a lock in it, or of sensors, that say who is where. */
-export const MANY: readonly Kind[] = ['light', 'cover', 'climate', 'fan', 'media', 'weather', 'calendar', 'list', 'meals']
+export const MANY = ['light', 'cover', 'climate', 'fan', 'media', 'weather', 'calendar', 'list', 'meals'] as const satisfies readonly Kind[]
+export type ManyKind = typeof MANY[number]
+export const isMany = (kind: unknown): kind is ManyKind => MANY.some((one) => one === kind)
+/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. */
+export type Need = { kind: Kind, can: readonly string[], optional: boolean, many?: false } | { kind: ManyKind, can: readonly string[], optional: true, many: true }
+/** What a page calls one of many: the need, the connection and the id there. No name of its own has a slash, so a page knows them apart. */
+export type NameOfMany = `${string}/${string}/${string}`
+export const nameOfMany = (need: string, { from, id }: { from: string, id: string }): NameOfMany => `${need}/${from}/${id}`
 /** Something that a connection has. `isHidden` when the home itself keeps it out of sight. */
 export type Offered = { id: string, kind: Kind, label: string, isHidden?: boolean }
 

@@ -12,7 +12,7 @@ import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { MANY } from '../src/things/kinds.ts'
 import type { News, Thing } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
-import { connect, readAllowed } from '../src/things/allowed.ts'
+import { connect, manyIn, readAllowed } from '../src/things/allowed.ts'
 import { SPEAKER, TOKEN, VENTILATION, ZONE, pretendHome } from './pretend-home.ts'
 
 const until = async (isTrue: () => unknown, most = 8000) => {
@@ -251,10 +251,10 @@ test('all of a home that nobody described: with rooms, and without what is hidde
   const access = `${await mkdtemp(`${tmpdir()}/home-`)}/home.json`
   await writeFile(access, JSON.stringify({ url: house.url, token: TOKEN }))
   const things = openThings({ connections: new Map([['house', { source: homeAssistant, settings: null, access }]]), allowed: new Map(), mayChange: true }, () => {})
-  const needs = Object.fromEntries(MANY.map((kind) => [kind, { kind, can: [], optional: true, many: true }]))
-  things.seek(MANY)
-  const page = things.only(() => connect(needs, new Map(), new Map(), things.found()).allowed)
+  const needs = Object.fromEntries(MANY.map((kind) => [kind, { kind, can: [], optional: true, many: true } as const]))
+  const page = things.only(() => connect(needs, new Map(), new Map(), things.found()).allowed, manyIn(needs))
   const seen = () => page.now().things
+  t.after(page.visit().listen(() => {}))
   await until(() => seen()['climate/house/climate.living']?.area)
   assert.deepEqual(Object.keys(seen()).toSorted(), ['calendar/house/calendar.family', 'climate/house/climate.living', 'light/house/light.lamp', 'media/house/media_player.tv', 'weather/house/weather.town'])
   assert.deepEqual([seen()['climate/house/climate.living'].floor, Object(seen()['media/house/media_player.tv']).isTv], [{ name: 'Ground floor', level: 0 }, true])
