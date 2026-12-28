@@ -47,6 +47,9 @@ test('a screen tells the air, and hears how to click and what to play', () => {
   assert.deepEqual([read(Buffer.of(21)), read(Buffer.alloc(34, 21))], [null, null])
   assert.deepEqual(read(Buffer.of(20, 106, 255, 198, 17)), { kind: 'air', celsius: -1.5, humidity: 45.5 })
   assert.equal(read(Buffer.of(20, 1)), null)
+  const kept = [24, 1, 16, 15, 0x1a, 0xa2, 0x58, 0x9f, 0x24, 0, 0x1a, 0x88, 1, 0x8f, 0x24, 8]
+  assert.deepEqual(read(Buffer.from(kept)), { kind: 'charger', outcome: 'written', limit: 3.856, found: '1aa2589f2400', now: '1a88018f2408' })
+  for (const broken of [kept.slice(1), kept.slice(0, 15), [24, 3, ...kept.slice(2)]]) assert.notEqual(read(Buffer.from(broken))?.kind, 'charger')
   assert.deepEqual([clickMessage(3), soundMessage('bell'), soundMessage('timer')].map((message) => [...message]), [[23, 3], [24, 1], [24, 2]])
 })
 

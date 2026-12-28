@@ -1,4 +1,4 @@
-use crate::Key;
+use crate::{Key, charger::Limit};
 
 /// Longest text that is read from the settings partition.
 pub const MAX_SETTINGS: usize = 1024;
@@ -17,6 +17,9 @@ pub struct Settings<'a> {
     pub key: Key,
     /// False only with the line `battery=none`.
     pub has_battery: bool,
+    /// The lowest one with the line `charge=half`, for a screen that is on USB all day. A version that
+    /// does not know this line skips it.
+    pub charges_to: Limit,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,6 +60,11 @@ impl<'a> Settings<'a> {
             Some("none") => false,
             Some(_) => return Err("battery"),
         };
+        let charges_to = match text.lines().find_map(|line| line.strip_prefix("charge=")) {
+            None => Limit::USUAL,
+            Some("half") => Limit::HALF,
+            Some(_) => return Err("charge"),
+        };
         Ok(Self {
             wifi,
             password: Password(password),
@@ -65,6 +73,7 @@ impl<'a> Settings<'a> {
             id,
             key,
             has_battery,
+            charges_to,
         })
     }
 }
@@ -113,6 +122,16 @@ mod tests {
         assert_eq!(with(""), Ok(true));
         assert_eq!(with("battery=none\n"), Ok(false));
         assert_eq!(with("battery=no"), Err("battery"));
+    }
+
+    #[test]
+    fn charges_as_the_chip_does_unless_it_says_half() {
+        let with = |line: &str| {
+            Settings::parse([TEXT, line].concat().as_bytes()).map(|settings| settings.charges_to)
+        };
+        assert_eq!(with(""), Ok(Limit::USUAL));
+        assert_eq!(with("charge=half\n"), Ok(Limit::HALF));
+        assert_eq!(with("charge=4.2\n"), Err("charge"));
     }
 
     #[test]

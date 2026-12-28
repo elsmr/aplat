@@ -54,7 +54,7 @@ import type { Judge } from './page.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
-import type { FromScreen, ReadBack } from './protocol.ts'
+import type { FromScreen, Kept, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
 import { withDots } from './screens/dots.ts'
@@ -255,6 +255,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let lastFlash: Date | null = null
   let lastStatus: Status | null = null
   let network: string | null = null
+  let charger: Kept & { at: Date } | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
   const updates = openUpdates(say)
   const ear = openEar(speech, say)
@@ -625,7 +626,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard, pinch: screen.pinch }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard, pinch: screen.pinch }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -768,6 +769,12 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
         say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
       }
       if (said.kind === 'air') air.hear(said)
+      if (said.kind === 'charger') {
+        const { kind: _, ...kept } = said
+        charger = { ...kept, at: lastSeen }
+        battery.limitTo(said.limit)
+        say(`Charger: ends at ${said.limit.toFixed(3)} V, ${{ right: 'had that', written: 'did not have that and has it now', off: 'DID NOT TAKE THAT, so it does not charge' }[said.outcome]}. Found ${said.found}, now ${said.now}`)
+      }
       if (said.kind === 'battery') {
         battery.hear({ power: said.power, volts: said.volts })
         say(`Power: ${said.power}${said.volts === null ? '' : `, ${said.volts.toFixed(3)} V`}`)

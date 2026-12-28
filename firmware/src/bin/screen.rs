@@ -47,7 +47,9 @@ use it8951::Area;
 use log::{info, warn};
 use protocol::{
     Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, MOST_PIECE, Power, Settings, Taps, ToServer,
-    Trouble, may_start, notice, pause_after,
+    Trouble,
+    charger::{Limit, Outcome},
+    may_start, notice, pause_after,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -77,6 +79,8 @@ const COPY_WITHIN: Duration = Duration::from_secs(2);
 /// Between looks at the charger. What it says counts when it says it twice.
 const POWER_PAUSE: Duration = Duration::from_secs(3);
 const BATTERY_EVERY: Duration = Duration::from_secs(60);
+/// After the charger did not take its limit, and so does not charge.
+const CHARGER_TRY_AGAIN: Duration = Duration::from_secs(60);
 const TEMPERATURE_EVERY: Duration = Duration::from_secs(60);
 
 /// To be found with `bin/mic.rs`.
@@ -90,6 +94,8 @@ static COPIED: Copied = Copied::new();
 static TIME: Time = Time::new();
 static LEFT: Left = Mutex::new(Cell::new(Level::Fine));
 static HAS_SERVER: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+/// The server does not know yet how full the battery may get.
+static KNOWS_NO_LIMIT: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static IS_EMPTY: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 /// The panel has no voltage any more.
 static IS_OFF: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -172,8 +178,9 @@ async fn main(spawner: Spawner) -> ! {
     }
 
     let meter = radio.meter.filter(|_| has_battery);
+    let limit = settings.map_or(Limit::USUAL, |settings| settings.charges_to);
     if meter.is_some() || !has_battery {
-        spawner.spawn(watch_battery(meter).expect("started once"));
+        spawner.spawn(watch_battery(meter, limit).expect("started once"));
     }
     let mut keeper = Keeper::new(
         settings.ok().map(|settings| settings.key.owner()),
@@ -244,6 +251,7 @@ async fn stay_connected(
         .run(buffers, async || {
             failures = 0;
             HAS_SERVER.signal(());
+            KNOWS_NO_LIMIT.signal(());
             NEWS.send(News::Connected).await;
         })
         .await;
@@ -474,10 +482,12 @@ async fn watch_clock(clock: Clock) {
 
 /// * `meter` - missing if there is no battery
 #[embassy_executor::task]
-async fn watch_battery(mut meter: Option<Meter>) {
+async fn watch_battery(mut meter: Option<Meter>, limit: Limit) {
     let mut looks = Ticker::every(POWER_PAUSE);
     let (mut seen, mut told, mut millivolts) = (None, None, None);
     let mut gauge = Gauge::default();
+    let (mut had_usb, mut next_try) = (false, Instant::MIN);
+    let mut news = None;
     loop {
         looks.next().await;
         let registers = meter.as_ref().and_then(|meter| meter.charger().ok());
@@ -486,6 +496,27 @@ async fn watch_battery(mut meter: Option<Meter>) {
             (_, Some([status, faults])) => Some(Power::of_charger(status, faults)),
             _ => None,
         };
+        let has_usb = !matches!(power, None | Some(Power::Battery | Power::NoBattery));
+        if has_usb && Instant::now() >= next_try && !IS_CHANGING.load(Ordering::Relaxed) {
+            let kept = meter.as_ref().and_then(|meter| meter.keep_to(limit));
+            let is_kept = kept.is_some_and(|kept| kept.outcome != Outcome::Off);
+            if !is_kept {
+                next_try = Instant::now() + CHARGER_TRY_AGAIN;
+            }
+            if !had_usb || kept.is_none_or(|kept| kept.outcome != Outcome::Right) {
+                info!("charger: {kept:02x?}");
+                news = kept.or(news);
+                KNOWS_NO_LIMIT.signal(());
+            }
+            had_usb = true;
+        }
+        if let Some(kept) = news
+            && KNOWS_NO_LIMIT.try_take().is_some()
+            && !report(ToServer::Charger(kept))
+        {
+            KNOWS_NO_LIMIT.signal(());
+        }
+        had_usb &= has_usb;
         let is_sure = power == seen;
         seen = power;
         let Some(power) = power.filter(|_| is_sure) else {
