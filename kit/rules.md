@@ -55,7 +55,7 @@ The server gives both to every page. There is nothing to load.
 - **Typing:** put an ordinary `<input>` in the page. A tap on it brings the keyboard, a tap elsewhere takes it away. The page moves up when the field would be under it. Give the field a `name`: then `page` keeps it, with what was typed, when it draws again. It must not be in a shadow root.
   - `type` is `text`, `search`, `password`, `email`, `url`, `tel` or `number`. The last two show digits, and so does `inputmode="numeric"` or `"decimal"`. `inputmode="none"` shows no keyboard.
   - `enterkeyhint` is the word on the black key: any short one, like `Add` or `Connect`. `next` goes to the next field.
-  - `list` with a `<datalist>` gives up to three words to choose from. It is read again at each letter.
+  - `list` with a `<datalist>` gives up to three words to choose from. It is read again at each letter. In a `text` the chosen word takes the place of the word before the cursor, or of more words when it begins with those, elsewhere of all that was typed.
   - Listen to `input` for each letter and to `change` for the end. The black key also sends the `submit` of a `<form>`: always `preventDefault` that. To keep the keyboard, for one thing after another, `preventDefault` the `keydown` of `Enter`.
   - The field with the cursor gets a thick line. `:focus` changes that.
 - **Holding:** `data-hold="lamp"` on a button. `addEventListener('hold', ({ detail }) => …)` gets `lamp`, once, after about half a second, while the finger is still there. Lifting it is no click. It does not come when the finger moves, for two fingers or a palm. Nobody sees that something can be held, so what it opens must also be there with a tap.
