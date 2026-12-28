@@ -17,6 +17,8 @@ import type { Picked } from './dashboards/dashboard.ts'
 import { CHOSEN } from './share/package.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import { ANSWERS, SETS, isGentle } from './gestures.ts'
+import type { Answer } from './gestures.ts'
 import type { OpenScreen } from './server.ts'
 import type { openRehearsals } from './rehearse/rehearsals.ts'
 import { withBack } from './screens/round.ts'
@@ -36,7 +38,7 @@ type Parts = {
   /** The settings, which also hold the keys. */
   file: string
   store: Store
-  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update'>[]
+  screens: readonly Pick<OpenScreen, 'id' | 'state' | 'become' | 'reload' | 'update' | 'sounds'>[]
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
   actions: Pick<Actions, 'list'>
@@ -246,6 +248,18 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const release = await readFile(releaseFileOf(file)).catch(() => { throw new Error('There is no new version. Make one first, see docs/08.') })
     screen.update(readRelease(release))
     return screen.state()
+  }
+
+  /** Lets hear what gestures sound like. A `set` stays until the server starts again. `pushes` are for trying others. */
+  const playSounds = (id: string, { set, name, pushes }: Record<string, any>) => {
+    const screen = screens.find((one) => one.id === id)
+    if (!screen) throw new Error(`There is no screen "${id}".`)
+    if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
+    if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
+    if (pushes !== undefined && !isGentle(pushes)) throw new Error('"pushes" must be a list like [[70, 14], [70, 2]]: 1 to 12 times a push of 1 to 100 microseconds and the rest after it, 2 to 32 milliseconds, 80 in all.')
+    if (set !== undefined) screen.sounds.choose(set)
+    screen.sounds.play(name && [name as Answer], pushes && [pushes])
+    return { plays: pushes ? ['pushes'] : name ? [name] : ANSWERS }
   }
 
   /** Loads a dashboard again where it is shown, when there is something new. */
@@ -578,6 +592,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'GET dashboards/id/offers') return offersFor(id)
     if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
     if (route === 'POST screens/id/update') return startUpdate(id)
+    if (route === 'POST screens/id/sounds') return playSounds(id, parse(body))
     if (route === 'GET dashboards') return list()
     if (route === 'GET dashboards/id/versions') return store.versions(id)
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))

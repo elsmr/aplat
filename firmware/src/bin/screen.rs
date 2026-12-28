@@ -393,6 +393,9 @@ async fn watch_touch(mut touch: Touch) {
         };
         select(touch.wait(), Timer::after(quiet)).await;
         if let Some(hand) = next_report(&mut touch).await {
+            if count == 0 && hand.count() > 0 {
+                SPEAKER.land();
+            }
             if hand.count() > count {
                 NEWS.try_send(News::Touched).unwrap_or(());
             }

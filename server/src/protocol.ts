@@ -178,6 +178,15 @@ export const runsMessage = (name: Buffer) => Buffer.concat([Buffer.of(21), name]
 
 /** From now on a tap sounds like this, 0 for nothing. */
 export const clickMessage = (number: number) => Buffer.of(23, number)
+/** Single pushes of the buzzer: how long each is in microseconds, and the rest after it in milliseconds. */
+export type Pushes = readonly (readonly [push: number, rest: number])[]
+/** What a gesture sounds like. The screen skips one that is louder than its softest click, or longer than 80 ms, see `Pushes` in `protocol/src/sound.rs`. */
+export const pushesMessage = (pushes: Pushes) => {
+  const message = Buffer.alloc(1 + pushes.length * 3)
+  message.writeUInt8(28, 0)
+  pushes.forEach(([push, rest], i) => { message.writeUInt8(push, 1 + i * 3); message.writeUInt16LE(Math.round(rest * 1000), 2 + i * 3) })
+  return message
+}
 export const soundMessage = (sound: Sound) => Buffer.of(24, SOUNDS.indexOf(sound) + 1)
 
 const numbered = (kind: number, number: number) => {

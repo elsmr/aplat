@@ -38,6 +38,7 @@ import { openPockets, openTrial } from './dashboards/pockets.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { openDoor } from './door.ts'
+import type { Answer } from './gestures.ts'
 import { noHistory, openHistories } from './history.ts'
 import type { Diary } from './history.ts'
 import { devicesFileOf, folderOf, historyFileOf, keptFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
@@ -98,6 +99,8 @@ const TOGETHER = 5
 /** A screen that is never done would stay behind for ever. After a new connection it gets what is missing. */
 const MOST_FOR_DONE = 15_000
 const MOST_FOR_STILL = 10_000
+/** For a page to draw what a gesture did. Later than this a sound would belong to nothing. */
+const MOST_FOR_ANSWER = 300
 const MINUTE = 60_000
 /** After the last finger, and after the last change in a photo, it stays dots for so long. */
 const REST = 1000
@@ -241,6 +244,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let socket: WebSocket | null = null
   let hand = noHand(glass)
   let typing = noTyping
+  /** This hand was heard already. */
+  let isAnswered = false
+  /** What the page may do with a gesture. When a new picture comes in time, it did. */
+  let hoped: { what: Answer, until: number } | null = null
   let pinch: Pinch | null = null
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
@@ -419,8 +426,16 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     say('The screen does not say that it is done')
     socket?.terminate()
   }
+  /** Lets hear what a hand did, once for each hand. */
+  const letHear = (what: Answer) => {
+    hoped = null
+    if (isAnswered) return
+    isAnswered = true
+    speaker.answer(what)
+  }
   const isLow = () => { const now = battery.state().battery; return now?.power === 'battery' && now.percent !== null && now.percent < LOW }
   const show = (newest: Picture) => {
+    if (hoped && newest !== bare && performance.now() < hoped.until) letHear(hoped.what)
     bare = newest
     const dotted = isTypedOn() || cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
     const line = isLow() && (cover || !round.page().showsStatus()) ? 'Battery low' : cover ? null : round.page().sign?.()
@@ -472,11 +487,14 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     else if (to !== null) round.page().turnTo(to)
     return to !== null
   }
+  const hope = (what: Answer) => { hoped = { what, until: performance.now() + MOST_FOR_ANSWER } }
   /** The first page of the first dashboard, with nothing over it. A page that shows can do three fingers up itself. */
   const goHome = async (gesture: Gesture | null) => {
+    const hadCover = cover !== null
     if (cover) mail.seen(cover.message)
-    else if (gesture && await round.page().isOwn(gesture)) return
+    else if (gesture && await round.page().isOwn(gesture)) return hope('up')
     const [home] = round.all()
+    if (hadCover || home !== round.shown() || round.page().pages().at !== 0 || round.page().keysFrom() !== null) letHear('home')
     round.page().leaveKeys()
     if (home !== round.shown()) goTo(home)
     else if (round.page().pages().at !== 0) round.page().turnTo(0)
@@ -496,8 +514,11 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       const act = actOnPage(screen.panel, screen.turn, done)
       if (act.kind === 'ended') say(`Touch: ${act.became}. At most ${act.most} at once, largest ${act.largest}, ${act.ms} ms`)
       else if (act.kind === 'gesture' && act.direction === 'up' && act.fingers === THREE) goHome(act)
-      else if (!cover && act.kind === 'gesture' && (act.direction === 'left' || act.direction === 'right') && turn(act.direction === 'left' ? 1 : -1)) continue
-      else to.act(act)
+      else if (!cover && act.kind === 'gesture' && (act.direction === 'left' || act.direction === 'right') && turn(act.direction === 'left' ? 1 : -1)) letHear(act.direction)
+      else {
+        if (act.kind === 'gesture') hope(act.direction)
+        to.act(act)
+      }
     }
   }
   const top = () => cover?.page ?? round.page()
@@ -536,6 +557,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   /** `isGlass` when these are really fingers. Only then may the microphone go on. */
   const touch = (fingers: readonly Finger[], isGlass = false) => {
     if (glass.touch === 'none') return
+    if (hand.is === 'up' && fingers.length) [isAnswered, hoped] = [false, null]
     const now = typed(typing, fingers, isOnKey)
     typing = now.typing
     lookSoon()
@@ -602,6 +624,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     mac: screen.mac,
     battery,
     ring: (sound: Sound, isUrgent: boolean) => speaker.ring(sound, isUrgent),
+    /** Something that only its page knows. */
+    did: letHear,
+    sounds: { choose: speaker.choose, play: speaker.play },
     /** Its timers are others now. */
     timers: alarm.look,
     page: () => round.page().contents(),
@@ -931,7 +956,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     all.find((one) => one.id === id)?.timers()
     return isKept
   }
-  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keyboard: () => all.find(({ id }) => id === screen.id)?.state().keyboard ?? screen.keyboard, ear: () => all.find(({ id }) => id === screen.id)?.ear }, show, say, async () => {
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keyboard: () => all.find(({ id }) => id === screen.id)?.state().keyboard ?? screen.keyboard, ear: () => all.find(({ id }) => id === screen.id)?.ear, did: (what) => all.find(({ id }) => id === screen.id)?.did(what) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!

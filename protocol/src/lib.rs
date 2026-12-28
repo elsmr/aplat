@@ -38,7 +38,7 @@ pub use key::{Key, Nonce, Proof};
 pub use notice::{Notice, Trouble, notice};
 pub use release::{PART_BYTES, Release, SEALED_BYTES, Verdict};
 pub use settings::{MAX_SETTINGS, Settings};
-pub use sound::{Note, Sound, click};
+pub use sound::{MOST_PUSHES, Note, Push, Pushes, Sound, click};
 pub use tap::Taps;
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};

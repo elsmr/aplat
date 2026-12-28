@@ -154,10 +154,11 @@ const start = ({ ipcRenderer, webFrame }, mm) => {
     turning.forEach(show)
     drawMarks()
   }
-  const turn = (element, by) => {
+  /** `isSwipe` when a finger went over the list, and did not tap its dots. */
+  const turn = (element, by, isSwipe = false) => {
     const one = turning.find((other) => other.element === element)
     if (!one?.pages[one.at + by]) return
-    ipcRenderer.send('scroll:turned')
+    ipcRenderer.send('scroll:turned', isSwipe)
     turning = turning.map((other) => (other === one ? { ...one, at: one.at + by } : other))
     show({ ...one, at: one.at + by })
     drawMarks()
@@ -182,7 +183,7 @@ const start = ({ ipcRenderer, webFrame }, mm) => {
   const turnOnce = () => {
     if (scrolling.hasTurned) return
     scrolling.hasTurned = true
-    turn(here(scrolling), Math.sign(scrolling.moved))
+    turn(here(scrolling), Math.sign(scrolling.moved), true)
   }
   const follow = (at) => {
     if (!scrolling) return

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openDesk } from '../src/messages/desk.ts'
 import type { Draft } from '../src/messages/messages.ts'
+import { ANSWERS, SETS, isGentle } from '../src/gestures.ts'
+import { pushesMessage } from '../src/protocol.ts'
 import { isNight, nextRing, openAlarm, openSpeaker } from '../src/speaker.ts'
 
 const at = (hour: number, minute = 0, second = 0) => new Date(2026, 11, 27, hour, minute, second)
@@ -24,6 +26,38 @@ test('a screen clicks only after someone chose a click, and never at night', () 
   speaker.stop()
   speaker.become(2, at(12))
   assert.equal(sent.length, 4, 'a screen that is away')
+})
+
+test('a gesture is heard by the same rules as a tap: with a click, and never at night', () => {
+  const [on, off] = [start(1, at(12)), start(0, at(12))]
+  for (const { speaker } of [on, off]) for (const hour of [12, 21, 22, 6]) speaker.answer('up', at(hour))
+  assert.deepEqual([on.sent.filter(([kind]) => kind === 28).length, off.sent.length], [2, 0])
+  on.speaker.stop()
+  on.speaker.answer('up', at(12))
+  assert.equal(on.sent.length, 3)
+})
+
+test('every sound of every set is as soft as the softest click, no tone, and over in 80 ms', () => {
+  for (const set of SETS) {
+    assert.deepEqual(Object.keys(set).toSorted(), [...ANSWERS].toSorted())
+    for (const [name, pushes] of Object.entries(set)) assert.ok(isGentle(pushes), name)
+    assert.equal(new Set(Object.values(set).map((pushes) => JSON.stringify(pushes))).size, ANSWERS.length, 'all different')
+  }
+  for (const wrong of [[], [[101, 5]], [[0, 5]], [[50, 1.9]], [[50, 33]], [[50, 30], [50, 30], [50, 30]], Array(13).fill([50, 2]), [[50.5, 5]], [[50]], 'up']) assert.ok(!isGentle(wrong), JSON.stringify(wrong))
+})
+
+test('somebody who wants to compare hears a set one after the other, and it stays', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { speaker, sent } = start(1, at(12))
+  const heard = () => sent.splice(0).filter(([kind]) => kind === 28)
+  speaker.choose(2)
+  speaker.play()
+  for (let i = 0; i < 20; i++) t.mock.timers.tick(600)
+  assert.deepEqual(heard(), ANSWERS.map((what) => [...pushesMessage(SETS[1][what])]))
+  speaker.play(['home'])
+  speaker.play(undefined, [[[70, 14], [70, 2]]])
+  speaker.answer('hold', at(12))
+  assert.deepEqual(heard(), [[...pushesMessage(SETS[1].home)], [28, 70, 0xb0, 0x36, 70, 0xd0, 7], [...pushesMessage(SETS[1].hold)]])
 })
 
 test('a sound comes at most every ten seconds, and at night only for what is urgent', () => {
