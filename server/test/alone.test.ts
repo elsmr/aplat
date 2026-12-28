@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { withLine } from '../src/alone/line.ts'
+import { withLine, withLowBattery } from '../src/alone/line.ts'
 import { openKeeper } from '../src/alone/keeper.ts'
 import { findTouches } from '../src/alone/marks.js'
 import { nameOf, pack, sameTouches, signsOf, zoneAt } from '../src/alone/pack.ts'
@@ -276,4 +276,21 @@ test('a line is written where the screen writes it, with the same letters', () =
   assert.ok(paste(PANEL, picture, line, black(656, 48)).equals(black(1872, 1404)))
   const small = panels.trmnl
   assert.ok(withLine(small, blank(small), 'Battery low').equals(blank(small)))
+})
+
+test('a low battery is drawn as the screen draws it, however the page hangs', () => {
+  const all = [
+    [0, { x: 1680, y: 96, width: 96, height: 88 }, 'ff754efa19d5052c'],
+    [90, { x: 1680, y: 1208, width: 96, height: 96 }, 'ea04a6dda6c0d6ba'],
+    [180, { x: 80, y: 1220, width: 128, height: 88 }, '6a2d60dcfaa4af36'],
+    [270, { x: 80, y: 96, width: 128, height: 96 }, '5da991d41d3f99be'],
+  ] as const
+  for (const [turn, area, hash] of all) {
+    const page = turn % 180 ? { width: 1400, height: 1872 } : PANEL
+    const glass = pictureOnGlass(page, turn, PANEL, withLowBattery(page, blank(page)))
+    assert.equal(createHash('sha256').update(cutOut(PANEL, glass, area)).digest('hex').slice(0, 16), hash, 'the same as in protocol/src/alone/say.rs')
+    assert.ok(paste(PANEL, glass, area, Buffer.alloc(area.width / 8 * area.height, 0xff)).equals(blank(PANEL)))
+  }
+  const small = panels.trmnl
+  assert.ok(withLowBattery(small, blank(small)).equals(blank(small)))
 })

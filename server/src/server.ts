@@ -21,7 +21,7 @@ import { follow as followClock, wordsOf } from './alone/drift.ts'
 import type { Drift } from './alone/drift.ts'
 import { sameTouches } from './alone/pack.ts'
 import type { Packed, Touch } from './alone/pack.ts'
-import { withLine } from './alone/line.ts'
+import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
 import { examples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
@@ -54,7 +54,7 @@ import { openPage } from './page.ts'
 import type { Judge } from './page.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
-import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
+import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
@@ -438,9 +438,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     if (hoped && newest !== bare && performance.now() < hoped.until) letHear(hoped.what)
     bare = newest
     const dotted = isTypedOn() || cover || screen.panel.listens !== 'always' ? newest : withDots(screen.panel, newest, round.place())
-    const line = isLow() && (cover || !round.page().showsStatus()) ? 'Battery low' : cover ? null : round.page().sign?.()
+    const line = cover ? null : round.page().sign?.()
+    const lined = line ? withLine(screen.panel, dotted, line) : dotted
     const onGlass = (picture: Picture) => pictureOnGlass(screen.panel, screen.turn, glass, picture)
-    picture = onGlass(line ? withLine(screen.panel, dotted, line) : dotted)
+    picture = onGlass(isLow() && (cover || !round.page().showsStatus()) ? withLowBattery(screen.panel, lined) : lined)
     greys = greysOnGlass(greysIn(newest), onGlass, newest, picture)
     update()
     lookSoon()
@@ -717,8 +718,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
       updates.connect(hello)
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
-      if (speaks >= SKIPS_UNKNOWN) speaker.start((message) => newest.send(message))
-      else speaker.stop()
+      if (speaks >= SKIPS_UNKNOWN) {
+        newest.send(hangsMessage(screen.turn))
+        speaker.start((message) => newest.send(message))
+      } else speaker.stop()
       ear.start((message) => newest.send(message), voiceKey(screen.key, nonce, hello.nonce))
       update()
     },

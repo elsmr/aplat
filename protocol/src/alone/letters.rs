@@ -29,6 +29,17 @@ impl Sign {
     pub const fn new(width: u16, rows: &'static [u8]) -> Self {
         Self { width, rows }
     }
+
+    /// Returns the place of each pixel with ink.
+    pub fn ink(&self) -> impl Iterator<Item = [u16; 2]> {
+        let columns = self.width.next_multiple_of(8);
+        let all = self.rows.len() as u32 * 8;
+        (0..all).filter_map(move |pixel| {
+            let has_ink = self.rows[pixel as usize / 8] & 0x80 >> (pixel % 8) != 0;
+            let columns = u32::from(columns);
+            has_ink.then_some([(pixel % columns) as u16, (pixel / columns) as u16])
+        })
+    }
 }
 
 pub fn width(line: &str) -> u16 {

@@ -5,6 +5,7 @@ import type { Air } from './air.ts'
 import { POWERS } from './battery.ts'
 import type { Reading } from './battery.ts'
 import type { Size } from './panels/panel.ts'
+import type { Turn } from './screens/picture.ts'
 import { SOUNDS } from './things/kinds.ts'
 import type { Sound } from './things/kinds.ts'
 import type { Finger } from './touch.ts'
@@ -187,6 +188,8 @@ export const ticksMessage = (ticks: Ticks) => {
   ticks.forEach(([push, count, rest], i) => { message.writeUInt8(push, 1 + i * 4); message.writeUInt8(count, 2 + i * 4); message.writeUInt16LE(Math.round(rest * 1000), 3 + i * 4) })
   return message
 }
+/** How the page hangs on the glass, for what the screen draws by itself. */
+export const hangsMessage = (turn: Turn) => Buffer.of(29, turn / 90)
 export const soundMessage = (sound: Sound) => Buffer.of(24, SOUNDS.indexOf(sound) + 1)
 
 const numbered = (kind: number, number: number) => {

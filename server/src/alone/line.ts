@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { paste } from '../areas.ts'
 import type { Picture } from '../areas.ts'
-import type { Panel } from '../panels/panel.ts'
+import type { Panel, Size } from '../panels/panel.ts'
 
+/** As the screen draws it, 1 for ink, see `protocol/src/alone/say.rs`. */
+const BATTERY_LOW = readFileSync(new URL('../../../protocol/src/alone/signs/battery-low.bin', import.meta.url))
+const BATTERY = { width: 96, height: 88, fromEdge: 96 }
 /** The letters that a screen has of its own, see `protocol/src/alone/letters.rs`: the width of each, then its rows of whole bytes, 1 for ink. */
 const LETTERS = readFileSync(new URL('../../../protocol/src/alone/letters.bin', import.meta.url))
 const FIRST = 32
@@ -30,4 +33,11 @@ export const withLine = (panel: Panel, picture: Picture, text: string): Picture 
     left += width
   }
   return paste(panel, picture, LINE, pixels)
+}
+
+/** Draws the sign of a low battery at the top right, where Home has it. A panel where it does not fit stays as it is. */
+export const withLowBattery = (panel: Size, picture: Picture): Picture => {
+  const { width, height, fromEdge } = BATTERY
+  if (panel.width < LINE.x + LINE.width) return picture
+  return paste(panel, picture, { x: panel.width - fromEdge - width, y: fromEdge, width, height }, Buffer.from(BATTERY_LOW.map((byte) => ~byte)))
 }

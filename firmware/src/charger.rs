@@ -49,6 +49,11 @@ impl State {
     }
 }
 
+/// Only asks whether there is USB, which takes less than a millisecond.
+pub fn has_usb(bus: &mut I2c<'_, Blocking>) -> Result<bool, Error> {
+    read(bus, STATUS).map(|status| Power::of_charger(status, 0) != Power::Battery)
+}
+
 /// Tells how the battery does.
 pub struct Meter {
     bus: &'static Bus,
