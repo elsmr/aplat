@@ -113,7 +113,7 @@ test('a change that goes back before it was sent is not sent', () => {
 test('while a finger drags, a change around an area under way is sent without that area', () => {
   const middle = { x: 304, y: 320, width: 64, height: 64 }
   const { ink } = plan(inkOf(blank()), fill(blank(), middle))
-  const { send } = plan(ink, fill(blank(), { x: 272, y: 304, width: 128, height: 96 }), true)
+  const { send } = plan(ink, fill(blank(), { x: 272, y: 304, width: 128, height: 96 }), 'drags')
   assert.equal(send.length, 4)
   assert.ok(send.every((area) => !overlap(area, middle)))
 })
@@ -161,7 +161,7 @@ for (const [name, panelFor] of Object.entries(models)) test(`with random changes
     let [ink, page, screen] = [areas.newInk(panel), areas.blank(panel), newScreen(panel)]
     let underWay: readonly (Sending | Showing)[] = []
     let flashes = 0
-    const step = (next = plan(ink, page, roll(2) === 0)) => {
+    const step = (next = plan(ink, page, ([null, 'drags', 'scrolls'] as const)[roll(3)])) => {
       const { ink: after, send } = next
       for (const one of send) {
         assert.ok(underWay.every((other) => !overlap(one, other)), `seed ${seed}`)
@@ -223,7 +223,7 @@ test('the firmware on the wall gets the same bytes as ever for the same pictures
     const [x, y] = [roll(117) * 16, roll(HEIGHT)]
     const most = roll(8) ? 160 : WIDTH
     if (i % 3 === 0) page = fill(page, { x, y, width: (1 + roll(Math.min(most, WIDTH - x) / 16)) * 16, height: 1 + roll(Math.min(most, HEIGHT - y)) }, [0, 255, 0xa5][roll(3)])
-    send(plan(ink, page, roll(2) === 0))
+    send(plan(ink, page, roll(2) === 0 ? 'drags' : null))
     if (roll(3) && ink.underWay.length) ink = finish(ink, ink.underWay[roll(ink.underWay.length)].number)
     if (roll(60) === 0) ink = resume(ink)
   }
@@ -235,8 +235,20 @@ test('a change that touches an area under way waits as a whole, unless a finger 
   const { ink } = plan(inkOf(blank()), fill(blank(), first))
   const page = fill(fill(blank(), first), second, 0xa5)
   assert.deepEqual(plan(ink, page).send, [])
-  assert.deepEqual(plan(ink, page, true).send.map(place), [{ x: 720, y: 1088, width: 256, height: 208 }])
+  assert.deepEqual(plan(ink, page, 'drags').send.map(place), [{ x: 720, y: 1088, width: 256, height: 208 }])
   assert.deepEqual(plan(finishAll(ink), page).send.map(place), [second])
+})
+
+test('while a finger scrolls, everything that moves is shown at once, and what comes meanwhile waits for the newest', () => {
+  const rows = (y: number) => [0, 1, 2].reduce((page, i) => fill(page, { x: 400, y: y + i * 320, width: 640, height: 32 }), blank())
+  const first = plan(inkOf(blank()), rows(160), 'scrolls')
+  assert.ok(first.send.length > 1 && first.send.every((one) => one.kind === 'area' && one.waits))
+  const show = plan(finishAll(first.ink), rows(192), 'scrolls')
+  assert.deepEqual(show.send.map(({ kind }) => kind), ['show'])
+  assert.deepEqual(plan(show.ink, rows(192), 'scrolls').send, [])
+  const next = plan(finishAll(show.ink), rows(224), 'scrolls')
+  const last = plan(finishAll(next.ink), rows(224))
+  assert.ok(finishAll(last.ink).standing.equals(rows(224)))
 })
 
 test('a deep clean flashes the page as it is, and only when nothing moves', () => {

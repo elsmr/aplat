@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
-import { LAYOUTS } from '../../kit/keyboard.cjs'
 import { openVisit } from './actions/visit.ts'
 import type { Grant } from './actions/visit.ts'
 import type { Sniffer, Told } from './air.ts'
@@ -38,6 +37,12 @@ const KEYS = { left: 'Left', right: 'Right' }
 const NO_SELECTING = 'html { user-select: none }'
 /** Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
 const TYPED_IN = 'input { caret-animation: manual } input:focus { outline: 4px solid }'
+/** Shows that there is more, and where one is. The one of the browser fades in and out, or takes much room. In pixels, for a screen with so many to a millimetre. */
+const markOf = (mm: number) => {
+  const [mark, gap, least] = [mm * 0.9, mm * 0.45, mm * 8].map(Math.round)
+  return `::-webkit-scrollbar { width: ${mark + 2 * gap}px; height: ${mark + 2 * gap}px; background: none } ::-webkit-scrollbar-corner { background: none }
+    ::-webkit-scrollbar-thumb { background: currentColor content-box; border: ${gap}px solid transparent; border-radius: ${mark}px; min-width: ${least}px; min-height: ${least}px }`
+}
 /** Else the places of digits depend on those beside them, as in 11, and a screen that draws them would get new places again and again. */
 const COUNTS = '[data-live] { font-kerning: none; font-variant-numeric: tabular-nums }'
 const LIKE_A_FINGER = `
@@ -62,8 +67,6 @@ export type Judge = {
   /** It worked, and then an error left it empty. It opens again by itself. */
   fell: (problem: string) => void
 }
-/** Which letters the keyboard of a screen has. */
-export type Keys = { layout: () => string | null, choose: (layout: string) => void }
 type Press = { kind: 'press', which: keyof typeof KEYS }
 
 const isEmptyNow = async (panel: Panel, page: WebContents) => isEmpty(inShades(panel, 0, (await page.capturePage()).toBitmap()).pixels)
@@ -95,7 +98,7 @@ app.setMaxListeners(0)
 
 const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 /** What every page gets, also one that may do nothing. */
-const FOR_ALL = ['hold.cjs', 'keyboard.cjs'].map((name) => fileURLToPath(new URL(`../../kit/${name}`, import.meta.url)))
+const FOR_ALL = ['hold.cjs', 'keyboard.cjs', 'scroll.cjs'].map((name) => fileURLToPath(new URL(`../../kit/${name}`, import.meta.url)))
 const LOOK_OF_KEYS = readFileSync(new URL('../../kit/keyboard.css', import.meta.url), 'utf8')
 /** The keyboard never begins higher than this part of the screen, so there is always room for gestures. */
 const HIGHEST_KEYS = 0.35
@@ -138,8 +141,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keys?: Keys }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `keyboard` says which letters are on the keys. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
+export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () => 'QWERTY' }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keyboard?: () => string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -170,7 +173,15 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
   let showsStatus = false
   let pages = ONE_PAGE
   let keysFrom: number | null = null
+  /** What a finger does while the page has not said yet whether it scrolls there. */
+  let waiting: readonly (Act | Press)[] | null = null
+  let isScrolling = false
+  let drags = 0
 
+  const forgetFinger = () => {
+    waiting = null
+    isScrolling = false
+  }
   const release = () => {
     isHeld = false
     error = null
@@ -236,6 +247,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     showsStatus = false
     pages = ONE_PAGE
     keysFrom = null
+    forgetFinger()
     await sealed
     await judge?.begin()
     const gets = await getsOf()
@@ -288,8 +300,9 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
       if (isNew && (!judge || hasDrawn)) say(`Error in the page: ${problem}`)
     })
     page.on('dom-ready', () => {
+      forgetFinger()
       page.insertCSS(NO_SELECTING).catch(() => {})
-      page.insertCSS(TYPED_IN + COUNTS, { cssOrigin: 'user' }).catch(() => {})
+      page.insertCSS(TYPED_IN + COUNTS + markOf(panel.dpi / 25.4), { cssOrigin: 'user' }).catch(() => {})
       runIn(page, LIKE_A_FINGER)
       if (state === 'loading') {
         clearTimeout(timer)
@@ -325,12 +338,19 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     page.on('content-bounds-updated', (event) => event.preventDefault())
     page.on('will-prevent-unload', (event) => event.preventDefault())
 
-    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keys?.layout() ?? null, mm: panel.dpi / 25.4 }))
+    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keyboard(), mm: panel.dpi / 25.4 }))
     page.ipc.on('keys:at', (_, top: number | null) => {
       keysFrom = top !== null && top >= panel.height * HIGHEST_KEYS ? top : null
       focus(page, top !== null)
     })
-    page.ipc.on('keys:layout', (_, layout) => { if (Object.hasOwn(LAYOUTS, layout)) keys?.choose(layout) })
+    page.ipc.on('scroll:is', (_, number: number, is: boolean) => {
+      if (number !== drags || !waiting) return
+      const [drag, ...later] = waiting
+      waiting = null
+      isScrolling = is
+      if (drag.kind === 'drag') startDrag(drag)
+      later.forEach(act)
+    })
   }
 
   const stop = () => {
@@ -452,6 +472,36 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     if (page) runIn(page, `dispatchEvent(new CustomEvent('${event}', { detail: ${JSON.stringify(detail)} })); 0`)
   }
 
+  /** A finger that scrolls lets go of what it pressed. */
+  const startDrag = ({ from, to, isPressed }: Extract<Act, { kind: 'drag' }>) => {
+    if (isScrolling) return isPressed && letGoOfMouse()
+    if (!isPressed) mouse('down', from.x, from.y)
+    mouse('move', to.x, to.y)
+  }
+  /** Released outside the page, so that nothing on it is clicked. */
+  const letGoOfMouse = () => mouse('up', -1, -1)
+  const endScroll = () => {
+    isScrolling = false
+    contents()?.send('scroll:end')
+  }
+  const act = (one: Act | Press): void => {
+    if (!contents()) return
+    if (waiting) {
+      waiting = [...waiting, one]
+      return
+    }
+    if (one.kind === 'drag') {
+      waiting = [one]
+      contents()?.send('scroll:begin', ++drags, one)
+    }
+    if (one.kind === 'mouse' && isScrolling) contents()?.send('scroll:to', one)
+    if (one.kind === 'mouse' && !isScrolling) mouse(one.phase, one.x, one.y)
+    if (one.kind === 'cancel') (isScrolling ? endScroll : letGoOfMouse)()
+    if (one.kind === 'fingers') tell('fingers', { phase: one.phase })
+    if (one.kind === 'gesture') tell('gesture', { direction: one.direction, edge: one.edge, fingers: one.fingers })
+    if (one.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) contents()?.sendInputEvent({ type, keyCode: KEYS[one.which] })
+  }
+
   const turnTo = (to: number) => contents()?.send('aplat:turn', to)
 
   return {
@@ -482,13 +532,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
       app.off('before-quit', stop)
       window?.destroy()
     },
-    act: (act: Act | Press) => {
-      if (act.kind === 'mouse') mouse(act.phase, act.x, act.y)
-      // Released outside the page, so that nothing on it is clicked.
-      if (act.kind === 'cancel') mouse('up', -1, -1)
-      if (act.kind === 'fingers') tell('fingers', { phase: act.phase })
-      if (act.kind === 'gesture') tell('gesture', { direction: act.direction, edge: act.edge, fingers: act.fingers })
-      if (act.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) contents()?.sendInputEvent({ type, keyCode: KEYS[act.which] })
-    },
+    act,
+    /** A finger moves something on it now. */
+    isScrolling: () => isScrolling,
   }
 }

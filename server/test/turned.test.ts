@@ -28,6 +28,11 @@ test('a swipe on the glass is one on the page', () => {
   assert.deepEqual(TURNS.map((turn) => actOnPage({ width: 8, height: 8 }, turn, swipe)).map((act) => act.kind === 'gesture' && [act.direction, act.edge]), [['right', 'left'], ['up', 'bottom'], ['left', 'right'], ['down', 'top']])
 })
 
+test('a finger that goes to the right on the glass goes along the page as it hangs', () => {
+  const drag = { kind: 'drag', from: { x: 2, y: 2 }, to: { x: 6, y: 2 }, isPressed: false } as const
+  assert.deepEqual(TURNS.map((turn) => actOnPage({ width: 8, height: 8 }, turn, drag)).map((act) => act.kind === 'drag' && [act.to.x - act.from.x, act.to.y - act.from.y]), [[4, 0], [0, -4], [-4, 0], [0, 4]])
+})
+
 test('turning a whole page takes a few milliseconds', () => {
   const { width, height } = panels['reterminal-e1003']
   const page = { width: 1400, height: width }

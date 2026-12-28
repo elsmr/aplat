@@ -54,12 +54,12 @@ main > header { display: flex; justify-content: space-between; align-items: base
 .text { display: block } .row > b { --lines: 1; flex: 0 1 auto; max-width: 45%; text-align: right } .row small, .timeline small { --lines: 1 } .row > .icon, .notice > .icon { flex: none }
 .tick { flex: none; width: 1.1em; height: 1.1em; border: var(--line) solid; border-radius: .26em; display: grid; place-items: center } .tick .icon { width: .9em; height: .9em; stroke-width: 3 }
 .done { text-decoration: line-through; text-decoration-thickness: var(--line) }
-.list .more, .days .more { font-weight: 650; padding: .32em 0 } .more:has(button) { padding-block: 0 }
+.list .more, .days .more { font-weight: 650; padding: .32em 0 } .list [data-scroll], .timeline [data-scroll], .days [data-scroll] { overflow: hidden auto }
 
 .timeline li { display: grid; grid-template-columns: 2.7em auto minmax(0, 1fr); gap: 0 .6em; padding-bottom: .62em; position: relative } .timeline li:last-child { padding-bottom: 0 }
 .timeline time { font-weight: 650; white-space: nowrap } .timeline time.small { line-height: 1.63 } .timeline i { width: .62em; height: .62em; margin-top: .31em; border: var(--line) solid; border-radius: 50%; background: #fff; position: relative; z-index: 1 } .timeline .past i { background: #000 }
 .timeline li:not(:last-child)::after { content: ''; position: absolute; left: calc(2.7em + .6em + .31em - var(--line) / 2); top: .6em; bottom: -.4em; width: var(--line); background: #000 }
-.timeline .more { display: block; padding-left: 4.52em; font-weight: 650 } .timeline .more button { min-height: calc(12.5 * var(--mm)) }
+.timeline .more { display: block; padding-left: 4.52em; font-weight: 650 }
 
 .days { display: flex; flex-direction: column; min-height: 0; font-size: .82em; line-height: 1.2 } .days b { font-weight: 650 } .day { white-space: nowrap }
 .table { flex: 1; min-height: 0; font-size: .93em; display: grid; grid-template: auto repeat(var(--rows), minmax(0, 1fr)) / calc(17 * var(--mm)) repeat(var(--days), minmax(0, 1fr)) } .table > * { border-top: var(--line) solid; padding: .5em .3em .1em .4em; min-width: 0; min-height: 0 } .table > b:not(.day) { padding-left: 0 }

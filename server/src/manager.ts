@@ -69,8 +69,6 @@ export const usedFileOf = (file: string) => `${file}.used-keys`
 export const triesFileOf = (file: string) => `${file}.tries`
 /** Who may open Aplat from elsewhere: only the hash of each key. */
 export const devicesFileOf = (file: string) => `${file}.devices`
-/** Which layout the keyboard of each screen has. */
-export const layoutsFileOf = (file: string) => `${file}.layouts`
 /** What dashboards keep for themselves on each screen. */
 export const pocketsFileOf = (file: string) => `${file}.pockets`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
@@ -219,15 +217,15 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard, dashboards, turns, click, tooWarm }: Record<string, any>) => inTurn(async () => {
-    if ([name, dashboard, dashboards, turns, click, tooWarm].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", a "click" or "tooWarm".')
+  const change = (id: string, { name, dashboard, dashboards, turns, click, tooWarm, keyboard }: Record<string, any>) => inTurn(async () => {
+    if ([name, dashboard, dashboards, turns, click, tooWarm, keyboard].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", a "click", "tooWarm" or a "keyboard".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
     const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
     const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
     for (const one of chosen) await store.read(one)
-    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns, click, tooWarm })
+    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns, click, tooWarm, keyboard })
     const next = nextIn(text, id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)

@@ -34,7 +34,9 @@ const name = (act: Act) => {
   if (act.kind === 'gesture') return `${act.direction} ${act.edge} ${act.fingers}`
   return act.kind
 }
-const page = (...steps: Step[]) => play(...steps).filter(({ kind }) => kind !== 'ended').map(name)
+/** A drag as a page gets it that has nothing to scroll there. */
+const asMouse = (act: Act): Act[] => (act.kind !== 'drag' ? [act] : [...(act.isPressed ? [] : [{ kind: 'mouse', phase: 'down', ...act.from } as const]), { kind: 'mouse', phase: 'move', ...act.to }])
+const page = (...steps: Step[]) => play(...steps).filter(({ kind }) => kind !== 'ended').flatMap(asMouse).map(name)
 const became = (...steps: Step[]) => play(...steps).flatMap((act) => (act.kind === 'ended' ? [act.became] : []))
 
 test('nothing reaches the page while it is not clear what it is', () => {
@@ -119,7 +121,7 @@ test('a gesture that goes away from an edge where a finger landed has that edge'
 
 test('on a screen with twice as many pixels to a millimetre every distance is twice as long', () => {
   const fine: Panel = { ...PANEL, width: WIDTH * 2, height: HEIGHT * 2, dpi: PANEL.dpi * 2 }
-  const on = (...steps: Step[]) => playOn(fine, ...steps).filter(({ kind }) => kind !== 'ended').map(name)
+  const on = (...steps: Step[]) => playOn(fine, ...steps).filter(({ kind }) => kind !== 'ended').flatMap(asMouse).map(name)
   assert.deepEqual(on([0, [1000, 1000]], [100, [1053, 1000]]), [])
   assert.deepEqual(on([0, [1000, 1000]], [100, [1054, 1000]]), ['down 1000 1000', 'move 1054 1000'])
   const swipe = (x: number, by: number, ms: number) => on([0, [x, 1000], [x + 1, 1000]], [ms, [x + by, 1000], [x + 1 + by, 1000]], [0])[1]
@@ -192,7 +194,7 @@ test('random hands: no click after two fingers, no mouse down without an end', (
     let most = 0
     let isDown = false
     const check = () => {
-      for (const act of state.acts) {
+      for (const act of state.acts.flatMap(asMouse)) {
         seen.add(act.kind === 'ended' ? act.became.replace(/.*fingers.*/, 'fingers').replace(/drag.*/, 'drag') : act.kind)
         if (act.kind === 'gesture') assert.ok(most > 1)
         if (act.kind !== 'mouse' && act.kind !== 'cancel') continue

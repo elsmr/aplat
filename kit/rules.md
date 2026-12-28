@@ -7,7 +7,7 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 
 1. **One thing leads**, large enough to see from the door. Two or three things follow. The rest does not go on the page.
 2. **At most one black area**: what leads, or what needs someone now. Buttons do not count.
-3. **Nothing glides.** What does not fit is left out, and the page says how much: "3 more". `list`, `timeline` and `days` do this. On a screen that one can touch, that is a button and `list` and `timeline` turn by whole parts, also with one finger up or down. For a list of your own: `/kit/turn.js`.
+3. **Nothing moves by itself.** What does not fit is left out, and the page says how much: "3 more". On a screen that one can touch it goes with the finger instead, see Scrolling. `list`, `timeline` and `days` do both.
 4. A page stands on any screen. Set the layout for `[data-shape=wide]`, `low` (7.5 inch) and `tall`, and look at all three.
 
 ## Text
@@ -46,17 +46,23 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 
 - Use `button`, or `does` in a `list`. They draw nothing, or only text, where `screen.touch` is false. The page must make sense without them.
 - At least 12 mm high for a row and 14 for a button, 3 mm between buttons, 20 for what is pressed with wet hands. The kit does the first two.
-- A pressed button turns black at once and stays so until it is done. The word says what happens: "Play", not "OK". No swiping as the only way.
+- A pressed button turns black at once and stays so until it is done. The word says what happens: "Play", not "OK". No swiping as the only way, but scrolling is fine.
 
-## Typing and holding
+## Scrolling, typing and holding
 
-The server gives both to every page. There is nothing to load.
+The server gives all three to every page. There is nothing to load.
 
+- **Scrolling:** put `overflow-y: auto` on an ordinary element with a height, or `overflow-x: auto` for one that goes sideways. One finger moves it, one to one, and it stops where the finger stops. That finger presses, clicks and holds nothing, and the page hears only the usual `scroll`.
+  - A page that draws itself anew gives it a name: `data-scroll="week"`. Then it stays where it was. Another name begins at the start. The blocks of the kit do this.
+  - A thin mark at the edge shows that there is more, and where one is. `scrollbar-width: none` takes it away. Better still when the last row is cut in half.
+  - What needs the finger itself, like a slider of your own, has `touch-action: none`, or `pan-y` when it goes sideways in a list that goes up and down.
+  - The glass shows two or three pictures a second of it, so no `scroll-snap`, nothing that sticks, and nothing that must be read on the way. What people need most is there without scrolling.
 - **Typing:** put an ordinary `<input>` in the page. A tap on it brings the keyboard, a tap elsewhere takes it away. The page moves up when the field would be under it. Give the field a `name`: then `page` keeps it, with what was typed, when it draws again. It must not be in a shadow root.
-  - `type` is `text`, `search`, `password`, `email`, `url`, `tel` or `number`. The last two show digits, and so does `inputmode="numeric"` or `"decimal"`. `inputmode="none"` shows no keyboard.
+  - `type` is `text`, `search`, `password`, `email`, `url`, `tel` or `number`. The last two show only digits, and so does `inputmode="numeric"` or `"decimal"`. The keys do not say what the number is for, so the page does. `inputmode="none"` shows no keyboard.
   - `enterkeyhint` is the word on the black key: any short one, like `Add` or `Connect`. `next` goes to the next field.
   - `list` with a `<datalist>` gives up to three words to choose from. It is read again at each letter. In a `text` the chosen word takes the place of the word before the cursor, or of more words when it begins with those, elsewhere of all that was typed.
   - Listen to `input` for each letter and to `change` for the end. The black key also sends the `submit` of a `<form>`: always `preventDefault` that. To keep the keyboard, for one thing after another, `preventDefault` the `keydown` of `Enter`.
+  - Which letters it has is a setting of the screen, not of the page.
   - The field with the cursor gets a thick line. `:focus` changes that.
 - **Holding:** `data-hold="lamp"` on a button. `addEventListener('hold', ({ detail }) => …)` gets `lamp`, once, after about half a second, while the finger is still there. Lifting it is no click. It does not come when the finger moves, for two fingers or a palm. Nobody sees that something can be held, so what it opens must also be there with a tap.
 
