@@ -99,7 +99,7 @@ const corner = () => {
   const { name } = page()
   const { battery: power, connection } = condition
   const shows = (what, one) => one && name !== what && (one.isWorth || name === 'Quick')
-  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 72)], shows('Battery', power) && ['Battery', batteryMark(power, 56)]].filter(Boolean)
+  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 54)], shows('Battery', power) && ['Battery', batteryMark(power, 42)]].filter(Boolean)
   return marks.length > 0 && html`<div class="corner">${marks.map(([to, mark]) => html`<button ${opens(to)} aria-label="${to}">${mark}</button>`)}</div>`
 }
 /** What did not work, at the finger that asked for it. */
@@ -143,7 +143,7 @@ const draw = () => {
   const own = viewOf(name).pages[name]
   const isStart = name === START
   const message = !isStart && !['Messages', 'Quiet', 'Quick'].includes(name) && notice(own.hasTimers)
-  const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message || own.aside?.(about)}</header>`
+  const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message}${(!message || own.keepsAside) && own.aside?.(about)}</header>`
   const next = textOf(isOnlyRead() ? onlyRead({ home, mail: mailNow(), battery })
     : html`<div class="on-${name.toLowerCase()}"><div class="page">${own.draw(about)}</div>${!isStart && bar()}${own.hasDock && dock(appOf.home)}${corner()}${problem()}</div>`)
   if (next !== shown) {

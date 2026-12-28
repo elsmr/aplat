@@ -75,7 +75,7 @@ export const nowOf = ({ sun, use }) => {
 }
 
 /** Where the circles stand, and how large. */
-const [SUN, HOME, GRID] = [220, 824, 1428]
+const [SUN, HOME, GRID] = [121, 840, 1559]
 const [R, MIDDLE] = [118, 124]
 /** The thicker, the more. Dots when nothing flows, or nobody knows. */
 const wire = (from, to, value) => {
@@ -85,14 +85,14 @@ const wire = (from, to, value) => {
     : html`<path class="wire none" d="M${start} ${MIDDLE}H${end}"/>`
 }
 const circle = (x, sign, name, value, isDark) => html`<circle class="${isDark && 'dark'}" cx="${x}" cy="${MIDDLE}" r="${R}"/><g class="${isDark && 'dark'}" transform="translate(${x - 56} ${MIDDLE - 56})">${icon(sign, 112)}</g><text class="much" x="${x}" y="312">${watt(value)}</text><text class="name" x="${x}" y="364">${name}</text>`
-const flow = ({ sun, use, grid, hasSun }) => html`<svg class="flow" width="1648" height="380">
+const flow = ({ sun, use, grid, hasSun }) => html`<svg class="flow" width="1680" height="380">
   ${hasSun && wire(SUN, HOME, sun)}${grid !== null && grid < 0 ? wire(HOME, GRID, -grid) : wire(GRID, HOME, grid)}
   ${hasSun && circle(SUN, 'sun', 'Sun', sun)}${circle(HOME, 'house', 'Home', use, true)}${circle(GRID, 'utility-pole', grid < 0 ? 'To the grid' : 'Grid', grid === null ? null : Math.abs(grid))}</svg>`
 
 /** The form of a bar: round at the top, straight where it stands. */
 export const column = (x, y, width, height) => { const r = Math.min(10, height); return `M${x} ${y + height}V${y + r}q0 ${-r} ${r} ${-r}h${width - 2 * r}q${r} 0 ${r} ${r}V${y + height}z` }
 
-const [WIDTH, SCALE, TALL, TOP] = [1518, 130, 330, 20]
+const [WIDTH, SCALE, TALL, TOP] = [1550, 130, 330, 20]
 const STEPS = [0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000]
 /** From the grid is black, own sun is open and stands on it, what was sent goes down from the line. */
 const chart = (bars, chosen) => {
