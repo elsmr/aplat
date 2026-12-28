@@ -6,7 +6,7 @@
 !kit
 !app/dist
 !installer/dist
-!protocol/src/alone/letters.bin
+!protocol/src/alone
 !server
 server/dashboards
 server/node_modules

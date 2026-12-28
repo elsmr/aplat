@@ -19,7 +19,7 @@ RUN fc-cache -s
 COPY docker/healthy /usr/local/bin/healthy
 WORKDIR /app
 COPY --from=parts /app/server/node_modules server/node_modules
-COPY protocol/src/alone/letters.bin protocol/src/alone/letters.bin
+COPY protocol/src/alone protocol/src/alone
 COPY dashboards dashboards
 COPY devices devices
 COPY emulator emulator
