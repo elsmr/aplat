@@ -132,6 +132,25 @@ test('a screen listens only after a tap, and the microphone is off before the la
   assert.deepEqual(kinds(), [25, 26])
 })
 
+test('a tap in the middle of a look loses nothing', async () => {
+  const told: News[] = []
+  let answer = (_: readonly Word[]) => {}
+  const looks: number[] = []
+  const stream = openStream((sound) => { looks.push(sound.length); return new Promise((resolve) => { answer = resolve }) }, [], (news) => told.push(news), () => {})
+  stream.add(new Int16Array(RATE))
+  stream.add(new Int16Array(RATE))
+  const all = stream.end()
+  answer(said('een', 0))
+  await wait(1)
+  answer(said('een twee', 0))
+  await all
+  assert.deepEqual([looks, told.at(-1)], [[RATE, 2 * RATE], { sure: 'een twee', maybe: '' }])
+  const quick = openStream(async (sound) => { looks.push(sound.length); return said('een', 0) }, [], (news) => told.push(news), () => {})
+  quick.add(new Int16Array(RATE))
+  await quick.end()
+  assert.deepEqual([looks.length, told.at(-1)], [3, { sure: 'een', maybe: '' }], 'nothing new is not heard again')
+})
+
 test('it says go on for as long as someone speaks, and nothing after that', async () => {
   const { ear, sent, listen, kinds } = open()
   ear.touched()

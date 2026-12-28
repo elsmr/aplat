@@ -14,6 +14,8 @@ const PIECE = 3
 const LONG = 8
 /** Without a word only the last part is kept, because a word may have begun in it. */
 const KEPT = 1
+/** So little sound more has no word in it. */
+const SAME = 0.2
 /** Of so much sound one loudness is taken, to cut where it is quiet. */
 const FRAME = RATE / 50
 
@@ -55,7 +57,11 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
   let isMiddle = false
   /** Nothing is sure yet. */
   let isAlone = true
+  /** No look begins any more, and nobody wants to hear of one. */
   let isOver = false
+  let isUnwanted = false
+  /** What was not sure at the last look. */
+  let open = ''
   let looking: Promise<void> | null = null
 
   const length = () => sound.length / RATE
@@ -68,7 +74,7 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
     const seconds = length()
     looked = cut + seconds
     const heard = await hear(sound, words)
-    if (isOver) return
+    if (isUnwanted) return
     const last = heard.at(-1)
     if (last) lastWord = cut + last.to
     const count = sureUntil(heard, seconds)
@@ -79,7 +85,8 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
       drop(quietest(sound, sure.at(-1)!.to, maybe[0].from))
     } else if (!last && seconds > 2 * KEPT) drop(Math.round((seconds - KEPT) * RATE))
     if (count) isAlone = false
-    tell({ sure: inMiddle(textOf(sure), wasMiddle), maybe: withoutStop(inMiddle(textOf(maybe), count ? isMiddle : wasMiddle), isAlone) })
+    open = withoutStop(inMiddle(textOf(maybe), count ? isMiddle : wasMiddle), isAlone)
+    tell({ sure: inMiddle(textOf(sure), wasMiddle), maybe: open })
     if (looked >= quietFrom()) end('done')
   }
   const lookWhenDue = () => {
@@ -98,12 +105,13 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
       sound = longer
       lookWhenDue()
     },
-    /** Hears the last piece once more, now that it is whole. */
+    /** Hears the last piece once more, unless nothing came after the last look. */
     end: async () => {
       isOver = true
       await looking
-      tell({ sure: withoutStop(inMiddle(textOf(await hear(sound, words)), isMiddle), isAlone), maybe: '' })
+      const isSeen = cut + length() - looked < SAME
+      tell({ sure: isSeen ? open : withoutStop(inMiddle(textOf(await hear(sound, words)), isMiddle), isAlone), maybe: '' })
     },
-    stop: () => { isOver = true },
+    stop: () => { isOver = isUnwanted = true },
   }
 }
