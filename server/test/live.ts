@@ -913,13 +913,29 @@ const keeps = async (port: number, later: number) => {
   await command('POST', 'dashboards/keeps/put-back')
   await shows('One')
 
+  await command('POST', 'dashboards/other', { version: null, files: page('Other') })
+  assert.deepEqual(await run(pageOf('hall'), `Promise.all([aplat.ring(['soon']), aplat.ring(Array(21).fill(1))].map((one) => one.catch(({ message }) => message)))`), Array(2).fill('This page may not do that.'))
+  await run(pageOf('hall'), `aplat.ring([Date.now() + 3000])`)
+  await command('POST', 'screens/hall', { dashboards: ['keeps', 'other'], dashboard: 'other' })
+  const rings = async (port: number, what: string, most?: number) => {
+    const kinds: number[] = []
+    const listening = knock('hall', key, {}, most ?? 10_000, 0, kinds, { port, speaks: 4 })
+    await until(what, () => kinds.includes(24), most)
+    return listening
+  }
+  await rings(port, 'a timer rings while another dashboard shows')
+  await command('POST', 'screens/hall', { dashboard: 'keeps' })
+
   const again = await start(later)
   await begins('it is there after a restart', () => again.pageOf('hall'), kept)
+  await rings(later, 'the timer rings again after a restart', 25_000)
+  await run(again.pageOf('hall'), `aplat.ring([])`)
+  assert.deepEqual(onDisk().hall._timers, {}, 'a timer that is stopped is gone')
   await begins('the other one still has nothing', () => again.pageOf('attic'), null)
   await run(again.pageOf('attic'), `aplat.keep('tiles', 1)`)
   await again.command('DELETE', 'screens/hall')
   await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk()) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }), 3000)
-  console.log('ok: a page keeps something on its screen, also after a restart, and one that is only tried or drawn changes nothing of it')
+  console.log('ok: a page keeps something on its screen, also after a restart, a timer rings without its page, and one that is only tried or drawn changes nothing')
 }
 
 const APP = randomBytes(32).toString('hex')

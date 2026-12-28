@@ -264,7 +264,7 @@ A light is where Home Assistant says: `area` is a name and `floor` is `{ name, l
 | `light` | `switch` with true or false, `dim` with 0 to 100 |
 | `climate` | `set` with a temperature in the unit of the home, `mode` with `auto`, `comfort` or `eco` |
 | `fan` | `mode` with `auto`, `low`, `medium`, `high` or `away` |
-| `media` | `play`, `pause` and `next` with true, `volume` with 0 to 100 |
+| `media` | `on`, `off`, `play`, `pause`, `next`, `volume_up` and `volume_down` with true, `volume` with 0 to 100 |
 | `scene` | `start` with true |
 | `list` | `tick` with `{ item, done }` |
 
@@ -478,7 +478,9 @@ The screen has a buzzer, so it can beep and click but not talk.
 - **A click for a tap.** The screen makes it itself, at the moment the finger lifts, so it does not wait for the server. Not for a drag, a hold that becomes one, two fingers or a palm. It does not know what is under the finger, so a tap on an empty place clicks too. Only while the screen has a cable and the server is there, and never between 22:00 and 7:00.
 - **A sound with a message**: `bell` or `timer`, each under a second. At most one in ten seconds for each screen. Between 22:00 and 7:00 only with the `level` `now`. A message that is older than a minute makes none. On a battery it works too.
 
-It needs firmware from 27 December 2026 or later. A page cannot make a sound.
+- **A timer of a dashboard**: `await aplat.ring([end, end])`, moments in milliseconds, at most 20. The screen plays `timer` at each, and again every 20 seconds until it is stopped, at most 3 minutes. Always give all that still count: `aplat.ring([])` stops them all. Someone set it for that moment, so it rings at night too, with another dashboard on the screen, on a battery, and after a restart of the server. A preview rings nowhere.
+
+It needs firmware from 27 December 2026 or later. Else a page cannot make a sound.
 
 ## Sensors
 

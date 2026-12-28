@@ -100,6 +100,7 @@ contextBridge.exposeInMainWorld('home', {
 })
 
 const MOST_FOR_INPUT = 20_000
+const MOST_TIMERS = 20
 const facts = process.argv.find((one) => one.startsWith('--aplat='))
 if (facts) {
   const hearers = new Map()
@@ -160,6 +161,14 @@ if (facts) {
       const copy = small(value, MOST_FOR_INPUT)
       if (copy === undefined) throw new Error('This is too much to keep, or it cannot be JSON.')
       answerOf(await ipcRenderer.invoke('aplat:keep', name, copy))
+    },
+    /**
+     * Lets this screen ring at each of these moments, in milliseconds, and again every 20 seconds, at most 3 minutes. Always give all that still count: one that is
+     * not there any more is silent at once. It goes on without this page and after a restart of the server, also at night. Ends when it is on the disk, fails with the reason.
+     */
+    ring: async (ends) => {
+      check(Array.isArray(ends) && ends.length <= MOST_TIMERS && ends.every(Number.isFinite))
+      answerOf(await ipcRenderer.invoke('aplat:ring', ends))
     },
     /** Does it once. Gives the answer, or fails with the reason. */
     call: async (connection, action, input) => answerOf(await ipcRenderer.invoke('aplat:call', connection, action, wished(connection, action, input))),

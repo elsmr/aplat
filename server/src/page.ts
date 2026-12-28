@@ -46,7 +46,7 @@ const LIKE_A_FINGER = `
   0`
 
 /** What a page gets from us. `aplat` is only for dashboards. `needs` are the names of things that it cannot do without. */
-export type Gets = { home: Home, mail: Mail, battery: Meter, air: Sniffer, status: Status, aplat: Grant & { pocket: Pocket } | null, needs?: readonly string[] }
+export type Gets = { home: Home, mail: Mail, battery: Meter, air: Sniffer, status: Status, aplat: Grant & { pocket: Pocket, ring: (ends: readonly number[]) => Promise<void> } | null, needs?: readonly string[] }
 /** Hears how a dashboard does. Nothing of a page goes to the screen before it `works`. */
 export type Judge = {
   /** Comes before each opening. */
@@ -430,6 +430,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     page.ipc.handle('aplat:kept', ({ senderFrame }, name) => (isOurs(senderFrame) && aplat ? { answer: aplat.pocket.kept(name) } : { problem: refused }))
     page.ipc.handle('aplat:keep', ({ senderFrame }, name, value) => (isOurs(senderFrame) && aplat
       ? aplat.pocket.keep(name, value).then(() => ({}), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
+    page.ipc.handle('aplat:ring', ({ senderFrame }, ends) => (isOurs(senderFrame) && aplat
+      ? aplat.ring(ends).then(() => ({}), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
     page.on('destroyed', () => { stop(); stopMail(); stopBattery(); stopAir(); stopStatus(); apps?.close() })
   }
 

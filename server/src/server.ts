@@ -71,7 +71,7 @@ import { openSharing } from './share/share.ts'
 import type { Sharing } from './share/share.ts'
 import { shareTools } from './share/tools.ts'
 import { answerShared } from './share/web.ts'
-import { openSpeaker } from './speaker.ts'
+import { openAlarm, openSpeaker } from './speaker.ts'
 import { noStatus, openStatus } from './status.ts'
 import { connect } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
@@ -121,6 +121,10 @@ const KEPT = '_kept-'
 const INSTALLER = '_installer'
 /** The page of a screen that has nothing on it yet. */
 const HELLO = '_hello'
+/** Beside what the dashboards of a screen keep: when the timers of each of them end. No dashboard can have this name. */
+const TIMERS = '_timers'
+/** For a page that is on no screen. */
+const noRing = async () => {}
 /** Tells the pretend screen not to come back. */
 const REPLACED = 4000
 
@@ -191,7 +195,7 @@ type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>) => {
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[]) => {
   let screen = first
   /** What the device has. Its page can be turned. */
   const glass: Panel = glassOf(first)
@@ -226,6 +230,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const updates = openUpdates(say)
   const speaker = openSpeaker(first.click)
   const tellings = setInterval(() => speaker.tell(), MINUTE).unref()
+  const alarm = openAlarm(() => endsOf(screen), speaker.ringTimer)
+  alarm.look()
   /** The screen went on with the session that we know. */
   let isKnown = false
   /** It has not said yet what is on its glass. */
@@ -511,6 +517,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     mac: screen.mac,
     battery,
     ring: (sound: Sound, isUrgent: boolean) => speaker.ring(sound, isUrgent),
+    /** Its timers are others now. */
+    timers: alarm.look,
     page: () => round.page().contents(),
     reload,
     /** Takes another name or other dashboards. What is shown stays, unless it is gone or `dashboard` `isChosen` now. */
@@ -518,6 +526,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       const before = screen
       screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm }
       speaker.become(click)
+      alarm.look()
       air.correct(tooWarm)
       const all = allOf(screen)
       const shown = round.shown()
@@ -560,6 +569,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       stopMail()
       stopBattery()
       speaker.stop()
+      alarm.stop()
       keeper.stop()
       coming?.page.close()
       cover?.page.close()
@@ -805,6 +815,12 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     )
   }
   const pockets = openPockets(keptIn(pocketsFileOf(file)), (all) => keep(pocketsFileOf(file), all))
+  const endsOf = ({ id, dashboards }: Screen) => dashboards.flatMap((dashboard) => pockets.of(id, TIMERS).kept(dashboard) as readonly number[] | null ?? [])
+  const ringOn = (id: string, dashboard: string) => (ends: readonly number[]) => {
+    const isKept = pockets.of(id, TIMERS).keep(dashboard, ends.length ? ends : null)
+    all.find((one) => one.id === id)?.timers()
+    return isKept
+  }
   let layouts: Readonly<Record<string, string>> = Object(keptIn(layoutsFileOf(file)))
   const keysOf = (id: string): Keys => ({
     layout: () => layouts[id] ?? null,
@@ -826,7 +842,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard) } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard) } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -846,7 +862,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard) } }
+    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing } }
   }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
@@ -872,7 +888,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     if (!batteries.has(screen.id)) batteries.set(screen.id, openMeter())
     if (!airs.has(screen.id)) airs.set(screen.id, openSniffer(screen.tooWarm))
     desk.meet(waitsFor(screen))
-    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, openCover, drawer, aloneOf)
+    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, openCover, drawer, aloneOf, endsOf)
     all.splice(at < 0 ? all.length : at, 0, { ...opened, state: () => stateOf(opened) })
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }
@@ -906,7 +922,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         const aplat = isExample ? { uses, actions: rehearsals.open(tried) } : await aplatFor(id, from, isStranger ? null : isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, tried, hear)
         trial = aplat.actions
         const seen = home.only(() => connected(id, needs).allowed)
-        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial() } }
+        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial(), ring: noRing } }
       } catch (error) {
         hear((error as Error).message)
         return null
