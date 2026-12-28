@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { panels } from '../src/panels/panel.ts'
 import type { Panel } from '../src/panels/panel.ts'
-import { HOLD, follow, hold, letGo, noHand, readTouches } from '../src/touch.ts'
+import { HOLD, follow, hold, letGo, noHand, noTyping, readTouches, typed } from '../src/touch.ts'
 import type { Act, Finger, Hand } from '../src/touch.ts'
 
 const PANEL = panels['reterminal-e1003']
@@ -222,6 +222,26 @@ test('random hands: no click after two fingers, no mouse down without an end', (
     assert.equal(isDown, false)
   }
   assert.deepEqual([...seen].toSorted(), ['cancel', 'connection lost', 'drag', 'fingers', 'gesture', 'hold', 'ignored, too soon', 'mouse', 'palm', 'tap'])
+})
+
+/** What the page hears while the keyboard begins at `top`, null when it is away. */
+const onKeys = (...steps: { top: number | null, fingers: Finger[] }[]) => steps.reduce((state, { top, fingers }, i) => {
+  const now = typed(state.typing, fingers, ({ y }) => top !== null && y >= top)
+  const { hand, acts } = follow(state.hand, now.fingers, 1000 + i * 30)
+  return { hand, typing: now.typing, acts: [...state.acts, ...acts.filter(({ kind }) => kind !== 'ended').map(name)], isTyping: [...state.isTyping, now.isTyping] }
+}, { hand: noHand(PANEL), typing: noTyping, acts: [] as string[], isTyping: [] as boolean[] })
+
+test('on the keyboard every finger is a tap where it landed', () => {
+  const [a, b, slipped] = [{ id: 0, x: 300, y: 1000, size: 20 }, { id: 1, x: 700, y: 1100, size: 20 }, { id: 1, x: 760, y: 1120, size: 20 }]
+  const keys = (...fingers: Finger[]) => ({ top: 900, fingers })
+  const taps = ['down 300 1000', 'up 300 1000', 'down 700 1100', 'up 700 1100']
+  assert.deepEqual(onKeys(keys(a), keys(a, b), keys(b), keys()).acts, taps)
+  assert.deepEqual(onKeys(keys(a), keys(a, b), keys(a, slipped), keys(a), keys(a), keys()).acts, taps, 'the first one lifts last')
+  assert.ok(onKeys(keys(a), keys()).isTyping.every(Boolean))
+  assert.deepEqual(onKeys(keys(a), keys(a, b), { top: null, fingers: [a, b] }, { top: null, fingers: [a] }, { top: null, fingers: [] }).acts, taps, 'the keyboard went away under them')
+  assert.deepEqual(onKeys(keys({ ...a, size: 200 }), keys()).acts, [], 'a palm')
+  const above = { id: 0, x: 300, y: 400, size: 20 }
+  assert.deepEqual(onKeys(keys(above), keys({ ...above, y: 1000 }), keys({ ...above, y: 1010 }), keys()), { ...onKeys({ top: null, fingers: [above] }, { top: null, fingers: [{ ...above, y: 1000 }] }, { top: null, fingers: [{ ...above, y: 1010 }] }, { top: null, fingers: [] }), typing: noTyping }, 'one that came from the page')
 })
 
 test('touches from outside are checked', () => {
