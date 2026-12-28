@@ -23,26 +23,18 @@ const edgeOf = (percent, digits, middle, hasSign) => {
 }
 /** The light part of something that has a level, in the form of `path`, behind what is black. In pixels of the element around it. */
 export const rest = (path) => html`<i class="rest" style="clip-path:path('${path}')"></i>`
-/** A path with every number, but no flag of an arc, `by` times as large. */
-const scaled = (parts, by) => parts.map(([letter, ...numbers]) => `${letter}${numbers.map((one) => (typeof one === 'string' ? one : (one * by).toFixed(2))).join(' ')}`).join('')
-const box = (left, top, right, bottom, r) => [['M', left + r, top], ['H', right - r], ['A', r, r, '0', '0', '1', right, top + r], ['V', bottom - r], ['A', r, r, '0', '0', '1', right - r, bottom], ['H', left + r], ['A', r, r, '0', '0', '1', left, bottom - r], ['V', top + r], ['A', r, r, '0', '0', '1', left + r, top], ['Z']]
 /** A battery with its number inside, black as far as it is charged. */
 export const batteryMark = ({ percent, isLow, isCharging }, height) => {
   const [text, middle] = [String(percent), isLow || isCharging ? 42 : 54]
-  const edge = percent >= 100 ? 120 : edgeOf(percent, text.length, middle, isLow || isCharging)
+  const edge = percent >= 100 ? 108 : edgeOf(percent, text.length, middle, isLow || isCharging)
   const id = `charge-${percent}-${height}-${Boolean(isCharging)}`
-  const [width, body, knob] = [Math.round(height * 120 / 56), box(1, 1, 107, 55, 16), box(110, 18, 117, 38, 3.5)]
   const inside = (colour) => html`<g fill="${colour}"><text class="${text.length > 2 && isCharging && 'tight'}" x="${middle}" y="42" fill="${colour}">${text}</text>${isCharging && html`<path d="${BOLT}" transform="translate(77 13)"/>`}${isLow && html`<path d="M81 13h9l-1.500 18h-6zM81.500 36h8v7h-8z"/>`}</g>`
-  return html`<span class="battery" style="width:${width}px;height:${height}px" role="img" aria-label="Battery ${text}">${percent < 100 && rest(scaled([...body, ...knob], height / 56))}<svg width="${width}" height="${height}" viewBox="0 0 120 56"><defs>${clip(`${id}-in`, 0, edge)}${clip(`${id}-out`, edge, 120)}</defs>
-    <g clip-path="url(#${id}-in)"><path d="${scaled([...body, ...knob], 1)}"/>${inside('#fff')}</g><g clip-path="url(#${id}-out)">${inside('#000')}</g></svg></span>`
+  return html`<svg class="battery" width="${Math.round(height * 120 / 56)}" height="${height}" viewBox="0 0 120 56" role="img" aria-label="Battery ${text}"><defs>${clip(`${id}-in`, 0, edge)}${clip(`${id}-out`, edge, 120)}</defs>
+    <rect x="3" y="3" width="102" height="50" rx="14" fill="#fff" stroke="#000" stroke-width="${isLow ? 6 : 4}"/><g clip-path="url(#${id}-in)"><rect x="1" y="1" width="106" height="54" rx="16"/>${inside('#fff')}</g><g clip-path="url(#${id}-out)">${inside('#000')}</g><path d="M113 20v16" stroke="#000" stroke-width="7" stroke-linecap="round"/></svg>`
 }
-const fan = (radius, top) => { const [x, y] = [radius * 0.7282, radius * 0.6853]; return [['M', 12, 21.3 - top], ['L', 12 - x, 21.3 - y - top], ['A', radius, radius, '0', '0', '1', 12 + x, 21.3 - y - top], ['Z']] }
+const FAN = 'M12 20.500 1.180 9.890A15.150 15.150 0 0 1 22.820 9.890z'
 /** The connection as a fan: full when it is good, half when it is weak, with a cross when something does not answer. */
-export const connectionMark = (state, size) => {
-  const [height, whole] = [Math.round(size * 0.671), fan(16, 5.3)]
-  return html`<span class="connection" style="width:${size}px;height:${height}px" role="img" aria-label="Connection">${state !== 'good' && rest(scaled(whole, size / 24))}<svg width="${size}" height="${height}" viewBox="0 0 24 16.1">
-    ${state === 'off' ? html`<path d="m9.700 3.500 4.600 4.600m0-4.600-4.600 4.600" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/>` : html`<path d="${scaled(state === 'good' ? whole : fan(8.8, 5.3), 1)}"/>`}</svg></span>`
-}
+export const connectionMark = (state, size) => html`<svg class="connection" width="${size}" height="${Math.round(size * 0.7125)}" viewBox="0 4.4 24 17.1" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Connection"><path d="${FAN}" fill="${state === 'good' ? 'currentColor' : 'none'}"/>${state === 'weak' && html`<path d="M12 20.500 6.400 15A7.850 7.850 0 0 1 17.600 15z" fill="currentColor"/>`}${state === 'off' && html`<path d="m9.700 8.800 4.600 4.600m0-4.600-4.600 4.600" stroke-width="2.200"/>`}</svg>`
 
 export const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
 export const countdown = (end) => { const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }
