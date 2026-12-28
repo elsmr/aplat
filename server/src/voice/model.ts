@@ -116,8 +116,8 @@ const nearest = async (steps: readonly ort.Tensor[], words: readonly string[]) =
   return known.filter(({ text }, i) => known.findIndex((one) => one.text === text) === i)
 }
 
-const hear = async (sound: Int16Array, words: readonly string[]) => {
-  const steps = await encode(sound)
+/** What is heard when known names get something extra, so much that they win from what sounds like them. */
+const freely = async (steps: readonly ort.Tensor[], words: readonly string[]) => {
   const extra = openKnown(words)
   const [heard] = await search(steps, { width: WIDTH, extra, after: (text, chances) => {
     const top = best(chances, usable, WIDTH)
@@ -125,10 +125,16 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
     const hoped = words.length ? usable.filter((i) => chances[i] > chances[top[0]] - NEARLY && !top.includes(i) && pieces[i].trim() && extra(text + pieces[i]) > before) : []
     return [...top, ...hoped]
   } })
-  const all = wordsOf(heard?.parts ?? [])
-  if (!words.length || !all.length || all.length > MOST_SHORT) return withLostLetters(all, words)
-  const { text, instead } = chosen({ text: heard.text.trim(), likely: heard.likely }, await nearest(steps, words))
-  const written = text === null ? withLostLetters(all, words) : [{ text, from: all[0].from, to: all.at(-1)!.to }]
+  return { text: heard?.text.trim() ?? '', likely: heard?.likely ?? 0, all: wordsOf(heard?.parts ?? []) }
+}
+
+const hear = async (sound: Int16Array, words: readonly string[]) => {
+  const steps = await encode(sound)
+  const heard = await freely(steps, [])
+  if (!words.length || !heard.all.length) return heard.all
+  if (heard.all.length > MOST_SHORT) return withLostLetters((await freely(steps, words)).all, words)
+  const { text, instead } = chosen(heard, await nearest(steps, words))
+  const written = text === null ? withLostLetters(heard.all, words) : [{ text, from: heard.all[0].from, to: heard.all.at(-1)!.to }]
   return [{ ...written[0], instead }, ...written.slice(1)]
 }
 

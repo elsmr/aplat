@@ -132,6 +132,7 @@ test('a known word that is clearly near is taken, one that may be it is offered,
   assert.deepEqual(chosen(heard, steak(-30)), { text: null, instead: [] })
   assert.deepEqual(chosen({ text: 'Spek.', likely: -4 }, [{ text: 'Spek', likely: -4.5 }, { text: 'Spaghetti', likely: -5 }]), { text: 'Spek', instead: ['Spaghetti'] })
   assert.deepEqual(chosen({ text: 'Room', likely: -2 }, [{ text: 'Rum', likely: -6 }]), { text: null, instead: ['Rum'] }, 'a short word has to be nearer')
+  assert.deepEqual(chosen({ text: 'Spijt', likely: -1 }, [{ text: 'Spaghetti', likely: -9 }]), { text: null, instead: ['Spaghetti'] }, 'far longer than what was heard')
   assert.deepEqual(chosen(heard, []), { text: null, instead: [] })
 })
 

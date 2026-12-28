@@ -16,6 +16,8 @@ const MOST_DOUBT = 10
 /** With so much more it may still be the one, so it is offered. */
 const OFFERED = 4
 const MOST_OFFERED = 3
+/** One that is so many times longer than what was heard is only offered: "spijt" is no "spaghetti". */
+const MOST_LONGER = 1.6
 
 /** Only letters and digits, with one space between words. */
 const spelled = (text: string) => bare(text).replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -47,7 +49,8 @@ export const chosen = (heard: Likely, known: readonly Likely[]) => {
   const beyond = ({ text, likely }: Likely) => heard.likely - likely - Math.min(MOST_DOUBT, text.length)
   const near = known.filter((one) => beyond(one) <= OFFERED)
   const [first] = near
-  const isTaken = first !== undefined && beyond(first) <= 0
+  const lettersIn = (text: string) => spelled(text).replaceAll(' ', '').length
+  const isTaken = first !== undefined && beyond(first) <= 0 && lettersIn(first.text) <= MOST_LONGER * lettersIn(heard.text)
   const isSame = isTaken && spelled(first.text).trim() === spelled(heard.text).trim()
   const others = isTaken ? [...(isSame ? [] : [heard]), ...near.slice(1)] : near
   return { text: isTaken ? first.text : null, instead: others.map(({ text }) => text.replace(/[.,!?]+$/, '')).slice(0, MOST_OFFERED) }
