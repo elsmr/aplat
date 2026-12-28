@@ -109,7 +109,7 @@ test('the corner has only what is worth knowing, and the details have all', () =
   const app = (name, awaySince = null) => ({ name, isAway: awaySince !== null, awaySince: awaySince && local(awaySince), things: [`${name}.lamp`] })
   const status = (bars, ...apps) => ({ since: local('2026-12-24T09:05'), wifi: { bars, name: null }, apps })
   const worth = (...given) => { const { battery, connection } = conditionOf(...given, now); return [battery?.isWorth ?? null, connection?.isWorth ?? null] }
-  assert.deepEqual([worth(null, null), worth(status(3, app('Norish')), { power: 'battery', percent: 80 }), worth(status(1), { power: 'charging', percent: 50 })], [[null, null], [false, false], [true, true]])
+  assert.deepEqual([worth(null, null), worth(status(3, app('Norish')), { power: 'battery', percent: 80 }), worth(status(1), { power: 'charging', percent: 50 }), worth(status(3), { power: 'battery', percent: 15 })], [[null, null], [false, false], [false, true], [true, false]])
   const { connection, awayName } = conditionOf(status(1, app('Home Assistant', '2026-12-24T14:20'), app('Norish')), null, now)
   assert.deepEqual([connection.state, awayName, connection.apps], ['off', 'Home Assistant', [{ name: 'Home Assistant', isAway: true, since: '14:20' }, { name: 'Norish', isAway: false, since: null }]])
   assert.deepEqual([1, 2, 4].map((bars) => conditionOf(status(bars), null, now).connection.state), ['weak', 'good', 'good'])

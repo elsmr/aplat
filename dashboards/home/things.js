@@ -64,7 +64,7 @@ export const batteryOf = (battery) => {
   const words = RUNS_ON[battery?.power]
   if (!words || battery.percent === null) return null
   const { power, percent } = battery
-  return { percent, words, isLow: power === 'battery' && percent < LOW, isCharging: power === 'charging' }
+  return { percent, words, isLow: power === 'battery' && percent < LOW, isCharging: power === 'charging', isPlugged: power !== 'battery' }
 }
 
 const WORDS = { good: 'Good', weak: 'Weak', off: 'No answer' }
@@ -77,7 +77,7 @@ export const conditionOf = (status, battery, now) => {
   const away = apps.filter(({ isAway }) => isAway)
   const state = away.length ? 'off' : status?.wifi?.bars === 1 ? 'weak' : 'good'
   return {
-    battery: power && { ...power, isWorth: power.isLow || power.isCharging },
+    battery: power && { ...power, isWorth: power.isLow },
     connection: (status?.since || status?.wifi || apps.length > 0) ? {
       state, words: WORDS[state], since: status.since, isWorth: state !== 'good',
       apps: apps.map(({ name, isAway, awaySince }) => ({ name, isAway, since: isAway ? whenOf(awaySince, now) : null })),
