@@ -1,12 +1,12 @@
 /** Quick settings: tiles that someone chooses for this screen. */
-import { airStepper, heatStepper } from './climate.js'
+import { airBars, airSteps, heatStepper } from './climate.js'
 import { GROUND, lightsOf } from './lights.js'
 import { QUIET } from './screen.js'
-import { actOn, degreesOf, goes, html, holds, icon, on, opens, percent, pill, round } from './parts.js'
+import { actOn, degreesOf, TIMER_FAILS, goes, html, holds, icon, on, opens, percent, pill, round } from './parts.js'
 
 const [ACROSS, DOWN] = [4, 4]
 const USUAL_MINUTES = 10
-const USUAL = ['heat*', 'air*', 'light:living', 'light:kitchen', 'music', 'timer', 'quiet', 'clean', 'wifi', 'battery']
+const USUAL = ['heat*', 'air*', 'light:living', 'light:kitchen', 'music', 'timer', 'quiet', 'clean', 'energy', 'leave']
 /** So many tiles that can be added stand next to each other. */
 const FREE = 3
 
@@ -52,24 +52,20 @@ export const quick = (app) => {
   const known = () => {
     const { rooms, zones, air, ground, lamps: all, energy } = app.home
     const { zone: main, speaker, air: airText } = app.says('climate')
-    const { wifi, power, apps } = app.condition
     const [timer] = app.timers
     const { isQuiet } = app.says('screen')
     return Object.fromEntries([
       ...zones.map((one) => [one === main ? 'heat' : `heat:${one.name}`, zone(one, one === main)]),
-      air && ['air', { sign: 'fan', name: 'Ventilation', text: airText, isOn: air.mode === 'high', more: airStepper(air), act: opens('Air'), page: 'Air' }],
+      air && ['air', { sign: 'fan', name: 'Ventilation', text: airText, aside: airBars(air), act: airSteps(air), page: 'Air' }],
       ...rooms.filter(({ lamps: own }) => own.some(({ canChange }) => canChange)).map(({ id }) => [`light:${id}`, light(id, id === 'living' ? 'lamp' : 'lightbulb')]),
-      ground.length > 0 && rooms.length > 1 && [`light:${GROUND}`, light(GROUND, 'house')],
-      speaker && ['music', { sign: 'music', name: 'Music', text: speaker.isPlaying ? speaker.title ?? 'Playing' : speaker.isOn ? 'Paused' : 'Off', isOn: speaker.isPlaying, page: 'Music',
+      ground.length > 0 && rooms.length > 1 && [`light:${GROUND}`, { ...light(GROUND, 'house'), act: opens(`Light:${GROUND}`) }],
+      speaker && ['music', { sign: 'music', name: 'Music', text: (speaker.isPlaying && speaker.title) || speaker.text, isOn: speaker.isPlaying, page: 'Music',
         act: speaker.isPlaying && speaker.can.pause ? actOn(speaker.name, 'pause', true, 'The music did not stop') : !speaker.isPlaying && speaker.can.play ? actOn(speaker.name, 'play', true, 'The music did not start') : opens('Music') }],
-      ['timer', timer ? { sign: 'timer', name: 'Timer', text: app.timerText(timer), isOn: true, act: on('stopTimer', timer.end), page: 'Clock' } : { sign: 'timer', name: 'Timer', text: `${USUAL_MINUTES} min`, act: on('addTimer', USUAL_MINUTES), page: 'Clock' }],
+      ['timer', timer ? { sign: 'timer', name: 'Timer', text: app.timerText(timer), isOn: true, act: on('stopTimer', timer.end), page: 'Clock' } : { sign: 'timer', name: 'Timer', text: `${USUAL_MINUTES} min`, act: on('addTimer', USUAL_MINUTES, TIMER_FAILS), page: 'Clock' }],
       ['quiet', isQuiet ? { sign: 'bell-off', name: 'Messages', text: QUIET, isOn: true, act: on('toggleQuiet'), page: 'Quiet' } : { sign: 'bell', name: 'Messages', text: 'Shown', act: on('toggleQuiet'), page: 'Quiet' }],
-      app.aplat?.clean && ['clean', { sign: 'brush-cleaning', name: 'Clean', text: 'Flashes once', act: on('clean') }],
-      wifi && ['wifi', { sign: wifi.sign, name: 'Wi-Fi', text: wifi.text, act: opens('Status'), page: 'Status' }],
-      power && ['battery', { sign: power.sign, name: power.level ? 'Battery' : 'Power', text: power.isCharging ? `${power.level}, charging` : power.level || power.words, act: opens('Status'), page: 'Status' }],
-      apps && ['apps', { sign: apps.sign, name: apps.name, text: apps.text, act: opens('Status'), page: 'Status' }],
-      energy && ['energy', { sign: 'zap', name: 'Energy', text: energy.use === null ? '' : `${energy.use} W in use`, act: opens('Energy'), page: 'Energy' }],
-      all.length > 0 && ['leave', { sign: 'log-out', name: 'Leaving', text: 'All off', act: on('leave', 'start', 'The lamps stay on'), page: 'Scenes' }],
+      app.aplat?.clean && ['clean', { sign: 'brush-cleaning', name: 'Clean', text: 'Screen', act: on('clean') }],
+      energy && ['energy', { sign: 'zap', name: 'Energy', text: app.says('energy')?.title ?? '', act: opens('Energy'), page: 'Energy' }],
+      all.length > 0 && ['leave', { sign: 'log-out', name: 'Leaving', text: 'Whole home', act: on('leave', 'start', 'The lamps stay on'), page: 'Scenes' }],
     ].filter(Boolean))
   }
   /** Without what this home does not have now. That stays kept, for when it is back. */
@@ -87,14 +83,14 @@ export const quick = (app) => {
     if (app.my.isEditing) return html`<button class="tile ${wide} ${app.my.picked === i && 'picked'}" ${on('pick', i)}>${inside(one)}</button>`
     const held = one.page && holds(one.page)
     if (wide && one.more) return html`<div class="tile wide" ${held}><button ${one.act}>${inside({ ...one, text: one.wide ?? one.text })}</button>${one.more}</div>`
-    return html`<button class="tile ${wide} ${one.isOn && 'on'}" ${one.act} ${held}>${inside(one)}</button>`
+    return html`<button class="tile ${wide} ${one.isOn && 'on'}" ${one.act} ${held}>${inside(one)}${wide && one.aside}</button>`
   }
   const editing = (tiles) => {
     const { picked } = app.my
     const all = known()
     const from = app.my.from
     const free = Object.keys(all).filter((id) => !tiles.some((one) => idOf(one) === id) && fits([...tiles, id]))
-    return html`<div class="change">${picked === null ? html`<h2>Tap a tile to move or remove it${free.length > 0 && ', or add one'}</h2>` : html`<div class="pills">${pill('Earlier', on('move', -1), { sign: 'chevron-left' })}${pill('Later', on('move', 1), { sign: 'chevron-right' })}${pill(isWide(tiles[picked]) ? 'Smaller' : 'Wider', on('widen'), { sign: 'rectangle-horizontal' })}${pill('Remove', on('remove'), { sign: 'x' })}</div>`}${pill('Done', on('edit'), { isDark: true })}</div>
+    return html`<div class="change">${picked !== null && html`<div class="pills">${pill('Earlier', on('move', -1), { sign: 'chevron-left' })}${pill('Later', on('move', 1), { sign: 'chevron-right' })}${pill(isWide(tiles[picked]) ? 'Smaller' : 'Wider', on('widen'), { sign: 'rectangle-horizontal' })}${pill('Remove', on('remove'), { sign: 'x' })}</div>`}${pill('Done', on('edit'), { isDark: true })}</div>
       <div class="free pills">${free.slice(from, from + FREE).map((id) => pill(all[id].name === 'Heating' ? 'Heating' : id.startsWith('heat:') ? `${all[id].name} heating` : all[id].name, on('add', id), { sign: 'plus' }))}${free.length > FREE && round('chevron-right', 'More tiles', on('more', from + FREE < free.length ? from + FREE : 0))}</div>`
   }
   return {
@@ -113,12 +109,11 @@ export const quick = (app) => {
     },
     pages: {
       Quick: {
-        title: () => 'Quick settings',
+        title: () => (app.my.isEditing ? 'Change tiles' : 'Quick settings'),
         opened: () => app.set({ isEditing: false, picked: null }),
-        aside: () => !app.my.isEditing && html`<p class="hint">Hold for more</p>`,
         draw: () => {
           const tiles = shown()
-          return html`<div class="tiles"><div>${tiles.map(tile)}</div></div>${app.my.isEditing ? editing(tiles) : html`<div class="change">${pill('Change tiles', on('edit'), { sign: 'pencil' })}${app.home.rooms.length > 0 && pill('All controls', goes('Controls'), { sign: 'lightbulb' })}</div>`}`
+          return html`<div class="tiles">${tiles.map(tile)}</div>${app.my.isEditing ? editing(tiles) : html`<div class="change">${pill('Change tiles', on('edit'), { sign: 'pencil' })}${app.home.rooms.length > 0 && pill('All controls', goes('Controls'), { sign: 'lightbulb' })}</div>`}`
         },
       },
     },

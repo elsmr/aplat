@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { climate, stronger, warmer } from '../climate.js'
+import { climate, nextAir, warmer } from '../climate.js'
 import { amountFor } from '../food.js'
 import { glancesOf, momentOf } from '../home.js'
 import { textOf } from '../parts.js'
@@ -21,21 +21,19 @@ const said = (things, clock, more) => { const { label, what, then, acts } = mome
 
 test('the day goes from the first appointment to bed', () => {
   const things = { ...scenes, 'living.sofa': light(0), 'calendar.1': calendar(['Call', '2026-12-28T09:30'], ['Friends', '2026-12-29T19:30']) }
-  assert.deepEqual(said(things, '07:20'), { label: 'Today at 09:30', what: 'Call', then: 'Tomorrow at 19:30, Friends', acts: ['I am leaving'] })
-  assert.deepEqual(said(things, '20:30'), { label: 'This evening', what: 'Nothing more today', then: 'Tomorrow at 19:30, Friends', acts: ['TV', 'Dining'] })
-  assert.deepEqual(said({ ...things, 'living.sofa': light(40) }, '23:05'), { label: 'Before you go to bed', what: '1 lamp is still on', then: 'Living', acts: ['To bed', 'All off'] })
+  assert.deepEqual(said(things, '07:20'), { label: 'Today at 09:30', what: 'Call', then: '', acts: ['I am leaving'] })
+  assert.deepEqual(said(things, '20:30'), { label: '', what: 'Good evening', then: '', acts: [] })
+  assert.deepEqual(said({ ...things, 'living.sofa': light(40) }, '23:05'), { label: '', what: '1 lamp on', then: 'Living', acts: ['To bed', 'All off'] })
   assert.equal(said(things, '23:05').what, 'Good night')
 })
 
-test('around dinner it is about cooking, with when to start', () => {
+test('dinner is its name and one button', () => {
   const dinner = { title: 'Soup', recipe: 'soup', minutes: 25, people: 4, picture: null }
   const things = { ...scenes, meals: meals(['2026-12-28', 'Soup', 'soup']), 'kitchen.table': light(0) }
   const says = { food: { dinner, isCooking: false } }
-  assert.deepEqual(said(things, '17:45', { says }), { label: 'Tonight', what: 'Soup', then: '25 min, for 4. Start at 18:35 to eat at 19:00', acts: ['Start cooking', 'Cooking light'] })
-  assert.equal(said(things, '18:50', { says }).then, '25 min, for 4. Start now to eat at 19:15')
-  assert.deepEqual(said(things, '17:45', { says: { food: { dinner, isCooking: true } } }).acts[0], 'Go on cooking')
-  assert.equal(said(things, '17:45', { says: { food: { dinner: { ...dinner, minutes: null } } } }).then, 'For 4')
-  assert.deepEqual(said({ meals: meals() }, '17:45'), { label: 'Tonight', what: 'No dinner planned', then: '', acts: ['Choose a recipe'] })
+  assert.deepEqual(said(things, '17:45', { says }), { label: '', what: 'Soup', then: '', acts: ['Start cooking'] })
+  assert.deepEqual(said(things, '17:45', { says: { food: { dinner, isCooking: true } } }).acts, ['Go on cooking'])
+  assert.deepEqual(said({ meals: meals() }, '17:45'), { label: '', what: 'Good afternoon', then: '', acts: ['Choose a recipe'] })
 })
 
 test('leaving goes before everything, and nothing connected still gives a page', () => {
@@ -51,10 +49,17 @@ test('beside it stand three things that are not said already, what is wrong and 
   const titles = (more) => glancesOf(given(things, '07:20', more), at('07:20')).map(({ title, about }) => [textOf(title), about])
   assert.deepEqual(titles(), [['Paper', 'Today']])
   assert.deepEqual(glancesOf(given({ groceries: thing('list', { items: ['Mushrooms', 'Milk', 'Tea'].map((text) => ({ id: text, text, done: text === 'Tea' })) }) }, '17:45'), at('17:45')).map(({ title, about }) => [title, about]), [['2 things to buy', 'Mushrooms, 1 more']])
-  const weather = { sign: 'sun', title: 'Dry', about: '11°' }
+  const energy = { sign: 'zap', title: '620 W', about: 'In use' }
   const old = thing('calendar', { ...calendar(['Friends', '2026-12-29T19:30']), oldSince: '2026-12-28T06:00:00.000Z' })
   assert.deepEqual(glancesOf(given({ 'calendar.1': old }, '07:20'), at('07:20')).map(({ about }) => about), ['Friends'])
-  assert.deepEqual(titles({ says: { weather }, condition: { away: 'Norish does not answer', awayName: 'Norish' }, timers: [{ end: at('07:30').getTime() }] }).map(([, about]) => about), ['No answer', 'Timer', '11°'])
+  assert.deepEqual(titles({ says: { energy }, condition: { away: 'Norish does not answer', awayName: 'Norish' }, timers: [{ end: at('07:30').getTime() }] }).map(([, about]) => about), ['Timer', 'No answer', 'In use'])
+})
+
+test('energy always has a place, and only a timer takes it when there is one place', () => {
+  const says = { energy: { sign: 'zap', title: '620 W', about: 'In use' } }
+  const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T16:30']), groceries: thing('list', { items: [{ id: '1', text: 'Milk', done: false }] }) }
+  const titles = (places, timers = []) => glancesOf(given(things, '14:10', { says, timers }), at('14:10'), places).map(({ sign }) => sign)
+  assert.deepEqual([titles(), titles(1), titles(1, [{ end: at('14:20').getTime() }])], [['calendar-days', 'shopping-basket', 'zap'], ['zap'], ['timer']])
 })
 
 test('tiles move, widen and never take more than four rows', () => {
@@ -67,10 +72,11 @@ test('tiles move, widen and never take more than four rows', () => {
   assert.equal(changed.widen(full, 0), full)
 })
 
-test('heating goes by half degrees between 10 and 25, air from away to high', () => {
+test('heating goes by half degrees between 10 and 25, and a tap on the ventilation goes through all that it has', () => {
   assert.deepEqual([warmer({ target: 20.5 }, 1), warmer({ target: 25 }, 1), warmer({ target: 10 }, -1), warmer({ target: null }, 1), warmer({ target: 20.3 }, 1)], [21, 25, 10, 20.5, 21])
   const modes = ['auto', 'low', 'medium', 'high', 'away']
-  assert.deepEqual([stronger({ mode: 'low', modes }, 1), stronger({ mode: 'high', modes }, 1), stronger({ mode: 'low', modes }, -1), stronger({ mode: 'auto', modes }, 1), stronger({ mode: 'auto', modes }, -1)], ['medium', 'high', 'away', 'medium', 'low'])
+  assert.deepEqual([...modes, null].map((mode) => nextAir({ mode, modes })), ['low', 'medium', 'high', 'away', 'auto', 'auto'])
+  assert.equal(nextAir({ mode: 'low', modes: ['away', 'low'] }), 'away')
 })
 
 test('a month begins on Monday', () => {
@@ -81,9 +87,8 @@ test('a month begins on Monday', () => {
 test('an appointment stands once on Home', () => {
   const things = { ...scenes, 'calendar.1': calendar(['Bread', '2026-12-28T16:00'], ['Dinner for six', '2026-12-28T18:30'], ['Call', '2026-12-28T21:00']) }
   const now = at('14:10')
-  const { what, then } = momentOf(given(things, '14:10'), now)
-  assert.deepEqual([what, then], ['Bread', 'Dinner for six at 18:30'])
-  assert.deepEqual(glancesOf(given(things, '14:10'), now, `${what} ${then}`).map(({ about }) => about), ['Call'])
+  assert.equal(momentOf(given(things, '14:10'), now).what, 'Bread')
+  assert.deepEqual(glancesOf(given(things, '14:10'), now).map(({ about }) => about), ['Dinner for six'])
 })
 
 test('quiet lasts until seven in the morning', () => {
@@ -154,4 +159,18 @@ test('a timer that is over takes the large place and says which one it is', () =
 
 test('for more people eggs go by halves and flour does not', () => {
   assert.deepEqual([amountFor(3, null, 1.25), amountFor(1, 'piece', 0.25), amountFor(1 / 3, null, 1), amountFor(100, 'gram', 1.25)], [4, 0.5, 1 / 3, 125])
+})
+
+test('a scene of the pretend home leaves the other rooms as they are', async () => {
+  globalThis.location = { search: '?demo' }
+  const { home } = await import('../demo.js')
+  let lamps
+  home.listen(({ things }) => { lamps = Object.fromEntries(Object.entries(things).filter(([, { kind }]) => kind === 'light').map(([name, { level }]) => [name, level])) })
+  await settled()
+  const roomsOf = async (mood) => {
+    const before = lamps
+    await home.act(mood, 'start', true)
+    return [...new Set(Object.keys(lamps).filter((name) => lamps[name] !== before[name]).map((name) => name.split('.')[0]))]
+  }
+  assert.deepEqual([await roomsOf('mood.cooking'), await roomsOf('mood.dining'), await roomsOf('mood.tv')], [['kitchen'], ['kitchen', 'dining'], ['living']])
 })

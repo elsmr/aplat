@@ -42,6 +42,7 @@ export const opens = (page) => html`data-open="${page}"`
 /** For a button whose words change by themselves, like a time. A screen keeps what each button says without a server, and would have to store that anew at every change. */
 export const leads = (page) => html`${opens(page)} data-fails="${didNotOpen(page)}"`
 export const holds = (page) => html`data-hold="${page}"`
+export const TIMER_FAILS = 'The timer will not ring'
 /** Asks something of a thing, and shows it at once: `actOn('living.heating', 'mode', 'eco', 'The heating did not change')`. */
 export const actOn = (name, what, value, fails) => on('act', JSON.stringify([name, what, value]), fails)
 /** Without what was open before, so that Back is Home. */

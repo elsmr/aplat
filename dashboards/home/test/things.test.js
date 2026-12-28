@@ -117,6 +117,7 @@ test('the corner has only what is worth knowing, and the details have all', () =
   const signs = (...given) => conditionOf(...given, now).signs.map((sign) => sign.join(' '))
   assert.deepEqual([signs(null, null), signs(status(3, app('Norish')), { power: 'battery', percent: 80 }), signs(status(2), { power: 'full', percent: 100 })], [[], [], []])
   const bad = conditionOf(status(1, app('Home Assistant', '2026-12-24T14:20'), app('Norish')), { power: 'battery', percent: 15 }, now)
+  assert.deepEqual([bad.all, conditionOf(status(4, app('Norish')), { power: 'battery', percent: 80 }, now).all], [[['wifi-low'], ['unplug'], ['battery-low', '15\u00a0%']], [['wifi'], ['server'], ['battery-full', '80\u00a0%']]])
   assert.deepEqual(bad.signs, [['unplug'], ['wifi-low', 'Weak'], ['battery-low', '15\u00a0%']])
   assert.deepEqual(bad.rows.map(([, name, text]) => `${name}: ${text}`), ['Wi-Fi: Weak', 'Aplat: Connected since 09:05', 'Battery: On the battery, 15\u00a0%', 'Home Assistant: Does not answer since 14:20', 'Norish: Connected'])
   assert.deepEqual(conditionOf(null, null, now).rows, [])
@@ -166,18 +167,17 @@ test('all calendars together, each event once, whole days without a time', () =>
   const { days, focus } = homeOf(things, now)
   assert.deepEqual(days.map(({ name, events }) => [name, ...events.map((event) => event.join(' '))]), [
     ['Today', '16:00 Bread', '18:30 Dinner'], ['Friday', 'All day Christmas', '20:00 Trip'], ['Saturday', 'All day Trip'], ['Sunday']])
-  assert.deepEqual([focus.when, focus.what, focus.then], ['16:00', 'Bread', 'Dinner at 18:30'])
+  assert.deepEqual([focus.when, focus.what], ['16:00', 'Bread'])
 })
 
 test('what gets the large place through the day', () => {
   const things = { 'calendar.1': calendar(['Call', local('2026-12-24T21:00')], ['Haircut', local('2026-12-25T09:30')]), meals: thing('meals', { meals: [dinner('2026-12-24', 'Soup')] }) }
-  const what = (time) => { const { focus } = homeOf(things, new Date(time)); return [focus.when, focus.what, focus.then] }
-  assert.deepEqual(what('2026-12-24T17:30'), ['Tonight', 'Soup', 'Call at 21:00'])
-  assert.deepEqual(what('2026-12-24T20:30'), ['21:00', 'Call', 'Tomorrow at 09:30, Haircut'])
-  assert.deepEqual(what('2026-12-24T21:05'), ['Now', 'Call', 'Tomorrow at 09:30, Haircut'])
-  assert.deepEqual(what('2026-12-24T22:00'), ['', 'Nothing more today', 'Tomorrow at 09:30, Haircut'])
-  assert.deepEqual(what('2026-12-25T01:00'), ['', 'Good night', 'Haircut at 09:30'])
-  assert.equal(homeOf({ 'calendar.1': calendar(['Lunch', local('2026-12-25T13:00')]) }, new Date('2026-12-24T23:30')).focus.then, 'Nothing before noon tomorrow')
+  const what = (time) => { const { focus } = homeOf(things, new Date(time)); return [focus.when, focus.what] }
+  assert.deepEqual(what('2026-12-24T17:30'), ['Tonight', 'Soup'])
+  assert.deepEqual(what('2026-12-24T20:30'), ['21:00', 'Call'])
+  assert.deepEqual(what('2026-12-24T21:05'), ['Now', 'Call'])
+  assert.deepEqual(what('2026-12-24T22:00'), ['', 'Good evening'])
+  assert.deepEqual(what('2026-12-25T01:00'), ['', 'Good night'])
 })
 
 test('dinner of tonight', () => {
@@ -227,11 +227,11 @@ test('heating, air and what plays, with only the buttons that this page may use'
   const zone = (more) => thing('climate', { state: 'heat', target: 20.5, current: 20.9, mode: 'auto', modes: ['auto', 'eco'], can: ['set', 'mode'], ...more })
   const { zones, air, speakers } = homeOf({
     'living.heating': zone(), 'bedroom.heating': zone({ state: 'off', can: [], modes: undefined, mode: undefined }), air: thing('fan', { isOn: true, mode: null, modes: ['low', 'high'], can: ['mode'] }),
-    'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20 }), 'living.music': thing('media', { state: 'paused', title: 'Clair', volume: 30, can: ['play', 'pause'] }),
+    'living.tv': { ...thing('media', { state: 'on', title: null, volume: null, can: ['on', 'off', 'volume_up'] }), label: 'TV' }, 'living.music': thing('media', { state: 'paused', title: 'Clair', volume: 30, can: ['play', 'pause'] }),
   }, now)
   assert.deepEqual(zones.map(({ label, target, modes, canSet }) => [label, target, modes, canSet]), [['Living', 20.5, ['auto', 'eco'], true], ['Bedroom', null, [], false]])
   assert.deepEqual([air.mode, air.modes], [null, ['low', 'high']])
-  assert.deepEqual(speakers.map(({ label, isOn, isPlaying, can }) => [label, isOn, isPlaying, can.play ?? false, can.next ?? false]), [['Living', true, false, true, false], ['Living TV', true, true, false, false]])
+  assert.deepEqual(speakers.map(({ label, isOn, text, can }) => [label, isOn, text, Object.keys(can).filter((what) => can[what])]), [['Living', true, 'Paused', ['play', 'pause']], ['TV', true, 'On', ['on', 'off', 'volume_up']]])
 })
 
 test('a wish for heating, air or music is shown in the field that it changes', () => {
@@ -239,7 +239,7 @@ test('a wish for heating, air or music is shown in the field that it changes', (
   const wishes = Object.fromEntries([['living.heating', 'set', 21], ['air', 'mode', 'high'], ['living.music', 'play', true], ['living.music', 'volume', 50]].map(([name, what, value]) => { const [field, to] = changeOf(what, value); return [`${name} ${field}`, { value: to }] }))
   const shown = withWishes(things, wishes)
   assert.deepEqual([shown['living.heating'].target, shown.air.mode, shown['living.music'].state, shown['living.music'].volume], [21, 'high', 'playing', 50])
-  assert.equal(changeOf('next', true), null)
+  assert.deepEqual([changeOf('next', true), changeOf('play', true, 'on'), changeOf('off', true, 'on')], [null, null, ['state', 'off']])
 })
 
 test('what goes over the grid, in more than 0 and out less', () => {

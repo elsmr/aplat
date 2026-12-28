@@ -1,4 +1,3 @@
-import { turnOf, watchTurns } from '/kit/turn.js'
 import { calmEnergy, changeOf, conditionOf, homeOf, isClose, levelAt, levelsFor, reasonOf, withWishes } from './things.js'
 import { html, icon, leads, on, opens, overText, overTexts, plural, textOf, ticking } from './parts.js'
 import { VIEWS, answersOf } from './views.js'
@@ -67,8 +66,6 @@ let state = {
   timers: (kept('timers', (timers) => timers.every(({ end }) => Number.isFinite(end))) ?? []).filter(({ end }) => Date.now() - end < OVER_FOR), asking: null,
   /** `end` is when everything goes off, `before` the lamps as they were then. */
   leaving: null,
-  /** Which part of each long list is shown. */
-  turns: {},
 }
 
 const between = (low, x, high) => Math.min(high, Math.max(low, x))
@@ -89,13 +86,6 @@ const timerText = (timer) => (isOver(timer) ? overText(timer) : isAsking(timer) 
 /** Every timer as a button that stops it, on any page. One that still runs asks first. */
 const timerChips = () => { const texts = overTexts(state.timers); return state.timers.map((timer, i) => html`<button class="pill dark" ${on('stopTimer', timer.end, 'The timer did not stop')}>${icon('timer')}${isOver(timer) ? texts[i] : timerText(timer)}</button>`) }
 
-/** The part of a list that shows, and the buttons beside it that turn it. */
-const listed = (name, all, places, draw) => {
-  const { turn, first, end, after } = turnOf(all.length, places, state.turns[name])
-  return html`${draw(all.slice(first, end))}${all.length > places && html`<div class="turner" data-at="${turn}">${turn > 0 && html`<button data-turn="${name}" data-by="-1" aria-label="Before">${icon('chevron-up', 64)}</button>`}
-    ${after > 0 && html`<button class="next" data-turn="${name}" data-by="1"><span>${after}<br>more</span>${icon('chevron-down', 64)}</button>`}</div>`}`
-}
-
 /** None while someone wants it quiet. What is urgent covers the whole screen, and that is not up to a page. */
 const mailNow = () => (made.screen.says().isQuiet ? [] : mail)
 /** What wants attention on any page, the most important first. `hasTimers`: the page shows those itself. */
@@ -105,7 +95,11 @@ const notice = (hasTimers) => {
   return newestLetter(mailNow()) || (timer && html`<button class="note" ${leads('Clock')}>${icon('timer')}<span>${ticking(timer.end)}</span></button>`)
 }
 /** What is worth knowing now, in the same place on every page. Nothing when all is well. */
-const corner = () => condition.signs.length > 0 && html`<button class="corner" ${opens(condition.away || state.stack.at(-1) === 'Quick' ? 'Status' : 'Quick')} aria-label="Screen and apps">${condition.signs.map(([sign, text]) => html`<span>${icon(sign, 60)}${text}</span>`)}</button>`
+const corner = () => {
+  const isQuick = state.stack.at(-1) === 'Quick'
+  const signs = isQuick ? condition.all : condition.signs
+  return signs.length > 0 && html`<button class="corner" ${opens(condition.away || isQuick ? 'Status' : 'Quick')} aria-label="Screen and apps">${signs.map(([sign, text]) => html`<span>${icon(sign, 60)}${text}</span>`)}</button>`
+}
 /** What did not work, at the finger that asked for it. */
 const problem = () => {
   if (!state.problem) return ''
@@ -146,8 +140,8 @@ const draw = () => {
   const { name, about } = page()
   const own = viewOf(name).pages[name]
   const isStart = name === START
-  const message = !isStart && !['Messages', 'Quiet'].includes(name) && notice(own.hasTimers)
-  const bar = () => html`<header class="bar"><button data-back>${icon(own.back?.[0] ?? 'arrow-left', 64)}${own.back?.[1] ?? 'Back'}</button><h2>${own.title?.(about) ?? name}</h2>${message || own.aside?.(about)}</header>`
+  const message = !isStart && !['Messages', 'Quiet', 'Quick'].includes(name) && notice(own.hasTimers)
+  const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message || own.aside?.(about)}</header>`
   const next = textOf(isOnlyRead() ? onlyRead({ home, mail: mailNow(), battery })
     : html`<div class="on-${name.toLowerCase()}"><div class="page">${own.draw(about)}</div>${!isStart && bar()}${own.hasDock && dock(appOf.home)}${corner()}${problem()}</div>`)
   if (next !== shown) {
@@ -204,7 +198,7 @@ const wish = async (key, value, ask, settle = SETTLE) => {
 }
 /** For heating, air and what plays. */
 const act = (name, what, value) => {
-  const change = changeOf(what, value)
+  const change = changeOf(what, value, things[name]?.state)
   const ask = () => source.act(name, what, value)
   return change ? wish(`${name} ${change[0]}`, change[1], ask, SLOW_SETTLE) : ask()
 }
@@ -231,7 +225,7 @@ const setMood = (name) => {
   return trying(() => wish(key, new Date().toISOString(), () => source.act(key, 'start', true)), `${name} did not start`, key)
 }
 const leave = (what) => {
-  if (what === 'start') return set({ stack: [], leaving: { end: Date.now() + LEAVING, before: null } })
+  if (what === 'start') return set({ stack: [], leaving: state.leaving ?? { end: Date.now() + LEAVING, before: null } })
   if (what === 'now') {
     set({ leaving: { ...state.leaving, before: levelsNow(home.lamps) } })
     return dim({ ...levelsFor(home.lamps, 0), ...Object.fromEntries(home.groups.withOthers.map((name) => [name, 0])) })
@@ -251,12 +245,17 @@ const freshen = (name) => LOOKS_AT[name]?.forEach((thing) => source?.fresh?.(thi
 const openPage = (address, below = state.stack) => {
   const { name, about } = partsOf(address)
   if (below.at(-1) === address) return
-  state = { ...state, problem: null, stack: name === START ? [] : [...below, address], turns: { ...state.turns, [name]: 0, [address]: 0 } }
+  state = { ...state, problem: null, stack: name === START ? [] : [...below, address] }
   viewOf(name)?.pages[name].opened?.(about)
   freshen(name)
   draw()
 }
-const setTimers = (timers) => { keep('timers', timers.length ? timers : null); set({ timers, asking: null }) }
+/** The server rings when one is over, also while another page shows. Fails when it will not. */
+const setTimers = (timers) => {
+  keep('timers', timers.length ? timers : null)
+  set({ timers, asking: null })
+  return aplat?.ring?.(timers.map(({ end }) => end))
+}
 const back = () => {
   set({ problem: null, stack: state.stack.slice(0, -1) })
   freshen(page().name)
@@ -271,8 +270,8 @@ const does = {
     const end = Number(at)
     const timer = state.timers.find((one) => one.end === end)
     if (!timer) return
-    if (isOver(timer) || isAsking(timer)) setTimers(state.timers.filter((one) => one !== timer))
-    else set({ asking: { end, until: Date.now() + ASKS } })
+    if (isOver(timer) || isAsking(timer)) return setTimers(state.timers.filter((one) => one !== timer))
+    set({ asking: { end, until: Date.now() + ASKS } })
   },
 }
 /** The view that shows goes before what every page has. */
@@ -283,14 +282,6 @@ const doIt = ({ do: name, arg, fails }) => {
   const [thing, what, value] = JSON.parse(arg)
   return trying(() => act(thing, what, value), title, thing)
 }
-
-const turnList = (name, by) => {
-  const turner = screen.querySelector(`[data-turns="${name}"] .turner`)
-  if (!turner?.querySelector(`[data-by="${by}"]`)) return
-  isPressed = false
-  set({ turns: { ...state.turns, [name]: Number(turner.dataset.at) + by } })
-}
-watchTurns(turnList)
 
 /** What a sure gesture of two or more fingers does. Every one of them can also be done with a button. */
 const gesture = ({ direction }) => {
@@ -388,7 +379,6 @@ document.addEventListener('click', ({ target }) => {
   if (d.do) doIt(d)
   if (d.open) openPage(d.open)
   if ('back' in d) back()
-  if (d.turn) turnList(d.turn, Number(d.by))
   if (d.problem) set({ problem: null })
   if (d.letter) source.messages.open(d.letter)
   if (d.seen) source.messages.seen(d.seen)
@@ -433,7 +423,7 @@ setInterval(() => {
 
 /** What a view gets, see `views.js`. `home`, `my`, `page` and the like are always the newest, so read them where they are needed. */
 const appFor = (name) => ({
-  source, aplat, choices, act, wish, kept, keep, listed, timerChips, timerText, addTimer: does.addTimer, open: openPage, back,
+  source, aplat, choices, act, wish, kept, keep, timerChips, timerText, addTimer: does.addTimer, open: openPage, back,
   isTyping: (field) => document.activeElement?.name === field,
   get home() { return home },
   get page() { return page() },

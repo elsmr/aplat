@@ -184,6 +184,7 @@ const run = async () => {
   const heard = orders().length
   const first = await names()
   const row = await middle('.rows li:nth-child(3) .name')
+  const scrolled = () => inPage(`document.querySelector('.rows').scrollTop`)
   const swipe = async (by: number) => {
     touch(at(row.x, row.y))
     for (let i = 1; i <= 8; i++) { await wait(16); touch(at(row.x + i, row.y + by * i / 8)) }
@@ -191,17 +192,13 @@ const run = async () => {
     await wait(400)
   }
   await swipe(-200)
-  const second = await names()
-  assert.notEqual(second, first)
-  await swipe(200)
+  assert.ok(await scrolled() > 100, `${await scrolled()}`)
+  await swipe(300)
+  assert.equal(await scrolled(), 0)
   assert.equal(await names(), first)
-  await tap('.turner .next')
-  assert.equal(await names(), second)
-  assert.equal(await inPage(`document.querySelector('.turner .next').textContent.trim()`), '5more')
   assert.equal(orders().length, heard)
-  console.log('ok: one finger up or down turns a long list, and no lamp changes by that')
+  console.log('ok: one finger up or down moves a long list, and no lamp changes by that')
 
-  await tap('.turner [data-by="-1"]')
   await tap('[data-open="Light:living.corner"]')
   const sofa = await middle('[data-slide="light:living.corner"]')
   const together = orders().length
@@ -223,8 +220,20 @@ const run = async () => {
   await tap('.dock [data-arg=Scenes]')
   await tap('[data-do=setMood][data-arg=Off]')
   assert.deepEqual(await levels('kitchen.table', 'living.lamp1', 'bedroom.bedside'), [0, 0, 30])
-  await tap('[data-do=leave][data-arg=start]')
-  assert.equal(await title(), 'Home')
+  const countsDown = async () => {
+    await tap('[data-do=leave][data-arg=start]')
+    assert.equal(await title(), 'Home')
+    await wait(1500)
+    assert.match(await inPage(`document.querySelector('.moment').textContent`), /Leaving in 0:5\d.*Leave now.*Stay/)
+  }
+  await hold('.dock [data-arg=Apps]')
+  await countsDown()
+  await tap('[data-do=leave][data-arg=stop]')
+  await tap('.dock [data-arg=Scenes]')
+  await countsDown()
+  await tap('.dock [data-arg=Controls]')
+  await tap('[data-back]')
+  assert.match(await inPage(`document.querySelector('.moment').textContent`), /Leaving in 0:/)
   await tap('[data-do=leave][data-arg=now]')
   assert.deepEqual(await levels(...LAMPS), LAMPS.map(() => 0))
   console.log('ok: Off is for the ground floor, Leaving for the whole home')
