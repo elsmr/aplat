@@ -170,6 +170,15 @@ if (facts) {
       check(Array.isArray(ends) && ends.length <= MOST_TIMERS && ends.every(Number.isFinite))
       answerOf(await ipcRenderer.invoke('aplat:ring', ends))
     },
+    /**
+     * What there is to look back at of this screen, at most 30 days, the oldest first, with moments as ISO text:
+     * { since, battery: [{ at, percent, power }], away: [{ from, to, isServer }], wifi: [{ at, bars }] }. Each battery holds until the next. `to` is null while
+     * it lasts, and with `isServer` it was the server that was off. A page that is on no screen gets a null `since` and empty lists.
+     */
+    history: async () => {
+      check(true)
+      return answerOf(await ipcRenderer.invoke('aplat:history'))
+    },
     /** Does it once. Gives the answer, or fails with the reason. */
     call: async (connection, action, input) => answerOf(await ipcRenderer.invoke('aplat:call', connection, action, wished(connection, action, input))),
   })
