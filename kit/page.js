@@ -209,7 +209,7 @@ const shorten = (element, most = Number(getComputedStyle(element).getPropertyVal
   cutTo(fits)
 }
 
-/** On a screen that one can touch, a long list goes with the finger. A cell of a table is too small for that. */
+/** On a screen that one can touch, a long list turns with the finger. A cell of a table is too small for that. */
 const canScroll = (list) => screen.touch && list.closest('.table') === null
 
 /** Takes away from the end what does not fit, and says how many those were. The last one that stays gets shorter instead. */

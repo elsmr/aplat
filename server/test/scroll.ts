@@ -12,9 +12,9 @@ import { readSettings } from '../src/settings.ts'
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Scroll</title>
 <style>
   body { margin: 0; font: 500 48px system-ui; background: #fff; height: 1404px; overflow: hidden; position: relative }
-  .list { position: absolute; left: 80px; top: 60px; width: 900px; height: 900px; overflow: auto; margin: 0; padding: 0 }
+  .list { position: absolute; left: 80px; top: 60px; width: 900px; height: 900px; overflow: auto; margin: 0; padding: 0; scroll-snap-type: none }
   .list button { display: flex; align-items: center; width: 100%; height: 140px; border: 0; border-bottom: 4px solid; background: none; font: inherit } .list button:active { background: #000; color: #fff }
-  .strip { position: absolute; left: 80px; top: 1000px; width: 1700px; height: 340px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none } .strip svg { display: block }
+  .strip { position: absolute; left: 80px; top: 1000px; width: 1700px; height: 340px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: none } .strip svg { display: block }
   .slide { position: absolute; left: 1100px; top: 60px; width: 200px; height: 700px; border: 4px solid; touch-action: none }
   .plain { position: absolute; left: 1400px; top: 60px; width: 400px; height: 700px; border: 4px solid }
 </style>
@@ -27,6 +27,10 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>Scroll</title>
   draw()
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'click', 'hold']) addEventListener(type, ({ clientX }) => told.push(type + (clientX < 0 ? ' outside' : '')))
 </script>`
+/** The same list, and one in the middle of the page, but they turn. */
+const TURNS = PAGE.replaceAll('; scroll-snap-type: none', '').replace('</style>', `
+  .list { left: 1000px; width: 750px } .among { position: absolute; left: 80px; top: 60px; width: 500px; height: 900px; overflow: auto; font-size: 60px } .among p { margin: 0; padding: 20px 0 } .beside { position: absolute; left: 600px; top: 60px; width: 380px; height: 900px; background: #000 } .strip { height: 300px } .slide, .plain { display: none }
+</style>`).replace("</div><div class=\"strip\"", `</div><div class="among" data-scroll="among">' + Array.from({ length: 15 }, (_, i) => '<h2>Head ' + i + '</h2><p>Text ' + i + ' word'.repeat(5 + i * 7 % 30) + '</p>').join('') + '</div><div class="beside"></div><div class="strip"`)
 
 const freePort = () => new Promise<number>((resolve) => {
   const server = createServer().listen(0, () => { const { port } = server.address() as AddressInfo; server.close(() => resolve(port)) })
@@ -50,14 +54,15 @@ const run = async () => {
   const { screens: [screen] } = await serve(readSettings(readFileSync(file, 'utf8')), file)
   const command = async (path: string, body: object) => assert.equal((await fetch(`http://127.0.0.1:${port}/api/${path}`, { method: 'POST', body: JSON.stringify(body) })).status, 200)
   await command('dashboards/scroll', { version: null, files: { 'dashboard.json': '{"name":"Scroll"}', 'index.html': PAGE } })
+  await command('dashboards/turns', { version: null, files: { 'dashboard.json': '{"name":"Turns"}', 'index.html': TURNS } })
   await command('screens/pretend', { dashboards: ['scroll'] })
 
   const window = new BrowserWindow({ show: false, width: 1400, height: 1120, webPreferences: { offscreen: true, backgroundThrottling: false } })
   await window.loadURL(`http://127.0.0.1:${port}/pretend`)
-  /** All that comes to the screen, as [kind, bytes, width, height, ms]. */
+  /** All that comes to the screen, as [kind, bytes, width, height, ms]. An area that shows at once is a picture too, like a `show`. */
   await window.webContents.executeJavaScript(`came = []
     WebSocket.prototype.send = ((send) => function (data) {
-      if (!this.isWatched) { this.isWatched = true; this.addEventListener('message', ({ data }) => { const view = new DataView(data); if (data.byteLength > 12) came.push([view.getUint8(0), data.byteLength, view.getUint16(9, true), view.getUint16(11, true), performance.now()]) }) }
+      if (!this.isWatched) { this.isWatched = true; this.addEventListener('message', ({ data }) => { const view = new DataView(data); if (data.byteLength > 12) came.push([view.getUint8(0) === 4 && view.getUint8(13) === 0 ? 11 : view.getUint8(0), data.byteLength, view.getUint16(9, true), view.getUint16(11, true), performance.now()]) }) }
       return send.call(this, data)
     })(WebSocket.prototype.send); 0`)
 
@@ -154,25 +159,103 @@ const run = async () => {
   await back()
   log('ok: where it stands stays when the page draws itself anew')
 
-  for (const [what, from, to] of [['list', [400, 900], [400, 100]], ['strip', [1600, 1200], [200, 1200]]] as const) {
+  /** What comes to the glass from before the finger lands until the picture is right. */
+  const measured = async (what: string, act: () => Promise<void>) => {
     await until('rest', isRight)
     await wait(1500)
     await window.webContents.executeJavaScript('came.length = 0')
-    touch(from)
-    await go(from, to, 3000)
-    const lifted = await window.webContents.executeJavaScript('performance.now()')
-    touch()
+    const began: number = await window.webContents.executeJavaScript('performance.now()')
+    await act()
+    const lifted: number = await window.webContents.executeJavaScript('performance.now()')
     await until('the last picture is right', isRight)
+    const right: number = await window.webContents.executeJavaScript('performance.now()')
     await wait(1500)
     assert.ok(await isRight())
     assert.equal(await window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.mistakes ?? 0`), 0)
     const came: [number, number, number, number, number][] = await window.webContents.executeJavaScript('came')
     const shows = came.filter(([kind]) => kind === 11)
-    const during = shows.filter(([, , , , ms]) => ms < lifted)
+    const area = shows.reduce((sum, [, , width, height]) => sum + width * height, 0) / 1872 / 1404
     const bytes = came.reduce((sum, [, size]) => sum + size, 0)
-    log(`measured: ${what}, ${during.length} pictures in 3 s, ${during.map(([, , width, height]) => `${width}x${height}`).at(-1)}, ${Math.round(bytes / Math.max(shows.length, 1) / 1024)} KB each, the last begins ${Math.round((came.at(-1)?.[4] ?? 0) - lifted)} ms after the finger`)
+    log(`measured: ${what}, the finger was there for ${Math.round(lifted - began)} ms. ${shows.length} pictures, together ${area.toFixed(1)} times the glass, ${Math.round(bytes / 1024)} KB, the last begins ${Math.round((shows.at(-1)?.[4] ?? 0) - lifted)} ms after the finger, right after ${Math.round(right - lifted)} ms`)
+    return shows
+  }
+  for (const [what, from, to] of [['list', [400, 900], [400, 100]], ['strip', [1600, 1200], [200, 1200]]] as const) for (const ms of [300, 1000]) {
+    await measured(`${what}, free`, async () => { touch(from); await go(from, to, ms); touch() })
     await back()
   }
+
+  await command('screens/pretend', { dashboards: ['turns'] })
+  await until('the lists that turn are there', () => inPage(`document.querySelector('.among') !== null`))
+  await until('the screen has them', isRight)
+  await wait(500)
+  const seen = (what: string): Promise<string[]> => inPage(`(() => { const list = document.querySelector('.${what}'), { left, width, top, height } = list.getBoundingClientRect()
+    const rows = [...list.querySelectorAll('button, p')].filter((row) => { const box = row.getBoundingClientRect(); return [box.top + 3, box.bottom - 3].some((y) => row.contains(document.elementFromPoint(left + 20, y))) })
+    return rows.map((row) => { const box = row.getBoundingClientRect(); return row.textContent.slice(0, 7) + (row.contains(document.elementFromPoint(left + 20, box.top + 3)) && row.contains(document.elementFromPoint(left + 20, box.bottom - 3)) ? '' : ' cut') }) })()`)
+  const rowsFrom = (first: number) => Array.from({ length: 6 }, (_, i) => `Row ${first + i}`)
+  assert.deepEqual(await seen('list'), rowsFrom(0), 'whole rows from the start')
+  assert.ok(!(await seen('among')).some((row) => row.endsWith('cut')))
+  await draw('turns')
+  await drag([1300, 800], [1300, 700], 200)
+  assert.deepEqual(await seen('list'), rowsFrom(6), 'a short way is one turn')
+  assert.deepEqual(await told(), [], 'nothing gets pressed, held or clicked')
+  await drag([1300, 900], [1300, 100], 800)
+  assert.deepEqual(await seen('list'), rowsFrom(12), 'and a long way too')
+  touch([1300, 800])
+  await go([1300, 800], [1300, 540], 200)
+  await wait(100)
+  assert.deepEqual(await seen('list'), rowsFrom(18), 'after a quarter it does not wait for the finger to lift')
+  await go([1300, 540], [1300, 700], 200)
+  touch()
+  await wait(200)
+  assert.deepEqual(await seen('list'), rowsFrom(18))
+  touch([1300, 800])
+  await go([1300, 800], [1300, 700], 100)
+  await go([1300, 700], [1300, 795], 100)
+  touch()
+  await wait(200)
+  assert.deepEqual(await seen('list'), rowsFrom(18), 'who goes back changed their mind')
+  await inPage('draw(); 0')
+  await wait(100)
+  assert.deepEqual(await seen('list'), rowsFrom(18), 'a page that draws itself anew')
+  for (let i = 0; i < 5; i++) await drag([1300, 800], [1300, 600], 100)
+  assert.deepEqual(await seen('list'), rowsFrom(34), 'the last page is full and ends with the last row')
+  await draw('turns-end')
+  log('ok: a list turns by whole rows, once for a finger')
+
+  const tap = async (x: number, y: number) => { touch([x, y]); await wait(40); touch(); await wait(200) }
+  await tap(1811, 540)
+  assert.deepEqual(await seen('list'), rowsFrom(30), 'the only way there is')
+  await tap(1811, 440)
+  assert.deepEqual(await seen('list'), rowsFrom(24))
+  await tap(1811, 570)
+  assert.deepEqual(await seen('list'), rowsFrom(30))
+  assert.deepEqual(await told(), [], 'the page hears nothing of the dots')
+  const start = await seen('among')
+  await tap(330, 915)
+  const next = await seen('among')
+  assert.notDeepEqual(next, start, 'under a list that has something beside it')
+  assert.ok(!next.some((row) => row.endsWith('cut')))
+  log('ok: a tap on the dots turns too, up or down')
+
+  touch([1300, 800])
+  await go([1300, 800], [1300, 700], 80)
+  touch([1300, 700], [1500, 700])
+  await wait(20)
+  for (let i = 1; i < 10; i++) { touch([1300 - i * 30, 700], [1500 - i * 30, 700]); await wait(16) }
+  touch()
+  await wait(300)
+  assert.deepEqual(await seen('list'), rowsFrom(30), 'a second finger that lands a little late takes it back')
+  await drag([1500, 1200], [1200, 1210])
+  assert.ok(await at('strip') > 1000, 'sideways too')
+  await draw('turns-strip')
+  await back()
+  await wait(300)
+  assert.deepEqual(await seen('list'), rowsFrom(0), 'a page that moves it itself')
+  await drag([1300, 850], [1300, 450])
+  assert.deepEqual((await measured('list, turns', async () => { touch([1300, 850]); await go([1300, 850], [1300, 450], 300); touch() })).length, 1, 'one picture for a turn')
+  await wait(600)
+  assert.equal((await measured('list, turns with a tap', () => tap(1811, 570))).length, 1)
+  assert.equal((await measured('list, turns with a flick', () => drag([1300, 850], [1300, 750], 80))).length, 1)
 }
 
 process.on('uncaughtException', (error) => { console.error(error); app.exit(1) })
