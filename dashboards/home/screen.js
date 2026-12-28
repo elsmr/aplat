@@ -90,7 +90,7 @@ export const screen = (app) => {
     app.aplat?.history?.().then((history) => app.set({ history }), console.error)
   }
   return {
-    state: { quietUntil: app.kept?.('quiet', Number.isFinite) ?? null, history: null, lookedAt: 0, days: 7 },
+    state: { quietUntil: app.kept?.('quiet', Number.isFinite) ?? null, history: null, lookedAt: 0, days: null },
     everySecond: () => { if (['Battery', 'Connection'].includes(app.page.name) && Date.now() - app.my.lookedAt > LOOK_EVERY) look() },
     says: () => ({ isQuiet: app.my.quietUntil > Date.now() }),
     does: {
@@ -119,8 +119,10 @@ export const screen = (app) => {
         opened: look,
         draw: () => {
           const { battery } = app.condition
-          const { history, days } = app.my
+          const { history } = app.my
           const now = new Date()
+          /** The first days a week would be nearly empty. */
+          const days = app.my.days ?? (now - new Date(history?.since ?? now) > 2 * DAY ? 7 : 1)
           const since = sinceOf(history?.battery ?? [])
           const count = chargesIn(history?.battery ?? [], now - days * DAY)
           return html`<div class="state">${batteryMark(battery, 196)}<div><h1>${battery.words}</h1><p>${since && `Since ${whenOf(since, now)}`}</p></div></div>
