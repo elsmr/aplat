@@ -17,7 +17,7 @@ build=(--release --bin "$test") table=()
 if [ "$test" = screen ] || [ "$test" = trial ]; then
   build+=(--features screen)
   export APLAT_TIME=$(date +%s)
-  export APLAT_VERSION="$(git describe --always --dirty=+ --exclude '*') $(date -r "$APLAT_TIME" '+%F %H:%M')"
+  export APLAT_VERSION="$(git describe --always --dirty=+ --exclude '*') $(date '+%F %H:%M')"
 fi
 if [ "$test" = screen ]; then
   table=(--partition-table partitions.csv)
@@ -44,6 +44,7 @@ if [ -n "${SIGN:-}" ]; then
     exit 1
   fi
   espflash save-image --chip esp32s3 --flash-size 32mb --partition-table partitions.csv "$elf" "target/$test.bin" >/dev/null
+  printf '%s\n' "$APLAT_TIME" "$APLAT_VERSION" >"target/$test.version"
   node sign.ts "target/$test.bin" "$APLAT_TIME" "$APLAT_VERSION" "$SIGN"
   echo "signed $test, version $APLAT_VERSION: $SIGN"
   exit
