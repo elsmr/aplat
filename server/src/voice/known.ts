@@ -11,9 +11,11 @@ const isLetter = (sign: string | undefined) => sign !== undefined && /[\p{L}\p{N
 const LEAST_IN_NAME = 4
 /** Of a name, so many words one after the other are something that one can say. */
 const MOST_OF_NAME = 3
-/** How much less likely a known word may be than what was heard, as the logarithm of a chance: so much, one more for each letter, and never more than the last. In a trial of 100 words the right one was 4 to 10 less likely, and one that nobody said 12 to 60. */
-const DOUBT = 3
-const MOST_DOUBT = 10.5
+/** How much less likely a known word may be than what was heard, as the logarithm of a chance: one for each letter, and never more than `MOST_DOUBT`. In a trial of 100 words most right ones were 4 to 10 less likely, and what nobody said 12 to 60. */
+const MOST_DOUBT = 10
+/** With so much more it may still be the one, so it is offered. */
+const OFFERED = 4
+const MOST_OFFERED = 3
 
 /** Only letters and digits, with one space between words. */
 const spelled = (text: string) => bare(text).replace(/[^\p{L}\p{N}]+/gu, ' ')
@@ -39,8 +41,17 @@ export const openOnly = (texts: ReadonlyMap<string, string>, pieces: readonly st
   }
 }
 
-/** Whether a known text is near enough to take it for what was heard. */
-export const isNear = (known: { text: string, likely: number }, heard: { likely: number }) => heard.likely - known.likely <= Math.min(MOST_DOUBT, DOUBT + known.text.length)
+type Likely = { text: string, likely: number }
+/** Out of what was heard and the known texts that are nearest to it, the best first: what to write, and what else it may have been. */
+export const chosen = (heard: Likely, known: readonly Likely[]) => {
+  const beyond = ({ text, likely }: Likely) => heard.likely - likely - Math.min(MOST_DOUBT, text.length)
+  const near = known.filter((one) => beyond(one) <= OFFERED)
+  const [first] = near
+  const isTaken = first !== undefined && beyond(first) <= 0
+  const isSame = isTaken && spelled(first.text).trim() === spelled(heard.text).trim()
+  const others = isTaken ? [...(isSame ? [] : [heard]), ...near.slice(1)] : near
+  return { text: isTaken ? first.text : null, instead: others.map(({ text }) => text.replace(/[.,!?]+$/, '')).slice(0, MOST_OFFERED) }
+}
 
 /** How much of `word` is in `text` from `at` on: all of it, or as far as a text goes that is not over. */
 const covered = (text: string, at: number, word: string, isOver: boolean) => {

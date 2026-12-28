@@ -6,7 +6,7 @@ import { listenMessage, read, unsealed, voiceKey } from '../src/protocol.ts'
 import type { Sealed } from '../src/protocol.ts'
 import { openEar } from '../src/voice/ear.ts'
 import { loudness, madeLouder, openLevelling, voiceAndRoom } from '../src/voice/level.ts'
-import { openKnown, withLostLetters } from '../src/voice/known.ts'
+import { chosen, openKnown, openOnly, sayable, withLostLetters } from '../src/voice/known.ts'
 import type { Speech } from '../src/voice/speech.ts'
 import { RATE, openStream, sureUntil } from '../src/voice/stream.ts'
 import type { News, Word } from '../src/voice/stream.ts'
@@ -109,6 +109,32 @@ const open = (hear: Speech['hear'] = async (sound) => (sound.length > RATE / 5 ?
 }
 const half = new Int16Array(RATE / 2).fill(100)
 
+test('of a name someone may say all, or some words that mean something', () => {
+  const texts = sayable(['Hertensteak met veenbessensaus', 'Zalm met dille', 'Vol-au-vent', 'Crème fraîche', 'Ei'])
+  assert.equal(texts.get('hertensteak'), 'Hertensteak')
+  assert.equal(texts.get('zalm met dille'), 'Zalm met dille')
+  assert.equal(texts.get('creme fraiche'), 'Crème fraîche')
+  assert.equal(texts.get('vol au vent'), 'Vol-au-vent')
+  assert.equal(texts.get('ei'), 'Ei', 'all of a short name')
+  for (const not of ['met', 'met dille', 'zalm met', 'steak']) assert.equal(texts.has(not), false, not)
+  const pieces = [' Her', 'ten', 'steak', ' met', ' ve', '.', ' ']
+  const { mayFollow, find } = openOnly(texts, pieces)
+  const after = (text: string) => pieces.filter((_, i) => mayFollow(text, i))
+  assert.deepEqual([after(''), after(' Her'), after(' Hertensteak')], [[' Her', ' ve'], ['ten'], [' met']])
+  assert.deepEqual([find(' Hertensteak'), find(' Herten')], ['Hertensteak', null])
+})
+
+test('a known word that is clearly near is taken, one that may be it is offered, and the rest is not there', () => {
+  const heard = { text: 'Hertesteek.', likely: -2 }
+  const steak = (likely: number) => [{ text: 'Hertensteak', likely }]
+  assert.deepEqual(chosen(heard, steak(-10)), { text: 'Hertensteak', instead: ['Hertesteek'] })
+  assert.deepEqual(chosen(heard, steak(-14)), { text: null, instead: ['Hertensteak'] })
+  assert.deepEqual(chosen(heard, steak(-30)), { text: null, instead: [] })
+  assert.deepEqual(chosen({ text: 'Spek.', likely: -4 }, [{ text: 'Spek', likely: -4.5 }, { text: 'Spaghetti', likely: -5 }]), { text: 'Spek', instead: ['Spaghetti'] })
+  assert.deepEqual(chosen({ text: 'Room', likely: -2 }, [{ text: 'Rum', likely: -6 }]), { text: null, instead: ['Rum'] }, 'a short word has to be nearer')
+  assert.deepEqual(chosen(heard, []), { text: null, instead: [] })
+})
+
 test('the last letter of a known word comes back when the next word begins with it, and else nothing changes', () => {
   const heard = (text: string, words: readonly string[]) => withLostLetters(text.split(' ').map((text) => ({ text })), words).map(({ text }) => text).join(' ')
   const known = ['Gehakt', 'Kip met rijst', 'Appels', 'Mosterd']
@@ -116,6 +142,14 @@ test('the last letter of a known word comes back when the next word begins with 
   assert.equal(heard('Moster doen', known), 'Mosterd doen')
   for (const right of ['geef me twee', 'een appel schillen', 'gehak aan', 'gehak', 'gehakt toe', 'gehak, toe', 'gehard toe']) assert.equal(heard(right, known), right)
   assert.equal(heard('gehak toe', []), 'gehak toe')
+})
+
+test('what it may be instead is told once, at the end, and only for something short', async () => {
+  const told: News[] = []
+  const stream = openStream(async () => [{ text: 'Zalm', from: 0, to: 0.4, instead: ['Zalf'] }], [], (news) => told.push(news), () => {})
+  stream.add(new Int16Array(RATE))
+  await stream.end()
+  assert.deepEqual(told, [{ sure: '', maybe: 'Zalm' }, { sure: 'Zalm', maybe: '', instead: ['Zalf'] }])
 })
 
 test('asking to listen is proven, and never the same twice', () => {

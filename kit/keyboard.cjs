@@ -72,7 +72,8 @@ const pad = (beside, go, gone) => `${above(null, gone)}<div class="pad">${[
   ...[...'123'].map(key), none, ...[...'456'].map(key), none, ...[...'789'].map(key), rub, none, key('0'), beside ? key(beside) : none, button('go', escape(go), 'go'),
 ].join('')}</div>`
 
-const above = (words, gone) => (gone ? `<div class="words">${button('putBack', 'Put back')}</div>` : words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : '')
+/** What stands above the keys: what may bring back or change what was just done, else words to choose from. */
+const above = (words, gone, heard) => (gone ? `<div class="words">${button('putBack', 'Put back')}</div>` : heard?.instead.length ? `<div class="words">${heard.instead.map((text) => `<button data-instead="${escape(text)}">${escape(text)}</button>`).join('')}</div>` : words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : '')
 
 const letters = ({ words, layout, isUpper, signs, more, go, hears, voice, heard, gone }) => {
   const letter = (sign) => {
@@ -80,7 +81,7 @@ const letters = ({ words, layout, isUpper, signs, more, go, hears, voice, heard,
     return `<button data-key="${escape(shown)}"${others && ` data-hold="${escape(others)}"`}>${escape(shown)}</button>`
   }
   const rows = (SIGNS[signs] ?? LAYOUTS[layout]).map((row) => [...row].map(letter).join(''))
-  return `${above(words, gone)}
+  return `${above(words, gone, heard)}
   <div class="keys">${rows[0]}</div><div class="keys inner">${rows[1]}</div>
   <div class="keys">${signs === null ? button('shift', icon('shift'), 'big', isUpper) : button('others', signs ? '123' : '#+=', 'big small')}${rows[2]}${heard ? back : rub}</div>
   <div class="keys">${button('signs', signs === null ? '123' : 'abc', 'big small')}${hears ? button('listen', icon('mic'), '', voice === 'over') : ''}<button data-key=" " class="space"></button>${key('.')}${button('go', escape(go), 'go')}</div>
@@ -226,7 +227,7 @@ const start = (ipcRenderer) => {
    * Puts a text in the place of the one before. Many pages take their field away for a moment when they draw, and then the browser takes what may still change for good.
    * So this counts on nothing but what the field has now, and a page that made something else of it gets all of it again.
    */
-  const write = async (mine, { sure, maybe }) => {
+  const write = async (mine, { sure, maybe, instead = [] }) => {
     follow()
     if (spoken?.mine !== mine || document.activeElement !== typing?.field) return
     const { before, after } = spoken
@@ -237,7 +238,7 @@ const start = (ipcRenderer) => {
     const isSame = value === before + spoken.text + after
     if (isSame) replace(before.length + spoken.sure.length, value.length - after.length, now.slice(spoken.sure.length))
     else replace(0, value.length, before + now + after)
-    spoken = { ...spoken, sure: now, text }
+    spoken = { ...spoken, sure: now, text, instead }
     if (sure || !isSame) tell()
     follow()
     if (!maybe || document.activeElement !== typing?.field) return
@@ -253,19 +254,20 @@ const start = (ipcRenderer) => {
     const { field } = typing
     if (typing.voice) return
     const at = field.selectionStart
-    spoken = { mine: ++number, before: field.value.slice(0, at), after: field.value.slice(field.selectionEnd), sure: '', text: field.value.slice(at, field.selectionEnd), told: field.value }
+    spoken = { mine: ++number, before: field.value.slice(0, at), after: field.value.slice(field.selectionEnd), sure: '', text: field.value.slice(at, field.selectionEnd), told: field.value, instead: [] }
     set({ voice: 'on' })
     ipcRenderer.send('voice:listen', number, allWords(field))
   }
   /** Nothing more comes. */
   const end = async (mine, problem) => {
     if (spoken?.mine !== mine) return
+    const { instead } = spoken
     if (spoken.text !== spoken.sure) await write(mine, { sure: '', maybe: '' })
     follow()
     const { sure, before } = spoken
     spoken = null
     if (!typing?.voice || document.activeElement !== typing.field) return
-    if (sure) return set({ voice: null, heard: { from: before.length, to: before.length + sure.length } })
+    if (sure) return arrange({ voice: null, heard: { from: before.length, to: before.length + sure.length, before, instead } })
     const voice = { note: problem ?? 'Nothing heard' }
     set({ voice })
     setTimeout(() => { if (typing?.voice === voice) set({ voice: null }) }, NOTE_FOR)
@@ -301,6 +303,14 @@ const start = (ipcRenderer) => {
     if (dataset.key !== undefined) {
       change('insertText', dataset.key)
       return set({ isUpper: false, more: null, heard: null })
+    }
+    if (dataset.instead !== undefined) {
+      const { field, heard } = typing
+      field.setSelectionRange(heard.from, heard.to)
+      const text = asTyped(dataset.instead, heard.before, allWords(field))
+      change('insertText', text)
+      const was = heard.instead.filter((one) => one !== dataset.instead)
+      return arrange({ more: null, heard: { ...heard, to: heard.from + text.length, instead: was } })
     }
     if (dataset.word !== undefined) {
       const { field } = typing

@@ -25,10 +25,10 @@ const VOICE = 20
 /** Of so much sound one loudness is taken, to cut where it is quiet. */
 const FRAME = RATE / 50
 
-/** What was said, and when, in seconds from the start of the sound. */
-export type Word = { text: string, from: number, to: number }
+/** What was said, and when, in seconds from the start of the sound. The first word has what all of it may be `instead`. */
+export type Word = { text: string, from: number, to: number, instead?: readonly string[] }
 /** What is new: a piece that stays as it is, and what comes after it, which may still change. */
-export type News = { sure: string, maybe: string }
+export type News = { sure: string, maybe: string, instead?: readonly string[] }
 type Hear = (sound: Int16Array, words: readonly string[]) => Promise<readonly Word[]>
 
 const textOf = (words: readonly Word[]) => words.map(({ text }) => text).join(' ')
@@ -76,6 +76,7 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
   let isUnwanted = false
   /** What was not sure at the last look. */
   let open = ''
+  let instead: readonly string[] = []
   let looking: Promise<void> | null = null
 
   const length = () => sound.length / RATE
@@ -99,6 +100,7 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
       drop(quietest(sound, sure.at(-1)!.to, maybe[0].from))
     } else if (!last && seconds > 2 * KEPT) drop(Math.round((seconds - KEPT) * RATE))
     if (count) isAlone = false
+    instead = isAlone ? heard[0]?.instead ?? [] : []
     open = withoutStop(inMiddle(textOf(maybe), count ? isMiddle : wasMiddle), isAlone)
     tell({ sure: inMiddle(textOf(sure), wasMiddle), maybe: open })
     if (looked >= quietFrom()) end('done')
@@ -129,8 +131,12 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
     end: async () => {
       isOver = true
       await looking
-      const isSeen = cut + length() - looked < SAME
-      tell({ sure: isSeen ? open : withoutStop(inMiddle(textOf(await hear(sound, words)), isMiddle), isAlone), maybe: '' })
+      if (cut + length() - looked >= SAME) {
+        const heard = await hear(sound, words)
+        open = withoutStop(inMiddle(textOf(heard), isMiddle), isAlone)
+        instead = isAlone ? heard[0]?.instead ?? [] : []
+      }
+      tell({ sure: open, maybe: '', ...(instead.length && { instead }) })
     },
     stop: () => { isOver = isUnwanted = true },
   }

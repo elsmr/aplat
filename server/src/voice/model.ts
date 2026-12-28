@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { parentPort, workerData } from 'node:worker_threads'
 import * as ort from 'onnxruntime-web'
-import { isNear, openKnown, openOnly, sayable, withLostLetters } from './known.ts'
+import { chosen, openKnown, openOnly, sayable, withLostLetters } from './known.ts'
 import { madeLouder } from './level.ts'
 import type { Word } from './stream.ts'
 
@@ -104,16 +104,16 @@ const search = async (steps: readonly ort.Tensor[], { width, extra, after }: Sea
   return done
 }
 
-/** Something short in a field that knows names is mostly one of them. So then it hears once more, and only those, and takes the likeliest when that is near enough to what it heard first. */
-const nearest = async (steps: readonly ort.Tensor[], heard: Guess, words: readonly string[]) => {
+/** Something short in a field that knows names is mostly one of them. So then it hears once more, and only those: the likeliest of them, the best first. */
+const nearest = async (steps: readonly ort.Tensor[], words: readonly string[]) => {
   const { mayFollow, find } = openOnly(sayable(words), pieces)
-  const [known] = await search(steps, {
+  const found = await search(steps, {
     width: WIDTH_KNOWN,
     extra: (text, isOver) => (isOver && find(text) === null ? -Infinity : 0),
     after: (text, chances) => best(chances, usable.filter((i) => mayFollow(text, i)), WIDTH_KNOWN),
   })
-  const text = known && known.total > -Infinity ? find(known.text) : null
-  return text !== null && isNear({ text, likely: known.likely }, heard) ? text : null
+  const known = found.flatMap(({ text, likely }) => { const name = find(text); return name === null ? [] : [{ text: name, likely }] })
+  return known.filter(({ text }, i) => known.findIndex((one) => one.text === text) === i)
 }
 
 const hear = async (sound: Int16Array, words: readonly string[]) => {
@@ -126,8 +126,10 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
     return [...top, ...hoped]
   } })
   const all = wordsOf(heard?.parts ?? [])
-  const known = words.length && all.length && all.length <= MOST_SHORT ? await nearest(steps, heard, words) : null
-  return known === null ? withLostLetters(all, words) : [{ text: known, from: all[0].from, to: all.at(-1)!.to }]
+  if (!words.length || !all.length || all.length > MOST_SHORT) return withLostLetters(all, words)
+  const { text, instead } = chosen({ text: heard.text.trim(), likely: heard.likely }, await nearest(steps, words))
+  const written = text === null ? withLostLetters(all, words) : [{ text, from: all[0].from, to: all.at(-1)!.to }]
+  return [{ ...written[0], instead }, ...written.slice(1)]
 }
 
 parentPort!.on('message', async ({ number, sound, words }: { number: number, sound: Int16Array, words: readonly string[] }) => {

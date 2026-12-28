@@ -28,7 +28,7 @@ const PAGES = {
 /** As the stream tells it: what may still change is told anew each time, and sometimes it is something else. */
 const SAID: readonly News[] = [
   { sure: '', maybe: 'Her' }, { sure: '', maybe: 'Hertensteak met' }, { sure: '', maybe: 'Hertensteak met kaas' },
-  { sure: 'Hertensteak met kaas', maybe: 'en' }, { sure: '', maybe: 'en zal' }, { sure: 'en zalm', maybe: '' },
+  { sure: 'Hertensteak met kaas', maybe: 'en' }, { sure: '', maybe: 'en zal' }, { sure: 'en zalm', maybe: '', instead: ['Zalf', 'Hertenkalf'] },
 ]
 const SHOWN = ['Her', 'Hertensteak met', 'Hertensteak met kaas', 'Hertensteak met kaas en', 'Hertensteak met kaas en zal', 'Hertensteak met kaas en zalm']
 
@@ -87,6 +87,10 @@ const run = async () => {
     contents.send('voice:end', listening, null)
     await until('one tap can take it back', () => inPage(`Boolean(${does('back')})`))
     assert.ok(same(await inPage(`${field}.value`), wantedFor(SHOWN.at(-1)!)))
+    const other = (text: string) => `[...(${KEYS})?.querySelectorAll('[data-instead]') ?? []].find(({ dataset }) => dataset.instead === '${text}')`
+    await tap(other('Zalf'))
+    assert.ok(same(await inPage(`${field}.value`), `${before}${before ? 'zalf' : 'Zalf'}${after}`), `another one takes the place of all that was said, not ${await inPage(`${field}.value`)}`)
+    await until('the rest stays there', () => inPage(`Boolean(${other('Hertenkalf')}) && !${other('Zalf')}`))
     return async () => {
       await tap(does('back'))
       const is = await inPage(`${field}.value`)
@@ -118,7 +122,7 @@ const run = async () => {
     await check(`a page that ${name}`, async () => {
       const takeBack = await speak(`document.querySelector('#it')`, 'Twee ', ' voor zondag', name === 'changes the text')
       const told = await inPage('told') as string[]
-      assert.deepEqual(told.map((one) => one.toLowerCase()), ['twee hertensteak met kaas voor zondag', 'twee hertensteak met kaas en zalm voor zondag'], 'it hears only what is sure')
+      assert.deepEqual(told.map((one) => one.toLowerCase()), ['twee hertensteak met kaas voor zondag', 'twee hertensteak met kaas en zalm voor zondag', 'twee zalf voor zondag'], 'it hears only what is sure')
       await takeBack()
     })
   }
