@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
 import { Worker } from 'node:worker_threads'
 import { FILES } from './files.ts'
+import type { Word } from './stream.ts'
 
 /** Then its memory is free again. The next time it needs 2 seconds to start, which is while someone speaks. */
 const KEEP_FOR = 5 * 60_000
 const MOST_FOR_TEXT = 30_000
 
-type Answer = { number: number } & ({ text: string } | { problem: string })
+type Answer = { number: number } & ({ heard: readonly Word[] } | { problem: string })
 
 /** Speech becomes text, on this computer. Sound goes in at 16 000 samples a second, with the words that are likely in it. */
 export const openSpeech = (folder: string) => {
@@ -50,7 +51,7 @@ export const openSpeech = (folder: string) => {
       })
       waiting = new Map([...waiting].filter(([one]) => one !== mine))
       if ('problem' in answer) throw new Error(answer.problem)
-      return answer.text
+      return answer.heard
     },
     stop: () => stop(),
   }

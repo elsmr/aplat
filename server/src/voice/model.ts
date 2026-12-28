@@ -7,13 +7,16 @@ import { availableParallelism } from 'node:os'
 import { parentPort, workerData } from 'node:worker_threads'
 import * as ort from 'onnxruntime-web'
 import { openKnown } from './known.ts'
-import { RATE } from './pause.ts'
+import type { Word } from './stream.ts'
 
 /** More threads are hardly quicker, and pages have to be drawn meanwhile. */
 const MOST_THREADS = 4
 /** The number of the piece of a word that stands for none, and how many steps in time can follow a piece: 0 to 4. */
 const NONE = 8192
 const STEPS = 5
+const SECONDS = 0.08
+/** Less sound than this, a fifth of a second, is no word. */
+const LEAST = 3200
 /** So many texts are followed at a time. */
 const WIDTH = 4
 /** A piece of a known word may be so much less likely than the best one, as the logarithm of a chance. */
@@ -22,7 +25,7 @@ const MOST_IN_ONE_STEP = 10
 const MEMORY = [2, 1, 640]
 
 /** A text that may be the right one, up to a moment in the sound. `likely` is without what known words add, `total` with it. */
-type Guess = { at: number, text: string, likely: number, total: number, last: number, memory: readonly [ort.Tensor, ort.Tensor], inStep: number }
+type Guess = { at: number, text: string, parts: readonly Word[], likely: number, total: number, last: number, memory: readonly [ort.Tensor, ort.Tensor], inStep: number }
 
 const { folder } = workerData as { folder: string }
 ort.env.wasm.numThreads = Math.min(MOST_THREADS, availableParallelism())
@@ -52,12 +55,19 @@ const encode = async (sound: Int16Array) => {
   return Array.from({ length: Number(encoded_lengths.data[0]) }, (_, at) => floats(Float32Array.from({ length: size }, (_, i) => data[i * count + at]), [1, size, 1]))
 }
 
+/** A sign after a word may come long after it, so it does not count for how long the word is. */
+const wordsOf = (parts: readonly Word[]) => parts.reduce<readonly Word[]>((words, { text, from, to }) => {
+  const last = words.at(-1)
+  if (!last || text.startsWith(' ')) return [...words, { text: text.trim(), from, to }]
+  return [...words.slice(0, -1), { ...last, text: last.text + text, to: /[\p{L}\p{N}]/u.test(text) ? to : last.to }]
+}, [])
+
 const hear = async (sound: Int16Array, words: readonly string[]) => {
   const steps = await encode(sound)
   const extra = openKnown(words)
   const guess = (one: Omit<Guess, 'total'>): Guess => ({ ...one, total: one.likely + extra(one.text, one.at >= steps.length) })
   /** Everything that can come after a guess. */
-  const goOn = async ({ at, text, likely, last, memory, inStep }: Guess): Promise<Guess[]> => {
+  const goOn = async ({ at, text, parts, likely, last, memory, inStep }: Guess): Promise<Guess[]> => {
     const said = await decoder.run({ encoder_outputs: steps[at], targets: ints(last, [1, 1]), target_length: ints(1, [1]), input_states_1: memory[0], input_states_2: memory[1] })
     const numbers = said.outputs.data as Float32Array
     const [chances, waits] = [numbers.subarray(0, NONE + 1), numbers.subarray(NONE + 1, NONE + 1 + STEPS)]
@@ -67,12 +77,13 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
     const before = extra(text)
     const hoped = words.length ? usable.filter((i) => chances[i] > chances[top[0]] - NEARLY && !top.includes(i) && pieces[i].trim() && extra(text + pieces[i]) > before) : []
     const after = [...top, ...hoped].map((i) => {
+      const part = { text: pieces[i], from: at * SECONDS, to: (at + Math.max(1, wait)) * SECONDS }
       const step = wait || (inStep + 1 >= MOST_IN_ONE_STEP ? 1 : 0)
-      return guess({ at: at + step, text: text + pieces[i], likely: likely + chances[i] - all, last: i, memory: [said.output_states_1, said.output_states_2], inStep: step ? 0 : inStep + 1 })
+      return guess({ at: at + step, text: text + pieces[i], parts: [...parts, part], likely: likely + chances[i] - all, last: i, memory: [said.output_states_1, said.output_states_2], inStep: step ? 0 : inStep + 1 })
     })
-    return [...after, guess({ at: at + Math.max(1, wait), text, likely: likely + chances[NONE] - all, last, memory, inStep: 0 })]
+    return [...after, guess({ at: at + Math.max(1, wait), text, parts, likely: likely + chances[NONE] - all, last, memory, inStep: 0 })]
   }
-  let open: readonly Guess[] = steps.length ? [guess({ at: 0, text: '', likely: 0, last: NONE, memory: [empty(), empty()], inStep: 0 })] : []
+  let open: readonly Guess[] = steps.length ? [guess({ at: 0, text: '', parts: [], likely: 0, last: NONE, memory: [empty(), empty()], inStep: 0 })] : []
   let done: readonly Guess[] = []
   while (open.length) {
     const first = open.reduce((a, b) => (b.at < a.at ? b : a))
@@ -81,10 +92,10 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
     done = different.filter(({ at }) => at >= steps.length).slice(0, 1)
     open = different.filter(({ at }) => at < steps.length).slice(0, WIDTH)
   }
-  return done[0]?.text.trim() ?? ''
+  return wordsOf(done[0]?.parts ?? [])
 }
 
 parentPort!.on('message', async ({ number, sound, words }: { number: number, sound: Int16Array, words: readonly string[] }) => {
-  if (sound.length < RATE / 5) return parentPort!.postMessage({ number, text: '' })
-  await hear(sound, words).then((text) => parentPort!.postMessage({ number, text }), (error) => parentPort!.postMessage({ number, problem: String(error?.message ?? error) }))
+  if (sound.length < LEAST) return parentPort!.postMessage({ number, heard: [] })
+  await hear(sound, words).then((heard) => parentPort!.postMessage({ number, heard }), (error) => parentPort!.postMessage({ number, problem: String(error?.message ?? error) }))
 })

@@ -55,6 +55,7 @@ export function DataPage() {
             {(all) => <ul className={rows}>{all.map((one) => <li key={one.name}><Connected connection={one} app={catalog.data?.find(({ id }) => id === one.id)} usedBy={usedBy(one.id)} moves={`app-${one.id}`} /></li>)}</ul>}
           </State>
         </Section>
+        <p className="text-sm text-muted-foreground">Speaking instead of typing works with <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noreferrer" className="link">Parakeet Ultra</a> by Moondream and NVIDIA, in the form that Olicorne gave it, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="link">CC BY 4.0</a>.</p>
       </div>
     </Page>
   )

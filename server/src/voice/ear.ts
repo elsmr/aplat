@@ -1,17 +1,18 @@
 import { deafMessage, listenMessage, unsealed } from '../protocol.ts'
 import type { Sealed } from '../protocol.ts'
-import { judge } from './pause.ts'
 import type { Speech } from './speech.ts'
+import { openStream } from './stream.ts'
+import type { News } from './stream.ts'
 
 /** The tap that asks for it is at most so long ago, so that no page can listen by itself. */
 const JUST_NOW = 1000
 /** A screen that sends nothing for so long will not. In a browser somebody may have to allow it first. */
 const MOST_FOR_SOUND = 8000
+/** The screen turns its microphone off by itself 2 seconds after the last time that we say to go on. */
+const GO_ON_EVERY = 700
 
-/** `text` is empty when there was nothing to hear. */
-export type Heard = { text: string } | { problem: string }
-type Ending = Int16Array | { problem: string } | null
-type Listening = { number: number, sound: Int16Array, end: (ending: Ending) => void }
+export type { News }
+type Listening = { number: number, add: (samples: Int16Array) => void, end: (why: 'done' | 'left' | 'silent' | 'broken') => void }
 
 /** The microphone of one screen. What it hears is only in memory, and gone when it is text. */
 export const openEar = (speech: Speech, say: (text: string) => void) => {
@@ -19,77 +20,74 @@ export const openEar = (speech: Speech, say: (text: string) => void) => {
   let hasMicrophone = false
   let touchedAt = -Infinity
   let number = 0
+  let turn = 0
   let count = -1
   let now: Listening | null = null
-  let quiet: NodeJS.Timeout | undefined
 
-  /** `null` when there is nothing in it, or nobody wants it any more. */
-  const end = (ending: Ending) => {
-    if (!now) return
-    const { end, number } = now
-    now = null
-    clearTimeout(quiet)
-    link?.send(deafMessage(number))
-    end(ending)
-  }
-  const waitForSound = () => {
-    clearTimeout(quiet)
-    quiet = setTimeout(end, MOST_FOR_SOUND, { problem: 'No sound from the microphone' })
-  }
   const isReady = () => link !== null && hasMicrophone && speech.isThere()
+  /** Sound until the one who speaks is done. */
+  const record = (words: readonly string[], tell: (news: News) => void) => new Promise<{ why: Parameters<Listening['end']>[0], finish: () => Promise<void> }>((resolve) => {
+    const { send, key } = link!
+    const mine = ++number
+    const goOn = () => send(listenMessage(key, mine, turn++))
+    const end: Listening['end'] = (why) => {
+      if (now?.number !== mine) return
+      now = null
+      clearInterval(goingOn)
+      clearTimeout(quiet)
+      send(deafMessage(mine))
+      if (why !== 'done') stream.stop()
+      resolve({ why, finish: stream.end })
+    }
+    const stream = openStream(speech.hear, words, tell, end)
+    let quiet = setTimeout(end, MOST_FOR_SOUND, 'silent')
+    const goingOn = setInterval(goOn, GO_ON_EVERY)
+    const add = (samples: Int16Array) => {
+      clearTimeout(quiet)
+      quiet = setTimeout(end, MOST_FOR_SOUND, 'silent')
+      stream.add(samples)
+    }
+    now = { number: mine, add, end }
+    goOn()
+  })
 
   return {
     isReady,
     start: (send: (message: Buffer) => void, key: Buffer) => {
-      end(null)
+      now?.end('left')
       link = { send, key }
       hasMicrophone = false
-      number = 0
+      number = turn = 0
       count = -1
     },
     stop: () => {
-      end(null)
+      now?.end('left')
       link = null
     },
     hasMicrophone: () => { hasMicrophone = true },
     /** A finger is on the keyboard, or just left it. */
     touched: () => { touchedAt = performance.now() },
-    /** Until the one who speaks is done. `isOver` is called when the microphone is off again and the text is still to come. */
-    listen: async (words: readonly string[], isOver: () => void): Promise<Heard> => {
-      if (!link || !isReady() || now) return { problem: 'No microphone' }
-      if (performance.now() - touchedAt > JUST_NOW) return { problem: 'Only after a tap' }
+    /** Tells what is said while it is said. `isOver` is called when the microphone is off and the last words are still to come. Gives what went wrong. */
+    listen: async (words: readonly string[], tell: (news: News) => void, isOver: () => void): Promise<string | null> => {
+      if (!link || !isReady() || now) return 'No microphone'
+      if (performance.now() - touchedAt > JUST_NOW) return 'Only after a tap'
       speech.warm()
-      const sound = await new Promise<Ending>((resolve) => {
-        now = { number: ++number, sound: new Int16Array(), end: resolve }
-        link!.send(listenMessage(number))
-        waitForSound()
-      })
+      const { why, finish } = await record(words, tell)
       isOver()
-      if (sound && 'problem' in sound) return sound
-      if (!sound?.length) return { text: '' }
-      const began = performance.now()
-      const answer = await speech.hear(sound, words).then((text) => ({ text }), ({ message }) => {
-        say(`Speech was not understood: ${message}`)
-        return { problem: 'Try again' }
-      })
-      say(`Listened, and had the text after ${Math.round(performance.now() - began)} ms`)
-      return answer
+      if (why === 'silent') return 'No sound from the microphone'
+      if (why === 'broken') return 'Try again'
+      return why === 'left' ? null : finish().then(() => null, () => 'Try again')
     },
     /** `isWanted` when what was said until now counts. */
-    enough: (isWanted: boolean) => end(isWanted ? now?.sound ?? null : null),
+    enough: (isWanted: boolean) => now?.end(isWanted ? 'done' : 'left'),
     hear: (piece: Sealed) => {
       if (!link || piece.count <= count) return
       const samples = unsealed(link.key, piece)
       if (!samples) return say('Sound that is not from this screen')
       count = piece.count
       if (piece.listening !== now?.number) return
-      const sound = new Int16Array(now.sound.length + samples.length)
-      sound.set(now.sound)
-      sound.set(samples, now.sound.length)
-      now = { ...now, sound }
-      waitForSound()
-      const is = samples.length ? judge(sound) : 'done'
-      if (is !== 'speaks') end(is === 'done' ? sound : null)
+      if (samples.length) now.add(samples)
+      else now.end('done')
     },
   }
 }

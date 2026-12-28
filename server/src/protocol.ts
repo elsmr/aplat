@@ -20,7 +20,7 @@ const OLDEST = 3
 const MOST_FINGERS = 5
 const LOOKS = { plain: 0, flash: 2 }
 
-/** Bytes at the end of a piece of sound that prove it. */
+/** Bytes at the end that prove a piece of sound, or that the server asks for it. */
 const TAG = 16
 const SOUND_HEAD = 9
 /** Half a second. */
@@ -176,8 +176,15 @@ const numbered = (kind: number, number: number) => {
   message.writeUInt32LE(number, 1)
   return message
 }
-/** The screen does this only when a finger was on the glass just before. */
-export const listenMessage = (listening: number) => numbered(25, listening)
+/**
+ * A screen begins with a new `listening` only when a finger was on the glass just before, and goes on for 2 seconds after each of these.
+ * `turn` counts them on this connection, so that nobody else can say an old one again.
+ */
+export const listenMessage = (key: Buffer, listening: number, turn: number) => {
+  const head = Buffer.concat([numbered(25, listening), Buffer.alloc(4)])
+  head.writeUInt32LE(turn, 5)
+  return Buffer.concat([head, createHmac('sha256', key).update('listen').update(head).digest().subarray(0, TAG)])
+}
 export const deafMessage = (listening: number) => numbered(26, listening)
 
 /** Its layout is the same in every version. */

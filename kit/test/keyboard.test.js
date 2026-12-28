@@ -39,12 +39,12 @@ test('a chosen word replaces as many words of a text as it begins with, or else 
 })
 
 test('spoken words go in as if they were typed there', () => {
-  assert.equal(spoken('Schorseneren.', '', []), 'Schorseneren')
-  assert.equal(spoken('Creme fraiche.', '', ['Crème fraîche']), 'Crème fraîche')
+  assert.equal(spoken('Schorseneren', '', []), 'Schorseneren')
+  assert.equal(spoken('Creme fraiche', '', ['Crème fraîche']), 'Crème fraîche')
   assert.equal(spoken('Bel Jan. Morgen.', '', []), 'Bel Jan. Morgen.')
   assert.equal(spoken('Is dat zo?', 'Hallo.', []), ' Is dat zo?')
-  assert.equal(spoken('En boter.', 'melk', []), ' en boter')
-  assert.equal(spoken('En boter.', 'melk ', []), 'en boter')
-  assert.equal(spoken('GFT.', 'melk ', []), 'GFT')
-  assert.equal(spoken('Gehakt.', 'twee ', ['Gehakt']), 'Gehakt')
+  assert.equal(spoken('En boter', 'melk', []), ' en boter')
+  assert.equal(spoken('En boter', 'melk ', []), 'en boter')
+  assert.equal(spoken('GFT', 'melk ', []), 'GFT')
+  assert.equal(spoken('Gehakt', 'twee ', ['Gehakt']), 'Gehakt')
 })

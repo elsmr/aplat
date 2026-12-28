@@ -37,9 +37,8 @@ const wordsFor = (words, typed) => {
 /** What the words to choose are looked up by: in a text the word before the cursor, else all that was typed. */
 const wordIn = ({ type, value, selectionStart }) => (type === 'text' ? value.slice(0, selectionStart).match(/\S*$/)[0] : value)
 const SPOKEN = ['text', 'search']
-/** Spoken words as they go in after what is `before`: with a space, and in the middle of a text without a capital. A list has no full stops. */
-const spoken = (heard, before, words) => {
-  const text = heard.replace(/^([^.!?]*)\.$/, '$1')
+/** Spoken words as they go in after what is `before`: with a space, and in the middle of a text without a capital. */
+const spoken = (text, before, words) => {
   const known = words.find((word) => plain(word) === plain(text))
   const isStart = !before.trim() || /[.!?]\s*$/.test(before)
   return (/\S$/.test(before) ? ' ' : '') + (known ?? (isStart ? text : text.replace(/^\p{Lu}(?=\p{Ll})/u, (one) => one.toLowerCase())))
@@ -150,7 +149,7 @@ const start = (ipcRenderer) => {
     if (typing) holderOf(typing.field).style.translate = ''
     sheet.replaceSync(look)
     host.style.setProperty('--mm', `${mm}px`)
-    typing = { field, mm, layout, isUpper: false, signs: null, more: null, hears: hears && SPOKEN.includes(field.type) && !['email', 'url', 'tel'].includes(field.inputMode), voice: null, heard: 0 }
+    typing = { field, mm, layout, isUpper: false, signs: null, more: null, hears: hears && SPOKEN.includes(field.type) && !['email', 'url', 'tel'].includes(field.inputMode), voice: null, heard: 0, before: '', sure: '', written: null }
     draw()
     place()
   }
@@ -184,17 +183,23 @@ const start = (ipcRenderer) => {
   const listen = async () => {
     const { field } = typing
     if (typing.voice) return
-    set({ voice: 'on' })
-    const { text, problem } = await ipcRenderer.invoke('voice:listen', allWords(field))
+    set({ voice: 'on', before: field.value.slice(0, field.selectionStart), sure: '', written: null })
+    const problem = await ipcRenderer.invoke('voice:listen', allWords(field))
+    await typing?.written
+    await ipcRenderer.invoke('voice:type', '', '')
     if (typing?.field !== field || document.activeElement !== field) return
-    if (!text) {
-      const voice = { note: problem ?? 'Nothing heard' }
-      set({ voice })
-      return setTimeout(() => { if (typing?.voice === voice) set({ voice: null }) }, NOTE_FOR)
-    }
-    const said = spoken(text, field.value.slice(0, field.selectionStart), allWords(field))
-    change('insertText', said)
-    set({ voice: null, heard: said.length })
+    if (typing.sure) return set({ voice: null, heard: typing.sure.length })
+    const voice = { note: problem ?? 'Nothing heard' }
+    set({ voice })
+    setTimeout(() => { if (typing?.voice === voice) set({ voice: null }) }, NOTE_FOR)
+  }
+  /** Only the first piece has to fit to what was there. */
+  const write = ({ sure, maybe }) => {
+    if (!typing?.voice || document.activeElement !== typing.field) return
+    const { before, field } = typing
+    const add = (piece, sure) => (piece && (sure ? ` ${piece}` : spoken(piece, before, allWords(field))))
+    const now = typing.sure + add(sure, typing.sure)
+    typing = { ...typing, sure: now, written: ipcRenderer.invoke('voice:type', now.slice(typing.sure.length), add(maybe, now)) }
   }
   const does = {
     go,
@@ -214,6 +219,7 @@ const start = (ipcRenderer) => {
   }
   const press = ({ dataset }) => {
     if (document.activeElement !== typing?.field) return close()
+    if (typing.voice === 'over') return
     if (dataset.key !== undefined) {
       change('insertText', dataset.key)
       return set({ isUpper: false, more: null, heard: 0 })
@@ -246,6 +252,7 @@ const start = (ipcRenderer) => {
   /** What happens on the keys is nothing for the page. */
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'click']) host.addEventListener(type, (event) => event.stopPropagation())
 
+  ipcRenderer.on('voice:news', (_, news) => write(news))
   ipcRenderer.on('voice:over', () => { if (typing?.voice === 'on') set({ voice: 'over' }) })
 
   const lifted = () => {

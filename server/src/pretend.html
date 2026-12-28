@@ -52,12 +52,18 @@ let socket = null
 let failures = 0
 let underWay = []
 let session = 0
-/** So long after a finger the server may ask to listen. It never listens for longer than `MOST_HEARD`. */
+/** So long after a finger the server may ask to listen, and so long after each time that it asks the microphone is on. */
 const JUST_NOW = 2000
-const MOST_HEARD = 16_000
+const GOES_ON = 2000
 let touchedAt = -Infinity
-/** Turns the microphone off, null when it is. */
-let deafen = null
+/** The listening that goes on now, null when the microphone is off. */
+let ear = null
+const deafen = () => {
+  ear?.stop()
+  clearTimeout(ear?.timer)
+  ear = null
+  document.title = 'Pretend screen'
+}
 
 const message = (size, write) => {
   const view = new DataView(new ArrayBuffer(size))
@@ -156,33 +162,44 @@ const TAKES = `registerProcessor('takes', class extends AudioWorkletProcessor {
     return true
   }
 })`
+const goOn = () => {
+  clearTimeout(ear.timer)
+  ear.timer = setTimeout(deafen, GOES_ON)
+}
 const listen = async (sendSound, listening) => {
   if (performance.now() - touchedAt > JUST_NOW) return
-  deafen?.()
-  let isOver = false
-  let stop = () => {}
-  const off = deafen = () => {
-    isOver = true
-    stop()
-    clearTimeout(tooLong)
-    if (deafen === off) deafen = null
-    document.title = 'Pretend screen'
-  }
-  const tooLong = setTimeout(off, MOST_HEARD)
+  deafen()
+  const mine = ear = { listening, stop: () => {}, timer: 0 }
+  goOn()
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
     const audio = new AudioContext({ sampleRate: 16_000 })
-    stop = () => { stream.getTracks().forEach((track) => track.stop()); audio.close() }
-    if (isOver) return stop()
+    mine.stop = () => { stream.getTracks().forEach((track) => track.stop()); audio.close() }
+    if (ear !== mine) return mine.stop()
     document.title = '● Listening'
     await audio.audioWorklet.addModule(URL.createObjectURL(new Blob([TAKES], { type: 'text/javascript' })))
     const takes = new AudioWorkletNode(audio, 'takes')
-    takes.port.onmessage = ({ data }) => { if (!isOver) sendSound(listening, data) }
+    takes.port.onmessage = ({ data }) => { if (ear === mine) sendSound(listening, data) }
     audio.createMediaStreamSource(stream).connect(takes)
   } catch (error) {
     say(`No microphone: ${error.message}`)
-    off()
+    deafen()
     sendSound(listening, new Int16Array())
+  }
+}
+/** Hears the server ask to listen, for one connection. Each time it proves that it is the server, and that this is no old one. */
+const openAsked = (current, voice, sendSound) => {
+  let [lastTurn, lastListening] = [-1, 0]
+  return async (view) => {
+    const [listening, turn] = [view.getUint32(1, true), view.getUint32(5, true)]
+    const [head, proof] = [new Uint8Array(view.buffer, 0, 9), new Uint8Array(view.buffer, 9)]
+    const expected = new Uint8Array(await crypto.subtle.sign('HMAC', await voice, join(text.encode('listen'), head)))
+    if (current !== socket || !same(proof, expected.subarray(0, 16)) || turn <= lastTurn) return
+    lastTurn = turn
+    if (listening === ear?.listening) return goOn()
+    if (listening <= lastListening) return
+    lastListening = listening
+    listen(sendSound, listening)
   }
 }
 
@@ -194,9 +211,9 @@ const connect = async () => {
   const mine = crypto.getRandomValues(new Uint8Array(32))
   const current = new WebSocket(`ws://${location.host}/screen`)
   let theirs = null
-  let sendSound = null
+  let hearAsked = null
   current.binaryType = 'arraybuffer'
-  const closed = new Promise((resolve) => { current.onclose = ({ code }) => { deafen?.(); resolve(code) } })
+  const closed = new Promise((resolve) => { current.onclose = ({ code }) => { if (current === socket) deafen(); resolve(code) } })
   current.onmessage = async ({ data }) => {
     const view = new DataView(data)
     const kind = view.getUint8(0)
@@ -213,15 +230,17 @@ const connect = async () => {
       if (!same(new Uint8Array(data, 5), await expected)) return current.close()
       session = view.getUint32(1, true)
       failures = 0
-      sendSound = openSealer(current, mac('voice', theirs, mine).then((voice) => crypto.subtle.importKey('raw', voice, 'AES-GCM', false, ['encrypt'])))
+      const voice = mac('voice', theirs, mine)
+      const sendSound = openSealer(current, voice.then((key) => crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt'])))
+      hearAsked = openAsked(current, voice.then((key) => crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])), sendSound)
       if (navigator.mediaDevices) send(Uint8Array.of(22))
       say(`Connected.${TOUCH[panel.touch]}${panel.buttons.length ? ' The arrow keys and Escape are the buttons.' : ''}`)
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
     if (kind === 11 && current.isWelcome) show(current, view)
     if (kind === 9 && current.isWelcome) readBack(view)
-    if (kind === 25 && current.isWelcome) listen(sendSound, view.getUint32(1, true))
-    if (kind === 26 && current.isWelcome) deafen?.()
+    if (kind === 25 && current.isWelcome) hearAsked(view)
+    if (kind === 26 && current.isWelcome) deafen()
   }
   return closed
 }

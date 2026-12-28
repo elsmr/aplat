@@ -13,7 +13,10 @@ const [model, sound, said, pictures] = process.argv.slice(-4)
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Voice</title>
 <style>body { margin: 0; padding: 80px 112px; font: 500 48px system-ui; background: #fff } input { display: block; width: 1000px; height: 124px; font: inherit; margin-bottom: 40px }</style>
 <input id="text" list="food"><input id="password" type="password"><datalist id="food"><option value="Gehakt"><option value="Crème fraîche"></datalist>
-<script>addEventListener('focusin', () => setTimeout(() => document.querySelector('[popover]')?.shadowRoot.querySelector('[data-does=listen]')?.click(), 300))</script>`
+<script>
+  told = []
+  for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) addEventListener(type, ({ type }) => told.push(type))
+  addEventListener('focusin', () => setTimeout(() => document.querySelector('[popover]')?.shadowRoot.querySelector('[data-does=listen]')?.click(), 300))</script>`
 
 const freePort = () => new Promise<number>((resolve) => {
   const server = createServer().listen(0, () => { const { port } = server.address() as AddressInfo; server.close(() => resolve(port)) })
@@ -89,12 +92,16 @@ const run = async () => {
   await tap(does('listen'))
   await until('Listening', () => has(does('enough')))
   log(`measured: "Listening" in the page after ${Math.round(performance.now() - began)} ms`)
+  await until('the first words', value, 6000)
+  log(`measured: the first words ${Math.round(performance.now() - began)} ms after the tap, "${await value()}"`)
+  assert.ok(await has(does('enough')), 'while it listens')
+  assert.deepEqual((await inPage('told')).slice(0, 2), ['compositionstart', 'compositionupdate'], 'the page knows that it may change')
   await wait(700)
   await draw('listening')
   await until('the microphone is off', () => inPage(`!(${KEYS})?.querySelector('.voice')`), 16_000)
   const off = performance.now()
-  await until('the text', value, 10_000)
-  log(`measured: text ${Math.round(performance.now() - off)} ms after the microphone went off, "${await value()}"`)
+  await until('the text', () => has(does('back')), 10_000)
+  log(`measured: all of it ${Math.round(performance.now() - off)} ms after the microphone went off, "${await value()}"`)
   assert.equal(plain(await value()), plain(said))
   await wait(700)
   await draw('text')
@@ -102,6 +109,7 @@ const run = async () => {
   await wait(1000)
   assert.equal(await inGlass('heard.length'), pieces, 'it is really off')
   assert.equal(await inGlass('document.title'), 'Pretend screen')
+  assert.equal((await inPage('told')).at(-1), 'compositionend')
   assert.ok(!logged.some((line) => plain(line).includes(plain(said))), 'the log does not say what was said')
   assert.ok(readdirSync(folder, { recursive: true }).every((name) => !/\.(wav|pcm|raw)$/.test(String(name))))
   log(`ok: ${pieces} sealed pieces became the text, and then it was off`)

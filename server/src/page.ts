@@ -85,6 +85,13 @@ const focus = (page: WebContents, isTypedOn: boolean) => {
   page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
 }
 
+/** As a keyboard for Chinese does it: what may still change has a thin line under it, and the page knows that it is not done. */
+const typeInto = async (page: WebContents, sure: string, maybe: string) => {
+  if (page.isDestroyed() || !page.debugger.isAttached()) return
+  if (sure) await page.debugger.sendCommand('Input.insertText', { text: sure })
+  await page.debugger.sendCommand('Input.imeSetComposition', { text: maybe, selectionStart: maybe.length, selectionEnd: maybe.length })
+}
+
 /** Ends when what the page has now is also in its pictures, with the right letters. */
 const drawn = async (page: WebContents) => {
   await runIn(page, '(async () => { const next = () => new Promise(requestAnimationFrame); await next(); await document.fonts.ready; await next(); await next() })()')
@@ -341,7 +348,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     page.on('will-prevent-unload', (event) => event.preventDefault())
 
     page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keyboard(), mm: panel.dpi / 25.4, hears: ear()?.isReady() ?? false }))
-    page.ipc.handle('voice:listen', (_, words: string[]) => ear()?.listen(words, () => { if (!page.isDestroyed()) page.send('voice:over') }) ?? { problem: 'No microphone' })
+    page.ipc.handle('voice:listen', (_, words: string[]) => ear()?.listen(words, (news) => { if (!page.isDestroyed()) page.send('voice:news', news) }, () => { if (!page.isDestroyed()) page.send('voice:over') }) ?? 'No microphone')
+    page.ipc.handle('voice:type', (_, sure: string, maybe: string) => typeInto(page, sure, maybe))
     page.ipc.on('voice:enough', () => ear()?.enough(true))
     page.ipc.on('keys:at', (_, top: number | null) => {
       keysFrom = top !== null && top >= panel.height * HIGHEST_KEYS ? top : null

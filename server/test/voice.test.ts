@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { createCipheriv, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { read, unsealed, voiceKey } from '../src/protocol.ts'
+import { setTimeout as wait } from 'node:timers/promises'
+import { listenMessage, read, unsealed, voiceKey } from '../src/protocol.ts'
 import type { Sealed } from '../src/protocol.ts'
 import { openEar } from '../src/voice/ear.ts'
 import { openKnown } from '../src/voice/known.ts'
-import { RATE, judge } from '../src/voice/pause.ts'
+import type { Speech } from '../src/voice/speech.ts'
+import { RATE, openStream, sureUntil } from '../src/voice/stream.ts'
+import type { News, Word } from '../src/voice/stream.ts'
 
 const key = voiceKey(Buffer.alloc(32, 1), Buffer.alloc(32, 2), Buffer.alloc(32, 3))
-const sound = (seconds: number, loud: number) => Int16Array.from({ length: seconds * RATE }, (_, i) => Math.round(Math.sin(i * 0.3) * loud + Math.sin(i * 7.1) * 20))
-const join = (...parts: readonly Int16Array[]) => Int16Array.from(parts.flatMap((part) => [...part]))
 /** As the firmware does it. */
 const seal = (samples: Int16Array, listening: number, count: number, by = key) => {
   const head = Buffer.alloc(9)
@@ -35,14 +36,55 @@ test('a piece of sound is only readable with the key of its connection, and not 
   assert.deepEqual(read(Buffer.of(22)), { kind: 'ears' })
 })
 
-test('someone is done after a pause, and not in the middle', () => {
-  const [room, voice] = [sound(1, 0), sound(1, 3000)]
-  assert.equal(judge(join(room, voice)), 'speaks')
-  assert.equal(judge(join(voice, room, voice, room)), 'speaks')
-  assert.equal(judge(join(voice, room, voice, room, room)), 'done')
-  assert.equal(judge(join(room, room, room)), 'speaks', 'may still begin')
-  assert.equal(judge(sound(6, 0)), 'nothing')
-  assert.equal(judge(join(sound(1, 0), ...Array(15).fill(join(sound(0.8, 3000), sound(0.2, 0))))), 'done', 'too long')
+const said = (text: string, from: number, each = 0.3): Word[] => text.split(' ').map((one, i) => ({ text: one, from: from + i * each, to: from + (i + 1) * each - 0.05 }))
+
+test('a piece is sure at a pause, when it is long enough and something came after it', () => {
+  const [first, second] = [said('een twee drie vier vijf zes zeven acht negen tien elf', 0), said('en verder', 3.8)]
+  assert.equal(sureUntil([...first, ...second], 5), 11)
+  assert.equal(sureUntil([...first, ...second.slice(0, 1)], 4.2), 0, 'the word after it may still move')
+  assert.equal(sureUntil(said('een twee drie', 0).concat(second), 5), 3)
+  assert.equal(sureUntil(first, 5), 0, 'nothing came after it')
+  assert.equal(sureUntil(said('een twee drie vier vijf zes zeven acht negen tien elf twaalf', 0), 4), 0, 'no pause')
+  assert.ok(sureUntil(said(Array(26).fill('een').join(' '), 0), 8) > 0, 'too long to wait for one')
+})
+
+/** Someone who says these words at these moments, in a room that is never quiet. */
+const follow = async (words: readonly Word[], seconds: number) => {
+  const [told, looks]: [News[], number[]] = [[], []]
+  let [time, offset, ended]: [number, number, number | null] = [0, 0, null]
+  /** The number of a sample is its value, so that a look can say where it begins. */
+  const hear = async (sound: Int16Array) => {
+    offset = sound[0] / 10
+    looks.push(sound.length / RATE)
+    return words.map((one) => ({ ...one, from: one.from - offset, to: one.to - offset })).filter(({ from, to }) => from >= 0 && to <= sound.length / RATE)
+  }
+  const stream = openStream(hear, [], (news) => told.push(news), () => { ended ??= time })
+  for (; time < seconds && ended === null; time += 0.1) {
+    stream.add(new Int16Array(RATE / 10).fill(Math.round(time * 10)))
+    await new Promise(setImmediate)
+  }
+  await stream.end()
+  return { told, looks, ended, text: told.map(({ sure }) => sure).filter(Boolean).join(' ') }
+}
+
+test('words come while they are said, stay after a pause, and a long text costs no more than a short one', async () => {
+  const parts = Array.from({ length: 12 }, (_, i) => said(`deel ${i} heeft een paar woorden meer dan een ander deel`, i * 4))
+  const { told, looks, ended, text } = await follow(parts.flat(), 60)
+  assert.equal(text, parts.flat().map((one) => one.text).join(' '))
+  assert.ok(told[0].maybe.startsWith('deel 0') && told[0].sure === '')
+  assert.ok(Math.max(...looks) <= 9, `${Math.max(...looks)} seconds in one look`)
+  assert.ok(Math.abs(ended! - (parts.at(-1)!.at(-1)!.to + 2)) < 0.3, `done at ${ended}`)
+})
+
+test('without a word it ends by itself, however loud it is', async () => {
+  const { ended, text, looks } = await follow([], 60)
+  assert.deepEqual([Math.round(ended!), text], [6, ''])
+  assert.ok(Math.max(...looks) <= 3)
+})
+
+test('one word has no full stop, and a piece begins small in the middle of a sentence', async () => {
+  assert.equal((await follow(said('Gehakt.', 0.3), 9)).text, 'Gehakt')
+  assert.equal((await follow(said('Bel Jan. Morgen.', 0.3), 9)).text, 'Bel Jan. Morgen.')
 })
 
 test('known words count as far as they are said, without accents and capitals', () => {
@@ -56,48 +98,68 @@ test('known words count as far as they are said, without accents and capitals', 
   assert.equal(openKnown([])('gehakt'), 0)
 })
 
-const open = () => {
-  const [sent, asked]: [Buffer[], (readonly string[])[]] = [[], []]
-  const ear = openEar({ isThere: () => true, warm: () => {}, hear: async (sound, words) => { asked.push(words); return `${sound.length}` } }, () => {})
+const open = (hear: Speech['hear'] = async (sound) => (sound.length > RATE / 5 ? [{ text: 'Gehakt.', from: 0, to: 0.4 }] : [])) => {
+  const [sent, asked, told]: [Buffer[], (readonly string[])[], string[]] = [[], [], []]
+  const ear = openEar({ isThere: () => true, warm: () => {}, hear: (sound, words) => { asked.push(words); return hear(sound, words) } }, () => {})
   ear.start((message) => sent.push(message), key)
   ear.hasMicrophone()
-  return { ear, sent, asked }
+  const listen = (words: readonly string[] = [], isOver = () => {}) => ear.listen(words, ({ sure }) => { if (sure) told.push(sure) }, isOver)
+  return { ear, sent, asked, told, listen, kinds: () => sent.map(([kind]) => kind) }
 }
+const half = new Int16Array(RATE / 2).fill(100)
 
-test('a screen listens only after a tap, and the microphone is off before the text comes', async () => {
-  const { ear, sent, asked } = open()
-  assert.deepEqual(await ear.listen([], () => {}), { problem: 'Only after a tap' })
-  assert.equal(sent.length, 0)
-  ear.touched()
-  let wasOffWith = 0
-  const text = ear.listen(['Gehakt'], () => { wasOffWith = sent.length })
-  assert.deepEqual([...sent[0]], [25, 1, 0, 0, 0])
-  const speech = join(sound(0.5, 3000), sound(0.5, 0))
-  for (let i = 0; i < 2; i++) ear.hear(heard(seal(speech.subarray(i * 8000, (i + 1) * 8000), 1, i)))
-  ear.hear(heard(seal(speech.subarray(0, 8000), 1, 1)))
-  ear.hear(heard(seal(speech.subarray(0, 8000), 1, 2, randomBytes(32))))
-  for (let i = 0; i < 3; i++) ear.hear(heard(seal(sound(0.5, 0), 1, 3 + i)))
-  assert.deepEqual(await text, { text: String(16_000 + 2 * 8000) }, 'not the one that came twice, nor the one with another key')
-  assert.deepEqual([...sent[1]], [26, 1, 0, 0, 0])
-  assert.deepEqual([wasOffWith, asked], [2, [['Gehakt']]])
+test('asking to listen is proven, and never the same twice', () => {
+  const asks = listenMessage(key, 5, 7)
+  assert.equal(asks.toString('hex'), '19050000000700000019770c0a9d916b437f30554e33cb7f0a', 'like openssl')
+  assert.notDeepEqual(listenMessage(key, 5, 8).subarray(9), asks.subarray(9))
 })
 
-test('it stops when somebody is done early, when it is not wanted, and when the screen goes', async () => {
-  const { ear, sent, asked } = open()
-  const listen = () => { ear.touched(); return ear.listen([], () => {}) }
-  const first = listen()
-  ear.hear(heard(seal(sound(0.5, 3000), 1, 0)))
+test('a screen listens only after a tap, and the microphone is off before the last words come', async () => {
+  const { ear, sent, told, asked, listen, kinds } = open()
+  assert.equal(await listen(), 'Only after a tap')
+  assert.equal(sent.length, 0)
+  ear.touched()
+  let toldBefore = -1
+  const all = listen(['Gehakt'], () => { toldBefore = told.length })
+  assert.deepEqual(sent[0], listenMessage(key, 1, 0))
+  assert.equal(await listen(), 'No microphone', 'one at a time')
+  ear.hear(heard(seal(half, 1, 0)))
+  ear.hear(heard(seal(half, 1, 0)))
+  ear.hear(heard(seal(half, 1, 1, randomBytes(32))))
   ear.enough(true)
-  assert.deepEqual(await first, { text: '8000' })
-  const second = listen()
-  assert.deepEqual(await ear.listen([], () => {}), { problem: 'No microphone' }, 'one at a time')
-  ear.hear(heard(seal(sound(0.5, 3000), 2, 1)))
+  assert.equal(await all, null)
+  assert.deepEqual([told, toldBefore, asked], [['Gehakt'], 0, [['Gehakt']]])
+  assert.deepEqual(kinds(), [25, 26])
+})
+
+test('it says go on for as long as someone speaks, and nothing after that', async () => {
+  const { ear, sent, listen, kinds } = open()
+  ear.touched()
+  const all = listen()
+  await wait(1600)
+  assert.deepEqual(sent, [0, 1, 2].map((turn) => listenMessage(key, 1, turn)))
   ear.enough(false)
-  assert.deepEqual(await second, { text: '' })
-  const third = listen()
+  assert.equal(await all, null)
+  await wait(800)
+  assert.deepEqual(kinds(), [25, 25, 25, 26])
+})
+
+test('it stops when it is not wanted, when the screen goes, and when the model fails', async () => {
+  const { ear, told, listen } = open()
+  ear.touched()
+  const first = listen()
+  ear.hear(heard(seal(half, 1, 0)))
+  ear.enough(false)
+  assert.equal(await first, null)
+  ear.touched()
+  const second = listen()
   ear.stop()
-  assert.deepEqual(await third, { text: '' })
-  assert.equal(ear.isReady(), false)
-  assert.equal(asked.length, 1)
-  assert.deepEqual(sent.map(([kind]) => kind), [25, 26, 25, 26, 25, 26])
+  assert.equal(await second, null)
+  assert.deepEqual([ear.isReady(), told], [false, []])
+  const broken = open(async () => { throw new Error('no') })
+  broken.ear.touched()
+  const third = broken.listen()
+  broken.ear.hear(heard(seal(half, 1, 0)))
+  broken.ear.enough(true)
+  assert.equal(await third, 'Try again')
 })
