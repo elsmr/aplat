@@ -10,8 +10,9 @@ use esp_hal::{
     },
     ram,
     rtc_cntl::{
-        Rtc, RwdtStage, RwdtStageAction, SocResetReason, reset_reason,
+        Rtc, RwdtStage, RwdtStageAction, SocResetReason, WakeupSource, reset_reason,
         sleep::{LowPower, RtcSleepConfig},
+        wakeup_cause,
     },
     spi::{
         Mode,
@@ -26,7 +27,7 @@ use log::LevelFilter;
 use static_cell::StaticCell;
 
 use protocol::{
-    Air,
+    Air, Holding, Nap,
     alone::{Moment, from_chip, to_chip},
 };
 
@@ -34,7 +35,7 @@ use protocol::{
 use crate::microphone::Microphone;
 use crate::{
     buzzer::Buzzer,
-    charger::Meter,
+    charger::{self, Meter},
     touch::{self, Touch},
     trace::Recorder,
 };
@@ -54,9 +55,6 @@ const CLOCK_STOP: u8 = 0x20;
 const THERMOMETER: u8 = 0x44;
 /// With the highest precision.
 const MEASURE: u8 = 0xFD;
-/// Between looks for USB power while the device sleeps, because the charger cannot wake it. Each
-/// takes about as much as the sleep in between.
-const LOOK_FOR_POWER: Duration = Duration::from_secs(300);
 /// A crash after this long is not part of a series.
 const CALM_S: u32 = 600;
 const FIRST_PAUSE_S: u32 = 4;
@@ -355,35 +353,47 @@ pub fn has_slept() -> bool {
     reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreDeepSleep)
 }
 
-/// What is known about holding pins outside of the low-power domain in deep sleep.
+/// For holding pins outside of the low-power domain in deep sleep, esp-hal disconnects all others,
+/// also those of the flash that it still runs from. On a board like ours the chip then stood still,
+/// awake (<https://github.com/esp-rs/esp-hal/issues/6617>). The watchdog ends that, and from then on
+/// it sleeps without.
 ///
-/// For that, esp-hal disconnects all others, also those of the flash that it still runs from. On a
-/// board like ours the chip then stood still, awake (<https://github.com/esp-rs/esp-hal/issues/6617>).
-/// The watchdog ends that, and from then on it sleeps without.
-///
-/// It is in the one register that neither ESP-IDF nor esp-hal uses, because deep sleep takes the
-/// power off the memory.
-const TRIES_TO_HOLD: u32 = 0x5EE9_0001;
-const CANNOT_HOLD: u32 = 0x5EE9_0002;
+/// What is known of it is in the one register that neither ESP-IDF nor esp-hal uses, because deep
+/// sleep takes the power off the memory.
+fn last_nap() -> Nap {
+    Nap::from_bits(LPWR::regs().store0().read().bits())
+}
 
-fn note_holding(note: u32) {
-    LPWR::regs().store0().write(|w| unsafe { w.bits(note) });
+fn note(nap: Nap) {
+    LPWR::regs()
+        .store0()
+        .write(|w| unsafe { w.bits(nap.to_bits()) });
 }
 
 /// Notes how the last sleep ended. Only a watchdog right after it counts, not one days later.
 fn learn_about_holding() {
-    if LPWR::regs().store0().read().bits() == TRIES_TO_HOLD {
+    if last_nap().holding == Holding::Trying {
         let is_hung = reset_reason(Cpu::ProCpu) == Some(SocResetReason::CoreRtcWdt);
-        note_holding(if is_hung { CANNOT_HOLD } else { 0 });
+        note(Nap {
+            holding: if is_hung {
+                Holding::Impossible
+            } else {
+                Holding::Unknown
+            },
+            ..Nap::NONE
+        });
     }
 }
 
-fn may_hold_digital() -> bool {
-    let may_hold = LPWR::regs().store0().read().bits() != CANNOT_HOLD;
-    if may_hold {
-        note_holding(TRIES_TO_HOLD);
+/// Sleeps on when it only woke to look for USB and there is none. This comes before anything else is
+/// started, because all that is held stays held and nothing costs less.
+///
+/// After a button, or when the charger does not answer, the screen starts and looks for itself.
+pub fn sleep_on_without_usb(bus: &mut I2c<'_, Blocking>) {
+    let woke_to_look = has_slept() && wakeup_cause().contains(WakeupSource::Timer);
+    if woke_to_look && matches!(charger::has_usb(bus), Ok(false)) {
+        doze(last_nap().looked());
     }
-    may_hold
 }
 
 /// Sleeps until someone presses a button, or for a while, and then starts from the beginning. The
@@ -406,12 +416,25 @@ pub fn sleep(bus: &Bus) -> ! {
     let microphone = output(peripherals.GPIO38, Level::Low);
     let sd_card = output(peripherals.GPIO39, Level::Low);
     let buzzer = output(peripherals.GPIO45, Level::Low);
-    let may_hold = may_hold_digital();
+    let may_hold = last_nap().holding != Holding::Impossible;
     [microphone, sd_card, buzzer]
         .iter_mut()
         .for_each(|pin| pin.set_pad_hold(may_hold));
     hold_digital(may_hold);
+    doze(Nap {
+        holding: if may_hold {
+            Holding::Trying
+        } else {
+            Holding::Impossible
+        },
+        looks: 0,
+    })
+}
 
+/// Sleeps with the pins as they are.
+fn doze(nap: Nap) -> ! {
+    note(nap);
+    let peripherals = unsafe { Peripherals::steal() };
     let input = InputConfig::default();
     let config = WakeupConfig::default().with_low_power_path(true);
     let mut buttons = [
@@ -425,7 +448,8 @@ pub fn sleep(bus: &Bus) -> ! {
     });
     start_watchdog();
     let mut power = LowPower::new(peripherals.LPWR);
-    power.set_wakeup_deadline(Instant::now() + LOOK_FOR_POWER);
+    let pause = Duration::from_secs(nap.pause_s().into());
+    power.set_wakeup_deadline(Instant::now() + pause);
     power.sleep_deep_with_rejection(RtcSleepConfig::deep());
     software_reset()
 }

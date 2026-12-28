@@ -5,7 +5,7 @@ use heapless::{String, Vec};
 use it8951::Area;
 
 use super::letters::{self, Sign, stamp};
-use crate::{HEIGHT, WIDTH};
+use crate::{HEIGHT, Level, WIDTH};
 
 /// As long as a label of the page can be.
 pub const MOST_LETTERS: usize = 40;
@@ -18,19 +18,23 @@ pub const CORNER: Area = Area {
     width: 512,
     height: letters::HEIGHT,
 };
-/// In the middle at the top.
-const EMPTY: Area = Area {
-    x: 608,
-    y: 32,
-    width: 656,
-    height: letters::HEIGHT,
-};
+/// Where Home has the sign of the battery, as the page sees it. High enough for the place of that
+/// sign on a page with a field at the top too, so nothing of it is left. Home leaves this free on the
+/// pages that a screen keeps (`.kept` in `dashboards/home/style.css`).
+const BATTERY_SIZE: u16 = 96;
+const BATTERY_HEIGHT: u16 = 88;
+const FROM_EDGE: u16 = 96;
+/// Of an upright page: the server makes that a multiple of 8.
+const UPRIGHT: u16 = HEIGHT / 8 * 8;
 const SMALL: u16 = 48;
 const LARGE: u16 = 72;
 const WIFI_OFF: Sign = Sign::new(SMALL, include_bytes!("signs/wifi-off.bin"));
 const CLOUD_OFF: Sign = Sign::new(SMALL, include_bytes!("signs/cloud-off.bin"));
 const HISTORY: Sign = Sign::new(SMALL, include_bytes!("signs/history.bin"));
-const BATTERY_LOW: Sign = Sign::new(SMALL, include_bytes!("signs/battery-low.bin"));
+/// Drawn like `batteryMark` in `dashboards/home/parts.js`, but without a number: nobody measured one
+/// that is worth saying.
+const BATTERY_LOW: Sign = Sign::new(BATTERY_SIZE, include_bytes!("signs/battery-low.bin"));
+const BATTERY_EMPTY: Sign = Sign::new(BATTERY_SIZE, include_bytes!("signs/battery-empty.bin"));
 const ALERT: Sign = Sign::new(LARGE, include_bytes!("signs/circle-alert.bin"));
 
 /// Between the signs, and between the last one and the edge.
@@ -58,20 +62,67 @@ const ROOM_ABOVE: u16 = 420;
 /// What stands on the page for as long as there is no connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
-    Empty,
     Corner {
         /// Missing if nobody knows the time.
         updated: Option<String<16>>,
         has_wifi: bool,
-        is_low: bool,
     },
+    /// Only white when the battery is fine.
+    Battery { level: Level, turn: Turn },
+}
+
+/// How far the page hangs clockwise on the glass, in quarters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Turn(u8);
+
+impl Turn {
+    pub const fn new(quarters: u8) -> Self {
+        Self(quarters % 4)
+    }
+
+    /// Returns where a pixel of the sign of the battery is on the glass.
+    fn on_glass(self, x: u16, y: u16) -> [u16; 2] {
+        let width = if self.0.is_multiple_of(2) {
+            WIDTH
+        } else {
+            UPRIGHT
+        };
+        let [x, y] = [width - FROM_EDGE - BATTERY_SIZE + x, FROM_EDGE + y];
+        match self.0 {
+            0 => [x, y],
+            1 => [WIDTH - 1 - y, x],
+            2 => [WIDTH - 1 - x, HEIGHT - 1 - y],
+            _ => [y, UPRIGHT - 1 - x],
+        }
+    }
+
+    /// Returns the smallest area around that sign that the display chip can show.
+    fn battery(self) -> Area {
+        let corners = [
+            self.on_glass(0, 0),
+            self.on_glass(BATTERY_SIZE - 1, BATTERY_HEIGHT - 1),
+        ];
+        let [[x0, y0], [x1, y1]] = [0, 1].map(|which: usize| {
+            [0, 1].map(|axis: usize| {
+                let [a, b] = corners.map(|corner| corner[axis]);
+                if which == 0 { a.min(b) } else { a.max(b) }
+            })
+        });
+        let x = column(x0);
+        Area {
+            x,
+            y: y0,
+            width: (x1 + 1 - x).next_multiple_of(COLUMN),
+            height: y1 + 1 - y0,
+        }
+    }
 }
 
 impl Line {
     pub fn area(&self) -> Area {
         match self {
-            Self::Empty => EMPTY,
             Self::Corner { .. } => CORNER,
+            Self::Battery { turn, .. } => turn.battery(),
         }
     }
 
@@ -79,15 +130,21 @@ impl Line {
     pub fn draw(&self, bits: &mut [u8]) {
         let area = self.area();
         fill(area, 0xFF, bits);
-        let Self::Corner {
-            updated,
-            has_wifi,
-            is_low,
-        } = self
-        else {
-            let words = "Battery empty";
-            let left = (area.width - letters::width(words)) / 2;
-            return letters::write(words, (left, 0), area.width, false, bits);
+        let (updated, has_wifi) = match self {
+            Self::Corner { updated, has_wifi } => (updated, has_wifi),
+            Self::Battery { level, turn } => {
+                let sign = match level {
+                    Level::Fine => return,
+                    Level::Low => &BATTERY_LOW,
+                    Level::Empty => &BATTERY_EMPTY,
+                };
+                for [x, y] in sign.ink() {
+                    let [x, y] = turn.on_glass(x, y);
+                    let [x, y] = [x - area.x, y - area.y].map(usize::from);
+                    bits[y * usize::from(area.width / 8) + x / 8] &= !(0x80 >> (x % 8));
+                }
+                return;
+            }
         };
         let mut right = area.width - AT_EDGE;
         let mut put = |sign: &Sign, after| {
@@ -95,9 +152,6 @@ impl Line {
             stamp(sign, (right, 0), area.width, false, bits);
             right -= after;
         };
-        if *is_low {
-            put(&BATTERY_LOW, BETWEEN);
-        }
         put(if *has_wifi { &CLOUD_OFF } else { &WIFI_OFF }, BETWEEN);
         if let Some(words) = updated {
             right -= letters::width(words);
@@ -216,6 +270,8 @@ pub fn is_on(area: Area, x: u16, y: u16) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use sha2::{Digest, Sha256};
+
     use super::*;
     use crate::MAX_BITS;
 
@@ -235,6 +291,70 @@ mod tests {
             Some(finger),
             0,
         )
+    }
+
+    /// Returns the ink of the sign as the page sees it, counted from its top right corner.
+    fn ink(level: Level, quarters: u8) -> std::vec::Vec<(u16, u16)> {
+        let turn = Turn::new(quarters);
+        let line = Line::Battery { level, turn };
+        let area = line.area();
+        assert!((WIDTH - area.x - area.width).is_multiple_of(32), "{area:?}");
+        assert!(area.x + area.width <= WIDTH && area.y + area.height <= HEIGHT);
+        let mut bits = vec![0; usize::from(area.width / 8) * usize::from(area.height)];
+        line.draw(&mut bits);
+        let has_ink = |&(x, y): &(u16, u16)| {
+            let at = usize::from(y) * usize::from(area.width / 8) + usize::from(x / 8);
+            bits[at] & 0x80 >> (x % 8) == 0
+        };
+        let mut ink: std::vec::Vec<_> = (0..area.height)
+            .flat_map(|y| (0..area.width).map(move |x| (x, y)))
+            .filter(has_ink)
+            .map(|(x, y)| (area.x + x, area.y + y))
+            .map(|(x, y)| match quarters {
+                0 => (WIDTH - 1 - x, y),
+                1 => (UPRIGHT - 1 - y, WIDTH - 1 - x),
+                2 => (x, HEIGHT - 1 - y),
+                _ => (y, x),
+            })
+            .collect();
+        ink.sort_unstable();
+        ink
+    }
+
+    #[test]
+    fn a_low_battery_looks_as_the_server_draws_it() {
+        let hashes = [0, 1, 2, 3].map(|quarters| {
+            let line = Line::Battery {
+                level: Level::Low,
+                turn: Turn::new(quarters),
+            };
+            let area = line.area();
+            let mut bits = vec![0; usize::from(area.width / 8) * usize::from(area.height)];
+            line.draw(&mut bits);
+            u64::from_be_bytes(Sha256::digest(bits)[..8].try_into().unwrap())
+        });
+        let expected = [
+            0xff75_4efa_19d5_052c,
+            0xea04_a6dd_a6c0_d6ba,
+            0x6a2d_60dc_faa4_af36,
+            0x5da9_91d4_1d3f_99be,
+        ];
+        assert_eq!(hashes, expected, "the same as in server/test/alone.test.ts");
+    }
+
+    #[test]
+    fn the_battery_stands_where_home_has_it_however_the_page_hangs() {
+        for level in [Level::Low, Level::Empty] {
+            let upright = ink(level, 0);
+            assert!((1..4).all(|quarters| ink(level, quarters) == upright));
+            let [right, left] = [upright[0].0, upright[upright.len() - 1].0];
+            let rows = upright.iter().map(|&(_, y)| y);
+            let [top, bottom] = [rows.clone().min(), rows.max()].map(Option::unwrap);
+            assert!((96..=98).contains(&right) && (180..=184).contains(&left));
+            assert!((103..=105).contains(&top) && (142..=145).contains(&bottom));
+        }
+        assert_ne!(ink(Level::Low, 0), ink(Level::Empty, 0));
+        assert!(ink(Level::Fine, 0).is_empty());
     }
 
     #[test]

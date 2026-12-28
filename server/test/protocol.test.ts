@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
 import { panels } from '../src/panels/panel.ts'
-import { areaMessage, challenge, clickMessage, isGenuine, macOf, newNonce, offerMessage, partMessage, read as readFor, readBackMessage, showMessage, soundMessage, welcome } from '../src/protocol.ts'
+import { areaMessage, challenge, clickMessage, hangsMessage, isGenuine, macOf, newNonce, offerMessage, partMessage, read as readFor, readBackMessage, showMessage, soundMessage, welcome } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']
 const read = (data: Buffer) => readFor(data, PANEL)
@@ -51,6 +51,7 @@ test('a screen tells the air, and hears how to click and what to play', () => {
   assert.deepEqual(read(Buffer.from(kept)), { kind: 'charger', outcome: 'written', limit: 3.856, found: '1aa2589f2400', now: '1a88018f2408' })
   for (const broken of [kept.slice(1), kept.slice(0, 15), [24, 3, ...kept.slice(2)]]) assert.notEqual(read(Buffer.from(broken))?.kind, 'charger')
   assert.deepEqual([clickMessage(3), soundMessage('bell'), soundMessage('timer')].map((message) => [...message]), [[23, 3], [24, 1], [24, 2]])
+  assert.deepEqual([...hangsMessage(270)], [29, 3])
 })
 
 test('challenge and welcome have the layout of the protocol', () => {
