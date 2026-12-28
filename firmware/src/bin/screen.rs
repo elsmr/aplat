@@ -547,7 +547,10 @@ async fn watch_battery(mut meter: Option<Meter>, limit: Limit) {
                 power,
                 millivolts: 0,
             },
-            (_, Some(millivolts)) => Battery { power, millivolts },
+            (_, Some(millivolts)) => Battery {
+                power: power.within(limit, millivolts),
+                millivolts,
+            },
             _ => continue,
         };
         if report(ToServer::Battery(battery)) {

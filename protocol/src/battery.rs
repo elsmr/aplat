@@ -1,3 +1,5 @@
+use crate::charger::Limit;
+
 const POWER_IS_GOOD: u8 = 1 << 2;
 const COLD: u8 = 0b101;
 
@@ -27,6 +29,16 @@ impl Power {
             (_, 0) => Self::Usb,
             (_, 3) => Self::Full,
             _ => Self::Charging,
+        }
+    }
+
+    /// With a battery that is fuller than its limit the charger still says that it charges, while the
+    /// voltage falls (seen for 30 minutes from 4.11 V with a limit of 3.856 V). While it does charge,
+    /// we measure less than the limit: at most 4.175 V with 4.208 V.
+    pub const fn within(self, limit: Limit, millivolts: u16) -> Self {
+        match self {
+            Self::Charging if millivolts > limit.millivolts() => Self::Usb,
+            _ => self,
         }
     }
 }
@@ -184,6 +196,20 @@ mod tests {
             [Power::Usb, Power::Charging, Power::Charging, Power::Full]
         );
         assert_eq!(Power::of_charger(0, 0), Power::Battery);
+    }
+
+    #[test]
+    fn a_battery_above_its_limit_does_not_charge() {
+        assert_eq!(Power::of_charger(0xa4, 0x08), Power::Usb);
+        let charging = Power::of_charger(0xb4, 0x80);
+        assert_eq!(charging, Power::Charging);
+        let half = [4109, 4080, 4068, 3857, 3856, 3700].map(|mv| charging.within(Limit::HALF, mv));
+        assert_eq!(half[..4], [Power::Usb; 4]);
+        assert_eq!(half[4..], [Power::Charging; 2]);
+        assert_eq!(charging.within(Limit::USUAL, 4175), Power::Charging);
+        for other in [Power::Battery, Power::NoBattery, Power::Usb, Power::Full] {
+            assert_eq!(other.within(Limit::HALF, 4080), other);
+        }
     }
 
     fn on_battery(millivolts: u16) -> Battery {
