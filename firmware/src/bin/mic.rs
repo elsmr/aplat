@@ -28,19 +28,31 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 /// Each is a tenth of a second.
 const PIECES: u32 = 100;
+/// A voice is so soft that its steps would get lost in mu-law.
+const LOUDER: i32 = 32;
+/// Silence does not lie at 0. In samples, how slowly that is followed.
+const SLOWLY: i32 = 1024;
 const SIGNS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 /// In samples, so that a line of the log goes out in parts of 64 signs.
-const PART: usize = 24;
+const PART: usize = 48;
 
-/// Base64 of samples, little endian.
+/// Base64 of samples as mu-law: a byte for each, because the log is too slow for two.
 struct Sound<'a>(&'a [i16]);
+
+/// The sign, three bits for how loud, and four for the place in between, all turned around (G.711).
+fn to_byte(sample: i16) -> u8 {
+    let loud = sample.unsigned_abs().min(32_635) + 132;
+    let step = (loud >> 7).ilog2();
+    let place = loud >> (step + 3) & 15;
+    !(u8::from(sample < 0) << 7 | (step as u8) << 4 | place as u8)
+}
 
 impl Display for Sound<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         self.0.chunks(PART).try_for_each(|part| {
-            let mut bytes = [0; 2 * PART];
-            for (bytes, sample) in bytes.as_chunks_mut().0.iter_mut().zip(part) {
-                *bytes = sample.to_le_bytes();
+            let mut bytes = [0; PART];
+            for (byte, &sample) in bytes.iter_mut().zip(part) {
+                *byte = to_byte(sample);
             }
             let mut signs = [b'='; 64];
             for (signs, &[a, b, c]) in signs
@@ -52,8 +64,8 @@ impl Display for Sound<'_> {
                 let bits = u32::from_be_bytes([0, a, b, c]);
                 *signs = [18, 12, 6, 0].map(|shift| SIGNS[(bits >> shift & 63) as usize]);
             }
-            let end = (2 * part.len()).div_ceil(3) * 4;
-            let missing = (3 - 2 * part.len() % 3) % 3;
+            let end = part.len().div_ceil(3) * 4;
+            let missing = (3 - part.len() % 3) % 3;
             signs[end - missing..end].fill(b'=');
             f.write_str(str::from_utf8(&signs[..end]).map_err(|_| fmt::Error)?)
         })
@@ -95,9 +107,17 @@ async fn main(_spawner: Spawner) -> ! {
 async fn take(microphone: &mut Microphone, speed: Speed) -> Result<(), NoSound> {
     info!("TAKE {speed:?}");
     let mut left = PIECES;
+    let mut silence = None;
     microphone
         .record(speed, |samples| {
-            info!("SOUND {}", Sound(samples));
+            let mut lies_at = silence.unwrap_or(i32::from(samples[0]) * SLOWLY);
+            let louder = samples.map(|sample| {
+                lies_at += i32::from(sample) - lies_at / SLOWLY;
+                let sample = (i32::from(sample) - lies_at / SLOWLY) * LOUDER;
+                sample.clamp(i16::MIN.into(), i16::MAX.into()) as i16
+            });
+            silence = Some(lies_at);
+            info!("SOUND {}", Sound(&louder));
             left -= 1;
             left > 0
         })
