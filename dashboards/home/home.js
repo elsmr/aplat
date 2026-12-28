@@ -143,7 +143,7 @@ export const onlyRead = ({ home: now, mail, battery }) => {
   const { focus: { when, what, oldSince }, outside } = now
   const [day, ...date] = dateOf(new Date()).split(' ')
   const power = batteryOf(battery)
-  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}${power && html`<span class="power">${batteryMark(power, 28)}</span>`}</p></div>
+  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}${power && !power.isPlugged && html`<span class="power">${batteryMark(power, 28)}</span>`}</p></div>
     ${outside && html`<div class="weather"><p>${outside.sign && icon(outside.sign)}${outside.degrees !== null && html`<b>${outside.degrees}°</b>`}</p><p>${outside.outlook}</p>${old(outside.oldSince)}</div>`}</header>
     <section><p>${when}</p><h1>${what}</h1>${old(oldSince)}</section><div class="line">${cat(poseOf(now, null, new Date()))}</div>
     <ul>${factsOf(now, mail).map(([sign, text, since]) => html`<li><b>${sign}</b><span>${text}</span>${old(since)}</li>`)}</ul></div>`
