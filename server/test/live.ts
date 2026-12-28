@@ -17,7 +17,7 @@ import { seal } from '../../firmware/sign.ts'
 import { GREYS } from '../../kit/picture.js'
 import { blank, cutOut, paste, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
-import { ANSWERS, USUAL } from '../src/gestures.ts'
+import { ANSWERS, SETS, USUAL } from '../src/gestures.ts'
 import { macOf, ticksMessage } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
@@ -552,7 +552,7 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
     assert.ok(isOpen)
     return { kinds, session, pictures: pictures.map((data) => [data[0], ...[5, 7, 9, 11].map((at) => data.readUInt16LE(at)), data[13]]) }
   }
-  assert.deepEqual((await back(0, [])).kinds, [1, 3], 'nothing is drawn before the screen says what is there')
+  assert.deepEqual((await back(0, [])).kinds, [1, 3, 29], 'nothing is drawn before the screen says what is there')
   // A minute that passes before the screen has the clock is one more picture, also one that just passed and is not drawn yet.
   while (new Date().getSeconds() > 40 || new Date().getSeconds() < 3) await wait(500)
   const { session, pictures } = await back(0, [glass(1)], 16_000)
@@ -793,7 +793,7 @@ const fingers = async (command: Command, pageOf: (id: string) => WebContents, wi
   await until('a pinch goes there too', async () => await shownNow() === 'start')
   assert.deepEqual(namesOf(await sounds())?.slice(-1), expected('home')?.slice(-1))
   assert.equal((await command('screens/pretend/sounds', { set: 9 })).code, 400)
-  assert.deepEqual((await command('screens/pretend/sounds', { set: 1, name: 'turn' })).body, { plays: ['turn'] })
+  assert.deepEqual((await command('screens/pretend/sounds', { set: SETS.indexOf(USUAL) + 1, name: 'turn' })).body, { plays: ['turn'] })
   assert.deepEqual((await sounds()).map(({ name }) => name), ['turn'], 'for somebody who listens, also at night')
   await command('screens/pretend', { pinch: null, click: 0, dashboard: null })
   await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
