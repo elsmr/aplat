@@ -69,7 +69,8 @@ const run = async () => {
 
   await write('bad', BAD)
   const bad = (await use('look', { dashboard: 'bad' })).text
-  for (const problem of ['"tiny words" is too small to read: 12 px', '"a very long sentence" is cut off', 'The box with "one', 'px higher than the screen', '"one over" and "the other" are on top', 'nope.png', "reading 'x'"]) assert.ok(bad.includes(problem), `${problem}: ${bad}`)
+  for (const problem of ['"tiny words" is too small to read: 12 px', '"a very long sentence" is cut off', 'px higher than the screen', '"one over" and "the other" are on top', 'nope.png', "reading 'x'"]) assert.ok(bad.includes(problem), `${problem}: ${bad}`)
+  assert.ok(!bad.includes('The box with'), 'a finger scrolls it')
   assert.ok(!bad.includes('large enough'), bad)
   await write('restless', RESTLESS)
   assert.match((await use('look', { dashboard: 'restless' })).text, /never comes to rest/)
