@@ -7,7 +7,7 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 
 1. **One thing leads**, large enough to see from the door. Two or three things follow. The rest does not go on the page.
 2. **At most one black area**: what leads, or what needs someone now. Buttons do not count.
-3. **Nothing moves by itself.** What does not fit is left out, and the page says how much: "3 more". On a screen that one can touch it goes with the finger instead, see Scrolling. `list`, `timeline` and `days` do both.
+3. **Nothing moves by itself, and what fits does not move at all.** When a list misses by a row or two, make the rows closer. What still does not fit is left out, and the page says how much: "3 more". On a screen that one can touch it turns instead, see Long lists. `list`, `timeline` and `days` do both.
 4. A page stands on any screen. Set the layout for `[data-shape=wide]`, `low` (7.5 inch) and `tall`, and look at all three.
 
 ## Text
@@ -46,17 +46,22 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 
 - Use `button`, or `does` in a `list`. They draw nothing, or only text, where `screen.touch` is false. The page must make sense without them.
 - At least 12 mm high for a row and 14 for a button, 3 mm between buttons, 20 for what is pressed with wet hands. The kit does the first two.
-- A pressed button turns black at once and stays so until it is done. The word says what happens: "Play", not "OK". No swiping as the only way, but scrolling is fine.
+- A pressed button turns black at once and stays so until it is done. The word says what happens: "Play", not "OK". No swiping as the only way.
 
-## Scrolling, typing and holding
+## Long lists, typing and holding
 
 The server gives all three to every page. There is nothing to load.
 
-- **Scrolling:** put `overflow-y: auto` on an ordinary element with a height, or `overflow-x: auto` for one that goes sideways. One finger moves it, one to one, and it stops where the finger stops. That finger presses, clicks and holds nothing, and the page hears only the usual `scroll`.
+- **Long lists:** put `overflow-y: auto` on an ordinary element with a height, or `overflow-x: auto` for one that goes sideways. **There is never a scrollbar.** `scroll-snap-type` says which of two ways it goes:
+  - **It turns.** This is the usual one, a page says nothing for it. One finger up or down shows the next whole rows, once for each time it goes over the glass. Nothing is cut in half, and the last page ends with the last row. Dots say where one is, `3/12` when there are more than nine, and a tap on them turns too.
+    - A row is an `li`, a `button`, a `p`, anything with text of its own, or what has `break-inside: avoid`. A heading, or what has `break-after: avoid`, stays with what is under it.
+    - The dots stand in the margin at the right when there are 10.5 mm free, else in the list itself, below its rows. Leave as much free under one that goes sideways. A frame around the list goes on the element around it.
+    - Put all rows in it, else the number of dots is wrong.
+  - **It is free**, with `scroll-snap-type: none`: it goes with the finger, one to one, and stops where that stops. For what has no rows, like a strip of hours. Give it a height at which the last row is cut in half, for nothing else says that there is more. The glass shows two or three pictures a second of it, so nothing that sticks, and nothing that must be read on the way.
+  - That finger presses, clicks and holds nothing, and the page hears only the usual `scroll`.
   - A page that draws itself anew gives it a name: `data-scroll="week"`. Then it stays where it was. Another name begins at the start. The blocks of the kit do this.
-  - A thin mark at the edge shows that there is more, and where one is. `scrollbar-width: none` takes it away. Better still when the last row is cut in half.
   - What needs the finger itself, like a slider of your own, has `touch-action: none`, or `pan-y` when it goes sideways in a list that goes up and down.
-  - The glass shows two or three pictures a second of it, so no `scroll-snap`, nothing that sticks, and nothing that must be read on the way. What people need most is there without scrolling.
+  - What people need most is on the first page.
 - **Typing:** put an ordinary `<input>` in the page. A tap on it brings the keyboard, a tap elsewhere takes it away. The page moves up when the field would be under it. Give the field a `name`: then `page` keeps it, with what was typed, when it draws again. It must not be in a shadow root.
   - `type` is `text`, `search`, `password`, `email`, `url`, `tel` or `number`. The last two show only digits, and so does `inputmode="numeric"` or `"decimal"`. The keys do not say what the number is for, so the page does. `inputmode="none"` shows no keyboard.
   - `enterkeyhint` is the word on the black key: any short one, like `Add` or `Connect`. `next` goes to the next field.

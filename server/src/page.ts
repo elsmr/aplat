@@ -30,6 +30,8 @@ const MOST_FOR_DRAWING = 1000
 /** What is still empty then stays empty, unless it waits for an app. */
 const MOST_FOR_FIRST = 10_000
 const LOOK_AGAIN = 250
+/** From a turn to its picture. */
+const MOST_FOR_TURN = 200
 const LOOK_AGAIN_LATE = 5000
 const MOST_REMEMBERED = 10
 /** Dots for more would not fit. */
@@ -39,12 +41,6 @@ const KEYS = { left: 'Left', right: 'Right' }
 const NO_SELECTING = 'html { user-select: none }'
 /** Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
 const TYPED_IN = 'input { caret-animation: manual } input:focus { outline: 4px solid }'
-/** Shows that there is more, and where one is. The one of the browser fades in and out, or takes much room. In pixels, for a screen with so many to a millimetre. */
-const markOf = (mm: number) => {
-  const [mark, gap, least] = [mm * 0.9, mm * 0.45, mm * 8].map(Math.round)
-  return `::-webkit-scrollbar { width: ${mark + 2 * gap}px; height: ${mark + 2 * gap}px; background: none } ::-webkit-scrollbar-corner { background: none }
-    ::-webkit-scrollbar-thumb { background: currentColor content-box; border: ${gap}px solid transparent; border-radius: ${mark}px; min-width: ${least}px; min-height: ${least}px }`
-}
 /** Else the places of digits depend on those beside them, as in 11, and a screen that draws them would get new places again and again. */
 const COUNTS = '[data-live] { font-kerning: none; font-variant-numeric: tabular-nums }'
 const LIKE_A_FINGER = `
@@ -185,6 +181,8 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
   /** What a finger does while the page has not said yet whether it scrolls there. */
   let waiting: readonly (Act | Press)[] | null = null
   let isScrolling = false
+  /** Until then a list that turned goes to the glass in one piece, also when the finger is gone. */
+  let turnsUntil = 0
   let drags = 0
 
   const forgetFinger = () => {
@@ -262,7 +260,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     const gets = await getsOf()
     if (isClosed) return
     if (!gets && !judge) isHeld = false
-    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined, gets?.aplat ? [factsOf(name, panel)] : [])
+    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined, [...(panel.touch === 'none' ? [] : [`--finger-mm=${panel.dpi / 25.4}`]), ...(gets?.aplat ? [factsOf(name, panel)] : [])])
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
     if (gets) offer(gets, window.webContents)
@@ -285,6 +283,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
         ? { x, y: dirty.y, width: Math.min(panel.width, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(panel.height, dirty.y + dirty.height) - dirty.y }
         : { x, y: 0, width: panel.width, height: panel.height }
       if (area.width <= 0 || area.height <= 0) return
+      const before = isWhole ? picture : null
       isWhole = true
       picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
       if (isHeld) return
@@ -294,7 +293,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
         return
       }
       error = null
-      show(picture)
+      if (!before?.equals(picture)) show(picture)
     })
     page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
       if (level !== 'error') return
@@ -311,7 +310,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     page.on('dom-ready', () => {
       forgetFinger()
       page.insertCSS(NO_SELECTING).catch(() => {})
-      page.insertCSS(TYPED_IN + COUNTS + markOf(panel.dpi / 25.4), { cssOrigin: 'user' }).catch(() => {})
+      page.insertCSS(TYPED_IN + COUNTS, { cssOrigin: 'user' }).catch(() => {})
       runIn(page, LIKE_A_FINGER)
       if (state === 'loading') {
         clearTimeout(timer)
@@ -357,6 +356,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
       focus(page, top !== null)
       if (top === null) ear()?.enough(false)
     })
+    page.ipc.on('scroll:turned', () => { turnsUntil = performance.now() + MOST_FOR_TURN })
     page.ipc.on('scroll:is', (_, number: number, is: boolean) => {
       if (number !== drags || !waiting) return
       const [drag, ...later] = waiting
@@ -551,6 +551,6 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     },
     act,
     /** A finger moves something on it now. */
-    isScrolling: () => isScrolling,
+    isScrolling: () => isScrolling || performance.now() < turnsUntil,
   }
 }
