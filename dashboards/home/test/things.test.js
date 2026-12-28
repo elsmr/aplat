@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -16,8 +16,8 @@ const scene = (startedAt = null) => thing('scene', { startedAt: startedAt && loc
 const dinner = (day, title, more) => ({ day, moment: 'dinner', title, people: 2, recipe: null, picture: null, ...more })
 
 test('nothing connected gives nothing but a greeting', () => {
-  const { focus, part, isDark, rooms, lamps, ground, groups, lightNamed, moods, zones, speakers, events, sunTimes, ...rest } = homeOf({}, now)
-  assert.deepEqual([rooms, lamps, ground, moods, zones, speakers, events, sunTimes], [[], [], [], [], [], [], [], { rise: null, set: null }])
+  const { focus, part, isDark, rooms, lamps, ground, groups, lightNamed, moods, zones, speakers, events, sunTimes, places, ...rest } = homeOf({}, now)
+  assert.deepEqual([rooms, lamps, ground, moods, zones, speakers, events, sunTimes, places], [[], [], [], [], [], [], [], { rise: null, set: null }, null])
   assert.deepEqual(rest, { mood: null, outside: null, calendar: null, days: null, meals: null, groceries: null, energy: null, air: null, weather: null })
   assert.equal(focus.what, 'Good afternoon')
 })
@@ -29,6 +29,7 @@ test('something of another kind under a name with one place is left out', () => 
 
 test('every need is optional, and the page asks for no more than it uses', () => {
   assert.ok(Object.values(needs).every(({ optional }) => optional))
+  assert.ok(!Object.keys(needs).some((name) => /kitchen|living|bedroom/.test(name)), 'no room of one home')
   assert.ok(Object.keys(needs).every((name) => /^[a-z0-9][a-z0-9.-]{0,39}$/.test(name)))
   for (const name of Object.keys(MOODS)) assert.deepEqual(needs[`mood.${name.toLowerCase()}`], { kind: 'scene', can: ['start'], optional: true })
 })
@@ -263,4 +264,55 @@ test('energy changes at most once a minute, but not what is old or missing', () 
   assert.equal(calmEnergy(first, { ...energy, use: null }, now).energy.use, null)
   assert.equal(calmEnergy(first, { ...energy, oldSince: '2026-12-28T12:00:06Z' }, now + 1000).energy.oldSince, '2026-12-28T12:00:06Z')
   assert.equal(calmEnergy(first, null, now).energy, null)
+})
+
+const FLOOR = { cellar: -1, ground: 0, up: 1 }
+/** One of many, as the server names it. */
+const one = (need, id, made, area = null, floor = null) => ({ [`${need}/house/${id}`]: { ...made, area, floor: floor && { name: floor, level: FLOOR[floor] } } })
+const lamp = (id, label, ...where) => one('lights', `light.${id}`, light(0, { label }), ...where)
+const zone = (label, more) => thing('climate', { state: 'heat', target: 20, current: 19, modes: [], label, ...more })
+const HOUSE = {
+  ...lamp('a', 'Study', 'Study', 'up'), ...lamp('b', 'Living room sofa', 'Living room', 'ground'), ...lamp('c', 'Wine', 'Wine', 'cellar'), ...lamp('d', 'Garland'), ...lamp('e', 'Bath', 'Bath', 'ground'), ...lamp('f', 'Shed', 'Shed'),
+  ...one('heating', 'climate.a', zone('Radiator'), 'Study', 'up'), ...one('heating', 'climate.b', zone('Floor heating'), 'Bath', 'ground'), ...one('heating', 'climate.c', zone('Boiler')),
+}
+const names = (all) => all.map(({ name }) => name)
+
+test('rooms are the areas: ground floor, up, cellar, no floor, and what has no area last', () => {
+  const { rooms, ground, zones, places } = homeOf(HOUSE, now)
+  assert.deepEqual(names(rooms), ['Bath', 'Living room', 'Study', 'Wine', 'Shed', 'Other'])
+  assert.deepEqual([rooms[1].rows[0].label, ground.length, zones.map(({ label }) => label)], ['Sofa', 2, ['Bath', 'Study', 'Boiler']])
+  assert.deepEqual(names(places), names(rooms))
+})
+
+test('someone puts the rooms in order and leaves some out, also of Off and Leaving, and a new one comes last', () => {
+  const { rooms, lamps, zones, places } = homeOf(HOUSE, now, { places: { order: ['Study', 'Gone', 'Wine', 'Bath'], out: ['Bath', 'Other'] } })
+  assert.deepEqual(names(rooms), ['Study', 'Wine', 'Living room', 'Shed'])
+  assert.deepEqual([lamps.length, zones.map(({ label }) => label)], [4, ['Study', 'Boiler']])
+  assert.deepEqual(places.filter(({ isOut }) => isOut).map(({ name }) => name), ['Bath', 'Other'])
+})
+
+test('a home without areas is one room, and a page with its own names has nothing to put in order', () => {
+  assert.deepEqual(names(homeOf({ ...lamp('a', 'Desk'), ...lamp('b', 'Table'), ...one('heating', 'climate.a', zone('Heating')) }, now).rooms), ['Home'])
+  assert.equal(homeOf({ 'kitchen.counter': light(0, { area: 'Cucina' }) }, now).rooms[0].name, 'Kitchen')
+  assert.equal(homeOf({ 'kitchen.counter': light(0) }, now).places, null)
+})
+
+test('a speaker shows only what it can do, one that is gone is left out, and a fan on the ceiling is no ventilation', () => {
+  const player = (more) => thing('media', { state: 'playing', title: null, volume: 20, can: ['on', 'off', 'play', 'pause', 'volume'], ...more })
+  const { speakers, air } = homeOf({
+    ...one('music', 'media_player.box', player({ label: 'Box', does: ['play', 'pause'] })), ...one('music', 'media_player.tv', player({ label: 'Screen', isTv: true })), ...one('music', 'media_player.gone', player({ isThere: false })),
+    ...one('fans', 'fan.ceiling', thing('fan', { isOn: true, mode: null, modes: [] })), ...one('fans', 'fan.air', thing('fan', { isOn: true, mode: 'auto', modes: ['auto', 'low'] })),
+  }, now)
+  assert.deepEqual(speakers.map(({ label, isTv, can }) => [label, isTv, can.on, can.pause]), [['Box', false, false, true], ['Screen', true, true, true]])
+  assert.equal(air.name, 'fans/house/fan.air')
+})
+
+test('the first weather and list get their place, and only the calendars that someone chose', () => {
+  const all = { ...one('groceries', 'groceries', thing('list', { items: [] })), ...one('weather', 'weather.a', weather({ isThere: false })), ...one('weather', 'weather.b', weather()) }
+  assert.deepEqual(inPlaces(all).names, { weather: 'weather/house/weather.b', groceries: 'groceries/house/groceries' })
+  assert.deepEqual(Object.keys(inPlaces(all).things).toSorted(), ['groceries', 'weather', 'weather/house/weather.a'])
+  assert.deepEqual(inPlaces({ weather: weather(), ...all }).names, { groceries: 'groceries/house/groceries' })
+  const agenda = (id) => one('calendars', id, calendar([id, '2026-12-24']))
+  const events = (calendars) => homeOf({ ...agenda('calendar.a'), ...agenda('calendar.b'), ...agenda('Noor') }, now, { calendars }).events.map(({ title }) => title)
+  assert.deepEqual([events(['calendar.a']), events(['calendar.all']), events([]).length], [['calendar.a', 'Noor'], ['calendar.a', 'calendar.b', 'Noor'], 3])
 })

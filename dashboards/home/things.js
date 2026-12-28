@@ -28,6 +28,8 @@ const DROPS = 0.2
 const ON_SCREEN = ['playing', 'paused', 'buffering', 'on']
 const UNITS = { W: { W: 1, kW: 1000, MW: 1_000_000 } }
 
+/** Something that is one of many has its need and its connection in front: "lights/house/light.counter". Any other name is of the page itself. */
+const isFound = (name) => name.includes('/')
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
 const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
 export const clockOf = (at) => at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -110,8 +112,16 @@ export const withWishes = (things, wishes) => { const wished = lampWishes(things
   return [name, thing]
 })) }
 
+const first = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+/** What a source without a name for it gives back is our name, and then its id says most. */
+const ownLabel = (name, { label }) => first(label && label !== name ? label : name.split(/[/.]/).at(-1).replaceAll('_', ' '))
 /** "Kitchen counter" is "Counter" in the kitchen. A source without a name for it gives ours back. */
-const labelOf = (name, { label }) => {
+const labelOf = (name, thing) => {
+  const { label, area } = thing
+  if (isFound(name)) {
+    const own = ownLabel(name, thing)
+    return area && own.toLowerCase().startsWith(`${area.toLowerCase()} `) ? first(own.slice(area.length + 1)) : own
+  }
   const [room, ...what] = name.split('.')
   if (!label || label === name) return capital(what.join(' ') || room)
   const words = label.split(/\s+/)
@@ -127,7 +137,7 @@ const readings = {
 }
 
 const lightOf = ([name, thing]) => (
-  { name, room: name.split('.')[0], label: labelOf(name, thing), level: thing.level >= FULL ? 100 : thing.level, isDimmable: thing.isDimmable !== false, floor: thing.floor ?? null, members: thing.members ?? null, others: thing.others ?? 0, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince })
+  { name, room: thing.room, label: labelOf(name, thing), level: thing.level >= FULL ? 100 : thing.level, isDimmable: thing.isDimmable !== false, floor: thing.floor ?? null, members: thing.members ?? null, others: thing.others ?? 0, isThere: thing.isThere, canChange: canNow(thing, 'dim'), oldSince: thing.oldSince })
 /** `lamps` are all single lamps of a room, `rows` what to show of them, and `group` has all of them in one. */
 const roomOf = (groups, lightNamed) => ([id, named]) => {
   const lamps = groups.lamps.map(lightNamed).filter(({ room }) => room === id)
@@ -141,13 +151,37 @@ const roomOf = (groups, lightNamed) => ([id, named]) => {
   const warmth = heat?.current ?? heat?.target ?? null
   const on = lamps.filter((light) => light.isThere && light.level > 0).length
   return {
-    id, name: capital(id), lamps, rows, group, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
+    id, name: roomName(id, named), lamps, rows, group, devices, oldSince: oldest(...named.map(([, thing]) => thing.oldSince)),
     status: [lamps.length > 0 && (on ? `${plural(on, 'lamp')} on` : 'Lights off'), warmth !== null && `${warmth}°`].filter(Boolean).join(', '),
   }
 }
-/** The room is the first part of the name, so every name of a dashboard works. TVs have their own place. */
-const roomsOf = (things) => {
-  const named = Object.entries(things).filter(([name, { kind }]) => name.includes('.') && !name.endsWith('.tv') && ['light', ...Object.keys(readings)].includes(kind))
+/** For what has no area: all of a home that has none, or the rest of one that has. */
+const [WHOLE, REST] = ['Home', 'Other']
+/** What stands in a room even when nobody said in which. All else has a page of its own. */
+const FIXTURES = ['light', 'cover']
+/**
+ * Each thing with its `room`. The room is the first part of the name, so every name of a dashboard works. What is one of many stands in its area.
+ */
+const placed = (things) => {
+  const hasAreas = Object.entries(things).some(([name, { area }]) => isFound(name) && area)
+  const roomFor = (name, { kind, area }) => (!isFound(name) ? (name.includes('.') ? name.split('.')[0] : null) : area ?? (!FIXTURES.includes(kind) ? null : hasAreas ? REST : WHOLE))
+  return Object.fromEntries(Object.entries(things).map(([name, thing]) => [name, { ...thing, room: roomFor(name, thing) }]))
+}
+const roomName = (id, named) => (named.some(([name]) => isFound(name)) ? first(id) : capital(id))
+const isTv = (name, thing) => (isFound(name) ? thing.isTv === true : name.endsWith('.tv'))
+/** TVs have their own place. */
+const inRooms = (things) => Object.entries(things).filter(([name, thing]) => thing.room && !isTv(name, thing) && ['light', ...Object.keys(readings)].includes(thing.kind))
+/** The ground floor first, then up, then what is below. */
+const storeyOf = (named) => { const level = named.map(([, { floor }]) => floor?.level).find((one) => one != null); return level === undefined ? Infinity : level < 0 ? 1000 - level : level }
+/** Every room by its id, those that the page names itself first. `order` is what someone chose, and a room that is not in it comes after. */
+const roomsIn = (things, order = []) => {
+  const all = Object.entries(Object.groupBy(inRooms(things), ([, { room }]) => room)).map(([id, named]) => ({ id, name: roomName(id, named), isOwn: named.some(([name]) => !isFound(name)), storey: storeyOf(named) }))
+  const natural = [...all.filter(({ isOwn }) => isOwn), ...all.filter(({ isOwn }) => !isOwn).toSorted((a, b) => (a.id === REST) - (b.id === REST) || (a.storey === b.storey ? 0 : a.storey - b.storey) || a.name.localeCompare(b.name))]
+  const placeOf = ({ id }) => { const at = order.indexOf(id); return at < 0 ? order.length : at }
+  return natural.toSorted((a, b) => placeOf(a) - placeOf(b)).map(({ id, name }) => ({ id, name }))
+}
+const roomsOf = (things, order) => {
+  const named = inRooms(things)
   const lights = named.filter(([, { kind }]) => kind === 'light').map(lightOf)
   const byName = new Map(lights.map((light) => [light.name, light]))
   /** Without a group that does not work now, its lamps are shown themselves. */
@@ -155,7 +189,8 @@ const roomsOf = (things) => {
   /** Its lamps say how light a group is. Only when some are not on this page, the group itself does. */
   const levelIn = (name) => (groups.othersIn(name) ? byName.get(name).level : levelOfAll(groups.lampsIn(name).map((one) => byName.get(one))))
   const lightNamed = (name) => (!groups.isGroup(name) ? byName.get(name) : { ...byName.get(name), level: levelIn(name), isGroup: true, count: groups.lampsIn(name).length + groups.othersIn(name), others: groups.othersIn(name) })
-  const all = Object.entries(Object.groupBy(named, ([name]) => name.split('.')[0])).map(roomOf(groups, lightNamed)).filter(({ lamps, rows, devices }) => lamps.length + rows.length + devices.length)
+  const byRoom = Object.groupBy(named, ([, { room }]) => room)
+  const all = order.map(({ id }) => [id, byRoom[id]]).map(roomOf(groups, lightNamed)).filter(({ lamps, rows, devices }) => lamps.length + rows.length + devices.length)
   return { rooms: all, lightNamed, groups }
 }
 
@@ -231,24 +266,30 @@ const mealsOf = (thing, now) => (!thing ? null : {
 const groceriesOf = (thing) => (!thing ? null : { items: thing.items, left: thing.items.filter(({ done }) => !done).length, canChange: canNow(thing, 'tick'), oldSince: thing.oldSince })
 
 const roomOfThing = (name) => capital(name.split('.')[0])
-const zonesOf = (things) => Object.entries(things).filter(([, { kind }]) => kind === 'climate').map(([name, thing]) => ({
-  name, label: roomOfThing(name), current: thing.current, target: thing.state === 'off' ? null : thing.target, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [],
+/** By its room, or by its own name when that says more. */
+const zoneName = ([name, thing], all) => (!isFound(name) ? roomOfThing(name) : thing.room && all.filter(([, { room }]) => room === thing.room).length === 1 ? first(thing.room) : ownLabel(name, thing))
+const inOrder = (rooms, [, a], [, b]) => { const [x, y] = [a, b].map(({ room }) => rooms.findIndex(({ id }) => id === room)); return (x < 0 ? rooms.length : x) - (y < 0 ? rooms.length : y) }
+const zonesOf = (things, rooms) => Object.entries(things).filter(([, { kind }]) => kind === 'climate').toSorted((a, b) => (isFound(a[0]) && isFound(b[0]) ? inOrder(rooms, a, b) : 0)).map(([name, thing], _, all) => ({
+  name, room: thing.room, label: zoneName([name, thing], all), current: thing.current, target: thing.state === 'off' ? null : thing.target, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [],
   canSet: canNow(thing, 'set'), isThere: thing.isThere, oldSince: thing.oldSince,
 }))
 const airOf = (things) => {
-  const [found] = Object.entries(things).filter(([, { kind }]) => kind === 'fan')
+  /** A fan on a ceiling has none of our strengths, and is no ventilation. */
+  const [found] = Object.entries(things).filter(([name, { kind, modes }]) => kind === 'fan' && (!isFound(name) || modes?.length > 0))
   if (!found) return null
   const [name, thing] = found
   return { name, isOn: thing.isOn, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [], isThere: thing.isThere, oldSince: thing.oldSince }
 }
-const speakerName = (name, label) => (label && label !== name ? label : `${roomOfThing(name)}${name.endsWith('.tv') ? ' TV' : ''}`)
+const speakerName = (name, { label }) => (isFound(name) ? ownLabel(name, { label }) : label && label !== name ? label : `${roomOfThing(name)}${name.endsWith('.tv') ? ' TV' : ''}`)
+/** Of many, only what is there and what it says that it can do. */
+const canPlay = (name, thing, what) => canNow(thing, what) && (!isFound(name) || thing.does?.includes(what) !== false)
 /** Everything that plays, the televisions last. */
-const speakersOf = (things) => Object.entries(things).filter(([, { kind }]) => kind === 'media').map(([name, thing]) => {
+const speakersOf = (things) => Object.entries(things).filter(([name, { kind, isThere }]) => kind === 'media' && (isThere || !isFound(name))).map(([name, thing]) => {
   const isOn = thing.isThere && ON_SCREEN.includes(thing.state)
   const isPlaying = isOn && !['paused', 'on'].includes(thing.state)
   return {
-    name, label: speakerName(name, thing.label), isTv: name.endsWith('.tv'), isOn, isPlaying, text: !isOn ? 'Off' : isPlaying ? 'Playing' : capital(thing.state), title: thing.title, volume: thing.volume ?? null, isThere: thing.isThere, oldSince: thing.oldSince,
-    can: Object.fromEntries(['on', 'off', 'play', 'pause', 'next', 'volume', 'volume_up', 'volume_down'].map((what) => [what, canNow(thing, what)])),
+    name, label: speakerName(name, thing), isTv: isTv(name, thing), isOn, isPlaying, text: !isOn ? 'Off' : isPlaying ? 'Playing' : capital(thing.state), title: thing.title, volume: thing.volume ?? null, isThere: thing.isThere, oldSince: thing.oldSince,
+    can: Object.fromEntries(['on', 'off', 'play', 'pause', 'next', 'volume', 'volume_up', 'volume_down'].map((what) => [what, canPlay(name, thing, what)])),
   }
 }).toSorted((a, b) => a.isTv - b.isTv)
 
@@ -311,11 +352,24 @@ const focusOf = ({ part, coming: [next], calendar, meals }, now) => {
 
 /** These have one place on the page, so something else under their name is left out. */
 const FIXED = { weather: 'weather', meals: 'meals', groceries: 'list' }
-/** Everything that the page draws of the home, at this moment. */
-export const homeOf = (given, now, { eatAt = DINNER, isCooking = false } = {}) => {
-  const things = Object.fromEntries(Object.entries(given).filter(([name, { kind }]) => (FIXED[name] ?? kind) === kind))
+/** Of many, the first that is there gets that place. `names` says what it is called at home. */
+export const inPlaces = (things) => {
+  const firstOf = (kind) => { const all = Object.keys(things).filter((name) => isFound(name) && things[name].kind === kind); return all.find((name) => things[name].isThere) ?? all[0] }
+  const names = Object.fromEntries(Object.entries(FIXED).filter(([name]) => !things[name]).map(([name, kind]) => [name, firstOf(kind)]).filter(([, found]) => found))
+  return { names, things: { ...Object.fromEntries(Object.entries(things).filter(([name]) => !Object.values(names).includes(name))), ...Object.fromEntries(Object.entries(names).map(([name, found]) => [name, things[found]])) } }
+}
+/** Without the calendars of Home Assistant that someone did not choose. None that is here means all of them. */
+const isChosen = (chosen, all) => (name) => {
+  const idOf = (one) => (isFound(one) ? one.split('/').slice(2).join('/') : '')
+  return !idOf(name).startsWith('calendar.') || !all.some((one) => chosen.includes(idOf(one))) || chosen.includes(idOf(name))
+}
+/** Everything that the page draws of the home, at this moment. `places` is what someone chose for the rooms of this screen: their `order`, and which are `out`. */
+export const homeOf = (given, now, { eatAt = DINNER, isCooking = false, places: { order = [], out = [] } = {}, calendars: wanted = [] } = {}) => {
+  const right = placed(Object.fromEntries(Object.entries(given).filter(([name, { kind }]) => (FIXED[name] ?? kind) === kind).filter(([name]) => isChosen(wanted, Object.keys(given))(name))))
+  const places = roomsIn(right, order)
+  const things = Object.fromEntries(Object.entries(right).filter(([, { room }]) => !out.includes(room)))
   const all = Object.values(things)
-  const { rooms, lightNamed, groups } = roomsOf(things)
+  const { rooms, lightNamed, groups } = roomsOf(things, places.filter(({ id }) => !out.includes(id)))
   const lamps = groups.lamps.map(lightNamed).filter(({ canChange }) => canChange)
   const ground = groundOf(lamps)
   const moods = moodsOf(things, ground)
@@ -332,7 +386,9 @@ export const homeOf = (given, now, { eatAt = DINNER, isCooking = false } = {}) =
     outside: outsideOf(things, now, dark),
     calendar, days: calendar ? daysOf(events, now) : null,
     meals, groceries: groceriesOf(things.groceries),
-    zones: zonesOf(things), air: airOf(things), speakers: speakersOf(things), events, sunTimes: { rise, set }, weather: things.weather ?? null,
+    /** Every room, for someone who puts them in order. Null for a page that has its own names for them. */
+    places: Object.keys(right).some(isFound) ? places.map((one) => ({ ...one, isOut: out.includes(one.id) })) : null,
+    zones: zonesOf(things, places), air: airOf(things), speakers: speakersOf(things), events, sunTimes: { rise, set }, weather: things.weather ?? null,
     energy: energyOf(things), focus: focusOf({ part, coming, calendar, meals }, now),
   }
 }

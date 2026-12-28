@@ -10,6 +10,9 @@ const USUAL = ['heat*', 'air*', 'light:living', 'light:kitchen', 'music', 'timer
 /** So many tiles that can be added stand next to each other. */
 const FREE = 3
 
+/** In letters. A longer name is smaller, and next to a wide stepper it leaves no place for more. */
+const [LONG_NAME, LONG_ZONE] = [10, 8]
+
 /** A wide tile has a `*` at the end, so that a list of words is all there is to keep. */
 const isWide = (tile) => tile.endsWith('*')
 const idOf = (tile) => tile.replace(/\*$/, '')
@@ -47,7 +50,7 @@ export const quick = (app) => {
     const [level, name] = [lamps().levelOf(target), lamps().nameOf(target)]
     return { sign, name, text: level ? percent(level) : 'Off', isOn: level > 0, act: on('turnOver', target, `${name} did not change`), page: `Light:${target}` }
   }
-  const zone = (one, isMain) => ({ sign: isMain ? 'heater' : 'thermometer', name: isMain ? 'Heating' : one.label, text: [one.target === null ? 'Off' : degreesOf(one.target), one.current !== null && `now ${one.current}°`].filter(Boolean).join(', '), wide: `${one.label}${one.current === null ? '' : ` ${one.current}°`}`, more: heatStepper(one), act: opens(`Heat:${one.name}`), page: `Heat:${one.name}` })
+  const zone = (one, isMain) => ({ sign: isMain ? 'heater' : 'thermometer', name: isMain ? 'Heating' : one.label, text: [one.target === null ? 'Off' : degreesOf(one.target), one.current !== null && `now ${one.current}°`].filter(Boolean).join(', '), wide: `${one.label}${one.current === null || one.label.length > LONG_ZONE ? '' : ` ${one.current}°`}`, more: heatStepper(one), act: opens(`Heat:${one.name}`), page: `Heat:${one.name}` })
   /** Every tile that this home can have, by its id. */
   const known = () => {
     const { rooms, zones, air, ground, lamps: all, energy } = app.home
@@ -57,7 +60,7 @@ export const quick = (app) => {
     return Object.fromEntries([
       ...zones.map((one) => [one === main ? 'heat' : `heat:${one.name}`, zone(one, one === main)]),
       air && ['air', { sign: 'fan', name: 'Ventilation', text: airText, aside: airBars(air), act: airSteps(air), page: 'Air' }],
-      ...rooms.filter(({ lamps: own }) => own.some(({ canChange }) => canChange)).map(({ id }) => [`light:${id}`, light(id, id === 'living' ? 'lamp' : 'lightbulb')]),
+      ...rooms.filter(({ lamps: own }) => own.some(({ canChange }) => canChange)).map(({ id }) => [`light:${id}`, light(id, /^living/i.test(id) ? 'lamp' : 'lightbulb')]),
       ground.length > 0 && rooms.length > 1 && [`light:${GROUND}`, { ...light(GROUND, 'house'), act: opens(`Light:${GROUND}`) }],
       speaker && ['music', { sign: 'music', name: 'Music', text: (speaker.isPlaying && speaker.title) || speaker.text, isOn: speaker.isPlaying, page: 'Music',
         act: speaker.isPlaying && speaker.can.pause ? actOn(speaker.name, 'pause', true, 'The music did not stop') : !speaker.isPlaying && speaker.can.play ? actOn(speaker.name, 'play', true, 'The music did not start') : opens('Music') }],
@@ -69,7 +72,13 @@ export const quick = (app) => {
     ].filter(Boolean))
   }
   /** Without what this home does not have now. That stays kept, for when it is back. */
-  const chosen = () => app.my.tiles ?? USUAL
+  /** A home that says its rooms itself has the first two that are lit in the place of ours. */
+  const usual = () => {
+    const [first, second] = app.home.places ? app.home.rooms.filter(({ lamps: own }) => own.length > 0).toSorted((a, b) => /^living/i.test(b.id) - /^living/i.test(a.id)) : []
+    const own = { 'light:living': first, 'light:kitchen': second }
+    return USUAL.map((one) => (own[one] ? `light:${own[one].id}` : one))
+  }
+  const chosen = () => app.my.tiles ?? usual()
   const shown = () => { const all = known(); return chosen().filter((one) => idOf(one) in all).reduce((some, one) => (fits([...some, one]) ? [...some, one] : some), []) }
   const keep = (tiles, picked = app.my.picked) => {
     const all = withAway(chosen(), shown(), tiles)
@@ -79,11 +88,11 @@ export const quick = (app) => {
   const inside = ({ sign, name, text }) => html`${icon(sign, 64)}<b>${name}</b><span>${text}</span>`
   const tile = (saved, i) => {
     const one = known()[idOf(saved)]
-    const wide = isWide(saved) && 'wide'
+    const wide = isWide(saved) ? 'wide' : one.name.length > LONG_NAME && 'long'
     if (app.my.isEditing) return html`<button class="tile ${wide} ${app.my.picked === i && 'picked'}" ${on('pick', i)}>${inside(one)}</button>`
     const held = one.page && holds(one.page)
-    if (wide && one.more) return html`<div class="tile wide" ${held}><button ${one.act}>${inside({ ...one, text: one.wide ?? one.text })}</button>${one.more}</div>`
-    return html`<button class="tile ${wide} ${one.isOn && 'on'}" ${one.act} ${held}>${inside(one)}${wide && one.aside}</button>`
+    if (isWide(saved) && one.more) return html`<div class="tile wide" ${held}><button ${one.act}>${inside({ ...one, text: one.wide ?? one.text })}</button>${one.more}</div>`
+    return html`<button class="tile ${wide} ${one.isOn && 'on'}" ${one.act} ${held}>${inside(one)}${isWide(saved) && one.aside}</button>`
   }
   const editing = (tiles) => {
     const { picked } = app.my

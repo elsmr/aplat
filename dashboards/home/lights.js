@@ -1,14 +1,16 @@
 /** The lamps: Controls, the rooms, one room, group or lamp at a time, and the scenes. */
 import { levelOfAll, levelsFor } from './things.js'
 import { airSteps } from './climate.js'
-import { holds, html, icon, old, on, opens, percent, pill, pillar, plural, pressed, toggle } from './parts.js'
+import { holds, html, icon, old, on, opens, percent, pill, pillar, plural, pressed, round, toggle } from './parts.js'
 
 /** The ground floor counts as one large room. */
 export const GROUND = '@ground'
+/** In letters. A longer one takes two smaller lines. */
+const LONG_NAME = 12
 /** A lamp that cannot be dimmed has only these two. */
 const LEVELS = [['Off', 0], ['Soft', 30], ['Normal', 60], ['Full', 100]]
 const SIGNS = [[/living|sofa/, 'sofa'], [/kitchen/, 'cooking-pot'], [/dining/, 'utensils'], [/hall|entrance|stairs/, 'door-open'], [/bed|guest|kid/, 'bed'], [/bath|shower/, 'bath'], [/office|study|desk/, 'briefcase']]
-const signOf = (room) => SIGNS.find(([words]) => words.test(room))?.[1] ?? 'house'
+const signOf = (room) => SIGNS.find(([words]) => words.test(room.toLowerCase()))?.[1] ?? null
 
 /** What a `target` is: a room, the ground floor, a group or one lamp, each by its name. Pure. */
 export const lightsOf = (home) => {
@@ -55,33 +57,51 @@ export const lights = (app) => {
     : html`<li><p class="name">${icon(sign)}<span><b>${label}</b><small>${text}</small></span></p></li>`)
   const roomRow = ({ id, name, lamps, status }) => row({ target: id, name, about: status, isOn: all().levelOf(id) > 0, canChange: id !== GROUND && lamps.some(({ canChange }) => canChange) })
 
-  const tile = ({ id, name, lamps, status }) => {
+  /** A home without areas is one room, and then its lamps say more. */
+  const isOneRoom = () => app.home.places?.length === 1
+  const lampTiles = () => app.home.rooms[0].rows.map((light) => ({ id: light.name, name: light.label, lamps: [light], status: stateOf(light), sign: signOf(light.label) ?? 'lightbulb' }))
+  const tile = ({ id, name, lamps, status, sign = signOf(id) ?? 'house' }) => {
     const level = all().levelOf(id)
     const canChange = lamps.some(({ canChange: can }) => can)
-    return html`<button class="room ${level > 0 && 'on'}" ${canChange ? turnsOver(id, name) : opens(`Light:${id}`)} ${canChange && html`aria-pressed="${String(level > 0)}"`} ${holds(`Light:${id}`)}>${icon(signOf(id), 76)}<span><b>${name}</b><small>${!canChange ? status : level ? percent(level) : 'Off'}</small></span></button>`
+    return html`<button class="room ${level > 0 && 'on'} ${name.length > LONG_NAME && 'long'}" ${canChange ? turnsOver(id, name) : opens(`Light:${id}`)} ${canChange && html`aria-pressed="${String(level > 0)}"`} ${holds(`Light:${id}`)}>${icon(sign, 76)}<span><b>${name}</b><small>${!canChange ? status : level ? percent(level) : 'Off'}</small></span></button>`
   }
+  const { order = [], out = [] } = app.kept?.('rooms', (one) => [one.order, one.out].every((ids) => ids.every((id) => typeof id === 'string'))) ?? {}
+  const keep = (places) => { app.keep('rooms', places); app.set({ places }) }
+  /** One that is not there now, like those of an app that is away, keeps what someone chose for it. */
+  const inOrder = (ids) => [...ids, ...app.my.places.order.filter((id) => !ids.includes(id))]
+  const moved = (ids, id, by) => { const [at, others] = [ids.indexOf(id) + by, ids.filter((one) => one !== id)]; return [...others.slice(0, at), id, ...others.slice(at)] }
+  const placeRow = ({ id, name, isOut }, i, all) => html`<li><p class="name"><span><b>${name}</b>${isOut && html`<small>Left out</small>`}</span></p>${i > 0 && round('chevron-up', `${name} earlier`, on('moveRoom', `-1 ${id}`))}${i < all.length - 1 ? round('chevron-down', `${name} later`, on('moveRoom', `1 ${id}`)) : html`<i class="round none"></i>`}${toggle(!isOut, name, on('leaveOut', id))}</li>`
   const large = (sign, name, about, act, held = null) => html`<button class="large" ${act} ${held && holds(held)}><i>${icon(sign, 60)}</i><span><b>${name}</b><small>${about}</small></span></button>`
 
   return {
+    state: { places: { order, out } },
+    does: {
+      moveRoom: (arg) => { const [by, ...id] = arg.split(' '); keep({ ...app.my.places, order: inOrder(moved(app.home.places.map((one) => one.id), id.join(' '), Number(by))) }) },
+      leaveOut: (id) => { const { order, out } = app.my.places; keep({ order, out: out.includes(id) ? out.filter((one) => one !== id) : [...out, id] }) },
+    },
     apps: () => (app.home.rooms.length > 0 ? [['Controls', 'lightbulb']] : []),
-    finds: (text) => app.home.rooms.filter(({ name }) => name.toLowerCase().includes(text)).map(({ id, name, status }) => ({ sign: signOf(id), title: name, about: status, act: opens(`Light:${id}`) })),
+    finds: (text) => app.home.rooms.filter(({ name }) => name.toLowerCase().includes(text)).map(({ id, name, status }) => ({ sign: signOf(id) ?? 'house', title: name, about: status, act: opens(`Light:${id}`) })),
     pages: {
       Controls: {
         hasDock: true, isThere: () => app.home.rooms.length > 0,
         draw: () => {
           const { rooms, zones } = app.home
           const { zone, speaker, air } = app.says('climate')
-          return html`<div class="sum">${large('lightbulb', 'Lights', lampsOn() ? `${lampsOn()} on` : 'All off', opens('Rooms'))}
+          return html`<div class="sum">${large('lightbulb', 'Lights', lampsOn() ? `${lampsOn()} on` : 'All off', opens(isOneRoom() ? `Light:${rooms[0].id}` : 'Rooms'))}
             ${zone && large('thermometer', 'Heating', zone.current === null ? '' : `${zone.current}°`, zones.length > 1 ? opens('Climate') : opens(`Heat:${zone.name}`))}
             ${air && large('fan', 'Ventilation', air, airSteps(app.home.air), 'Air')}
             ${speaker && large('music', 'Music', speaker.text, opens('Music'))}</div>
-          <h2>Rooms</h2>${since()}
-          <div class="tiles" data-scroll="rooms">${rooms.map(tile)}</div>`
+          <h2>${isOneRoom() ? 'Lamps' : 'Rooms'}</h2>${since()}
+          <div class="tiles" data-scroll="rooms">${(isOneRoom() ? lampTiles() : rooms).map(tile)}</div>`
         },
+      },
+      Arrange: {
+        title: () => 'Change rooms', isThere: () => app.home.places?.length > 1,
+        draw: () => html`<ul class="rows" data-scroll="places">${app.home.places.map(placeRow)}</ul>`,
       },
       Rooms: {
         isThere: () => app.home.rooms.length > 0,
-        aside: since,
+        aside: () => html`${since()}${app.home.places?.length > 1 && html`<button class="note" ${opens('Arrange')}>${icon('pencil')}<span>Change</span></button>`}`,
         draw: () => {
           const rows = [app.home.ground.length > 0 && app.home.rooms.length > 1 && { id: GROUND, name: all().nameOf(GROUND), lamps: app.home.ground, status: lampsOn(app.home.ground) ? `${plural(lampsOn(app.home.ground), 'lamp')} on` : 'Lights off' }, ...app.home.rooms].filter(Boolean)
           return html`<ul class="rows" data-scroll="rooms">${rows.map(roomRow)}</ul>`
