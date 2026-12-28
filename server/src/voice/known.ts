@@ -1,4 +1,4 @@
-/** How much a letter of a known word is worth, as the logarithm of a chance. With 0.9, "room" became a known "rum". */
+/** How much a letter of a known word is worth, as the logarithm of a chance. With 1, "room" became a known "rum". */
 const WORTH = 0.6
 
 const bare = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()

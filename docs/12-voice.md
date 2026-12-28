@@ -53,6 +53,16 @@ The keyboard has a key with a microphone when the screen has one and the model i
 
 - **The model** is Parakeet Ultra, 402 MB, CC BY 4.0. It knows 25 languages, Dutch, French and English among them, and runs on the processor, in WebAssembly, so nothing has to be installed. `node src/voice/files.ts <your screens.json>` in `server/` fetches it, once. Without it there is no key.
 - **The words that a field knows** (its `<datalist>`) help: a known word wins from one that sounds like it.
+- **Why this model.** 31 short lines in Dutch, French and English, spoken by the voices of a Mac, on 4 threads of an M2 Pro, 28 December 2026. No person has spoken to it yet.
+
+  | Model | Download | Words right: clean, soft, very noisy | Time |
+  |---|---|---|---|
+  | Parakeet Ultra | 402 MB | 82, 75, 48 % | 0.6 s |
+  | the same, with known words | | 87, 83, 52 % | 0.6 s |
+  | Parakeet Redux, with known words | 208 MB | 76, 67, 53 % | 0.5 s |
+  | Cohere Transcribe 2 nano | 550 MB | 86, 75, 55 % | 0.6 s |
+  | Whisper small | 250 MB | 78, 64 %, not tried | 2.8 s |
+
 - **One way in:** `openSpeech(folder).hear(sound, words)` in `server/src/voice/speech.ts` turns sound into text and knows nothing of screens.
 - **The sound is nowhere but in memory.** It is not in a file and not in the log, and neither is the text.
 
