@@ -256,7 +256,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (!screen) throw new Error(`There is no screen "${id}".`)
     if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
     if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
-    if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[40, 2, 14], [40, 4, 2]]: 1 to 10 times pushes of 1 to 40 microseconds, 1 to 4 of them, and the rest after those, at least 2 milliseconds. All of it at most 80.')
+    if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[20, 2, 14], [20, 4, 2]]: 1 to 10 times pushes of 1 to 20 microseconds, 1 to 4 of them, and the rest after those, at least 2 milliseconds. All of it at most 80.')
     if (set !== undefined) screen.sounds.choose(set)
     screen.sounds.play(name && [name as Answer], ticks && [ticks])
     return { plays: ticks ? ['ticks'] : name ? [name] : ANSWERS }
