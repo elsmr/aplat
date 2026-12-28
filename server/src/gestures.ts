@@ -1,39 +1,43 @@
-import type { Pushes } from './protocol.ts'
+import type { Ticks } from './protocol.ts'
 
 /** What a hand did, as far as one can hear it. `hold` is a tap of two fingers too, and `turn` a list that shows its next rows. */
 export const ANSWERS = ['up', 'down', 'left', 'right', 'home', 'hold', 'turn'] as const
 export type Answer = typeof ANSWERS[number]
-type Sounds = Readonly<Record<Answer, Pushes>>
+type Sounds = Readonly<Record<Answer, Ticks>>
 
-/** The same limits as in `protocol/src/sound.rs`: no louder than the softest click, no tone, and soon over. */
-const [LONGEST_PUSH, LEAST_REST, MOST_PUSHES, LONGEST] = [100, 2, 12, 80]
-export const isGentle = (pushes: unknown): pushes is Pushes => Array.isArray(pushes) && pushes.length > 0 && pushes.length <= MOST_PUSHES
-  && pushes.every((one) => Array.isArray(one) && one.length === 2 && Number.isInteger(one[0]) && one[0] >= 1 && one[0] <= LONGEST_PUSH && one[1] >= LEAST_REST && one[1] <= 32)
-  && pushes.reduce((sum, [push, rest]) => sum + push / 1000 + rest, 0) <= LONGEST
+/** The same limits as in `protocol/src/sound.rs`: no tick louder than the third click, no tone, and soon over. In microseconds and milliseconds. */
+const [LONGEST_PUSH, MOST_PUSHES, PERIOD, LEAST_REST, MOST_REST, MOST_TICKS, LONGEST] = [40, 4, 0.37, 2, 32, 10, 80]
+const isUpTo = (value: unknown, most: number) => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= most
+export const isSoft = (ticks: unknown): ticks is Ticks => Array.isArray(ticks) && ticks.length > 0 && ticks.length <= MOST_TICKS
+  && ticks.every((one) => Array.isArray(one) && one.length === 3 && isUpTo(one[0], LONGEST_PUSH) && isUpTo(one[1], MOST_PUSHES) && one[2] >= LEAST_REST && one[2] <= MOST_REST)
+  && ticks.reduce((sum, [, count, rest]) => sum + count * PERIOD + rest, 0) <= LONGEST
 
-/** Pushes of one strength, with these rests between them. After the last one nothing follows. */
-const ticks = (push: number, ...rests: readonly number[]): Pushes => [...rests.map((rest) => [push, rest] as const), [push, LEAST_REST]]
+/** The third click, that he chose for a tap, and softer ones of the same kind. */
+const [FULL, SOFT, FAINT] = [[40, 4], [40, 2], [25, 2]] as const
+type Strength = readonly [push: number, count: number]
+/** Ticks with these rests between them. */
+const ticks = (each: Strength, ...rests: readonly number[]): Ticks => [...rests, LEAST_REST].map((rest) => [...each, rest] as const)
 /** Rests that get shorter sound like going up, and longer ones like going down. Nobody heard any of these yet. */
 export const SETS: readonly Sounds[] = [
-  /** Single ticks that one can count. */
+  /** Ticks that one can count. */
   {
-    up: ticks(70, 22, 14, 9), down: ticks(70, 9, 14, 22),
-    left: ticks(70, 26, 14), right: ticks(70, 14, 26),
-    home: [...ticks(70, 16, 10, 6).slice(0, -1), [70, 28], [100, LEAST_REST]],
-    hold: ticks(80, 18), turn: ticks(40),
+    up: ticks(SOFT, 20, 13, 8), down: ticks(SOFT, 8, 13, 20),
+    left: ticks(SOFT, 26, 13), right: ticks(SOFT, 13, 26),
+    home: [...ticks(SOFT, 15, 10).slice(0, -1), [...SOFT, 26], [...FULL, LEAST_REST]],
+    hold: ticks(FULL, 18), turn: ticks(FAINT),
   },
   /** So close together that they run into each other, like a finger over cloth. */
   {
-    up: ticks(45, 9, 8, 7, 6, 5, 4, 3.5, 3), down: ticks(45, 3, 3.5, 4, 5, 6, 7, 8, 9),
-    left: ticks(45, 8, 6, 4.5, 3.5), right: ticks(45, 3.5, 4.5, 6, 8),
-    home: [...ticks(45, 8, 6.5, 5, 4, 3.5, 3).slice(0, -1), [45, 30], [90, LEAST_REST]],
-    hold: ticks(60, 6, 6), turn: ticks(30, 4),
+    up: ticks(FAINT, 9, 8, 7, 6, 5, 4, 3, 2.5), down: ticks(FAINT, 2.5, 3, 4, 5, 6, 7, 8, 9),
+    left: ticks(FAINT, 8, 6, 4.5, 3), right: ticks(FAINT, 3, 4.5, 6, 8),
+    home: [...ticks(FAINT, 8, 6, 4.5, 3).slice(0, -1), [...FAINT, 28], [...FULL, LEAST_REST]],
+    hold: ticks(SOFT, 7, 7), turn: ticks(FAINT, 4),
   },
-  /** The first one again as soft as it goes, with the direction in the strength too. */
+  /** Fewer, and the direction is in the strength: what rises gets stronger. */
   {
-    up: [[30, 18], [40, 12], [55, LEAST_REST]], down: [[55, 12], [40, 18], [30, LEAST_REST]],
-    left: [[35, 20], [50, LEAST_REST]], right: [[50, 20], [35, LEAST_REST]],
-    home: [[30, 14], [40, 9], [50, 26], [70, LEAST_REST]],
-    hold: ticks(45, 14), turn: ticks(25),
+    up: [[...FAINT, 16], [...SOFT, 11], [...FULL, LEAST_REST]], down: [[...FULL, 11], [...SOFT, 16], [...FAINT, LEAST_REST]],
+    left: [[...FAINT, 20], [...SOFT, LEAST_REST]], right: [[...SOFT, 20], [...FAINT, LEAST_REST]],
+    home: [[...FAINT, 13], [...SOFT, 9], [...SOFT, 26], [...FULL, LEAST_REST]],
+    hold: ticks(SOFT, 14), turn: [[25, 1, LEAST_REST]],
   },
 ]

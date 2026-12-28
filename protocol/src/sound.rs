@@ -58,71 +58,93 @@ pub fn click(number: u8) -> Option<&'static [Note]> {
     CLICKS.get(index).map(core::slice::from_ref)
 }
 
-/// Most pushes in one message.
-pub const MOST_PUSHES: usize = 12;
-/// That of the softest click: a longer push is louder, and takes more current.
-const LONGEST_PUSH_US: u16 = 100;
-/// With less between them pushes become a tone, and that whistles.
+/// Most ticks in one message, so that all their pushes fit in the part of the ESP32 that plays them.
+const MOST_TICKS: usize = 10;
+/// A tick is at most the third click: no push is longer, and there are not more.
+const TICK: Note = CLICKS[2];
+pub const MOST_PUSHES: usize = MOST_TICKS * TICK.count as usize;
+/// With less between them ticks become a tone, and that whistles.
 const LEAST_REST_US: u16 = 2000;
-/// What the part of the ESP32 that plays them can count to.
-const MOST_REST_US: u16 = 32767;
+/// What that part can count to, with what is left of the last push.
+const MOST_REST_US: u16 = 32_000;
 const LONGEST_US: u32 = 80_000;
 
+/// Some pushes like those of the third click, and the rest after them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Push {
-    pub on_us: u16,
-    pub rest_us: u16,
+struct Tick {
+    on_us: u8,
+    count: u8,
+    rest_us: u16,
 }
 
-/// Single soft pushes that the server made up, for what a gesture did. Whatever comes over the
-/// network, the coil has current for at most a twentieth of the time and all is over soon.
+impl Tick {
+    fn is_soft(&self) -> bool {
+        (1..=TICK.on_us).contains(&self.on_us.into())
+            && (1..=TICK.count).contains(&self.count.into())
+            && (LEAST_REST_US..=MOST_REST_US).contains(&self.rest_us)
+    }
+
+    fn lasts_us(&self) -> u32 {
+        u32::from(self.count) * u32::from(TICK.period_us) + u32::from(self.rest_us)
+    }
+
+    /// Returns for each push how long it is, and how long the coil rests after it.
+    fn pushes(self) -> impl Iterator<Item = [u16; 2]> {
+        let rest = TICK.period_us - u16::from(self.on_us);
+        (1..=self.count).map(move |push| {
+            let more = if push == self.count { self.rest_us } else { 0 };
+            [self.on_us.into(), rest + more]
+        })
+    }
+}
+
+/// Soft ticks that the server made up, for what a gesture did. Whatever comes over the network, the
+/// coil has current for less than a twentieth of the time, and all is over soon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pushes {
-    all: [Push; MOST_PUSHES],
+pub struct Ticks {
+    all: [Tick; MOST_TICKS],
     count: usize,
 }
 
-impl Pushes {
-    /// * `bytes` - for each push its length in microseconds, then the rest after it in two bytes
+impl Ticks {
+    /// * `bytes` - for each tick how long its pushes are in microseconds, how many, and the rest
+    ///   after it in two bytes
     ///
     /// Returns nothing if that is too much for the buzzer or too long for a person.
     pub(crate) fn parse(bytes: &[u8]) -> Option<Self> {
-        let (each, []) = bytes.as_chunks::<3>() else {
+        let (each, []) = bytes.as_chunks::<4>() else {
             return None;
         };
-        let mut all = [Push::default(); MOST_PUSHES];
-        all.get_mut(..each.len())?
-            .iter_mut()
-            .zip(each)
-            .for_each(|(push, &[on, low, high])| {
-                *push = Push {
-                    on_us: on.into(),
+        let mut all = [Tick::default(); MOST_TICKS];
+        all.get_mut(..each.len())?.iter_mut().zip(each).for_each(
+            |(tick, &[on_us, count, low, high])| {
+                *tick = Tick {
+                    on_us,
+                    count,
                     rest_us: u16::from_le_bytes([low, high]),
                 };
-            });
-        let pushes = Self {
+            },
+        );
+        let ticks = Self {
             all,
             count: each.len(),
         };
-        let is_gentle = |push: &Push| {
-            (1..=LONGEST_PUSH_US).contains(&push.on_us)
-                && (LEAST_REST_US..=MOST_REST_US).contains(&push.rest_us)
-        };
-        let is_right = pushes.count > 0
-            && pushes.as_slice().iter().all(is_gentle)
-            && pushes.lasts_us() <= LONGEST_US;
-        is_right.then_some(pushes)
+        let is_right = ticks.count > 0
+            && ticks.all[..ticks.count].iter().all(Tick::is_soft)
+            && ticks.lasts_us() <= LONGEST_US;
+        is_right.then_some(ticks)
     }
 
-    pub fn as_slice(&self) -> &[Push] {
-        &self.all[..self.count]
+    /// Returns for each push how long it is, and how long the coil rests after it, in microseconds.
+    pub fn pushes(&self) -> impl Iterator<Item = [u16; 2]> {
+        self.all[..self.count]
+            .iter()
+            .copied()
+            .flat_map(Tick::pushes)
     }
 
     pub fn lasts_us(&self) -> u32 {
-        self.as_slice()
-            .iter()
-            .map(|push| u32::from(push.on_us) + u32::from(push.rest_us))
-            .sum()
+        self.all[..self.count].iter().map(Tick::lasts_us).sum()
     }
 }
 
@@ -185,53 +207,68 @@ mod tests {
         assert_eq!(click(0), None);
     }
 
+    fn parse(ticks: &[(u8, u8, u16)]) -> Option<Ticks> {
+        let bytes: Vec<u8> = ticks
+            .iter()
+            .flat_map(|&(on, count, rest)| [on, count, rest as u8, (rest >> 8) as u8])
+            .collect();
+        Ticks::parse(&bytes)
+    }
+
+    #[test]
+    fn a_tick_is_the_third_click_and_nothing_louder() {
+        let click = click(3).unwrap();
+        assert_eq!(click, [Note::pushes(4, 40, 370)]);
+        let one = parse(&[(40, 4, 2000)]).unwrap();
+        assert_eq!(
+            one.pushes().collect::<Vec<_>>(),
+            [[40, 330], [40, 330], [40, 330], [40, 2330]]
+        );
+        assert_eq!(one.lasts_us(), click[0].lasts_us() + 2000);
+    }
+
     #[test]
     fn what_comes_over_the_network_is_soft_and_short_or_nothing() {
-        let bytes = |pushes: &[(u8, u16)]| -> Vec<u8> {
-            pushes
-                .iter()
-                .flat_map(|&(on, rest)| [on, rest.to_le_bytes()[0], rest.to_le_bytes()[1]])
-                .collect()
-        };
-        let parse = |pushes: &[(u8, u16)]| Pushes::parse(&bytes(pushes));
-        let two = parse(&[(100, 2000), (1, 32767)]).unwrap();
-        assert_eq!((two.as_slice().len(), two.lasts_us()), (2, 34868));
-        assert!(parse(&[(100, 6000); 12]).is_some());
-        let wrong: [&[(u8, u16)]; 7] = [
+        let two = parse(&[(40, 1, 2000), (1, 4, 32_000)]).unwrap();
+        assert_eq!((two.pushes().count(), two.lasts_us()), (5, 35_850));
+        assert!(parse(&[(40, 4, 6520); 10]).is_some());
+        let wrong: [&[(u8, u8, u16)]; 10] = [
             &[],
-            &[(0, 5000)],
-            &[(101, 5000)],
-            &[(100, 1999)],
-            &[(100, 32768)],
-            &[(100, 20_000); 4],
-            &[(100, 2000); 13],
+            &[(0, 4, 5000)],
+            &[(41, 4, 5000)],
+            &[(40, 0, 5000)],
+            &[(40, 5, 5000)],
+            &[(40, 4, 1999)],
+            &[(40, 4, 32_001)],
+            &[(40, 4, 6521); 10],
+            &[(40, 4, 20_000); 4],
+            &[(40, 1, 2000); 11],
         ];
-        assert!(wrong.iter().all(|pushes| parse(pushes).is_none()));
-        assert_eq!(Pushes::parse(&[100, 0]), None);
+        assert!(wrong.iter().all(|ticks| parse(ticks).is_none()));
+        assert_eq!(Ticks::parse(&[40, 4, 0]), None);
     }
 
     #[test]
     fn whatever_is_played_the_coil_rests_nineteen_of_twenty_parts() {
         let mut state = 7_u32;
-        let mut noise = || {
+        let mut noise = |below: u16| {
             state = state.wrapping_mul(0x0019_660D).wrapping_add(0x3C6E_F35F);
-            (state >> 24) as u8
+            (state >> 16) as u16 % below
         };
         let mut played = 0;
-        for round in 0..200_000 {
-            let bytes: Vec<u8> = (0..round % 13 * 3)
-                .map(|i| if i % 3 == 0 { noise() / 2 } else { noise() / 8 })
+        for round in 0..100_000 {
+            let ticks: Vec<_> = (0..round % 12)
+                .map(|_| (noise(43) as u8, noise(6) as u8, 1500 + noise(9000)))
                 .collect();
-            let Some(pushes) = Pushes::parse(&bytes) else {
-                continue;
-            };
+            let Some(ticks) = parse(&ticks) else { continue };
             played += 1;
-            let on: u32 = pushes
-                .as_slice()
-                .iter()
-                .map(|push| u32::from(push.on_us))
-                .sum();
-            assert!(on * 20 <= pushes.lasts_us() && pushes.lasts_us() <= 80_000);
+            let pushes: Vec<_> = ticks.pushes().collect();
+            let [on, rest]: [u32; 2] =
+                [0, 1].map(|i| pushes.iter().map(|push| u32::from(push[i])).sum());
+            assert_eq!(on + rest, ticks.lasts_us());
+            assert!(on * 20 <= ticks.lasts_us() && ticks.lasts_us() <= 80_000);
+            assert!(pushes.len() <= MOST_PUSHES && MOST_PUSHES < 48);
+            assert!(pushes.iter().all(|push| push[1] <= 32_767));
         }
         assert!(played > 1000, "{played}");
     }

@@ -4,7 +4,7 @@ use core::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 
 use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use embassy_time::{Instant, Timer};
-use protocol::{FromServer, Note, Pushes, click};
+use protocol::{FromServer, Note, Ticks, click};
 
 use crate::buzzer::Buzzer;
 
@@ -15,7 +15,7 @@ const SAME_HAND_MS: u32 = 200;
 #[derive(Clone, Copy)]
 enum Playing {
     Notes(&'static [Note]),
-    Pushes(Pushes),
+    Ticks(Ticks),
 }
 
 pub struct Speaker {
@@ -46,17 +46,17 @@ impl Speaker {
         match message {
             FromServer::Click(number) => self.click.store(number, Relaxed),
             FromServer::Sound(sound) => self.next.signal(Playing::Notes(sound.notes())),
-            FromServer::Pushes(pushes) => self.answer(pushes),
+            FromServer::Ticks(ticks) => self.answer(ticks),
             _ => {}
         }
     }
 
     /// Plays what a gesture did, unless something else plays or this finger has clicked already.
-    fn answer(&self, pushes: Pushes) {
+    fn answer(&self, ticks: Ticks) {
         let since_click = now_ms().wrapping_sub(self.clicked_at.load(Relaxed));
         if self.has_cable.load(Relaxed) && !self.is_busy() && since_click >= SAME_HAND_MS {
             self.is_answered.store(true, Relaxed);
-            self.next.signal(Playing::Pushes(pushes));
+            self.next.signal(Playing::Ticks(ticks));
         }
     }
 
@@ -99,9 +99,9 @@ impl Speaker {
                         Timer::after_micros(note.lasts_us().into()).await;
                     }
                 }
-                Playing::Pushes(pushes) => {
-                    let _playing = buzzer.push(&pushes);
-                    Timer::after_micros(pushes.lasts_us().into()).await;
+                Playing::Ticks(ticks) => {
+                    let _playing = buzzer.tick(&ticks);
+                    Timer::after_micros(ticks.lasts_us().into()).await;
                 }
             }
             self.is_playing.store(false, Relaxed);

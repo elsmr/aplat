@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { openDesk } from '../src/messages/desk.ts'
 import type { Draft } from '../src/messages/messages.ts'
-import { ANSWERS, SETS, isGentle } from '../src/gestures.ts'
-import { pushesMessage } from '../src/protocol.ts'
+import { ANSWERS, SETS, isSoft } from '../src/gestures.ts'
+import { ticksMessage } from '../src/protocol.ts'
 import { isNight, nextRing, openAlarm, openSpeaker } from '../src/speaker.ts'
 
 const at = (hour: number, minute = 0, second = 0) => new Date(2026, 11, 27, hour, minute, second)
@@ -37,13 +37,13 @@ test('a gesture is heard by the same rules as a tap: with a click, and never at 
   assert.equal(on.sent.length, 3)
 })
 
-test('every sound of every set is as soft as the softest click, no tone, and over in 80 ms', () => {
+test('every tick of every set is at most the third click, with a rest after it, and all is over in 80 ms', () => {
   for (const set of SETS) {
     assert.deepEqual(Object.keys(set).toSorted(), [...ANSWERS].toSorted())
-    for (const [name, pushes] of Object.entries(set)) assert.ok(isGentle(pushes), name)
-    assert.equal(new Set(Object.values(set).map((pushes) => JSON.stringify(pushes))).size, ANSWERS.length, 'all different')
+    for (const [name, ticks] of Object.entries(set)) assert.ok(isSoft(ticks), name)
+    assert.equal(new Set(Object.values(set).map((ticks) => JSON.stringify(ticks))).size, ANSWERS.length, 'all different')
   }
-  for (const wrong of [[], [[101, 5]], [[0, 5]], [[50, 1.9]], [[50, 33]], [[50, 30], [50, 30], [50, 30]], Array(13).fill([50, 2]), [[50.5, 5]], [[50]], 'up']) assert.ok(!isGentle(wrong), JSON.stringify(wrong))
+  for (const wrong of [[], [[41, 4, 5]], [[40, 5, 5]], [[0, 4, 5]], [[40, 0, 5]], [[40, 4, 1.9]], [[40, 4, 33]], Array(3).fill([40, 4, 30]), Array(11).fill([40, 1, 2]), [[30.5, 4, 5]], [[40, 4]], 'up']) assert.ok(!isSoft(wrong), JSON.stringify(wrong))
 })
 
 test('somebody who wants to compare hears a set one after the other, and it stays', (t) => {
@@ -53,11 +53,11 @@ test('somebody who wants to compare hears a set one after the other, and it stay
   speaker.choose(2)
   speaker.play()
   for (let i = 0; i < 20; i++) t.mock.timers.tick(600)
-  assert.deepEqual(heard(), ANSWERS.map((what) => [...pushesMessage(SETS[1][what])]))
+  assert.deepEqual(heard(), ANSWERS.map((what) => [...ticksMessage(SETS[1][what])]))
   speaker.play(['home'])
-  speaker.play(undefined, [[[70, 14], [70, 2]]])
+  speaker.play(undefined, [[[40, 2, 14], [40, 4, 2]]])
   speaker.answer('hold', at(12))
-  assert.deepEqual(heard(), [[...pushesMessage(SETS[1].home)], [28, 70, 0xb0, 0x36, 70, 0xd0, 7], [...pushesMessage(SETS[1].hold)]])
+  assert.deepEqual(heard(), [[...ticksMessage(SETS[1].home)], [28, 40, 2, 0xb0, 0x36, 40, 4, 0xd0, 7], [...ticksMessage(SETS[1].hold)]])
 })
 
 test('a sound comes at most every ten seconds, and at night only for what is urgent', () => {

@@ -485,7 +485,7 @@ async fn receive(
                 pass_on(message, *keeper.lock().await, connection).await?;
                 None
             }
-            message @ (FromServer::Click(_) | FromServer::Sound(_) | FromServer::Pushes(_)) => {
+            message @ (FromServer::Click(_) | FromServer::Sound(_) | FromServer::Ticks(_)) => {
                 SPEAKER.hear(message);
                 None
             }

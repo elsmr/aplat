@@ -5,7 +5,7 @@ use esp_hal::{
     rmt::{LoopMode, PulseCode, Rmt, RmtConfig, TxChannel, TxConfig, TxLoop},
     time::Rate,
 };
-use protocol::{MOST_PUSHES, Note, Push, Pushes};
+use protocol::{MOST_PUSHES, Note, Ticks};
 use static_cell::StaticCell;
 
 /// The magnetic buzzer MLT-8530 behind a transistor. It makes no tone of its own, and takes up to
@@ -40,16 +40,16 @@ impl Buzzer {
         })?
     }
 
-    /// Starts all pushes at once, so that the pauses between them are exact. They end by themselves.
-    pub fn push(&mut self, pushes: &Pushes) -> Option<TxLoop<'_>> {
-        let pushes = pushes.as_slice();
-        let codes: [PulseCode; MOST_PUSHES] = core::array::from_fn(|i| {
-            let Push { on_us, rest_us } = pushes.get(i).copied().unwrap_or_default();
+    /// Starts all ticks at once, so that the rests between them are exact. They end by themselves.
+    pub fn tick(&mut self, ticks: &Ticks) -> Option<TxLoop<'_>> {
+        let mut pushes = ticks.pushes();
+        let codes: [PulseCode; MOST_PUSHES] = core::array::from_fn(|_| {
+            let [on_us, rest_us] = pushes.next().unwrap_or_default();
             PulseCode::new_clamped(Level::High, on_us, Level::Low, rest_us)
         });
         self.0
-            .transmit_loop(&codes[..pushes.len()], LoopMode::Finite(1))
-            .inspect_err(|error| log::warn!("{pushes:?} cannot be played: {error}"))
+            .transmit_loop(&codes[..ticks.pushes().count()], LoopMode::Finite(1))
+            .inspect_err(|error| log::warn!("{ticks:?} cannot be played: {error}"))
             .ok()
     }
 }

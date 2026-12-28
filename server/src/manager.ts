@@ -17,7 +17,7 @@ import type { Picked } from './dashboards/dashboard.ts'
 import { CHOSEN } from './share/package.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { ANSWERS, SETS, isGentle } from './gestures.ts'
+import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Answer } from './gestures.ts'
 import type { OpenScreen } from './server.ts'
 import type { openRehearsals } from './rehearse/rehearsals.ts'
@@ -250,16 +250,16 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return screen.state()
   }
 
-  /** Lets hear what gestures sound like. A `set` stays until the server starts again. `pushes` are for trying others. */
-  const playSounds = (id: string, { set, name, pushes }: Record<string, any>) => {
+  /** Lets hear what gestures sound like. A `set` stays until the server starts again. `ticks` are for trying others. */
+  const playSounds = (id: string, { set, name, ticks }: Record<string, any>) => {
     const screen = screens.find((one) => one.id === id)
     if (!screen) throw new Error(`There is no screen "${id}".`)
     if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
     if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
-    if (pushes !== undefined && !isGentle(pushes)) throw new Error('"pushes" must be a list like [[70, 14], [70, 2]]: 1 to 12 times a push of 1 to 100 microseconds and the rest after it, 2 to 32 milliseconds, 80 in all.')
+    if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[40, 2, 14], [40, 4, 2]]: 1 to 10 times pushes of 1 to 40 microseconds, 1 to 4 of them, and the rest after those, 2 to 32 milliseconds. All of it at most 80.')
     if (set !== undefined) screen.sounds.choose(set)
-    screen.sounds.play(name && [name as Answer], pushes && [pushes])
-    return { plays: pushes ? ['pushes'] : name ? [name] : ANSWERS }
+    screen.sounds.play(name && [name as Answer], ticks && [ticks])
+    return { plays: ticks ? ['ticks'] : name ? [name] : ANSWERS }
   }
 
   /** Loads a dashboard again where it is shown, when there is something new. */

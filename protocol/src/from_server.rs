@@ -1,7 +1,7 @@
 use it8951::Area;
 
 use crate::{
-    HEIGHT, Listen, Nonce, Proof, Pushes, SEALED_BYTES, Sound, VERSION, WIDTH,
+    HEIGHT, Listen, Nonce, Proof, SEALED_BYTES, Sound, Ticks, VERSION, WIDTH,
     alone::{Moment, Name, PLACES, Zone},
 };
 
@@ -63,8 +63,8 @@ pub enum FromServer<'a> {
     /// What every sure tap sounds like from now on, 0 for nothing. See `click`.
     Click(u8),
     Sound(Sound),
-    /// What a gesture did, as pushes of the buzzer. One that is too loud or too long is skipped.
-    Pushes(Pushes),
+    /// What a gesture did, as ticks of the buzzer. What is too loud or too long is skipped.
+    Ticks(Ticks),
     Listen(Listen),
     /// This listening is over.
     Enough(u32),
@@ -181,8 +181,8 @@ impl<'a> FromServer<'a> {
                 proof: proof.try_into().map_err(|_| Invalid::Message)?,
             })),
             [27, l0, l1, l2, l3] => Ok(Self::Enough(u32::from_le_bytes([*l0, *l1, *l2, *l3]))),
-            [28, pushes @ ..] => Pushes::parse(pushes)
-                .map(Self::Pushes)
+            [28, ticks @ ..] => Ticks::parse(ticks)
+                .map(Self::Ticks)
                 .ok_or(Invalid::Unknown(28)),
             [] | [1 | 3 | 11 | 14 | 17..=19 | 22..=24 | 26 | 27, ..] => Err(Invalid::Message),
             [kind, ..] => Err(Invalid::Unknown(*kind)),
@@ -492,11 +492,11 @@ mod tests {
         );
         assert_eq!(FromServer::parse(&[23]), Err(Invalid::Message));
         assert!(matches!(
-            FromServer::parse(&[28, 60, 0, 40]),
-            Ok(FromServer::Pushes(_))
+            FromServer::parse(&[28, 40, 4, 0, 40]),
+            Ok(FromServer::Ticks(_))
         ));
         assert_eq!(
-            FromServer::parse(&[28, 200, 0, 40]),
+            FromServer::parse(&[28, 100, 4, 0, 40]),
             Err(Invalid::Unknown(28)),
             "too loud, and the connection stays"
         );
