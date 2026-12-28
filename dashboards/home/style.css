@@ -16,7 +16,7 @@ body { background: #fff; overflow: hidden }
 }
 #screen { font: var(--text); position: absolute; left: 0; top: 0; width: 1872px; height: 1404px; background: #fff; color: #000; overflow: hidden; user-select: none; letter-spacing: -.012em; font-variant-numeric: tabular-nums }
 /* `font` sets this back, and digits of one width keep a time in its place. */
-#screen * { font-variant-numeric: tabular-nums }
+#screen * { font-variant-numeric: tabular-nums !important }
 #screen text { font: var(--small) }
 svg { display: block; flex: none } b { font-weight: var(--bold) } small { font: var(--small); display: block; line-height: 1.25 }
 h1 { font: var(--huge); line-height: 1.08; letter-spacing: -.04em } h2 { font: var(--lead); line-height: 1.2; letter-spacing: -.02em }
