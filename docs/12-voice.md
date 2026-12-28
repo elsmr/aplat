@@ -92,7 +92,7 @@ To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` �
 
 ## Trying the microphone
 
-Not done yet. First whether it hears well enough, with the program `mic`: it uses neither the display nor the Wi-Fi, so the page stays on the glass and stands still meanwhile. It comes as an update over Wi-Fi and never passes its trial (docs/08), so the version before is back after the green button, after a crash, and after five minutes in any case. To hear it the screen has to be on USB; without that the program is of no use.
+It works: the slow clock gives sound, measured on 28 December 2026. How far away it understands someone is still to be seen, with the program `mic`: it uses neither the display nor the Wi-Fi, so the page stays on the glass and stands still meanwhile. It comes as an update over Wi-Fi and never passes its trial (docs/08), so the version before is back after the green button, after a crash, and after five minutes in any case. To hear it the screen has to be on USB; without that the program is of no use.
 
 In bash, in `firmware/`, with `SETTINGS` and `hall` as in docs/08:
 
@@ -107,7 +107,7 @@ After `READY`, press the left button and speak for ten seconds, from 0.5, 1 and 
 | What to look at | Then |
 |---|---|
 | Which clock has more between voice and room | `SPEED` in `firmware/src/bin/screen.rs` |
-| The first pieces are much louder than the rest | the microphone starts with a thump, and they have to be left out |
+| The first pieces are much louder than the rest | the microphone thumps when it gets power: -20, -50, -50, -70 and -76 dB in the first five tenths of a second. The firmware leaves out only the first. Leaving out 0.3 s made more words wrong when someone speaks at once: 44 of 126, against 23 |
 | `Err(NoSound)`, or everything at the same level | wrong pin, side or clock |
 | 1 m is not understood | speaking to a screen on the wall makes no sense, stop here |
 

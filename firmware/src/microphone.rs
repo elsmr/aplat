@@ -1,6 +1,6 @@
 //! The microphone. It has power only while someone listens, and the light is on for exactly as long.
 
-use core::{cell::RefCell, hint::black_box};
+use core::{cell::RefCell, hint::black_box, mem::take};
 
 use embassy_sync::{
     blocking_mutex::{Mutex, raw::CriticalSectionRawMutex},
@@ -239,7 +239,8 @@ impl Listener {
         self.has_news.signal(());
     }
 
-    /// Records whenever the server may hear something.
+    /// Records whenever the server may hear something, without the first tenth of a second: there the
+    /// microphone thumps when it gets power, louder than a voice. What is left of that later is quiet.
     ///
     /// * `give` - tells that a piece of so many bytes is in `sealed`, and returns whether there was
     ///   room for that
@@ -261,12 +262,15 @@ impl Listener {
                 }
                 continue;
             };
+            let mut is_thump = true;
             let end = microphone
                 .record(speed, |samples| {
                     if self.listening() != Some(listening) {
                         return false;
                     }
-                    self.seal(listening, samples, room, &give);
+                    if !take(&mut is_thump) {
+                        self.seal(listening, samples, room, &give);
+                    }
                     true
                 })
                 .await;
