@@ -62,8 +62,6 @@ export const degreesOf = (value) => `${value.toFixed(1)}°`
 export const option = (name, about, isOn, act, { isBox = false } = {}) => html`<button class="option ${isBox && 'box'}" ${act} ${pressed(isOn)}><i>${isBox && icon('check', 44)}</i><span><b>${name}</b>${about && html`<small>${about}</small>`}</span></button>`
 /** Choices without a frame: the chosen one is bold and has a line under it. `actOf` gives the act for each, `wordsOf` its words when they differ. */
 export const tabs = (names, chosen, actOf, wordsOf = (name) => name) => html`<div class="tabs">${names.map((name) => html`<button ${actOf(name)} ${pressed(name === chosen)}>${wordsOf(name)}</button>`)}</div>`
-/** Turns a list by parts. `at` counts from 0. */
-export const pager = (at, count, actOf) => count > 1 && html`<div class="pager">${at > 0 && round('chevron-left', 'Before', actOf(at - 1))}<span>${at + 1} of ${count}</span>${at < count - 1 && round('chevron-right', 'Next', actOf(at + 1))}</div>`
 /** One colour all over, like a photo that is black by mistake, or nothing at all because it did not load. */
 const isBare = (canvas) => { const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height); return data.every((one, i) => one === data[i % 4]) }
 /** Kept, because waiting for it again would leave every photo white for a moment at each change of the page. */
