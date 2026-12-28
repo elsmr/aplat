@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { listenMessage, read, unsealed, voiceKey } from '../src/protocol.ts'
 import type { Sealed } from '../src/protocol.ts'
 import { openEar } from '../src/voice/ear.ts'
+import { loudness, openLevelling, voiceAndRoom } from '../src/voice/level.ts'
 import { openKnown } from '../src/voice/known.ts'
 import type { Speech } from '../src/voice/speech.ts'
 import { RATE, openStream, sureUntil } from '../src/voice/stream.ts'
@@ -181,4 +182,15 @@ test('it stops when it is not wanted, when the screen goes, and when the model f
   broken.ear.hear(heard(seal(half, 1, 0)))
   broken.ear.enough(true)
   assert.equal(await third, 'Try again')
+})
+
+test('silence comes to lie at zero, over the borders of pieces, and a voice stays as it is', () => {
+  const wave = Int16Array.from({ length: RATE }, (_, i) => 400 + 1000 * Math.sin(i * 0.2))
+  const levelled = openLevelling()
+  const [first, second] = [levelled(wave.subarray(0, 8001)), levelled(wave.subarray(8001))]
+  assert.deepEqual([...first, ...second], [...openLevelling()(wave)])
+  assert.ok(Math.abs(second.reduce((sum, one) => sum + one, 0) / second.length) < 2)
+  assert.ok(Math.abs(loudness(second) - loudness(wave.map((one) => one - 400))) < 0.5)
+  assert.deepEqual([...levelled(new Int16Array(3).fill(-32768))].map((one) => one >= -32768), [true, true, true])
+  assert.deepEqual(voiceAndRoom([-60, -20, -61, -19, -60, -20, -60, -18, -62, -20, -60]), { voice: -19, room: -61 })
 })

@@ -30,6 +30,8 @@ use protocol::{
     alone::{Moment, from_chip, to_chip},
 };
 
+#[cfg(feature = "screen")]
+use crate::microphone::Microphone;
 use crate::{
     buzzer::Buzzer,
     charger::Meter,
@@ -94,6 +96,8 @@ pub struct Radio {
     pub thermometer: Thermometer,
     pub clock: Clock,
     pub buzzer: Buzzer,
+    #[cfg(feature = "screen")]
+    pub microphone: Microphone,
     pub bus: &'static Bus,
 }
 
@@ -114,8 +118,8 @@ pub struct Power {
     controller: Output<'static>,
     reset: Output<'static>,
     _sd_card_cs: Output<'static>,
-    /// The switches of the microphone and the SD card, both off.
-    _unused: [Output<'static>; 2],
+    /// The switch of the SD card, off.
+    _sd_card: Output<'static>,
 }
 
 impl Board {
@@ -172,13 +176,12 @@ impl Board {
                 controller: output(peripherals.GPIO21, Level::Low),
                 reset: output(peripherals.GPIO12, Level::High),
                 _sd_card_cs: output(peripherals.GPIO14, Level::High),
-                _unused: [
-                    output(peripherals.GPIO38, Level::Low),
-                    output(peripherals.GPIO39, Level::Low),
-                ],
+                _sd_card: output(peripherals.GPIO39, Level::Low),
             },
             celsius: thermometer.measure().map(Air::celsius),
         };
+        #[cfg(not(feature = "screen"))]
+        output(peripherals.GPIO38, Level::Low);
         let radio = Radio {
             wifi: peripherals.WIFI,
             timers: peripherals.TIMG0,
@@ -195,6 +198,15 @@ impl Board {
             thermometer,
             clock: Clock(i2c),
             buzzer: Buzzer::new(peripherals.RMT, peripherals.RMT_CH0, peripherals.GPIO45),
+            #[cfg(feature = "screen")]
+            microphone: Microphone::new(
+                peripherals.I2S0,
+                peripherals.DMA_CH0,
+                peripherals.GPIO42,
+                peripherals.GPIO41,
+                peripherals.GPIO38,
+                peripherals.GPIO16,
+            ),
             bus: i2c,
         };
         (board, controls, radio)
@@ -454,13 +466,16 @@ fn pause_between_crashes() {
     Delay::new().delay_millis(pause * 1000);
 }
 
-/// Takes the voltage off the panel; the panic handler calls this before it writes its message.
+/// Takes the voltage off the panel and the microphone, and its light off; the panic handler calls
+/// this before it writes its message.
 #[unsafe(no_mangle)]
 extern "Rust" fn custom_pre_backtrace() {
     let peripherals = unsafe { Peripherals::steal() };
     output(peripherals.GPIO12, Level::Low);
     output(peripherals.GPIO11, Level::Low);
     output(peripherals.GPIO21, Level::Low);
+    output(peripherals.GPIO38, Level::Low);
+    output(peripherals.GPIO16, Level::High);
     start_watchdog();
 }
 

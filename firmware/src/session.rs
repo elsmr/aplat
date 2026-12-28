@@ -28,12 +28,13 @@ use esp_hal::rng::Rng;
 use it8951::Area;
 use log::info;
 use protocol::{
-    Bytes, FromServer, Hand, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, Settings, ToServer, Touches,
-    Trouble,
+    Bytes, Ear, FromServer, Hand, Invalid, MAX_FROM_SERVER, MAX_TO_SERVER, MOST_PIECE, Settings,
+    ToServer, Touches, Trouble,
 };
 
 use crate::{
     alone::{Keeper, Time},
+    microphone::MICROPHONE,
     page::{Frame, Order, Ticket},
     speaker::SPEAKER,
     update::{self, Updates},
@@ -134,6 +135,8 @@ pub enum Event {
         connection: u32,
         area: Area,
     },
+    /// A piece of sound follows in `MICROPHONE`.
+    Sound,
 }
 
 /// Why there is no connection.
@@ -250,13 +253,15 @@ impl Session<'_> {
             pong: &pong,
         };
         let last = keeper.session(*session);
-        *session = with_timeout(
+        let (welcome, ear) = with_timeout(
             ANSWER_WITHIN,
             greet(settings, last, &mut reader, &mut writer, message),
         )
         .await
         .unwrap_or(Err(Lost::Silent))?;
+        *session = welcome;
         events.clear();
+        MICROPHONE.meet_server(ear);
         fingers.clear();
         updates.borrow_mut().stop();
         welcomed().await;
@@ -265,9 +270,14 @@ impl Session<'_> {
         let glass = keeper.meet();
         info!("on the glass: {glass:?}");
         let name = ToServer::Wifi(settings.wifi);
-        for message in [Some(ToServer::Glass(&glass)), time.tell(), Some(name)]
-            .into_iter()
-            .flatten()
+        for message in [
+            Some(ToServer::Glass(&glass)),
+            time.tell(),
+            Some(name),
+            Some(ToServer::HasMicrophone),
+        ]
+        .into_iter()
+        .flatten()
         {
             if let Err(lost) = send_message(&mut writer, message).await {
                 keeper.lose();
@@ -336,7 +346,7 @@ async fn greet(
     reader: &mut Reader<'_>,
     writer: &mut TcpWriter<'_>,
     buffer: &mut [u8],
-) -> Result<u32, Lost> {
+) -> Result<(u32, Ear), Lost> {
     let Settings { host, id, key, .. } = settings;
     let [before_host, after_host, end] = REQUEST;
     for part in [before_host, host, after_host, end] {
@@ -361,7 +371,7 @@ async fn greet(
     send_message(writer, hello).await?;
     match reader.next(buffer).await {
         Ok(FromServer::Welcome { session, proof }) if key.is_server(&server, &screen, &proof) => {
-            Ok(session)
+            Ok((session, Ear::new(key, &server, &screen)))
         }
         Ok(FromServer::Welcome { .. }) => Err(Lost::WrongKey),
         Err(Lost::Closed) => Err(Lost::Refused),
@@ -476,6 +486,10 @@ async fn receive(
             }
             message @ (FromServer::Click(_) | FromServer::Sound(_)) => {
                 SPEAKER.hear(message);
+                None
+            }
+            message @ (FromServer::Listen(_) | FromServer::Enough(_)) => {
+                MICROPHONE.hear(message);
                 None
             }
             message => {
@@ -595,7 +609,14 @@ async fn send(
             Either5::Third(Event::Read {
                 connection: asked,
                 area,
-            }) if asked == connection => send_copied(writer, area, copied).await?,
+            }) if asked == connection => {
+                let start = ToServer::Read(area).to_bytes().ok_or(Invalid::Message)?;
+                let size = usize::from(area.width / 8) * usize::from(area.height);
+                send_piped(writer, &start, size, copied).await?;
+            }
+            Either5::Third(Event::Sound) => {
+                send_piped(writer, &[], MOST_PIECE, MICROPHONE.sealed()).await?;
+            }
             Either5::Third(Event::Done(_) | Event::Read { .. }) => {}
             Either5::Fourth(()) => send_message(writer, state()).await?,
             Either5::Fifth(()) => {
@@ -653,15 +674,21 @@ async fn send_frame(
         .map(|_| ())
 }
 
-/// Passes pixels of the display chip on while it reads them.
-async fn send_copied(writer: &mut TcpWriter<'_>, area: Area, copied: &Copied) -> Result<(), Lost> {
-    let start = ToServer::Read(area).to_bytes().ok_or(Invalid::Message)?;
-    let size = start.len() + usize::from(area.width / 8) * usize::from(area.height);
-    let header = start_frame(writer, FrameType::Binary(false), &start, size).await?;
+/// Passes on what comes out of a pipe, like pixels of the display chip while it reads them.
+///
+/// * `size` - of what comes after `start`
+async fn send_piped<const N: usize>(
+    writer: &mut TcpWriter<'_>,
+    start: &[u8],
+    size: usize,
+    pipe: &Pipe<CriticalSectionRawMutex, N>,
+) -> Result<(), Lost> {
+    let size = start.len() + size;
+    let header = start_frame(writer, FrameType::Binary(false), start, size).await?;
     let (mut sent, mut room) = (start.len(), [0; 256]);
     while sent < size {
         let most = room.len().min(size - sent);
-        let count = with_timeout(ACKNOWLEDGE_WITHIN, copied.read(&mut room[..most]))
+        let count = with_timeout(ACKNOWLEDGE_WITHIN, pipe.read(&mut room[..most]))
             .await
             .map_err(|_| Lost::Silent)?;
         header.mask(&mut room[..count], sent);

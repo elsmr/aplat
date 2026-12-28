@@ -1,6 +1,6 @@
 # Talking to the screen
 
-Speaking instead of typing works in the server and on the pretend screen, see "Speaking instead of typing" and "What the two say" at the end. The firmware cannot do it yet. The rest is research from 27 December 2026: nothing of it ran on our device. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
+Speaking instead of typing works in the server and on the pretend screen, see "Speaking instead of typing" and "What the two say" at the end. The firmware for it is written and builds, and **has not run on the device**. The rest is research from 27 December 2026. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
 
 **In short: yes, it can.** Someone already talks to Home Assistant through the microphone of an E1003. For us the shortest way is: hold a button, the screen sends the sound to our server, our server gives it to Home Assistant, and the answer comes back as text on the glass. No wake word, so it listens only while a finger is on the button.
 
@@ -89,3 +89,28 @@ For the firmware. Numbers are little endian. `HMAC` is HMAC-SHA256 with the key 
 9. The LED is on for exactly as long as the microphone has power.
 
 To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` × 32 the key of the connection is `cf86e564fa8d2e2057ccd6c36a6e65543880666b2614b6812b6475da4aaab989`. The samples 1, -2, 3 as piece 7 of listening 5 are the message `1705000000070000008da6dbd773aaff77eddf3abc432d8349004a7fce9d1f`. Turn 7 of listening 5 is `1a0500000007000000f79baab5d7017df75f2ea40f989e33bb`.
+
+## Trying the microphone
+
+Not done yet. First whether it hears well enough, with the program `mic`: it uses neither the display nor the Wi-Fi, so the page stays on the glass and stands still meanwhile. It comes as an update over Wi-Fi and never passes its trial (docs/08), so the version before is back after the green button, after a crash, and after five minutes in any case. To hear it the screen has to be on USB; without that the program is of no use.
+
+In bash, in `firmware/`, with `SETTINGS` and `hall` as in docs/08:
+
+```sh
+node hear.ts $SETTINGS.speech                 # in a second terminal, first: opening the port can restart the screen
+SIGN=$SETTINGS.firmware ./run mic
+curl -X POST http://127.0.0.1:4180/api/screens/hall/update
+```
+
+After `READY`, press the left button and speak for ten seconds, from 0.5, 1 and 3 m. The light is on meanwhile. The right button does the same with the fast clock of the microphone. `hear.ts` says how loud the voice and the room were, what was understood, and plays it. It keeps nothing. Press green at the end.
+
+| What to look at | Then |
+|---|---|
+| Which clock has more between voice and room | `SPEED` in `firmware/src/bin/screen.rs` |
+| The first pieces are much louder than the rest | the microphone starts with a thump, and they have to be left out |
+| `Err(NoSound)`, or everything at the same level | wrong pin, side or clock |
+| 1 m is not understood | speaking to a screen on the wall makes no sense, stop here |
+
+It needs no more gain in the firmware: the model does not care how loud it is, and making samples of 16 bits larger adds nothing to them.
+
+Without a cable, only the whole firmware can show it: as a trial version of `screen`, with the server that listens. The log of the server then has a line like `Listened, voice -37 dB, room -54 dB` for each time, and the field has the text.

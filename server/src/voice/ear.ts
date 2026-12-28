@@ -1,5 +1,6 @@
 import { deafMessage, listenMessage, unsealed } from '../protocol.ts'
 import type { Sealed } from '../protocol.ts'
+import { inWords, loudness, openLevelling, voiceAndRoom } from './level.ts'
 import type { Speech } from './speech.ts'
 import { openStream } from './stream.ts'
 import type { News } from './stream.ts'
@@ -10,6 +11,9 @@ const JUST_NOW = 1000
 const MOST_FOR_SOUND = 8000
 /** The screen turns its microphone off by itself 2 seconds after the last time that we say to go on. */
 const GO_ON_EVERY = 700
+
+/** The last minute says how well the microphone hears. */
+const MOST_LEVELS = 600
 
 export type { News }
 type Listening = { number: number, add: (samples: Int16Array) => void, end: (why: 'done' | 'left' | 'silent' | 'broken') => void }
@@ -29,6 +33,8 @@ export const openEar = (speech: Speech, say: (text: string) => void) => {
   const record = (words: readonly string[], tell: (news: News) => void) => new Promise<{ why: Parameters<Listening['end']>[0], finish: () => Promise<void> }>((resolve) => {
     const { send, key } = link!
     const mine = ++number
+    const levelled = openLevelling()
+    let loud: readonly number[] = []
     const goOn = () => send(listenMessage(key, mine, turn++))
     const end: Listening['end'] = (why) => {
       if (now?.number !== mine) return
@@ -36,6 +42,7 @@ export const openEar = (speech: Speech, say: (text: string) => void) => {
       clearInterval(goingOn)
       clearTimeout(quiet)
       send(deafMessage(mine))
+      if (loud.length) say(`Listened, ${inWords(voiceAndRoom(loud))}`)
       if (why !== 'done') stream.stop()
       resolve({ why, finish: stream.end })
     }
@@ -45,7 +52,9 @@ export const openEar = (speech: Speech, say: (text: string) => void) => {
     const add = (samples: Int16Array) => {
       clearTimeout(quiet)
       quiet = setTimeout(end, MOST_FOR_SOUND, 'silent')
-      stream.add(samples)
+      const sound = levelled(samples)
+      loud = [...loud.slice(-MOST_LEVELS), loudness(sound)]
+      stream.add(sound)
     }
     now = { number: mine, add, end }
     goOn()

@@ -13,6 +13,7 @@ use e1003::{
     board::{self, Board, COMMAND_CLOCK, Clock, Controls, Result, Thermometer, bus, still_alive},
     buzzer::Buzzer,
     charger::{self, Meter},
+    microphone::{MICROPHONE, Microphone, Speed},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
     speaker::SPEAKER,
@@ -45,8 +46,8 @@ use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
 use protocol::{
-    Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, Power, Settings, Taps, ToServer, Trouble,
-    may_start, notice, pause_after,
+    Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, MOST_PIECE, Power, Settings, Taps, ToServer,
+    Trouble, may_start, notice, pause_after,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -77,6 +78,9 @@ const COPY_WITHIN: Duration = Duration::from_secs(2);
 const POWER_PAUSE: Duration = Duration::from_secs(3);
 const BATTERY_EVERY: Duration = Duration::from_secs(60);
 const TEMPERATURE_EVERY: Duration = Duration::from_secs(60);
+
+/// To be found with `bin/mic.rs`.
+const SPEED: Speed = Speed::Fast;
 
 /// Moving ink takes so much current that the voltage of the battery drops.
 static IS_CHANGING: AtomicBool = AtomicBool::new(true);
@@ -162,6 +166,7 @@ async fn main(spawner: Spawner) -> ! {
     spawner.spawn(watch_buttons([left, right, green], timers.wdt).expect("started once"));
     spawner.spawn(watch_air(radio.thermometer).expect("started once"));
     spawner.spawn(play(radio.buzzer).expect("started once"));
+    spawner.spawn(listen(radio.microphone).expect("started once"));
     if let Some(touch) = touch {
         spawner.spawn(watch_touch(touch).expect("started once"));
     }
@@ -243,6 +248,7 @@ async fn stay_connected(
         })
         .await;
         SPEAKER.lose_server();
+        MICROPHONE.lose_server();
         warn!("no connection: {lost:?}");
         if lost == Lost::Replaced {
             start_new_version();
@@ -368,6 +374,7 @@ async fn watch_touch(mut touch: Touch) {
         if taps.hear(hand, Instant::now().as_millis()) {
             SPEAKER.tap();
         }
+        MICROPHONE.touched();
         FINGERS.push(hand);
     };
     loop {
@@ -447,6 +454,13 @@ async fn watch_air(thermometer: Thermometer) {
 #[embassy_executor::task]
 async fn play(buzzer: Buzzer) {
     SPEAKER.play(buzzer).await
+}
+
+#[embassy_executor::task]
+async fn listen(microphone: Microphone) {
+    static ROOM: ConstStaticCell<[u8; MOST_PIECE]> = ConstStaticCell::new([0; MOST_PIECE]);
+    let give = || EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Sound).is_ok();
+    MICROPHONE.run(microphone, SPEED, ROOM.take(), give).await
 }
 
 #[embassy_executor::task]

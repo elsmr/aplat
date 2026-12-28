@@ -1,4 +1,4 @@
-//! What a screen and the server say to each other, version 7.
+//! What a screen and the server say to each other, version 8.
 //!
 //! So that old and new go together:
 //!
@@ -11,6 +11,7 @@
 //! - From version 6 on a screen can draw its digits while it is connected too.
 //! - From version 7 on it can show photos in grays, and brings them back to dots by itself before
 //!   anything else changes there.
+//! - From version 8 on it can say that it has a microphone. Only then the server asks to listen.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -27,6 +28,7 @@ mod sound;
 mod tap;
 mod to_server;
 mod touch;
+mod voice;
 
 pub use air::Air;
 pub use battery::{Battery, Gauge, Level, Power, may_start};
@@ -39,8 +41,9 @@ pub use sound::{Note, Sound, click};
 pub use tap::Taps;
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
+pub use voice::{Ear, Listen, MOST_PIECE, SAMPLES};
 
-pub const VERSION: u8 = 7;
+pub const VERSION: u8 = 8;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

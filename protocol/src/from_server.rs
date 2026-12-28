@@ -1,7 +1,7 @@
 use it8951::Area;
 
 use crate::{
-    HEIGHT, Nonce, Proof, SEALED_BYTES, Sound, VERSION, WIDTH,
+    HEIGHT, Listen, Nonce, Proof, SEALED_BYTES, Sound, VERSION, WIDTH,
     alone::{Moment, Name, PLACES, Zone},
 };
 
@@ -63,6 +63,9 @@ pub enum FromServer<'a> {
     /// What every sure tap sounds like from now on, 0 for nothing. See `click`.
     Click(u8),
     Sound(Sound),
+    Listen(Listen),
+    /// This listening is over.
+    Enough(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,7 +173,13 @@ impl<'a> FromServer<'a> {
             [24, number] => Sound::from_number(*number)
                 .map(Self::Sound)
                 .ok_or(Invalid::Unknown(24)),
-            [] | [1 | 3 | 11 | 14 | 17..=19 | 22..=24, ..] => Err(Invalid::Message),
+            [26, l0, l1, l2, l3, t0, t1, t2, t3, proof @ ..] => Ok(Self::Listen(Listen {
+                listening: u32::from_le_bytes([*l0, *l1, *l2, *l3]),
+                turn: u32::from_le_bytes([*t0, *t1, *t2, *t3]),
+                proof: proof.try_into().map_err(|_| Invalid::Message)?,
+            })),
+            [27, l0, l1, l2, l3] => Ok(Self::Enough(u32::from_le_bytes([*l0, *l1, *l2, *l3]))),
+            [] | [1 | 3 | 11 | 14 | 17..=19 | 22..=24 | 26 | 27, ..] => Err(Invalid::Message),
             [kind, ..] => Err(Invalid::Unknown(*kind)),
         }
     }

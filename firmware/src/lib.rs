@@ -11,6 +11,8 @@ pub mod digits;
 pub mod display;
 pub mod frames;
 #[cfg(feature = "screen")]
+pub mod microphone;
+#[cfg(feature = "screen")]
 pub mod notice;
 #[cfg(feature = "screen")]
 pub mod page;

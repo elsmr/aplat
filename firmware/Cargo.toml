@@ -48,6 +48,10 @@ name = "screen"
 required-features = ["screen"]
 
 [[bin]]
+name = "mic"
+required-features = ["screen"]
+
+[[bin]]
 name = "trial"
 required-features = ["screen"]
 

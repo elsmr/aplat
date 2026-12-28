@@ -61,6 +61,8 @@ pub enum ToServer<'a> {
         centi_celsius: Option<i16>,
     },
     Air(Air),
+    /// There is a microphone. The sound itself comes from `Ear::seal`.
+    HasMicrophone,
 }
 
 impl ToServer<'_> {
@@ -137,6 +139,7 @@ impl ToServer<'_> {
             Self::WantsPage { at, count } => {
                 join(&[&[18], &at.to_le_bytes(), &count.to_le_bytes()])
             }
+            Self::HasMicrophone => join(&[&[22]]),
             Self::Wifi(name) => join(&[&[21], name.as_bytes()]),
             Self::Clock {
                 now,
@@ -189,7 +192,7 @@ mod tests {
             .to_bytes()
         };
         let bytes = hello("hall").unwrap();
-        assert_eq!(bytes[..15], *b"\x02\x07\x07\0\0\0\x04hall\x030.1");
+        assert_eq!(bytes[..15], *b"\x02\x08\x07\0\0\0\x04hall\x030.1");
         assert_eq!(bytes[15..], [[7; 32], [8; 32]].concat());
         assert!(hello(&"x".repeat(64)).is_some());
         assert_eq!(hello(&"x".repeat(300)), None);

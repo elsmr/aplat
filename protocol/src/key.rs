@@ -58,6 +58,37 @@ impl Key {
         [a, b, c, d]
     }
 
+    /// Returns the key for the sound of one connection.
+    pub(crate) fn voice(&self, server: &Nonce, screen: &Nonce) -> Self {
+        Self(
+            self.sign([b"voice", server, screen])
+                .finalize()
+                .into_bytes()
+                .into(),
+        )
+    }
+
+    /// Returns whether the server asks to listen, for the key of a connection.
+    pub(crate) fn is_asked(&self, head: &[u8], proof: &[u8; 16]) -> bool {
+        self.sign([b"listen", head, &[]])
+            .verify_truncated_left(proof)
+            .is_ok()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn asked(&self, head: &[u8]) -> [u8; 16] {
+        let proof: Proof = self
+            .sign([b"listen", head, &[]])
+            .finalize()
+            .into_bytes()
+            .into();
+        array::from_fn(|i| proof[i])
+    }
+
+    pub(crate) fn bytes(&self) -> [u8; 32] {
+        self.0
+    }
+
     fn sign(&self, parts: [&[u8]; 3]) -> Hmac<Sha256> {
         let padded: [u8; 64] = array::from_fn(|i| self.0.get(i).copied().unwrap_or(0));
         parts

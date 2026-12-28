@@ -14,7 +14,11 @@ log=../.scratch/runs/$(date +%m%d-%H%M%S)-$test.log
 mkdir -p "$(dirname "$log")"
 
 build=(--release --bin "$test") table=()
-if [ "$test" = screen ] || [ "$test" = trial ]; then
+if [ "$test" = mic ] && [ -z "${SIGN:-}" ]; then
+  echo "NOT INSTALLED: its log is what somebody said, and would go into a file. Give it as an update, and listen with hear.ts, see docs/12."
+  exit 1
+fi
+if [ "$test" = screen ] || [ "$test" = trial ] || [ "$test" = mic ]; then
   build+=(--features screen)
   export APLAT_TIME=$(date +%s)
   export APLAT_VERSION="$(git describe --always --dirty=+ --exclude '*') $(date '+%F %H:%M')"
