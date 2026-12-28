@@ -70,7 +70,7 @@ The server gives all three to every page. There is nothing to load.
   - Which letters it has is a setting of the screen, not of the page.
   - On a screen with a microphone one can speak too, in a `text` or `search`. The page does nothing for it: `input` comes about once a second with all that was heard, and what was heard may still change. Words of the `<datalist>` are understood better.
   - The field with the cursor gets a thick line. `:focus` changes that.
-- **Holding:** `data-hold="lamp"` on a button. `addEventListener('hold', ({ detail }) => …)` gets `lamp`, once, after about half a second, while the finger is still there. Lifting it is no click. It does not come when the finger moves, for two fingers or a palm. Nobody sees that something can be held, so what it opens must also be there with a tap.
+- **Holding:** `data-hold="lamp"` on a button. `addEventListener('hold', ({ detail }) => …)` gets `lamp`, once, after about half a second, while the finger is still there. Lifting it is no click. It does not come when the finger moves, or for a palm. **A tap with two fingers is the same at once**, where the first one landed, and never on a slider. Nobody sees that something can be held, so what it opens must also be there with a tap.
 
 ## Little space
 
@@ -81,6 +81,7 @@ In this order: leave out the second line, then the least important block, then s
 - Every block gets `from`, the answer it is made of. Then it says "from 10:40" when that is old, and why when there is none. A wrong time is worse than none.
 - Check `answer?.` before you use it, and what stands there when a list is empty: "Nothing planned", not a blank.
 - A person turns from one dashboard to the next with the buttons, or two fingers left or right, and the server draws the dots: leave the middle of the lowest 10 mm free.
+- **Three fingers up go Home** from everywhere: to the first page of the first dashboard, without the keyboard or a message that covers it. A page does nothing for it, but one with pages of its own says so as below. Something that runs, like a timer, goes on, and nothing asks. A page that needs that gesture itself: `addEventListener('gesture', (event) => { if (event.detail.fingers === 3 && event.detail.direction === 'up') event.preventDefault() })`.
 - Does your page have pages of its own? `aplat.pages(count, at, (to) => show(to))` at the start and at every change of page (`at` counts from 0): then those turn first.
 - What a page stores is gone after a restart. For something small that has to stay: `await aplat.keep('tiles', [...])`, and `await aplat.kept('tiles')` at the start, null when there is nothing. It is for this dashboard on this screen, and other versions of the page get it too.
 - A timer is heard with `aplat.ring([end])`: always all moments, in milliseconds, at which one ends, `[]` for none. The server rings, also when the page is gone.

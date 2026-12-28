@@ -56,5 +56,5 @@ const pointOnPage = ({ width, height }: Size, turn: Turn, { x, y }: Point): Poin
 export const actOnPage = (page: Size, turn: Turn, act: Act): Act => {
   if (act.kind === 'gesture') return { ...act, direction: back(DIRECTIONS, act.direction, turn), edge: act.edge && back(EDGES, act.edge, turn) }
   if (act.kind === 'drag') return { ...act, from: pointOnPage(page, turn, act.from), to: pointOnPage(page, turn, act.to) }
-  return act.kind === 'mouse' ? { ...act, ...pointOnPage(page, turn, act) } : act
+  return act.kind === 'mouse' || act.kind === 'hold' ? { ...act, ...pointOnPage(page, turn, act) } : act
 }

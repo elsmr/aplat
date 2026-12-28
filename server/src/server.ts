@@ -80,8 +80,10 @@ import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
 import type { Home } from './things/things.ts'
-import { HOLD, cut, follow, hold, letGo, noHand, noTyping, readTouches, typed } from './touch.ts'
-import type { Finger } from './touch.ts'
+import { follow as followPinch } from './pinch.ts'
+import type { Pinch } from './pinch.ts'
+import { HOLD, THREE, cut, follow, hold, letGo, noHand, noTyping, readTouches, spend, typed } from './touch.ts'
+import type { Finger, Gesture } from './touch.ts'
 import { openUpdates } from './update.ts'
 import type { Release } from './update.ts'
 import { openEar } from './voice/ear.ts'
@@ -239,6 +241,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let socket: WebSocket | null = null
   let hand = noHand(glass)
   let typing = noTyping
+  let pinch: Pinch | null = null
   let held: NodeJS.Timeout | undefined
   let soon: NodeJS.Timeout | undefined
   let overdue: NodeJS.Timeout | undefined
@@ -468,6 +471,15 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     else if (to !== null) round.page().turnTo(to)
     return to !== null
   }
+  /** The first page of the first dashboard, with nothing over it. A page that shows can do three fingers up itself. */
+  const goHome = async (gesture: Gesture | null) => {
+    if (cover) mail.seen(cover.message)
+    else if (gesture && await round.page().isOwn(gesture)) return
+    const [home] = round.all()
+    round.page().leaveKeys()
+    if (home !== round.shown()) goTo(home)
+    else if (round.page().pages().at !== 0) round.page().turnTo(0)
+  }
   const turnWhenDue = (early = 0) => {
     const due = dueNow(screen.turns, round.all(), round.shown(), { turnedAt, touchedAt: lastTouched?.getTime() ?? 0 }, new Date(Date.now() + early))
     if (due !== null) goTo(due)
@@ -482,6 +494,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     for (const done of next.acts) {
       const act = actOnPage(screen.panel, screen.turn, done)
       if (act.kind === 'ended') say(`Touch: ${act.became}. At most ${act.most} at once, largest ${act.largest}, ${act.ms} ms`)
+      else if (act.kind === 'gesture' && act.direction === 'up' && act.fingers === THREE) goHome(act)
       else if (!cover && act.kind === 'gesture' && (act.direction === 'left' || act.direction === 'right') && turn(act.direction === 'left' ? 1 : -1)) continue
       else to.act(act)
     }
@@ -528,9 +541,19 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     if (now.isTyping && isGlass) ear.touched()
     const { hand: next, acts } = follow(hand, now.fingers, performance.now())
     move({ hand: next, acts: now.isTyping ? acts.filter(({ kind }) => kind !== 'ended') : acts })
+    if (screen.pinch) lookForPinch(fingers)
+  }
+  const lookForPinch = (fingers: readonly Finger[]) => {
+    const seen = followPinch(glass, pinch, fingers, performance.now())
+    pinch = seen.pinch
+    if (seen.said) say(seen.said)
+    if (!seen.isPinch) return
+    move(spend(hand, 'pinch'))
+    goHome(null)
   }
   const loseHand = () => {
     typing = noTyping
+    pinch = null
     move(letGo(hand, performance.now()))
   }
 
@@ -583,9 +606,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     page: () => round.page().contents(),
     reload,
     /** Takes another name or other dashboards. What is shown stays, unless it is gone or `dashboard` `isChosen` now. */
-    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard }: Screen, isChosen: boolean) => {
+    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, pinch: hasPinch }: Screen, isChosen: boolean) => {
       const before = screen
-      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard }
+      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, pinch: hasPinch }
       speaker.become(click)
       alarm.look()
       air.correct(tooWarm)
@@ -602,7 +625,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard, pinch: screen.pinch }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)

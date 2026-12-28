@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
@@ -20,7 +21,7 @@ import type { Screen } from './settings.ts'
 import type { State, Status } from './status.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
-import type { Act } from './touch.ts'
+import type { Act, Gesture } from './touch.ts'
 import type { Ear } from './voice/ear.ts'
 
 const TOO_LONG = 30_000
@@ -37,6 +38,8 @@ const MOST_REMEMBERED = 10
 /** Dots for more would not fit. */
 const MOST_PAGES = 12
 const KEYS = { left: 'Left', right: 'Right' }
+/** For a page to say that it does a gesture itself. */
+const MOST_FOR_SAYING = 300
 /** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
 const NO_SELECTING = 'html { user-select: none }'
 /** Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
@@ -514,18 +517,28 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     if (one.kind === 'mouse' && isScrolling) contents()?.send('scroll:to', one)
     if (one.kind === 'mouse' && !isScrolling) mouse(one.phase, one.x, one.y)
     if (one.kind === 'cancel') (isScrolling ? endScroll : letGoOfMouse)()
+    if (one.kind === 'hold') contents()?.send('hold:at', { x: one.x, y: one.y })
     if (one.kind === 'fingers') tell('fingers', { phase: one.phase })
     if (one.kind === 'gesture') tell('gesture', { direction: one.direction, edge: one.edge, fingers: one.fingers })
     if (one.kind === 'press') for (const type of ['keyDown', 'keyUp'] as const) contents()?.sendInputEvent({ type, keyCode: KEYS[one.which] })
   }
 
   const turnTo = (to: number) => contents()?.send('aplat:turn', to)
+  /** Whether the page does it itself: then it said `preventDefault`. One that does not answer does not. */
+  const isOwn = async ({ direction, edge, fingers }: Gesture): Promise<boolean> => {
+    const page = contents()
+    const detail = JSON.stringify({ direction, edge, fingers })
+    return page ? Promise.race([runIn(page, `!dispatchEvent(new CustomEvent('gesture', { cancelable: true, detail: ${detail} }))`), wait(MOST_FOR_SAYING, false)]) : false
+  }
 
   return {
     contents,
     pages: () => pages,
     /** Shows another page of its own. */
     turnTo,
+    isOwn,
+    /** The keyboard goes, and with it what someone was typing. */
+    leaveKeys: () => { const page = contents(); if (page && keysFrom !== null) runIn(page, 'document.activeElement?.blur(); 0') },
     /** The same for a page that nobody sees yet. Its next picture comes when that is drawn. */
     startAt: (to: number) => {
       const page = contents()

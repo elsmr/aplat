@@ -32,6 +32,7 @@ const name = (act: Act) => {
   if (act.kind === 'mouse') return `${act.phase} ${act.x} ${act.y}`
   if (act.kind === 'fingers') return `fingers ${act.phase}`
   if (act.kind === 'gesture') return `${act.direction} ${act.edge} ${act.fingers}`
+  if (act.kind === 'hold') return `hold ${act.x} ${act.y}`
   return act.kind
 }
 /** A drag as a page gets it that has nothing to scroll there. */
@@ -129,6 +130,30 @@ test('on a screen with twice as many pixels to a millimetre every distance is tw
   assert.deepEqual([swipe(1000, 90, 89), swipe(1000, 88, 80), swipe(1000, 90, 92)], ['right null 2', 'fingers end', 'fingers end'])
 })
 
+test('a tap of two fingers holds where the first one landed, at once and without a click', () => {
+  const [first, both]: Step[] = [[0, [500, 500]], [40, [500, 500], [680, 480]]]
+  assert.deepEqual(page(first, both, [60]), ['fingers start', 'fingers end', 'hold 500 500'])
+  assert.deepEqual(page(first, both, [60, [510, 505], [690, 480]], [40, [690, 480, 1]], [20]), ['fingers start', 'fingers end', 'hold 500 500'], 'one lifts first')
+  assert.deepEqual(page([0, [500, 500], [680, 480]], [16]), ['fingers start', 'fingers end', 'hold 500 500'], 'both in one report')
+  assert.deepEqual(became(first, both, [60]), ['tap of 2 fingers'])
+})
+
+test('what is no tap of two fingers holds nothing', () => {
+  const none = (...steps: Step[]) => assert.ok(!page(...steps).some((one) => one.startsWith('hold')), JSON.stringify(steps))
+  const both: Step = [0, [500, 500], [680, 480]]
+  none(both, [260])
+  none([0, [500, 500]], [120, [500, 500], [680, 480]], [40])
+  none(both, [60, [530, 500], [680, 480]], [40])
+  none(both, [40, [680, 480, 1]], [60, [710, 480, 1]], [20])
+  none([0, [100, 500], [1700, 480]], [60])
+  none(both, [30, [500, 500], [680, 480], [860, 490]], [60])
+  none(both, [30, [680, 480, 1]], [20, [680, 480, 1], [500, 500, 2]], [40])
+  none([0, [500, 500, 0, 90], [680, 480]], [60])
+  none([0, [500, 500]], [60])
+  none([0, [500, 500]], [40, [600, 500]], [20, [600, 500], [780, 480]], [40])
+  none(both, 'gone')
+})
+
 test('one gesture per hand', () => {
   assert.deepEqual(page([0, [800, 700], [980, 700]], [50, [700, 700], [880, 700]], [50, [300, 700], [480, 700]], [50, [480, 700, 1]], [500, [480, 700, 1], [900, 700]], [50, [700, 700, 1], [1100, 700]], [50]), ['fingers start', 'left null 2', 'fingers end'])
 })
@@ -173,7 +198,7 @@ test('every hand ends with what it became', () => {
   assert.deepEqual(play([0, [500, 500]], [40, [500, 500, 0, 33]], [50]).at(-1), { kind: 'ended', became: 'tap', most: 1, largest: 33, ms: 90 })
   assert.deepEqual(became([0, [500, 500]], [320], [10, [500, 500]], [10, [600, 500]], [10], [10, [500, 500]], [10]), ['hold', 'drag from 500 500 to 600 500', 'ignored, too soon'])
   assert.deepEqual(became([0, [500, 9], [600, 9]], [50, [500, 200], [600, 200]], [50]), ['2 fingers down from the top edge'])
-  assert.deepEqual(became([0, [500, 500], [600, 500]], [50]), ['2 fingers, no direction'])
+  assert.deepEqual(became([0, [500, 500], [600, 500]], [400]), ['2 fingers, no direction'])
   assert.deepEqual(became([0, [1, 1], [2, 2], [3, 3], [4, 4]], [50]), ['palm'])
 })
 
@@ -244,6 +269,15 @@ test('on the keyboard every finger is a tap where it landed', () => {
   assert.deepEqual(onKeys(keys({ ...a, size: 200 }), keys()).acts, [], 'a palm')
   const above = { id: 0, x: 300, y: 400, size: 20 }
   assert.deepEqual(onKeys(keys(above), keys({ ...above, y: 1000 }), keys({ ...above, y: 1010 }), keys()), { ...onKeys({ top: null, fingers: [above] }, { top: null, fingers: [{ ...above, y: 1000 }] }, { top: null, fingers: [{ ...above, y: 1010 }] }, { top: null, fingers: [] }), typing: noTyping }, 'one that came from the page')
+})
+
+test('three fingers at once are a gesture on the keyboard too, and the rest of the hand types nothing', () => {
+  const at = (id: number, y: number) => ({ id, x: 300 + id * 180, y, size: 20 })
+  const on = (...fingers: Finger[]) => ({ top: 900, fingers })
+  const [low, high] = [[0, 1, 2].map((id) => at(id, 1200)), [0, 1, 2].map((id) => at(id, 1080))]
+  assert.deepEqual(onKeys(on(...low), on(...high), on(high[0]), on()).acts, ['fingers start', 'up null 3', 'fingers end'])
+  assert.deepEqual(onKeys(on(low[0]), on(...low), on(...high), on()).acts, ['fingers start', 'up null 3', 'fingers end'])
+  assert.ok(onKeys(on(low[0], low[1]), on()).isTyping.every(Boolean), 'two overlap')
 })
 
 test('touches from outside are checked', () => {
