@@ -22,7 +22,7 @@ const PERIODS = { 1: '24 hours', 7: '7 days', 30: '30 days' }
 /** History changes seldom, and a page can stay open. */
 const LOOK_EVERY = 5 * 60_000
 const MOST_AWAY = 5
-const [WIDTH, SCALE, TALL] = [1572, 108, 618]
+const [WIDTH, SCALE, TALL] = [1572, 108, 602]
 const timeOf = ({ at }) => new Date(at).getTime()
 const isPlugged = ({ power }) => power !== 'battery' && power !== 'none'
 

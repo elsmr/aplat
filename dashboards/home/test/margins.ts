@@ -15,7 +15,7 @@ import { BrowserWindow, app } from 'electron'
 const [WIDTH, HEIGHT] = [1872, 1404]
 const EDGE = 96
 /** Under the head, and what a rounded letter or a line of 4 pixels may differ. */
-const [APART, ROUND] = [48, 6]
+const [APART, ROUND] = [64, 6]
 /** The page, the hour, and what else the pretend home has. */
 const PAGES = [
   ['Home', '07:30'], ['Home', '13:10'], ['Home', '17:45'], ['Home', '22:10'], ['Home', '23:30'], ['Home', '17:45', '=message,low,weak'], ['Home', '17:45', '=long,away'],
@@ -60,7 +60,7 @@ const run = async () => {
     const columns = Array.from({ length: WIDTH }, (_, x) => Array.from({ length: HEIGHT }, (_, y) => y).some((y) => isInk(x, y)))
     const [left, right, top, bottom] = [columns.indexOf(true), WIDTH - 1 - columns.lastIndexOf(true), rows.indexOf(true), HEIGHT - 1 - rows.lastIndexOf(true)]
     /** The tails of the letters of the title hang under the head. */
-    const under = head ? rows.indexOf(true, Math.round(head) + 22) - Math.round(head) : null
+    const under = head ? rows.indexOf(true, Math.round(head) + 24) - Math.round(head) : null
     const label = `${name} ${at}${more}`
     const isRight = isOwn && [left, right, top, bottom].every((one) => one >= EDGE - ROUND) && Math.abs(top - EDGE) <= ROUND && Math.abs(left - EDGE) <= ROUND && (under === null || Math.abs(under - APART) <= ROUND)
     console.log(`${label.padEnd(34)} ${[left, right, top, bottom].map((one) => String(one).padStart(5)).join(' ')} ${under === null ? '' : String(under).padStart(8)}${isRight ? '' : '   <- not right'}`)

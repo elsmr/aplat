@@ -30,7 +30,7 @@ export const apps = (app) => {
           const hits = hitsNow()
           return html`${field('everything', { hint: 'Search', sign: 'search', value: app.my.text })}
             ${app.my.text !== '' ? html`<div class="hits ${app.isTyping('everything') && 'typing'}" data-scroll="hits ${app.my.text}">${hits.map(hit)}${hits.length === 0 && html`<h2>Nothing found</h2>`}</div>`
-              : html`<div class="grid">${all().slice(0, app.isTyping('everything') ? ACROSS : undefined).map(([page, sign]) => html`<button ${opens(page)} data-fails="${nameOf(page)} did not open"><i>${icon(sign, 96)}</i>${nameOf(page)}</button>`)}</div>`}`
+              : html`<div class="grid">${all().slice(0, app.isTyping('everything') ? ACROSS : undefined).map(([page, sign]) => html`<button ${opens(page)} data-fails="${nameOf(page)} did not open"><i>${icon(sign, 96)}</i><span>${nameOf(page)}</span></button>`)}</div>`}`
         },
       },
     },
