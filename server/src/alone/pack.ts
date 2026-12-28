@@ -33,8 +33,11 @@ export const sameTouches = (before: readonly Touch[], now: readonly Touch[]): re
 /** `said` is the text on the page. */
 type Digits = { kind: 'clock' | 'minutes' | 'seconds', said: string, font: Font, size: number }
 export type Mark = { moment: number, places: Place[], spacing: number } & ({ kind: 'until' } | Digits)
-/** The eleven signs of a font, all the same size, 1 for ink. `apart` is what is left of each. */
-export type Signs = Size & { apart: number, ink: readonly Buffer[] }
+/**
+ * The eleven signs of a font, all the same size, 1 for ink. `apart` is what is left of each, and `top` how much of a line is above
+ * them: digits have no tails, so without that a tight line would lose the tops of the letters below it.
+ */
+export type Signs = Size & { apart: number, top: number, ink: readonly Buffer[] }
 /** Digits that the screen can draw while it is connected too, see `own.ts`. `boxes` are what it draws again at every tick. */
 export type Own = { marks: readonly (Mark & Digits)[], places: readonly Area[], boxes: readonly Area[], ground: Picture }
 /** `picture` is what the screen has when all its parts are gone. `own` is missing when it has to leave the digits to us. */
@@ -58,11 +61,12 @@ const areas = (panel: Panel, picture: Picture, area: Area) =>
 
 const isWhite = ({ width }: Size, picture: Picture, x: number, y: number) => (picture[(y * width + x) >> 3] & 0x80 >> (x & 7)) !== 0
 
-/** The area around all places of a mark. Letters may lean over the edge of their places. */
-const areaOf = ({ width, height }: Size, mark: Mark): Area => {
+/** The area around all places of a mark, or around its signs when they are known. Letters may lean over the edge of their places. */
+const areaOf = ({ width, height }: Size, mark: Mark, signs: Signs | null): Area => {
   const more = Math.ceil(Math.abs(mark.spacing)) + 2
-  const [left, top] = [Math.min(...mark.places.map(({ x }) => x)) - more, Math.min(...mark.places.map(({ y }) => y))]
-  const [right, bottom] = [Math.max(...mark.places.map(({ x, width }) => x + width)) + more, Math.max(...mark.places.map(({ y, height }) => y + height))]
+  const rows = mark.places.map(({ y, height }) => (signs ? [y + signs.top, y + signs.top + signs.height] : [y, y + height]))
+  const [left, top] = [Math.min(...mark.places.map(({ x }) => x)) - more, Math.min(...rows.map(([first]) => first))]
+  const [right, bottom] = [Math.max(...mark.places.map(({ x, width }) => x + width)) + more, Math.max(...rows.map(([, last]) => last))]
   const [x, y] = [Math.max(0, Math.floor(left)), Math.max(0, Math.floor(top))]
   return { x, y, width: Math.min(width, Math.ceil(right)) - x, height: Math.min(height, Math.ceil(bottom)) - y }
 }
@@ -96,8 +100,8 @@ const signsOnGlass = ({ width, height, ink }: Signs, turn: Turn): Size & { ink: 
   return { ...glass, ink: ink.map((bits) => pictureOnGlass(page, turn, glass, Buffer.concat([bits, Buffer.alloc((page.height - height) * width / 8)]))) }
 }
 /** Where each sign of a mark begins. */
-const spotsOf = ({ places }: Mark, { apart, width, height }: Signs, { page, turn }: Hung) => places.map(({ x, y }) => {
-  const spot = areaOnGlass(page, turn, { x: Math.max(0, Math.round(x) - apart), y: Math.max(0, Math.round(y)), width, height: turn ? Math.ceil(height / 8) * 8 : height })
+const spotsOf = ({ places }: Mark, { apart, top, width, height }: Signs, { page, turn }: Hung) => places.map(({ x, y }) => {
+  const spot = areaOnGlass(page, turn, { x: Math.max(0, Math.round(x) - apart), y: Math.max(0, Math.round(y) + top), width, height: turn ? Math.ceil(height / 8) * 8 : height })
   return { x: Math.max(0, spot.x), y: Math.max(0, spot.y) }
 })
 
@@ -122,7 +126,7 @@ export const nameOf = (bytes: Buffer) => createHash('sha256').update(bytes).dige
  * the same order. Null when there is nothing to keep. `panel` and `picture` are as on the glass.
  */
 export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], signs: readonly (Signs | null)[], touches: readonly Touch[], isWhole: boolean, hung: Hung = { page: panel, turn: 0 }): Packed | null => {
-  const used = marks.map((mark, i) => ({ mark, signs: signs[i], area: areaOnGlass(hung.page, hung.turn, areaOf(hung.page, mark)) }))
+  const used = marks.map((mark, i) => ({ mark, signs: signs[i], area: areaOnGlass(hung.page, hung.turn, areaOf(hung.page, mark, signs[i])) }))
     .filter(({ mark, area }) => area.width > 0 && area.height > 0 && (mark.kind === 'until' || mark.places.length <= MOST_SIGNS)).slice(0, MOST_PARTS)
   const withoutSigns = used.filter(({ mark }) => mark.kind !== 'until').reduce((result, { area }) => empty(panel, result, area), picture)
   const parts = used.map(({ mark, signs, area }) => packPart(panel, mark.kind === 'until' ? empty(panel, withoutSigns, area) : withoutSigns, mark, area, signs, hung))
@@ -134,11 +138,17 @@ export const pack = (panel: Panel, picture: Picture, marks: readonly Mark[], sig
   return { name: nameOf(bytes), bytes, picture: isWhole ? withoutSigns : null, ...(!isWhole && { own }) }
 }
 
-/** Puts a sign into the picture `ink` of its own, wide enough for the widest. */
+/** So many empty rows stay above and below, because a page can have its letters half a pixel higher or lower. */
+const SPARE = 2
+/** Puts each sign into a picture of its own, wide enough for the widest, and as high as there is ink in any of them. */
 export const signsOf = (drawn: readonly (Size & { pixels: Buffer })[], apart: number): Signs => {
   const [width, height] = [Math.max(...drawn.map(({ width }) => width)), Math.max(...drawn.map(({ height }) => height))]
   const ink = drawn.map((one) => paste({ width, height }, Buffer.alloc(width / 8 * height), { x: 0, y: 0, width: one.width, height: one.height }, Buffer.from(one.pixels.map((byte) => byte ^ 0xff))))
-  return { width, height, apart, ink }
+  const row = width / 8
+  const isEmpty = (y: number) => ink.every((bits) => bits.subarray(y * row, (y + 1) * row).every((byte) => byte === 0))
+  const inked = Array.from({ length: height }, (_, y) => y).filter((y) => !isEmpty(y))
+  const [top, end] = [Math.max(0, (inked[0] ?? 0) - SPARE), Math.min(height, (inked.at(-1) ?? height) + 1 + SPARE)]
+  return { width, height: end - top, apart, top, ink: ink.map((bits) => bits.subarray(top * row, end * row)) }
 }
 
 const HOUR = 3_600_000

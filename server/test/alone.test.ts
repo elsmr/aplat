@@ -39,6 +39,16 @@ const page = (PANEL: Size = panels['reterminal-e1003']) => {
   return { picture, marks, signs: [signs, null], touches }
 }
 
+test('a clock takes no more rows than its digits, so words close below it stay whole', () => {
+  const { marks, touches } = page()
+  const ink = Buffer.concat([Buffer.alloc(3 * 10, 0xff), Buffer.alloc(3 * 15), Buffer.alloc(3 * 15, 0xff)])
+  const signs = signsOf(Array.from({ length: 11 }, () => ({ width: 24, height: 40, pixels: ink })), 3)
+  assert.deepEqual([signs.top, signs.height], [8, 19])
+  const words = { x: 208, y: 130, width: 80, height: 8 }
+  const picture = paste(PANEL, blank(PANEL), words, black(80, 8))
+  assert.ok(pack(PANEL, picture, marks.slice(0, 1), [signs], touches, true)!.picture!.equals(picture))
+})
+
 test('a screen can read the page that the server packs', () => {
   const { picture, marks, signs, touches } = page()
   const packed = pack(PANEL, picture, marks, signs, touches, true)!
