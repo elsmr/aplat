@@ -20,8 +20,6 @@ const SURE_AFTER = 60
 const USUAL_LEVEL = 70
 const RETRY = 60_000
 const PROBLEM_STAYS = 10_000
-/** After the 300 ms in which the screen makes sure that it is no tap. */
-const HOLD = 250
 /** A first finger that turns out to be a gesture within this time did not mean the slider. */
 const LATE = 500
 
@@ -509,7 +507,6 @@ let sending = null
 const stopSending = () => { clearTimeout(sending); sending = null }
 addEventListener('fingers', ({ detail }) => {
   if (detail.phase !== 'start') return
-  stopHolding()
   held = null
   stopSending()
   if (undo && performance.now() - undo.at < LATE) {
@@ -546,35 +543,22 @@ const drag = ({ clientX, clientY }) => {
   slideTo(clientX)
 }
 
-/** For a finger that stays on something with more in it. */
-let holding = null
-/** The finger that opened something still has to lift, and that is no click on what is there now. */
-let isSpent = false
-const stopHolding = () => { clearTimeout(holding); holding = null }
-const open = (name) => {
-  isSpent = true
+document.addEventListener('hold', ({ detail }) => {
   isPressed = false
-  openPage(name)
-}
+  openPage(detail)
+})
 document.addEventListener('pointerdown', (event) => {
   isPressed = true
-  isSpent = false
   const thing = event.target.closest('button, [data-slide]')
   if (thing) touched = { x: event.clientX, top: thing.getBoundingClientRect().top, bottom: thing.getBoundingClientRect().bottom }
-  const { hold } = thing?.dataset ?? {}
-  if (hold) holding = setTimeout(open, HOLD, hold)
   const slide = event.target.closest('[data-slide]')
   if (!slide) return
   event.preventDefault()
   held = { target: slide.dataset.slide, level: null, isSure: false, x: event.clientX, y: event.clientY }
   undo = { at: performance.now(), levels: levelsNow(lampsOf(held.target)), wishes, isSent: false }
 })
-document.addEventListener('pointermove', (event) => {
-  stopHolding()
-  if (held) drag(event)
-})
+document.addEventListener('pointermove', (event) => { if (held) drag(event) })
 for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, ({ clientX }) => {
-  stopHolding()
   /** A finger that was taken away lifts outside the page. */
   if (held && !held.isSure && clientX >= 0) slideTo(held.x)
   if (held && held.level !== null) {
@@ -588,7 +572,7 @@ for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end,
 })
 document.addEventListener('click', ({ target }) => {
   const d = target.closest('button')?.dataset
-  if (!d || isSpent) return
+  if (!d) return
   if (d.quick) set({ isQuick: d.quick === 'open' })
   if (d.open) openPage(d.open)
   if ('back' in d) back()
