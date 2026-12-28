@@ -10,11 +10,14 @@ use esp_radio::wifi::{
     sta::StationConfig,
 };
 use log::{info, warn};
-use protocol::Settings;
+use protocol::{AT_ONCE, Network, Settings};
 use static_cell::StaticCell;
 
-/// The connection to the server, the address and the name lookup, with one to spare.
-const SOCKETS: usize = 4;
+use crate::knock::Asking;
+
+/// The address, the name lookup and as many as a search needs. The connection to the server is not
+/// there during a search.
+const SOCKETS: usize = 2 + AT_ONCE;
 const RETRY_AFTER: Duration = Duration::from_secs(2);
 const MEASURE_EVERY: Duration = Duration::from_secs(10);
 
@@ -28,6 +31,15 @@ pub fn is_joined() -> bool {
 /// Returns how strong the Wi-Fi was a moment ago, or 0 if there was none.
 pub fn strength_dbm() -> i8 {
     STRENGTH_DBM.load(Ordering::Relaxed)
+}
+
+/// Returns nothing without Wi-Fi.
+pub fn network(stack: Stack<'_>) -> Option<Network> {
+    let place = stack.config_v4()?.address;
+    Some(Network {
+        own: place.address(),
+        prefix: place.prefix_len(),
+    })
 }
 
 /// Joins the Wi-Fi and stays in it from now on.
@@ -49,7 +61,7 @@ pub fn join(spawner: Spawner, wifi: WIFI<'static>, settings: &Settings) -> Stack
     static RESOURCES: StaticCell<StackResources<SOCKETS>> = StaticCell::new();
     let rng = Rng::new();
     let (stack, runner) = embassy_net::new(
-        Interface::station(),
+        Asking(Interface::station()),
         embassy_net::Config::dhcpv4(Default::default()),
         RESOURCES.init(StackResources::new()),
         u64::from(rng.random()) << 32 | u64::from(rng.random()),
@@ -89,6 +101,6 @@ async fn measure_until_lost(controller: &WifiController<'static>) {
 }
 
 #[embassy_executor::task]
-async fn run(mut runner: Runner<'static, Interface>) {
+async fn run(mut runner: Runner<'static, Asking<Interface>>) {
     runner.run().await
 }

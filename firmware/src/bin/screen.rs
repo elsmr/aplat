@@ -13,6 +13,7 @@ use e1003::{
     board::{self, Board, COMMAND_CLOCK, Clock, Controls, Result, Thermometer, bus, still_alive},
     buzzer::Buzzer,
     charger::{self, Meter},
+    knock::knock,
     microphone::{MICROPHONE, Microphone, Speed},
     page::{Frame, Order, Page},
     session::{Buffers, Copied, Event, Events, Fingers, Lost, Session},
@@ -46,10 +47,10 @@ use esp_rtos::embassy::Executor;
 use it8951::Area;
 use log::{info, warn};
 use protocol::{
-    Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, MOST_PIECE, Power, Settings, Taps, ToServer,
-    Trouble,
+    Air, Battery, Gauge, Hand, Level, MAX_SETTINGS, MOST_PIECE, Next, Power, Search, Settings,
+    Taps, ToServer, Trouble,
     charger::{Limit, Outcome},
-    may_start, notice, pause_after,
+    may_start, notice,
 };
 use static_cell::{ConstStaticCell, StaticCell};
 
@@ -88,6 +89,7 @@ const SPEED: Speed = Speed::Slow;
 
 /// Moving ink takes so much current that the voltage of the battery drops.
 static IS_CHANGING: AtomicBool = AtomicBool::new(true);
+static HAS_CABLE: AtomicBool = AtomicBool::new(true);
 static EVENTS: Events = Events::new();
 static FINGERS: Fingers = Fingers::new();
 static COPIED: Copied = Copied::new();
@@ -239,13 +241,32 @@ async fn stay_connected(
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::EMPTY);
     let buffers = BUFFERS.take();
     let updates = RefCell::new(updates);
-    let (mut failures, mut session) = (0, 0);
-    for connection in 0.. {
+    let mut search = Search::new(settings.host);
+    let (mut connection, mut session) = (0, 0);
+    loop {
+        let now = Instant::now().as_secs();
+        let has_cable = HAS_CABLE.load(Ordering::Relaxed);
+        let address = match search.next(now, wifi::network(stack), has_cable) {
+            Next::Meet(address) => address,
+            Next::Knock(addresses) => {
+                info!("knocks at {addresses:?}");
+                let room = &mut buffers.from_network;
+                let knock = knock(stack, settings.port, &addresses, room);
+                let open = keeper.until(knock).await;
+                search.answered(open.into_iter().flatten().collect());
+                continue;
+            }
+            Next::Wait(seconds) => {
+                keeper.until(Timer::after_secs(seconds)).await;
+                continue;
+            }
+        };
         let lost = Session {
             connection,
             session: &mut session,
             stack,
             settings,
+            address,
             keeper,
             events: &EVENTS,
             fingers: &FINGERS,
@@ -254,7 +275,8 @@ async fn stay_connected(
             time: &TIME,
         }
         .run(buffers, async || {
-            failures = 0;
+            info!("has the key: {address:?}");
+            search.proved();
             HAS_SERVER.signal(());
             KNOWS_NO_LIMIT.signal(());
             NEWS.send(News::Connected).await;
@@ -267,11 +289,9 @@ async fn stay_connected(
             start_new_version();
         }
         NEWS.send(News::Lost(lost.trouble())).await;
-        let pause = Timer::after_secs(pause_after(failures));
-        keeper.until(pause).await;
-        failures += 1;
+        search.lost(lost.trouble(), Instant::now().as_secs());
+        connection += 1;
     }
-    unreachable!()
 }
 
 /// By a panic, which takes the voltage off the panel first.
@@ -531,6 +551,7 @@ async fn watch_battery(mut meter: Option<Meter>, limit: Limit) {
             continue;
         };
         SPEAKER.set_cable(power != Power::Battery);
+        HAS_CABLE.store(power != Power::Battery, Ordering::Relaxed);
         if told.is_some_and(|(last, at): (Power, Instant)| {
             last == power && at.elapsed() < BATTERY_EVERY
         }) {

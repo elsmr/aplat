@@ -2,6 +2,7 @@ use core::{
     cell::{Cell, RefCell},
     convert::Infallible,
     future::pending,
+    net::Ipv4Addr,
 };
 
 use edge_ws::{FrameHeader, FrameType};
@@ -172,7 +173,7 @@ impl From<Invalid> for Lost {
 
 /// Buffers for the connection, used again by the next one.
 pub struct Buffers {
-    from_network: [u8; 16 * 1024],
+    pub from_network: [u8; 16 * 1024],
     /// Sound is 32 kB a second, and what is on its way stays here until the server has it.
     to_network: [u8; 6 * 1024],
     message: [u8; MAX_FROM_SERVER],
@@ -192,6 +193,8 @@ pub struct Session<'a> {
     pub session: &'a mut u32,
     pub stack: Stack<'static>,
     pub settings: &'a Settings<'a>,
+    /// Where to look, if not at the address in the settings.
+    pub address: Option<Ipv4Addr>,
     pub keeper: &'a mut Keeper,
     pub events: &'a Events,
     pub fingers: &'a Fingers,
@@ -224,6 +227,7 @@ impl Session<'_> {
             session,
             stack,
             settings,
+            address,
             keeper,
             events,
             fingers,
@@ -240,7 +244,7 @@ impl Session<'_> {
         keeper
             .until(with_timeout(
                 ANSWER_WITHIN,
-                connect(stack, settings, &mut socket),
+                connect(stack, settings, address, &mut socket),
             ))
             .await
             .unwrap_or(Err(Lost::NoServer))?;
@@ -322,14 +326,18 @@ impl Session<'_> {
 async fn connect(
     stack: Stack<'static>,
     settings: &Settings<'_>,
+    address: Option<Ipv4Addr>,
     socket: &mut TcpSocket<'_>,
 ) -> Result<(), Lost> {
     let Settings { host, port, .. } = *settings;
-    let addresses = stack
-        .dns_query(host, DnsQueryType::A)
-        .await
-        .map_err(|_| Lost::NoServer)?;
-    let &address = addresses.first().ok_or(Lost::NoServer)?;
+    let address = match address {
+        Some(address) => address.into(),
+        None => {
+            let addresses = stack.dns_query(host, DnsQueryType::A).await;
+            let addresses = addresses.map_err(|_| Lost::NoServer)?;
+            *addresses.first().ok_or(Lost::NoServer)?
+        }
+    };
     socket
         .connect((address, port))
         .await
