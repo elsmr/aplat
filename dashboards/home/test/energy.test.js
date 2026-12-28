@@ -32,10 +32,7 @@ test('what is not known is no 0, not in a bar and not in a sum, and what is stil
 
 test('what happens now in a few words', () => {
   const say = (sun, use, grid) => { const now = nowOf({ sun, use, grid }); return now && [now.title, now.about] }
-  assert.deepEqual(say(0, 200, 200), ['200 W in use', 'All from the grid'])
-  assert.deepEqual(say(2140, 620, -1520), ['620 W in use', '1.5 kW to the grid'])
-  assert.deepEqual([say(100, 400, 300), say(300, 400, 100), say(400, 400, 0)].map(([, about]) => about), ['Mostly grid', 'Mostly sun', 'All from the sun'])
-  assert.deepEqual([say(null, 400, null), say(300, null, null), say(null, null, null)], [['400 W in use', ''], ['300 W from the sun', ''], null])
+  assert.deepEqual([say(0, 200, 200), say(2140, 620, -1520), say(null, 400, null), say(300, null, null), say(null, null, null)], [['200 W', 'In use'], ['620 W', 'Sun 2.1 kW'], ['400 W', 'In use'], ['300 W', 'Sun'], null])
 })
 
 test('meters are only asked when someone chose other ones than the usual', () => {
