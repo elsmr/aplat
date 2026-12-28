@@ -1,0 +1,111 @@
+/* The brand in values: colours, type, sizes and motion. Everything takes them from here, see styles.css and brand.md. Every grey is one that an e-ink screen can show. */
+:root {
+  color-scheme: light;
+  --kit-bg: #eeeeee;
+  /* What floats, and in light also what can be filled in. */
+  --kit-surface: #ffffff;
+  --kit-field: #ffffff;
+  --kit-subtle: #dddddd;
+  --kit-text: #000000;
+  --kit-muted: #555555;
+  --kit-line: #cccccc;
+  /* The edge of a control that has no other colour: at least 3:1 with what is around it. */
+  --kit-control: #7d7d7d;
+  --kit-focus: #000000;
+  --kit-selected: #e6e6e6;
+  --kit-soft-hover: #d2d2d2;
+  --kit-soft-pressed: #c7c7c7;
+
+  --kit-primary: #000000;
+  --kit-on-primary: #ffffff;
+  --kit-primary-hover: #1b1b1b;
+  --kit-primary-pressed: #2a2a2a;
+  --kit-primary-edge: #000000;
+
+  /* Colour only says that something failed, or nearly did. As text, as a button and as a ground. */
+  --kit-danger: #bd2126;
+  --kit-danger-fill: #bd2126;
+  --kit-on-danger: #ffffff;
+  --kit-danger-hover: #ad0317;
+  --kit-danger-pressed: #980011;
+  --kit-danger-edge: #bd2126;
+  --kit-danger-soft: #ffebe8;
+  --kit-warning: #855800;
+  --kit-warning-soft: #ffedd6;
+  --kit-success: #007137;
+  --kit-success-soft: #dbf9e2;
+
+  /* Screens: their dark housing, and paper with ink. The same in light and dark. */
+  --kit-housing: #333333;
+  --kit-paper: #ffffff;
+  --kit-ink: #000000;
+
+  --kit-font: "Special Gothic", system-ui, sans-serif;
+  --kit-font-mono: "Menlo", monospace;
+  --kit-regular: 400;
+  --kit-bold: 650;
+  --kit-title: clamp(1.75rem, 0.9375rem + 1.78vw, 2.375rem);
+  --kit-title-line: 1.05;
+  --kit-title-tracking: -0.026em;
+  --kit-heading: 1.5rem;
+  --kit-heading-line: 1.35;
+  --kit-heading-tracking: -0.018em;
+  /* What floats: messages, questions, lists of options. A page is larger, see below. */
+  --copy: 0.9375rem;
+  --copy-line: 1.45;
+  --label: 0.9375rem;
+  --label-line: 1.4;
+  --small: 0.8125rem;
+
+  --kit-max-width: 97.5rem;
+  --pad: 2.75rem;
+  --control-h: 2.75rem;
+  --option-h: 2.5rem;
+  --kit-corner: 4px;
+  --kit-corner-card: 6px;
+  --kit-shadow: 0px 18px 40px -12px #00000059;
+
+  --kit-fast: 120ms;
+  --kit-base: 220ms;
+  --kit-enter: 420ms;
+  --kit-ease: cubic-bezier(0.3, 0, 0.1, 1);
+}
+
+.on-page {
+  --copy: 1.0625rem;
+  --label: 1.0625rem;
+  --small: 0.9375rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --kit-bg: #222222;
+  --kit-surface: #333333;
+  --kit-field: #222222;
+  --kit-subtle: #444444;
+  --kit-text: #ffffff;
+  --kit-muted: #bbbbbb;
+  --kit-line: #555555;
+  --kit-control: #8f8f8f;
+  --kit-focus: #ffffff;
+  --kit-selected: #474747;
+  --kit-soft-hover: #4d4d4d;
+  --kit-soft-pressed: #575757;
+
+  --kit-primary: #ffffff;
+  --kit-on-primary: #000000;
+  --kit-primary-hover: #f0f0f0;
+  --kit-primary-pressed: #e1e1e1;
+  --kit-primary-edge: #ffffff;
+
+  --kit-danger: #ff9389;
+  --kit-danger-fill: #d02c2e;
+  --kit-danger-hover: #c01520;
+  --kit-danger-pressed: #ad0015;
+  --kit-danger-edge: #8f8f8f;
+  --kit-danger-soft: #50413f;
+  --kit-warning: #e6a43b;
+  --kit-warning-soft: #463f34;
+  --kit-success: #5fc580;
+  --kit-success-soft: #39483e;
+}

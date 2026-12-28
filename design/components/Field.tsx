@@ -1,0 +1,83 @@
+import { use, useEffect, useState } from 'react'
+import { Switch } from '@base-ui/react/switch'
+import { cn } from 'cn'
+import { Choose } from './Choose.tsx'
+import { FormContext } from './Form.tsx'
+import type { Value } from './Form.tsx'
+import { NumberInput } from './NumberInput.tsx'
+import { Segmented, optionList } from './Segmented.tsx'
+import type { Option } from './Segmented.tsx'
+import { ToneIcon } from './Status.tsx'
+
+type Without<K extends string> = { [P in K]?: never }
+type Props = { name: string; label: string; hint?: string; className?: string } & (
+  | ({ type?: 'text' | 'password'; maxLength?: number } & Without<'options' | 'min' | 'max' | 'step'>)
+  | ({ type: 'number'; min?: number; max?: number; /** Adds buttons that change the number by this much. */ step?: number } & Without<'options' | 'maxLength'>)
+  | ({ /** A select with more than 10 options can be searched. */ type: 'select' | 'segmented'; options: readonly Option[] } & Without<'min' | 'max' | 'maxLength' | 'step'>)
+  | ({ type: 'switch' } & Without<'options' | 'min' | 'max' | 'maxLength' | 'step'>)
+)
+
+/** The message for a value that cannot be saved, or undefined. */
+const problem = ({ type = 'text', label, min, max, maxLength = 200 }: Props, value: Value | undefined): string | undefined => {
+  const text = String(value ?? '').trim()
+  // A switch has two valid positions.
+  if (type === 'switch') return undefined
+  if (!text) return `${label} is required.`
+  if (type === 'number' && !Number.isFinite(Number(text))) return 'Enter a number.'
+  if (min !== undefined && Number(text) < min) return `Enter ${min} or more.`
+  if (max !== undefined && Number(text) > max) return `Enter ${max} or less.`
+  if ((type === 'text' || type === 'password') && text.length > maxLength) return `Use at most ${maxLength} characters. This has ${text.length}.`
+}
+const read = ({ type }: Props, value: Value | undefined) =>
+  (type === 'switch' ? value === true : type === 'number' ? (value === undefined || value === '' ? undefined : Number(value)) : typeof value === 'string' ? value.trim() : value ?? '')
+
+/** What every box to fill in has, also those that open a list. */
+export const box = 'flex h-(--control-h) w-full min-w-0 items-center rounded-lg border bg-surface text-base transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/20'
+
+/** One thing someone fills in: its name, the control for its type, a hint, and what is wrong with it. Only in a Form. */
+export function Field(props: Props) {
+  const { name, label, hint, type = 'text', className } = props
+  const form = use(FormContext)
+  if (!form) throw new Error(`Put <Field name="${name}"> inside a <Form>.`)
+  const [isLeft, setLeft] = useState(false)
+  const latest = JSON.stringify(props)
+  useEffect(() => form.register(name, { label, problem: (value) => problem(props, value), read: (value) => read(props, value) }), [latest])
+
+  const id = `${form.id}-${name}`
+  const value = form.values[name]
+  const text = String(value ?? '')
+  const set = (next: Value | null) => form.set(name, next ?? '')
+  // Not before someone had a chance to fill it in.
+  const wrong = form.isTried || (isLeft && text) ? problem(props, value) : undefined
+  const said = { 'aria-invalid': !!wrong, 'aria-required': type !== 'switch', 'aria-describedby': [hint && `${id}-hint`, wrong && `${id}-error`].filter(Boolean).join(' ') || undefined }
+  const shared = { ...said, id, onBlur: () => setLeft(true) }
+  const small = 'text-xs text-muted-foreground'
+  const below = (
+    <>
+      {hint && <p id={`${id}-hint`} className={small}>{hint}</p>}
+      {wrong && <p id={`${id}-error`} className="flex items-start gap-1.5 text-sm font-medium text-danger"><ToneIcon tone="danger" className="mt-[calc((1lh-1rem)/2)]" />{wrong}</p>}
+    </>
+  )
+  if (type === 'switch')
+    return (
+      <div className={cn('flex flex-row-reverse justify-between gap-3', className)}>
+        <Switch.Root {...shared} checked={value === true} onCheckedChange={set} className="relative inline-flex h-[18.4px] w-[32px] shrink-0 items-center rounded-full border border-transparent transition-all after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-(--kit-primary-edge) data-checked:bg-primary data-unchecked:bg-input">
+          <Switch.Thumb className="pointer-events-none block size-4 rounded-full bg-background transition-transform data-checked:translate-x-[calc(100%-2px)] data-checked:bg-primary-foreground" />
+        </Switch.Root>
+        <div className="flex flex-col gap-1"><label htmlFor={id} className="flex items-center gap-2 text-sm leading-snug font-medium select-none">{label}</label>{below}</div>
+      </div>
+    )
+  return (
+    <div className={cn('flex flex-col gap-1', className)}>
+      {type === 'segmented' ? <span id={`${id}-label`} className={cn('flex gap-2', small)}>{label}</span> : <label htmlFor={id} id={`${id}-label`} className={cn('flex items-center gap-2 select-none', small)}>{label}</label>}
+      {type === 'segmented' ? <Segmented {...said} aria-labelledby={`${id}-label`} firstId={id} options={props.options!} value={text} onChange={set} />
+        : type === 'select' ? <Choose shared={shared} label={label} options={optionList(props.options!)} value={text} onChange={set} />
+        : type === 'number' ? <NumberInput shared={shared} min={props.min} max={props.max} step={props.step} value={value} onChange={set} />
+        : <input {...shared} type={type} autoComplete={type === 'password' ? 'current-password' : undefined} value={text} onChange={(event) => set(event.target.value)} className={cn(box, 'px-2.5 py-1 placeholder:text-muted-foreground')} />}
+      {below}
+    </div>
+  )
+}
+
+/** Fields side by side. */
+export const FieldRow = ({ className, children }: { className?: string; children: React.ReactNode }) => <div className={cn('grid grid-cols-1 items-start gap-x-4 gap-y-5 @xs:grid-flow-col @xs:auto-cols-fr', className)}>{children}</div>
