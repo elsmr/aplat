@@ -89,7 +89,6 @@ const start = ({ ipcRenderer, webFrame }, mm) => {
     if (!nameOf(element)) return
     if (left || top) places.set(nameOf(element), { element, left, top })
     else places.delete(nameOf(element))
-    watch()
   }
 
   /** Sideways only when it is not too high as well. */
@@ -249,14 +248,12 @@ const start = ({ ipcRenderer, webFrame }, mm) => {
       Object.assign(element, { scrollLeft: was.left, scrollTop: was.top })
       remember(element)
     }
-    watch()
     settle()
   })
-  /** Where nobody can touch only while something is not at its start. Being watched makes Chromium draw every text anew that a page sets, also to what it was, and then such a page never comes to rest. */
-  const watch = () => (mm || places.size ? redrawn.observe(document, { childList: true, subtree: true }) : redrawn.disconnect())
+  /** Being watched makes Chromium draw every text anew that a page sets, also to what it was. `page.ts` tells nobody of a picture that is the same. */
+  redrawn.observe(document, { childList: true, subtree: true })
   if (!mm) return
   host.style.setProperty('--mm', `${mm}px`)
-  watch()
   /** Styles, photos and letters can come later. */
   addEventListener('load', settle, true)
   document.fonts.addEventListener('loadingdone', settle)

@@ -275,6 +275,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
         ? { x, y: dirty.y, width: Math.min(panel.width, (dirty.x + dirty.width + 15) & ~15) - x, height: Math.min(panel.height, dirty.y + dirty.height) - dirty.y }
         : { x, y: 0, width: panel.width, height: panel.height }
       if (area.width <= 0 || area.height <= 0) return
+      const before = isWhole ? picture : null
       isWhole = true
       picture = pasteColours(panel, picture, area, image.crop(area).toBitmap())
       if (isHeld) return
@@ -284,7 +285,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
         return
       }
       error = null
-      show(picture)
+      if (!before?.equals(picture)) show(picture)
     })
     page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
       if (level !== 'error') return
