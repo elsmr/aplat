@@ -1,0 +1,71 @@
+import { fileURLToPath } from 'node:url'
+import { startElectron } from './aplat.ts'
+import type { Aplat } from './aplat.ts'
+
+const WINDOW = fileURLToPath(new URL('window.ts', import.meta.url))
+/** Leads to this computer, but to Aplat it is a browser somewhere in the home. */
+const NAME = 'aplat.test'
+const MOST = 15_000
+
+/** Looks again in each frame of the page, until `look` finds something. */
+const inPage = (what: string, look: string) => `new Promise((resolve, reject) => {
+  const names = (one) => [one.getAttribute('aria-label'), one.labels?.[0]?.innerText, one.innerText].map((name) => name?.trim() ?? '')
+  const find = (name) => [...document.querySelectorAll('a, button, input, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && names(one).some((own) => own.startsWith(name)))
+  const end = performance.now() + ${MOST}
+  let before = ''
+  const again = () => {
+    const found = (${look})()
+    if (found) return resolve(found)
+    if (performance.now() > end) return reject(new Error(${JSON.stringify(`The page does not have ${what}: `)} + document.body.innerText))
+    requestAnimationFrame(again)
+  }
+  again()
+})`
+
+/** Someone with a browser, who finds things by the words on them. */
+export const openBrowser = async ({ port, folder }: Aplat) => {
+  const { child, gone } = startElectron(`${folder}/browser`, [WINDOW, `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, '--force-prefers-reduced-motion'], true)
+  const waiting = new Map<number, PromiseWithResolvers<any>>()
+  const ready = Promise.withResolvers<void>()
+  let errors: readonly string[] = []
+  child.on('message', ({ id, value, problem, error, isReady }: any) => {
+    if (isReady) ready.resolve()
+    if (error) errors = [...errors, error]
+    if (problem) waiting.get(id)?.reject(new Error(problem))
+    else waiting.get(id)?.resolve(value)
+  })
+  gone.then(() => ready.reject(new Error('The browser stopped.')))
+  await ready.promise
+  const wish = (what: object) => {
+    const id = waiting.size
+    waiting.set(id, Promise.withResolvers())
+    child.send({ id, ...what })
+    return waiting.get(id)!.promise
+  }
+  /** Where it is, once it stands still with nothing over it. */
+  const find = (name: string) => wish({ run: inPage(`"${name}"`, `() => {
+    const one = find(${JSON.stringify(name)})
+    one?.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const { x, y, width, height } = one?.getBoundingClientRect() ?? {}
+    const at = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+    const isStill = before === JSON.stringify(at)
+    before = JSON.stringify(at)
+    return one && isStill && one.contains(document.elementFromPoint(at.x, at.y)) && at
+  }`) })
+  const press = async (name: string) => { await wish({ press: await find(name) }) }
+  return {
+    open: (path = '') => wish({ open: `http://${NAME}:${port}/${path}` }),
+    press,
+    fill: async (name: string, text: string) => {
+      await press(name)
+      await wish({ type: text })
+    },
+    sees: (words: string) => wish({ run: inPage(`the words "${words}"`, `() => document.body.innerText.includes(${JSON.stringify(words)})`) }),
+    /** What went wrong in its pages and nobody caught. */
+    errors: () => errors.filter((error) => error.startsWith('Uncaught')),
+    [Symbol.asyncDispose]: async () => {
+      child.kill('SIGKILL')
+      await gone
+    },
+  }
+}
