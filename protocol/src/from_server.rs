@@ -2,7 +2,7 @@ use it8951::Area;
 
 use crate::{
     HEIGHT, Listen, Nonce, Proof, SEALED_BYTES, Sound, Ticks, VERSION, WIDTH,
-    alone::{Moment, Name, PLACES, Zone},
+    alone::{Moment, Name, PLACES, Turn, Zone},
 };
 
 /// Most bytes in one area, before packing.
@@ -63,6 +63,8 @@ pub enum FromServer<'a> {
     /// What every sure tap sounds like from now on, 0 for nothing. See `click`.
     Click(u8),
     Sound(Sound),
+    /// How the page hangs, for what the screen draws by itself.
+    Hangs(Turn),
     /// What a gesture did, as ticks of the buzzer. What is too loud or too long is skipped.
     Ticks(Ticks),
     Listen(Listen),
@@ -184,6 +186,7 @@ impl<'a> FromServer<'a> {
             [28, ticks @ ..] => Ticks::parse(ticks)
                 .map(Self::Ticks)
                 .ok_or(Invalid::Unknown(28)),
+            [29, quarters] => Ok(Self::Hangs(Turn::new(*quarters))),
             [] | [1 | 3 | 11 | 14 | 17..=19 | 22..=24 | 26 | 27, ..] => Err(Invalid::Message),
             [kind, ..] => Err(Invalid::Unknown(*kind)),
         }

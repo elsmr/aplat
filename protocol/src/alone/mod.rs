@@ -21,6 +21,7 @@ use it8951::Area;
 
 pub use page::Room;
 use page::{Face, MOST_PARTS, Part, Source, parts, strip, touched};
+pub use say::Turn;
 use say::{Line, Message, is_on};
 use shelf::Step;
 pub use shelf::{Flash, Name, Owner, PLACES, Record, SECTOR, Shelf};
@@ -28,8 +29,10 @@ pub use time::{Moment, Ticking, Zone, from_chip, to_chip};
 
 use crate::{Contact, FromServer, HEIGHT, Hand, Level, Look, ToServer, WIDTH};
 
-/// Every part that goes on, the line of the screen itself, and a message with its tip.
-const MOST_DRAWN: usize = MOST_PARTS + 3;
+/// Every part that goes on, the lines of the screen itself, and a message with its tip.
+const MOST_DRAWN: usize = MOST_PARTS + LINES + 2;
+/// The signs in the corner, and the one of the battery.
+const LINES: usize = 2;
 const WHOLE: Area = Area {
     x: 0,
     y: 0,
@@ -124,7 +127,9 @@ enum Doing {
         at: u32,
         is_new: bool,
     },
+    /// * `which` - counted like `lines_now`
     Line {
+        which: usize,
         is_new: bool,
     },
     Showing,
@@ -164,7 +169,8 @@ pub struct Alone<F> {
     /// The parts of what is on the glass that go on, and the page that they are from.
     going: Vec<Going, MOST_PARTS>,
     from: Option<Record>,
-    line: Option<Line>,
+    lines: [Option<Line>; LINES],
+    turn: Turn,
     drawn: Vec<Area, MOST_DRAWN>,
     turn_to: Option<usize>,
     must_clean: bool,
@@ -198,7 +204,8 @@ impl<F: Flash> Alone<F> {
             shown: Shown::White,
             going: Vec::new(),
             from: None,
-            line: None,
+            lines: [const { None }; LINES],
+            turn: Turn::default(),
             drawn: Vec::new(),
             turn_to: None,
             must_clean: false,
@@ -258,13 +265,16 @@ impl<F: Flash> Alone<F> {
             self.shown = Shown::Server;
             self.going.clear();
             self.drawn.clear();
-            self.line = None;
+            self.lines = [const { None }; LINES];
         }
     }
 
     /// Takes a message about going on alone. Returns the answer, if it needs one.
     pub fn hear(&mut self, message: FromServer<'_>, now: Now) -> Option<ToServer<'static>> {
         self.is_told = true;
+        if let FromServer::Hangs(turn) = message {
+            self.turn = turn;
+        }
         let shelf = self.shelf.as_mut()?;
         let (step, size) = match message {
             FromServer::Keep { place, name, size } => {
@@ -343,8 +353,8 @@ impl<F: Flash> Alone<F> {
             return;
         };
         self.message = None;
-        let signs = self.line.as_ref().map(Line::area);
-        if let Some(signs) = signs.filter(|&signs| is_on(signs, x, y)) {
+        let mut signs = self.lines.iter().flatten().map(Line::area);
+        if let Some(signs) = signs.find(|&signs| is_on(signs, x, y)) {
             self.say([trouble(now), TRYING], signs, Some(x), now);
         } else if let (Some(shelf), Some(from)) = (&mut self.shelf, self.from)
             && let Some((button, words)) = touched(&mut Reader(shelf, from), x, y)
@@ -456,14 +466,16 @@ impl<F: Flash> Alone<F> {
                         area,
                     });
                 }
-                Doing::Line { is_new } => {
-                    self.doing = if is_new {
-                        Doing::Showing
-                    } else {
-                        Doing::Nothing
+                Doing::Line { which, is_new } => {
+                    self.doing = match (is_new, which + 1) {
+                        (true, LINES) => Doing::Showing,
+                        (true, which) => Doing::Line { which, is_new },
+                        (false, _) => Doing::Nothing,
                     };
-                    self.line = self.line_now(now);
-                    let Some(line) = &self.line else { continue };
+                    self.lines[which] = self.line_now(which, now);
+                    let Some(line) = &self.lines[which] else {
+                        continue;
+                    };
                     let area = line.area();
                     line.draw(bits);
                     self.remember(area);
@@ -567,6 +579,7 @@ impl<F: Flash> Alone<F> {
         if let Some(record) = page {
             self.shown = Shown::Page(record);
             self.drawn.clear();
+            self.lines = [const { None }; LINES];
             self.forget_message();
             self.follow(page);
             return Some(Doing::Page { at: 0 });
@@ -576,10 +589,15 @@ impl<F: Flash> Alone<F> {
             return Some(Doing::Showing);
         }
         self.changed(now).or_else(|| {
-            let line = self.line_now(now);
             let is_free = |line: &Line| !self.is_covered(line.area());
-            (line.as_ref().is_some_and(is_free) && line != self.line)
-                .then_some(Doing::Line { is_new: false })
+            let which = (0..LINES).find(|&which| {
+                let line = self.line_now(which, now);
+                line.as_ref().is_some_and(is_free) && line != self.lines[which]
+            })?;
+            Some(Doing::Line {
+                which,
+                is_new: false,
+            })
         })
     }
 
@@ -626,7 +644,10 @@ impl<F: Flash> Alone<F> {
                     is_new: true,
                 })
             });
-        next.unwrap_or(Doing::Line { is_new: true })
+        next.unwrap_or(Doing::Line {
+            which: 0,
+            is_new: true,
+        })
     }
 
     fn draw_part(&mut self, index: usize, at: u32, bits: &mut [u8]) -> Option<(Area, u32)> {
@@ -643,11 +664,31 @@ impl<F: Flash> Alone<F> {
         self.covered.iter().any(|&other| other.overlaps(area))
     }
 
-    fn line_now(&self, now: Now) -> Option<Line> {
-        if now.battery == Level::Empty {
-            return Some(Line::Empty);
+    fn line_now(&self, which: usize, now: Now) -> Option<Line> {
+        match which {
+            0 => self.corner_now(now),
+            _ => self.battery_now(now),
         }
-        let is_worth_it = self.line.is_some() || now.up >= self.lost_at + UNNOTICED_S;
+    }
+
+    /// A battery that is empty is said at once, also on a page that the server drew. One that was
+    /// never said needs no white place.
+    fn battery_now(&self, now: Now) -> Option<Line> {
+        let was_said = self.lines[1].is_some();
+        let is_alone = self.corner_now(now).is_some();
+        let is_worth_it = match now.battery {
+            Level::Fine => was_said,
+            Level::Low => was_said || is_alone,
+            Level::Empty => true,
+        };
+        is_worth_it.then_some(Line::Battery {
+            level: now.battery,
+            turn: self.turn,
+        })
+    }
+
+    fn corner_now(&self, now: Now) -> Option<Line> {
+        let is_worth_it = self.lines[0].is_some() || now.up >= self.lost_at + UNNOTICED_S;
         let since = match self.shown {
             Shown::White => return None,
             Shown::Server if !is_worth_it => return None,
@@ -658,7 +699,6 @@ impl<F: Flash> Alone<F> {
         Some(Line::Corner {
             updated: updated.and_then(|((since, zone), now)| words_for(since, zone, now)),
             has_wifi: now.has_wifi,
-            is_low: now.battery == Level::Low,
         })
     }
 
@@ -790,7 +830,7 @@ mod tests {
             let times = (0..24 * 60).map(|at| format!("Updated {:02}:{:02}", at / 60, at % 60));
             times
                 .chain(["Updated 27 Dec".to_string(), "".to_string()])
-                .find(|words| self.has(&corner(words, true, false)))
+                .find(|words| self.has(&corner(words, true)))
                 .unwrap_or("-".to_string())
         }
 
@@ -824,11 +864,15 @@ mod tests {
         }
     }
 
-    fn corner(words: &str, has_wifi: bool, is_low: bool) -> Line {
+    fn battery(level: Level) -> Line {
+        let turn = Turn::default();
+        Line::Battery { level, turn }
+    }
+
+    fn corner(words: &str, has_wifi: bool) -> Line {
         Line::Corner {
             updated: (!words.is_empty()).then(|| words.try_into().unwrap()),
             has_wifi,
-            is_low,
         }
     }
 
@@ -1344,7 +1388,7 @@ mod tests {
             ..at(70)
         };
         panel.settle(&mut alone, now);
-        assert!(panel.has(&corner("Updated 14:45", false, true)));
+        assert!(panel.has(&corner("Updated 14:45", false)) && panel.has(&battery(Level::Low)));
         alone.touch(&finger(1700, 60), now);
         let message = Message::new([NO_WIFI, TRYING], say::CORNER, Some(1700), 78);
         assert_eq!(alone.message, Some(message));
@@ -1369,14 +1413,57 @@ mod tests {
         alone.server_draws();
         alone.lose(at(0));
         panel.settle(&mut alone, with(Level::Low, 70));
-        assert!(panel.has(&corner("Updated 14:45", true, true)));
+        assert!(panel.has(&corner("Updated 14:45", true)) && panel.has(&battery(Level::Low)));
         alone.touch(&finger(1700, 60), with(Level::Empty, 71));
         panel.settle(&mut alone, with(Level::Empty, 71));
-        assert!(panel.has(&Line::Empty) && alone.message.is_none());
+        assert!(panel.has(&battery(Level::Empty)) && alone.message.is_none());
+        assert!(
+            panel.has(&corner("Updated 14:45", true)),
+            "that is still true"
+        );
+        panel.settle(&mut alone, with(Level::Fine, 72));
+        assert!(panel.has(&battery(Level::Fine)), "nothing of it is left");
+        alone.press(1, at(73));
+        panel.settle(&mut alone, at(73));
         let mut nothing = Alone::<Chip>::new(None);
         let mut panel = Panel::new();
         panel.settle(&mut nothing, with(Level::Empty, 0));
-        assert!(panel.has(&Line::Empty), "also without a page");
+        assert!(panel.has(&battery(Level::Empty)), "also without a page");
+    }
+
+    #[test]
+    fn right_after_the_server_only_an_empty_battery_is_said() {
+        let with = |battery, up| Now { battery, ..at(up) };
+        let (_, mut alone) = kept(&[page(1, &[])]);
+        let mut panel = Panel::new();
+        alone.server_draws();
+        alone.lose(at(0));
+        assert!(
+            panel
+                .settle(&mut alone, with(Level::Low, 1))
+                .orders
+                .is_empty()
+        );
+        panel.settle(&mut alone, with(Level::Empty, 2));
+        assert_eq!(panel.orders.len(), 1);
+        assert!(panel.has(&battery(Level::Empty)));
+    }
+
+    #[test]
+    fn a_page_that_hangs_upright_has_the_sign_at_its_own_top_right() {
+        for quarters in 0..4 {
+            let mut alone = Alone::<Chip>::new(None);
+            let turn = Turn::new(quarters);
+            assert_eq!(alone.hear(FromServer::Hangs(turn), at(0)), None);
+            let mut panel = Panel::new();
+            let now = Now {
+                battery: Level::Empty,
+                ..at(0)
+            };
+            panel.settle(&mut alone, now);
+            let level = Level::Empty;
+            assert!(panel.has(&Line::Battery { level, turn }));
+        }
     }
 
     #[test]

@@ -238,7 +238,7 @@ const battery = async (command: Command, pageOf: (id: string) => WebContents, ke
   assert.deepEqual([await stateOf(), await inPage('heard.at(-1)')], [{ volts: null, battery: { power: 'none', percent: null } }, { power: 'none', percent: null }])
   const isTopWhite = async () => {
     const sent = nativeImage.createFromBuffer(Buffer.from(await (await fetch(`http://127.0.0.1:${PORT}/screens/right/sent.png`)).arrayBuffer()))
-    return pasteColours(PANEL, blank(PANEL), WHOLE, sent.toBitmap()).subarray(0, WIDTH / 8 * 90).every((byte) => byte === 0xff)
+    return pasteColours(PANEL, blank(PANEL), WHOLE, sent.toBitmap()).subarray(0, WIDTH / 8 * 190).every((byte) => byte === 0xff)
   }
   await inPage(`document.body.style.padding = '200px'; 0`)
   await knock('right', key, {}, 1500, 0, [], { speaks: 4, says: [[12, 1, 122, 13]] })
