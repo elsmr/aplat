@@ -1,4 +1,4 @@
-# reterminal-e1003
+# Aplat
 
 Custom software for the Seeed reTerminal E1003 (10.3" 1872x1404 e-ink, ESP32-S3, IT8951, touch): a home dashboard written as a web app, with the fastest refresh the hardware allows.
 
