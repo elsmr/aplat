@@ -1,4 +1,4 @@
-/** Runs the server in Electron with a pretend screen that is a real browser page. */
+/** Runs the server in Electron with a pretend screen that is a real browser page. All of it takes over six minutes: `electron test/live.ts first` and `second` are the two halves. */
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { createSocket } from 'node:dgram'
@@ -983,6 +983,20 @@ const run = async () => {
   assert.equal(await window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.mistakes`), undefined)
   console.log('ok: after a storm the ink is the page, pixel for pixel')
 
+  const half = process.argv.at(-1)
+  const second = async () => {
+    await alone(command, pageOf, left.key)
+    await saves(command, pageOf, right.key)
+    await apps(command, pageOf, right.key)
+    await strangers(command, right.key)
+    await guarded(command, pageOf, file, right.key)
+  }
+  /** The second half begins with both apps away. */
+  if (half === 'second') {
+    await Promise.all([home.stop(), kitchen.stop()])
+    return second()
+  }
+
   const [sent, chip] = [await pictureOf('pretend', 'sent'), await pictureOf('pretend', 'chip')]
   assert.ok(sent.bits!.equals(await canvasOf(window)) && chip.bits!.equals(sent.bits!))
   assert.equal(chip.different, '0')
@@ -1192,11 +1206,7 @@ const run = async () => {
   await several(command, pageOf, window, small.key.toString('hex'))
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
-  await alone(command, pageOf, left.key)
-  await saves(command, pageOf, right.key)
-  await apps(command, pageOf, right.key)
-  await strangers(command, right.key)
-  await guarded(command, pageOf, file, right.key)
+  if (half !== 'first') await second()
 
   await wait(Math.max(0, 33_000 - (performance.now() - started)))
   const late = await slowly()

@@ -1,13 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LAYOUTS, MORE, SIGNS, wordsFor } from '../keyboard.cjs'
+import { LAYOUTS, SIGNS, replacedBy, wordIn, wordsFor } from '../keyboard.cjs'
 
-test('every sign of a password can be typed on every layout', () => {
+test('every sign of a password has a key on every layout, without holding', () => {
   const all = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i))
   for (const rows of Object.values(LAYOUTS)) {
-    const keys = [...rows, ...SIGNS].join('')
-    const offered = [...keys].flatMap((sign) => [...MORE[sign] ?? ''])
-    const there = new Set([...keys, ...keys.toUpperCase(), ...offered])
+    const keys = [...rows, ...SIGNS.flat()].join('')
+    const there = new Set(keys + keys.toUpperCase())
     assert.deepEqual(all.filter((sign) => !there.has(sign)), [])
   }
 })
@@ -18,4 +17,23 @@ test('words that begin with what was typed come first, accents and capitals do n
   assert.deepEqual(wordsFor(words, 'cream'), ['Cream', 'Creamy soup', 'Ice cream'])
   assert.deepEqual(wordsFor(words, ''), ['Ice cream', 'Crème brûlée', 'Cream'])
   assert.deepEqual(wordsFor(words, 'Pasta'), [])
+})
+
+test('words are looked up by the word before the cursor in a text, and by all of a search', () => {
+  const [value, selectionStart] = ['milk and bre', 12]
+  assert.equal(wordIn({ type: 'text', value, selectionStart }), 'bre')
+  assert.equal(wordIn({ type: 'text', value, selectionStart: 3 }), 'mil')
+  assert.equal(wordIn({ type: 'text', value: 'milk ', selectionStart: 5 }), '')
+  assert.equal(wordIn({ type: 'search', value, selectionStart }), value)
+})
+
+test('a chosen word replaces as many words of a text as it begins with, or else the last one', () => {
+  const after = (value, word, type = 'text') => value.slice(0, value.length - replacedBy(word, { type, value, selectionStart: value.length }).length) + word
+  assert.equal(after('ice cr', 'Ice cream'), 'Ice cream')
+  assert.equal(after('two ice cr', 'Ice cream'), 'two Ice cream')
+  assert.equal(after('two ice ', 'Ice cream'), 'two Ice cream')
+  assert.equal(after('and creme br', 'Crème brûlée'), 'and Crème brûlée')
+  assert.equal(after('two cream', 'Ice cream'), 'two Ice cream')
+  assert.equal(after('milk ', 'Milk'), 'milk Milk')
+  assert.equal(after('two ice cr', 'Ice cream', 'search'), 'Ice cream')
 })

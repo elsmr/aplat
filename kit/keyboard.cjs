@@ -5,9 +5,10 @@
  * `url` has no `/kit/`. It runs apart from the scripts of the page: only so can it tell the server where the keys are and remember the layout, without giving a page a way to do that.
  */
 const LAYOUTS = { QWERTY: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'], AZERTY: ['azertyuiop', 'qsdfghjklm', 'wxcvbn'] }
-const SIGNS = ['1234567890', '-/:;()€&@"', '.,?!\'+*=']
-/** What holding a key offers. For signs those that have no key of their own, so that every password can be typed. */
-const MORE = { e: 'éèêë', a: 'àâäá', u: 'ùûüú', i: 'ïîí', o: 'öôó', c: 'ç', n: 'ñ', '-': '_~', '/': '\\|', '(': '[{<', ')': ']}>', '€': '$£', '&': '#%', '\'': '`', '*': '^°' }
+/** Two pages, so that every sign of a password has a key. The lowest row is the same, and does not change on the glass. */
+const SIGNS = [['1234567890', '-/:;()€&@"', '.,?!\'+*='], ['[]{}#%^\\|~', '_<>$£`°§«»', '.,?!\'+*=']]
+/** What holding a key offers. */
+const ACCENTS = { e: 'éèêë', a: 'àâäá', u: 'ùûüú', i: 'ïîí', o: 'öôó', c: 'ç', n: 'ñ' }
 /** The lowest left key where only a number is asked. */
 const BESIDE_ZERO = { number: '.', decimal: ',', numeric: '', tel: '+' }
 const TYPES = ['text', 'search', 'number', 'password', 'email', 'url', 'tel']
@@ -19,7 +20,8 @@ const ICONS = {
 }
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
 const escape = (text) => text.replace(/[&<>"]/g, (one) => ESCAPES[one])
-const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+const bare = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const plain = (text) => bare(text).trim()
 
 /** The words to choose from: first those that begin with what was typed, then those that have it elsewhere. Accents do not matter. */
 const wordsFor = (words, typed) => {
@@ -27,6 +29,17 @@ const wordsFor = (words, typed) => {
   const found = words.filter((word) => word !== typed && plain(word).includes(wanted))
   const isFirst = (word) => plain(word).startsWith(wanted)
   return [...found.filter(isFirst), ...found.filter((word) => !isFirst(word))].slice(0, MOST_WORDS)
+}
+
+/** What the words to choose are looked up by: in a text the word before the cursor, else all that was typed. */
+const wordIn = ({ type, value, selectionStart }) => (type === 'text' ? value.slice(0, selectionStart).match(/\S*$/)[0] : value)
+/** What a chosen word takes the place of: the same, or in a text as many words before the cursor as it begins with. */
+const replacedBy = (word, field) => {
+  const last = wordIn(field)
+  if (field.type !== 'text') return last
+  const before = field.value.slice(0, field.selectionStart)
+  const ends = [...before.matchAll(/(?<!\S)\S/g)].map(({ index }) => before.slice(index))
+  return ends.find((end) => bare(word).startsWith(bare(end))) ?? last
 }
 
 const button = (does, text, look = '', isOn = false) => `<button data-does="${does}" class="${look}"${isOn ? ' aria-pressed="true"' : ''}>${text}</button>`
@@ -37,16 +50,16 @@ const rub = '<button data-does="rub" data-hold="clear" class="big">' + icon('rub
 const pad = (beside, go) => `<div class="head"><span>Number</span>${button('go', escape(go), 'go')}</div>
   <div class="pad">${[...'123456789'].map(key).join('')}${beside ? key(beside) : '<span></span>'}${key('0')}${rub}</div>`
 
-const letters = ({ words, layout, isUpper, isSigns, more, go }) => {
+const letters = ({ words, layout, isUpper, signs, more, go }) => {
   const letter = (sign) => {
-    const [shown, others = ''] = [sign, MORE[sign]].map((text) => (isUpper ? text?.toUpperCase() : text))
+    const [shown, others = ''] = [sign, ACCENTS[sign]].map((text) => (isUpper ? text?.toUpperCase() : text))
     return `<button data-key="${escape(shown)}"${others && ` data-hold="${escape(others)}"`}>${escape(shown)}</button>`
   }
-  const rows = (isSigns ? SIGNS : LAYOUTS[layout]).map((row) => [...row].map(letter).join(''))
+  const rows = (SIGNS[signs] ?? LAYOUTS[layout]).map((row) => [...row].map(letter).join(''))
   return `${words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : ''}
   <div class="keys">${rows[0]}</div><div class="keys inner">${rows[1]}</div>
-  <div class="keys">${button('shift', icon('shift'), 'big', isUpper)}${rows[2]}${rub}</div>
-  <div class="keys">${button('signs', isSigns ? 'abc' : '123', 'big small')}${button('layout', icon('layout'))}<button data-key=" " class="space">${layout}</button>${key('.')}${button('go', escape(go), 'go')}</div>
+  <div class="keys">${signs === null ? button('shift', icon('shift'), 'big', isUpper) : button('others', signs ? '123' : '#+=', 'big small')}${rows[2]}${rub}</div>
+  <div class="keys">${button('signs', signs === null ? '123' : 'abc', 'big small')}${button('layout', icon('layout'))}<button data-key=" " class="space">${layout}</button>${key('.')}${button('go', escape(go), 'go')}</div>
   ${more ? `<div class="more" style="--at:${more.at}px;--below:${more.below}px;--count:${more.signs.length}">${[...more.signs].map(key).join('')}</div>` : ''}`
 }
 
@@ -71,9 +84,10 @@ const start = (ipcRenderer) => {
     field.dataset.words = field.getAttribute('list')
     field.removeAttribute('list')
   }
-  const wordsOf = ({ dataset, type, value }) => {
-    if (type === 'password' || dataset.words === undefined) return null
-    return wordsFor([...document.getElementById(dataset.words)?.options ?? []].map((one) => one.value), value)
+  const wordsOf = (field) => {
+    const { words } = field.dataset
+    if (field.type === 'password' || words === undefined) return null
+    return wordsFor([...document.getElementById(words)?.options ?? []].map((one) => one.value), wordIn(field))
   }
 
   const draw = () => {
@@ -119,7 +133,7 @@ const start = (ipcRenderer) => {
     if (typing) holderOf(typing.field).style.translate = ''
     sheet.replaceSync(look)
     host.style.setProperty('--mm', `${mm}px`)
-    typing = { field, mm, layout: layout ?? 'QWERTY', isUpper: false, isSigns: false, more: null }
+    typing = { field, mm, layout: layout ?? 'QWERTY', isUpper: false, signs: null, more: null }
     draw()
     place()
   }
@@ -153,12 +167,13 @@ const start = (ipcRenderer) => {
     go,
     rub: () => change('delete'),
     shift: () => set({ isUpper: !typing.isUpper }),
-    signs: () => set({ isSigns: !typing.isSigns, isUpper: false }),
+    signs: () => set({ signs: typing.signs === null ? 0 : null, isUpper: false }),
+    others: () => set({ signs: 1 - typing.signs }),
     layout: () => {
       const names = Object.keys(LAYOUTS)
       const layout = names[(names.indexOf(typing.layout) + 1) % names.length]
       ipcRenderer.send('keys:layout', layout)
-      set({ layout, isSigns: false })
+      set({ layout, signs: null })
     },
   }
   const press = ({ dataset }) => {
@@ -168,7 +183,9 @@ const start = (ipcRenderer) => {
       return set({ isUpper: false, more: null })
     }
     if (dataset.word !== undefined) {
-      typing.field.select()
+      const { field } = typing
+      if (field.type === 'text') field.setSelectionRange(field.selectionStart - replacedBy(dataset.word, field).length, field.selectionStart)
+      else field.select()
       change('insertText', dataset.word)
     }
     set({ more: null })
@@ -210,5 +227,5 @@ const start = (ipcRenderer) => {
   addEventListener('input', ({ target }) => { if (target === typing?.field) draw() }, true)
 }
 
-module.exports = { LAYOUTS, SIGNS, MORE, wordsFor }
+module.exports = { LAYOUTS, SIGNS, replacedBy, wordIn, wordsFor }
 if (process.type === 'renderer') start(require('electron').ipcRenderer)
