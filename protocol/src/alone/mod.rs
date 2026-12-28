@@ -44,6 +44,9 @@ const NO_SERVER: &str = "No connection to Aplat";
 const TRYING: &str = "Trying again by itself";
 const NO_OTHER_PAGE: &str = "No other page is kept";
 const LONGEST_REST_S: u32 = 60;
+/// Three fingers that go up go to the first page. In pixels, the same as `SURE` in
+/// `server/src/touch.ts`.
+const UP: i32 = 90;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Now {
@@ -173,6 +176,8 @@ pub struct Alone<F> {
     covers: Option<Message>,
     covered: Vec<Area, 2>,
     is_touched: bool,
+    /// Three fingers, as they were when the last of them landed.
+    three: Option<Hand>,
     /// When the server last said that a page is still right.
     checked: [Option<Moment>; PLACES],
 }
@@ -204,6 +209,7 @@ impl<F: Flash> Alone<F> {
             covers: None,
             covered: Vec::new(),
             is_touched: false,
+            three: None,
             checked: [None; PLACES],
         };
         alone.turn_to = alone.pages().first().copied();
@@ -325,6 +331,12 @@ impl<F: Flash> Alone<F> {
     /// Notes what fingers do. When one lands on something that only the server can do, or on our own
     /// signs, the screen says what is wrong.
     pub fn touch(&mut self, hand: &Hand, now: Now) {
+        let before = self.three.filter(|three| hand.has_same_fingers(three));
+        self.three = before.or((hand.count() == 3).then_some(*hand));
+        if before.is_some_and(|three| goes_up(&three, hand)) {
+            self.three = None;
+            self.go_to_first();
+        }
         let finger = hand.contacts().next();
         let was_touched = core::mem::replace(&mut self.is_touched, finger.is_some());
         let Some(&Contact { x, y, .. }) = finger.filter(|_| !was_touched) else {
@@ -339,6 +351,18 @@ impl<F: Flash> Alone<F> {
         {
             self.say([&words, trouble(now)], button, Some(x), now);
         }
+    }
+
+    fn go_to_first(&mut self) {
+        let current = match self.shown {
+            Shown::Page(record) => Some(record.place.into()),
+            Shown::White | Shown::Server => None,
+        };
+        let first = self.pages().first().copied();
+        if first.is_some() && first != current {
+            self.turn_to = first;
+        }
+        self.message = None;
     }
 
     fn say(&mut self, lines: [&str; 2], button: Area, finger: Option<u16>, now: Now) {
@@ -657,6 +681,16 @@ impl<F: Flash> Alone<F> {
             }
         }
     }
+}
+
+/// * `from` - the same fingers when they landed
+fn goes_up(from: &Hand, now: &Hand) -> bool {
+    let sum = |hand: &Hand, of: fn(&Contact) -> u16| -> i32 {
+        hand.contacts().map(|finger| i32::from(of(finger))).sum()
+    };
+    let gone = |of| (sum(now, of) - sum(from, of)) / now.count().max(1) as i32;
+    let (across, up) = (gone(|finger| finger.x).abs(), -gone(|finger| finger.y));
+    up >= UP && 2 * up >= 3 * across
 }
 
 fn trouble(now: Now) -> &'static str {
@@ -1117,6 +1151,49 @@ mod tests {
         assert_eq!(shown, [2, 3, 1, 3, 2].map(|fill| (fill, turned.clone())));
         assert_eq!(press(&mut alone, 2), (2, vec![Action::Show(Look::Flash)]));
         assert_eq!(panel.line(), "Updated 14:45");
+    }
+
+    #[test]
+    fn three_fingers_up_go_to_the_first_page_and_nothing_else_does() {
+        let hand = |count: u8, x: u16, y: u16| {
+            Hand::new((0..count).map(|id| Contact {
+                id,
+                x: x + 180 * u16::from(id),
+                y,
+                size: 20,
+            }))
+        };
+        let shown_after = |hands: &[Hand]| {
+            let (_, mut alone) = kept(&[page(1, &[]), page(2, &[]), page(3, &[])]);
+            alone.lose(at(0));
+            let mut panel = Panel::new();
+            panel.settle(&mut alone, at(0));
+            alone.press(1, at(1));
+            panel.settle(&mut alone, at(1));
+            assert_eq!(panel.glass[0], 2);
+            hands.iter().for_each(|hand| alone.touch(hand, at(5)));
+            panel.settle(&mut alone, at(5));
+            (panel.glass[0], alone.message.is_some())
+        };
+        let land = [hand(1, 400, 900), hand(2, 400, 900), hand(3, 400, 900)];
+        let after = |x, y| shown_after(&[&land[..], &[hand(3, x, y), Hand::NONE]].concat());
+        assert_eq!(after(400, 810), (1, false));
+        assert_eq!([after(400, 820).0, after(400, 990).0], [2, 2]);
+        assert_eq!([after(310, 900).0, after(500, 800).0], [2, 2], "sideways");
+        assert_eq!(shown_after(&[hand(2, 400, 900), hand(2, 400, 700)]).0, 2);
+        let four = [hand(4, 400, 900), hand(4, 400, 700)];
+        assert_eq!(shown_after(&four).0, 2);
+        let (_, mut alone) = kept(&[page(1, &[])]);
+        alone.lose(at(0));
+        let mut panel = Panel::new();
+        panel.settle(&mut alone, at(1));
+        [hand(3, 400, 900), hand(3, 400, 700)]
+            .iter()
+            .for_each(|hand| alone.touch(hand, at(5)));
+        assert!(
+            panel.settle(&mut alone, at(5)).orders.is_empty(),
+            "already there"
+        );
     }
 
     const BUTTON: Area = Area {

@@ -20,6 +20,13 @@ const PALM = 4
 const PALM_SIZE = 70
 /** Fingers that land this soon after a gesture or a drag still belong to it. */
 const QUIET = 150
+/** Two fingers that land and lift within this time without going anywhere are a tap of two. A slow second finger is none. */
+const TWO_TAP = 250
+const TOGETHER = 100
+/** Two fingers of one hand are not further apart, in millimetres. */
+const HAND = 90
+/** So many at once are a gesture, also on the keyboard. */
+export const THREE = 3
 /** Before that, a finger was on its way to what was there before. The screen needs most of this time to change. */
 const COVERED = 500
 
@@ -28,7 +35,11 @@ export type Edge = 'left' | 'right' | 'top' | 'bottom'
 export type Gesture = { direction: 'left' | 'right' | 'up' | 'down', edge: Edge | null, fingers: number }
 export type Point = { x: number, y: number }
 /** What is known of a hand from the first finger that lands to the last one that lifts. */
-type Seen = { panel: Panel, first: Finger, fingers: readonly Finger[], edges: readonly Edge[], since: number, most: number, largest: number }
+type Seen = {
+  panel: Panel, first: Finger, fingers: readonly Finger[], edges: readonly Edge[], since: number, most: number, largest: number
+  /** All that landed, each where it did, when the last one did, and how far any of them went from there. */
+  landed: readonly Finger[], landedAt: number, strayed: number
+}
 /** `over`: nothing it does counts any more. `isTold`: the page knows of several fingers and must hear when they are gone. */
 export type Hand =
   | { is: 'up', panel: Panel, quietUntil: number }
@@ -43,6 +54,8 @@ export type Act =
   /** A finger that goes further than a tap. `isPressed`: the page has a mouse down for it already. */
   | { kind: 'drag', from: Point, to: Point, isPressed: boolean }
   | { kind: 'cancel' }
+  /** A tap of two fingers, where the first one landed. It is the same as holding. */
+  | { kind: 'hold' } & Point
   | { kind: 'fingers', phase: 'start' | 'end' }
   | { kind: 'gesture' } & Gesture
   | { kind: 'ended', became: string, most: number, largest: number, ms: number }
@@ -68,16 +81,24 @@ const edgesAt = (panel: Panel) => ({ x, y }: Point): Edge[] => {
   ]
 }
 
-const see = (before: Seen, fingers: readonly Finger[]): Seen => {
+const see = (before: Seen, fingers: readonly Finger[], at: number): Seen => {
   const landed = fingers.filter(({ id }) => !find(before.fingers, id))
+  const all = [...before.landed, ...landed]
   return {
     ...before,
     fingers,
     edges: [...new Set([...before.edges, ...landed.flatMap(edgesAt(before.panel))])],
     most: Math.max(before.most, fingers.length),
     largest: Math.max(before.largest, ...fingers.map(({ size }) => size)),
+    landed: all,
+    landedAt: landed.length ? at : before.landedAt,
+    strayed: Math.max(before.strayed, ...fingers.map((one) => distance(one, all.findLast(({ id }) => id === one.id)!))),
   }
 }
+
+const isTapOfTwo = ({ panel, landed, landedAt, since, most, strayed }: Seen, at: number) =>
+  most === 2 && landed.length === 2 && landedAt - since <= TOGETHER && at - since <= TWO_TAP
+  && strayed < pixels(panel, DRAG) && distance(landed[0], landed[1]) <= pixels(panel, HAND)
 
 /** How far the middle of the fingers went. One that just landed or lifted does not count, it would make the middle jump. */
 const add = (moved: Point, before: readonly Finger[], after: readonly Finger[]): Point => {
@@ -115,8 +136,8 @@ const flick = (hand: Gesturing, at: number): Next => {
 }
 
 const gesture = (hand: Gesturing, fingers: readonly Finger[], at: number): Next => {
-  if (fingers.length < 2) return flick({ ...hand, ...see(hand, fingers) }, at)
-  const next = { ...hand, ...see(hand, fingers), moved: add(hand.moved, hand.fingers, fingers) }
+  if (fingers.length < 2) return flick({ ...hand, ...see(hand, fingers, at) }, at)
+  const next = { ...hand, ...see(hand, fingers, at), moved: add(hand.moved, hand.fingers, fingers) }
   const direction = directionOf(next.moved, pixels(hand.panel, SURE))
   return direction ? finishGesture(next, direction) : { hand: next, acts: [] }
 }
@@ -127,9 +148,9 @@ const dragged = ({ first, fingers }: Seen) => {
   return `drag from ${first.x} ${first.y} to ${last.x} ${last.y}`
 }
 
-const drag = (hand: Down, fingers: readonly Finger[]): Next => {
+const drag = (hand: Down, fingers: readonly Finger[], at: number): Next => {
   const [before, now] = [find(hand.fingers, hand.first.id), find(fingers, hand.first.id)]
-  const seen = see(hand, fingers)
+  const seen = see(hand, fingers, at)
   if (!before || !now) return { hand: { ...seen, is: 'over', became: dragged(hand), isTold: false }, acts: [cancel] }
   return { hand: { ...seen, is: 'dragging' }, acts: distance(before, now) ? [mouse('move', now)] : [] }
 }
@@ -148,10 +169,10 @@ const beginDrag = (hand: Pressing): Next => {
 const hasMoved = ({ panel, first, fingers }: Seen) => distance(first, fingers[0]) >= pixels(panel, DRAG)
 
 const change = (hand: Down, fingers: readonly Finger[], at: number): Next => {
-  const seen = see(hand, fingers)
+  const seen = see(hand, fingers, at)
   if (hand.is === 'over') return { hand: { ...hand, ...seen }, acts: [] }
   const isLate = hand.most > 1 || at - hand.since >= LATE
-  if (hand.is === 'dragging' && (fingers.length < 2 || isLate)) return drag(hand, fingers)
+  if (hand.is === 'dragging' && (fingers.length < 2 || isLate)) return drag(hand, fingers, at)
   if (fingers.length >= PALM || seen.largest >= PALM_SIZE) return { hand: { ...seen, is: 'over', became: 'palm', isTold: false }, acts: stop(hand) }
   if (hand.is === 'gesturing') return gesture(hand, fingers, at)
   if (fingers.length > 1) return { hand: { ...seen, is: 'gesturing', moved: { x: 0, y: 0 }, from: at }, acts: [...stop(hand), start] }
@@ -163,7 +184,7 @@ const IGNORED = 'ignored, too soon'
 
 const land = ({ panel, quietUntil }: Extract<Hand, { is: 'up' }>, fingers: readonly Finger[], at: number): Next => {
   const [first] = fingers
-  const seen = see({ panel, first, fingers: [], edges: [], since: at, most: 0, largest: 0 }, fingers)
+  const seen = see({ panel, first, fingers: [], edges: [], since: at, most: 0, largest: 0, landed: [], landedAt: at, strayed: 0 }, fingers, at)
   if (at < quietUntil) return { hand: { ...seen, is: 'over', became: IGNORED, isTold: false }, acts: [] }
   return change({ ...seen, is: 'pending' }, fingers, at)
 }
@@ -184,6 +205,10 @@ const lift = (hand: Down, at: number): Next => {
     const next = lift(over as Down, at)
     return { hand: next.hand, acts: [...acts, ...next.acts] }
   }
+  if (hand.is === 'over' && hand.isTold && isTapOfTwo(hand, at)) {
+    const { x, y } = hand.landed[0]
+    return { hand: { is: 'up', panel, quietUntil: at + QUIET }, acts: [...stop(hand), { kind: 'hold', x, y }, ended(hand, 'tap of 2 fingers', at)] }
+  }
   const became = hand.is === 'over' ? hand.became : dragged(hand)
   return { hand: { is: 'up', panel, quietUntil: became === IGNORED ? 0 : at + QUIET }, acts: [...stop(hand), ended(hand, became, at)] }
 }
@@ -199,11 +224,12 @@ export const follow = (hand: Hand, fingers: readonly Finger[], at: number): Next
 }
 
 /** The fingers that are on the screen, each where it landed. `newest` is the last one that landed on a key. */
-export type Typing = { landed: readonly (Finger & { isKey: boolean })[], newest: number | null }
-export const noTyping: Typing = { landed: [], newest: null }
+export type Typing = { landed: readonly (Finger & { isKey: boolean })[], newest: number | null, isGesture: boolean }
+export const noTyping: Typing = { landed: [], newest: null, isGesture: false }
 
 /**
  * On the keyboard every finger is a tap of its own, there where it landed: two that overlap are two letters and no gesture, and one that slips is no drag.
+ * Three at once are a gesture there too, so that the way Home works everywhere.
  * Gives the `fingers` that `follow` should hear of. When it `isTyping`, nothing about them belongs in the log.
  */
 export const typed = (before: Typing, fingers: readonly Finger[], isOnKey: (finger: Finger) => boolean) => {
@@ -211,9 +237,10 @@ export const typed = (before: Typing, fingers: readonly Finger[], isOnKey: (fing
   const landed = fingers.map((one) => ({ ...(known(one.id) ?? { ...one, isKey: isOnKey(one) }), size: one.size }))
   const newest = landed.findLast(({ id, isKey }) => isKey && !known(id))?.id ?? before.newest
   const others = fingers.filter((_, i) => !landed[i].isKey)
-  const isTyping = !others.length && [...before.landed, ...landed].some(({ isKey }) => isKey)
+  const isGesture = fingers.length > 0 && (before.isGesture || fingers.length >= THREE)
+  const isTyping = !isGesture && !others.length && [...before.landed, ...landed].some(({ isKey }) => isKey)
   const pressed = landed.filter(({ id }) => id === newest).map(({ isKey, ...finger }) => finger)
-  return { typing: { landed, newest }, isTyping, fingers: fingers.length >= PALM ? fingers : isTyping ? pressed : others }
+  return { typing: { landed, newest, isGesture }, isTyping, fingers: isGesture ? fingers : isTyping ? pressed : others }
 }
 
 /** To be called when a hand is still pending `HOLD` ms after it landed. */
@@ -226,9 +253,13 @@ export const hold = (hand: Hand): Next => {
 export const letGo = (hand: Hand, at: number): Next =>
   (hand.is === 'up' ? { hand, acts: [] } : { hand: noHand(hand.panel), acts: [...stop(hand), ended(hand, 'connection lost', at)] })
 
+/** The hand did something that is over now, and what it does until it lifts means nothing. */
+export const spend = (hand: Hand, became: string): Next =>
+  (hand.is === 'up' ? { hand, acts: [] } : { hand: { ...hand, is: 'over', became, isTold: false }, acts: stop(hand) })
+
 /** Another page takes the place of this one. Fingers that are on the screen do nothing on either, and new ones only after `COVERED`. */
 export const cut = (hand: Hand, at: number): Next =>
-  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : { hand: { ...hand, is: 'over', became: hand.is === 'over' ? hand.became : 'cut off by another page', isTold: false }, acts: stop(hand) })
+  (hand.is === 'up' ? { hand: { ...hand, quietUntil: at + COVERED }, acts: [] } : spend(hand, hand.is === 'over' ? hand.became : 'cut off by another page'))
 
 /** Reads a list like [{"fingers": [{"id": 0, "x": 10, "y": 20, "size": 20}], "ms": 0}]. `ms` is the pause before each one. */
 export const readTouches = ({ width, height }: Size, json: string): { fingers: Finger[], ms: number }[] => {

@@ -286,7 +286,9 @@ const doIt = ({ do: name, arg, fails }) => {
 }
 
 /** What a sure gesture of two or more fingers does. Every one of them can also be done with a button. */
-const gesture = ({ direction }) => {
+const gesture = ({ direction, fingers }) => {
+  /** The server goes Home then, from any page. */
+  if (direction === 'up' && fingers === 3) return
   const isQuick = state.stack.at(-1) === 'Quick'
   if (direction === 'down' && !isQuick) return openPage('Quick')
   if (direction === 'left' && !state.stack.length) return openPage('Apps')

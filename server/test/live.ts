@@ -694,6 +694,66 @@ const several = async (command: Command, pageOf: (id: string) => WebContents, wi
   console.log('ok: the buttons and a swipe turn the pages of a dashboard and then the next dashboard, and never show another page between')
 }
 
+/** Three fingers up and a tap of two, on dashboards that know nothing of them. */
+const fingers = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
+  const plain = `<body style="margin:0;background:#fff;font:200px serif">Start`
+  const many = `<body style="margin:0;background:#fff;font:200px serif"><p></p><button data-hold="lamp" style="position:absolute;left:300px;top:600px;width:300px;height:300px">Lamp</button>
+    <div role="slider" data-hold="slider" style="position:absolute;left:900px;top:600px;width:300px;height:300px;background:#000"></div><input style="position:absolute;left:300px;top:300px;width:600px;height:100px"><script>
+    heard = []
+    const show = (to) => { document.querySelector('p').textContent = shown = 'many ' + to; aplat.pages(2, to, show) }
+    show(1)
+    addEventListener('hold', ({ detail }) => heard.push('hold ' + detail))
+    addEventListener('click', () => heard.push('click'))
+    addEventListener('gesture', (event) => { heard.push(event.detail.direction + ' ' + event.detail.fingers); if (globalThis.isMine) event.preventDefault() })
+  </script>`
+  for (const [name, html] of [['start', plain], ['many', many]]) await command(`dashboards/${name}`, { version: null, files: { 'dashboard.json': JSON.stringify({ name }), 'index.html': html } })
+  const inPage = (code: string) => pageOf('pretend')?.mainFrame.executeJavaScript(code).catch(() => null)
+  const touch = (steps: { ms: number, fingers: object[] }[]) => fetch(`http://127.0.0.1:${PORT}/screens/pretend/touch`, { method: 'POST', body: JSON.stringify(steps) })
+  const hand = (count: number, x: number, y: number) => Array.from({ length: count }, (_, id) => ({ id, x: x + id * 180, y, size: 20 }))
+  const up = (from: number) => touch([...[0, 1, 2, 3, 4].map((i) => ({ ms: 25, fingers: hand(3, 700, from - i * 50) })), { ms: 20, fingers: [] }])
+  const tapOfTwo = (x: number, y: number) => touch([{ ms: 0, fingers: hand(1, x, y) }, { ms: 30, fingers: hand(2, x, y) }, { ms: 60, fingers: [] }])
+  const shownNow = async () => (await command('screens')).body.find(({ id }: { id: string }) => id === 'pretend').dashboard
+  await command('screens/pretend', { dashboards: ['many', 'start'], dashboard: 'many' })
+  await until('the page is there', async () => await inPage('shown') === 'many 1')
+  await wait(1500)
+
+  await tapOfTwo(350, 700)
+  await wait(300)
+  await tapOfTwo(950, 700)
+  await wait(300)
+  await tapOfTwo(1500, 1200)
+  await wait(300)
+  assert.deepEqual(await inPage('heard.splice(0)'), ['hold lamp'], 'not on a slider, and nothing where nothing can be held')
+
+  await inPage('isMine = true; 0')
+  await up(700)
+  await wait(500)
+  assert.deepEqual([await inPage('shown'), await inPage('heard.splice(0)')], ['many 1', ['up 3']], 'a page keeps it for itself')
+  await inPage('isMine = false; 0')
+  await touch([{ ms: 0, fingers: hand(1, 400, 350) }, { ms: 40, fingers: [] }])
+  await until('the keyboard is there', () => inPage(`document.activeElement.matches('input')`))
+  await wait(800)
+  await up(1300)
+  await until('its first page shows', async () => await inPage('shown') === 'many 0')
+  assert.equal(await inPage(`document.activeElement.matches('input')`), false, 'the keyboard is gone')
+
+  await command('screens/pretend', { dashboards: ['start', 'many'], dashboard: 'many' })
+  await wait(1500)
+  await up(900)
+  await until('the first dashboard shows', async () => await shownNow() === 'start')
+  await until('its page is on the ink', async () => { const [ink, page] = [await canvasOf(window), await truth(pageOf('pretend'))]; const dots = { x: 840, y: 1339, width: 192, height: 41 }; return paste(PANEL, ink, dots, cutOut(PANEL, page, dots)).equals(page) })
+
+  await command('screens/pretend', { pinch: true, dashboard: 'many' })
+  await wait(1500)
+  const ring = (mm: number) => [0, 1, 2, 3].map((id) => ({ id, x: Math.round(900 + Math.cos(id * Math.PI / 2) * mm * 9), y: Math.round(700 + Math.sin(id * Math.PI / 2) * mm * 9), size: 20 }))
+  await touch([...[45, 40, 34, 28, 22].map((mm) => ({ ms: 30, fingers: ring(mm) })), { ms: 20, fingers: [] }])
+  await until('a pinch goes there too', async () => await shownNow() === 'start')
+  await command('screens/pretend', { pinch: null, dashboard: null })
+  await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
+  await inPage('storm = false; 0')
+  console.log('ok: three fingers up go Home from everywhere, a tap of two is a hold, and a pinch only where it is allowed')
+}
+
 /** A photo on the pretend screen turns grey when it rests, and nothing beside it changes that. */
 const photos = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><linearGradient id='a'><stop/><stop offset='1' stop-color='white'/></linearGradient><rect width='400' height='400' fill='url(#a)'/></svg>`
@@ -1172,7 +1232,7 @@ const run = async () => {
   const events: string[] = await pageOf('pretend').executeJavaScript('events')
   const kinds = events.map((event) => event.split(' ')[0])
   assert.equal(kinds[0], 'pointerdown')
-  assert.ok(kinds.filter((kind) => kind === 'pointermove').length > 8, 'moves arrive')
+  assert.ok(kinds.filter((kind) => kind === 'pointermove').length > 8, `moves arrive: ${events.join(', ')}`)
   assert.ok(events.every((event) => !event.startsWith('pointermove') || event.endsWith(' 1')), 'the button is held during moves')
   assert.ok(!kinds.includes('pointercancel'), 'a swipe over a picture is not a drag')
   assert.deepEqual(kinds.slice(-4), ['pointermove', 'pointerup', 'ArrowLeft', 'ArrowRight'])
@@ -1269,6 +1329,7 @@ const run = async () => {
 
   await several(command, pageOf, window, small.key.toString('hex'))
   await photos(command, pageOf, window)
+  await fingers(command, pageOf, window)
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
   if (half !== 'first') await second()

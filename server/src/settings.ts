@@ -27,6 +27,8 @@ export type Screen = {
   click: number, tooWarm: number | null
   /** The letters of its keyboard, one of `LAYOUTS`. */
   keyboard: string
+  /** Several fingers that come together go Home. A trial. */
+  pinch: boolean
   dashboards: readonly string[]
   /** When it goes to the next one by itself. */
   turns: Turns | null
@@ -120,7 +122,7 @@ const readTurns = (who: string, { every, from, ...more }: Record<string, unknown
   return { from: Object.fromEntries(times) as Record<string, string> }
 }
 
-const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, size, click = 0, tooWarm = null, keyboard = 'QWERTY', ...more }: Record<string, unknown>) => {
+const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, size, click = 0, tooWarm = null, keyboard = 'QWERTY', pinch = false, ...more }: Record<string, unknown>) => {
   const isEmpty = dashboard === null && url === undefined
   const round = readRound(who, isEmpty ? {} : { dashboard, dashboards, turns })
   need(isEmpty || round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
@@ -128,11 +130,12 @@ const readPage = (who: string, { dashboard, dashboards, turns, url, home = false
   need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
   need(typeof deepClean === 'boolean', `"deepClean" of ${who} must be true or false.`)
   const panel = panelOf(model, size)
+  need(typeof pinch === 'boolean' && (!pinch || panel.touch === 'many'), `"pinch" of ${who} must be true or false, and only for a screen that hears several fingers.`)
   need(panel.listens === 'always' || (!click && tooWarm === null), `Leave out "click" and "tooWarm" of ${who}, because it has no buzzer or thermometer that we know.`)
   need(Number.isInteger(click) && Number(click) >= 0 && Number(click) <= CLICKS, `"click" of ${who} must be a number from 1 to ${CLICKS}, or 0 for none.`)
   need(tooWarm === null || (typeof tooWarm === 'number' && Math.abs(tooWarm) <= MOST_TOO_WARM), `"tooWarm" of ${who} must be a number of degrees, like 1.5.`)
   need(typeof keyboard === 'string' && Object.hasOwn(LAYOUTS, keyboard), `"keyboard" of ${who} must be ${Object.keys(LAYOUTS).join(' or ')}.`)
-  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number | null, keyboard: keyboard as string, ...readKind(who, panel, more) }
+  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number | null, keyboard: keyboard as string, pinch: pinch as boolean, ...readKind(who, panel, more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
@@ -231,11 +234,11 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
   return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
 }
 
-/** The text of screens.json with another name, other dashboards, another click, correction, keyboard or shape for one screen. Without a dashboard it shows its url again, or nothing. */
-export const changeScreen = (text: string, id: string, { name, click, tooWarm, keyboard, turn, touch, mac, ...round }: { name?: string, click?: unknown, tooWarm?: unknown, keyboard?: unknown, turn?: unknown, touch?: unknown, mac?: unknown } & Round) => {
+/** The text of screens.json with another name, other dashboards, another click, correction, keyboard, pinch or shape for one screen. Without a dashboard it shows its url again, or nothing. */
+export const changeScreen = (text: string, id: string, { name, click, tooWarm, keyboard, pinch, turn, touch, mac, ...round }: { name?: string, click?: unknown, tooWarm?: unknown, keyboard?: unknown, pinch?: unknown, turn?: unknown, touch?: unknown, mac?: unknown } & Round) => {
   const settings = parse(text)
   /** `null` takes one out. */
-  const plain = Object.fromEntries(Object.entries({ name, click, tooWarm, keyboard, turn, touch, mac }).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
+  const plain = Object.fromEntries(Object.entries({ name, click, tooWarm, keyboard, pinch, turn, touch, mac }).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
   /** One that has nothing left to show says so, or it would look like a mistake. */
   const orNothing = (one: { dashboard?: unknown, url?: unknown }) => (one.dashboard === undefined && one.url === undefined ? { ...one, dashboard: null } : one)
   const change = (one: object) => ({ ...one, ...plain, ...(Object.values(round).every((value) => value === undefined) ? {} : orNothing({ ...one, ...plain, ...changeRound(one, round) })) })
