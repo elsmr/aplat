@@ -83,6 +83,7 @@ const open = async (settings: { connections: object, mayChange?: boolean }, secr
     call, inPage, texts, saved: (file = 'screens.json') => JSON.parse(readFileSync(`${folder}/${file}`, 'utf8')),
     go: async (page: string) => { await inPage(page === 'Home' ? `document.querySelector('[data-back]')?.click()` : `document.dispatchEvent(new CustomEvent('hold', { detail: ${JSON.stringify(page)} }))`); await wait(150) },
     click: async (what: string) => { await inPage(`document.querySelector(${JSON.stringify(what)}).click()`); await wait(300) },
+    drawing: async (what: string) => { const answer = await fetch(`http://127.0.0.1:${port}/drawings/${what}.png?width=1872&height=1404&dpi=227&shades=2&touch=1&live=1`); assert.equal(answer.status, 200); return Buffer.from(await answer.arrayBuffer()) },
     picture: async (file: string) => { await wait(900); writeFileSync(file, Buffer.from(await (await fetch(`http://127.0.0.1:${port}/screens/wall/page.png`)).arrayBuffer())) },
   }
 }
@@ -135,6 +136,13 @@ const run = async () => {
     assert.equal((await rooms()).length, 14, 'the rooms stay while Home Assistant is away')
     console.log('ok: without an answer of Home Assistant the rooms stay')
   }
+
+  const flat = await build(HOMES.flat)
+  const house = await open({ connections: { house: { kind: 'home-assistant', access: 'ha.json' } } }, { 'ha.json': { url: flat.url, token: TOKEN } })
+  const card = await house.drawing('_example.home')
+  if (folder) writeFileSync(`${folder}/example.png`, card)
+  assert.notDeepEqual(card, await house.drawing('home'), 'the example shows a home that is made up, never this one')
+  console.log('ok: the picture next to the examples is of a home that is made up')
 
   const nothing = await open({ connections: {}, mayChange: false })
   assert.equal(nothing.saved().mayChange, false)

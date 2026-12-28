@@ -28,7 +28,7 @@ const DROPS = 0.2
 const ON_SCREEN = ['playing', 'paused', 'buffering', 'on']
 const UNITS = { W: { W: 1, kW: 1000, MW: 1_000_000 } }
 
-/** Something that is one of many has its need and its connection in front: "lights/house/light.counter". Any other name is of the page itself. */
+/** Something that is one of many has its need and its connection in front, see `nameOfMany` in `server/src/things/kinds.ts`. Any other name is of the page itself. */
 const isFound = (name) => name.includes('/')
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
 const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
@@ -364,9 +364,11 @@ const isChosen = (chosen, all) => (name) => {
   return !idOf(name).startsWith('calendar.') || !all.some((one) => chosen.includes(idOf(one))) || chosen.includes(idOf(name))
 }
 /** Everything that the page draws of the home, at this moment. `places` is what someone chose for the rooms of this screen: their `order`, and which are `out`. */
-export const homeOf = (given, now, { eatAt = DINNER, isCooking = false, places: { order = [], out = [] } = {}, calendars: wanted = [] } = {}) => {
+export const homeOf = (given, now, { eatAt = DINNER, isCooking = false, places: { order = [], out: unwanted = [] } = {}, calendars: wanted = [] } = {}) => {
   const right = placed(Object.fromEntries(Object.entries(given).filter(([name, { kind }]) => (FIXED[name] ?? kind) === kind).filter(([name]) => isChosen(wanted, Object.keys(given))(name))))
   const places = roomsIn(right, order)
+  /** With all of them out there would be no page left to bring one back. */
+  const out = places.every(({ id }) => unwanted.includes(id)) ? [] : unwanted
   const things = Object.fromEntries(Object.entries(right).filter(([, { room }]) => !out.includes(room)))
   const all = Object.values(things)
   const { rooms, lightNamed, groups } = roomsOf(things, places.filter(({ id }) => !out.includes(id)))

@@ -77,7 +77,7 @@ export const lights = (app) => {
     state: { places: { order, out } },
     does: {
       moveRoom: (arg) => { const [by, ...id] = arg.split(' '); keep({ ...app.my.places, order: inOrder(moved(app.home.places.map((one) => one.id), id.join(' '), Number(by))) }) },
-      leaveOut: (id) => { const { order, out } = app.my.places; keep({ order, out: out.includes(id) ? out.filter((one) => one !== id) : [...out, id] }) },
+      leaveOut: (id) => { const { order } = app.my.places; const out = app.home.places.filter(({ isOut }) => isOut).map((one) => one.id); keep({ order, out: out.includes(id) ? out.filter((one) => one !== id) : [...out, id] }) },
     },
     apps: () => (app.home.rooms.length > 0 ? [['Controls', 'lightbulb']] : []),
     finds: (text) => app.home.rooms.filter(({ name }) => name.toLowerCase().includes(text)).map(({ id, name, status }) => ({ sign: signOf(id) ?? 'house', title: name, about: status, act: opens(`Light:${id}`) })),

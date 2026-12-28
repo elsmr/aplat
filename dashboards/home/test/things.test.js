@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { readDashboard } from '../../../server/src/dashboards/dashboard.ts'
+import { connect, viewOf } from '../../../server/src/things/allowed.ts'
+import { nameOfMany } from '../../../server/src/things/kinds.ts'
 import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from '../things.js'
 
 const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
@@ -268,7 +271,7 @@ test('energy changes at most once a minute, but not what is old or missing', () 
 
 const FLOOR = { cellar: -1, ground: 0, up: 1 }
 /** One of many, as the server names it. */
-const one = (need, id, made, area = null, floor = null) => ({ [`${need}/house/${id}`]: { ...made, area, floor: floor && { name: floor, level: FLOOR[floor] } } })
+const one = (need, id, made, area = null, floor = null) => ({ [nameOfMany(need, { from: 'house', id })]: { ...made, area, floor: floor && { name: floor, level: FLOOR[floor] } } })
 const lamp = (id, label, ...where) => one('lights', `light.${id}`, light(0, { label }), ...where)
 const zone = (label, more) => thing('climate', { state: 'heat', target: 20, current: 19, modes: [], label, ...more })
 const HOUSE = {
@@ -289,6 +292,8 @@ test('someone puts the rooms in order and leaves some out, also of Off and Leavi
   assert.deepEqual(names(rooms), ['Study', 'Wine', 'Living room', 'Shed'])
   assert.deepEqual([lamps.length, zones.map(({ label }) => label)], [4, ['Study', 'Boiler']])
   assert.deepEqual(places.filter(({ isOut }) => isOut).map(({ name }) => name), ['Bath', 'Other'])
+  const out = names(places)
+  assert.deepEqual([homeOf(HOUSE, now, { places: { out } }).rooms.length, homeOf(HOUSE, now, { places: { out } }).places.some(({ isOut }) => isOut)], [6, false], 'never all of them')
 })
 
 test('a home without areas is one room, and a page with its own names has nothing to put in order', () => {
@@ -315,4 +320,13 @@ test('the first weather and list get their place, and only the calendars that so
   const agenda = (id) => one('calendars', id, calendar([id, '2026-12-24']))
   const events = (calendars) => homeOf({ ...agenda('calendar.a'), ...agenda('calendar.b'), ...agenda('Noor') }, now, { calendars }).events.map(({ title }) => title)
   assert.deepEqual([events(['calendar.a']), events(['calendar.all']), events([]).length], [['calendar.a', 'Noor'], ['calendar.a', 'calendar.b', 'Noor'], 3])
+})
+
+test('what the server makes of the needs of this page is what the page draws', () => {
+  const { needs } = readDashboard(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
+  const made = { 'light.a': light(40, { label: 'Kitchen counter', area: 'Kitchen' }), 'climate.a': zone('Radiator', { area: 'Kitchen' }), 'weather.a': weather() }
+  const found = Object.entries(made).map(([id, { kind }]) => ({ from: 'house', id, kind }))
+  const { things } = viewOf(connect(needs, new Map(), new Map(), found).allowed, new Map([['house', { isAway: false, at: now, things: made }]]), true)
+  const { rooms, zones, outside } = homeOf(inPlaces(things).things, now)
+  assert.deepEqual([rooms[0].name, rooms[0].rows[0].label, rooms[0].rows[0].canChange, zones[0].canSet, outside.degrees], ['Kitchen', 'Counter', true, true, 4])
 })
