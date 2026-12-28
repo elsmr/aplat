@@ -80,7 +80,7 @@ const BATTERY_EVERY: Duration = Duration::from_secs(60);
 const TEMPERATURE_EVERY: Duration = Duration::from_secs(60);
 
 /// To be found with `bin/mic.rs`.
-const SPEED: Speed = Speed::Fast;
+const SPEED: Speed = Speed::Slow;
 
 /// Moving ink takes so much current that the voltage of the battery drops.
 static IS_CHANGING: AtomicBool = AtomicBool::new(true);
