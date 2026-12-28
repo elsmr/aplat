@@ -19,7 +19,7 @@ const [APART, ROUND] = [48, 6]
 /** The page, the hour, and what else the pretend home has. */
 const PAGES = [
   ['Home', '07:30'], ['Home', '13:10'], ['Home', '17:45'], ['Home', '22:10'], ['Home', '23:30'], ['Home', '17:45', '=message,low,weak'], ['Home', '17:45', '=long,away'],
-  ...['Apps', 'Weather', 'Energy', 'Food', 'Recipes', 'Recipe:risotto', 'Plan:risotto', 'Cook:risotto', 'Groceries', 'Controls', 'Rooms', 'Light:living', 'Scenes', 'Climate', 'Heat:living.heating', 'Air', 'Music', 'Clock', 'Calendar', 'Quick', 'Battery', 'Connection', 'Quiet'].map((page) => [page, '17:45']),
+  ...['Apps', 'Weather', 'Energy', 'Food', 'Recipes', 'Recipe:risotto', 'Plan:risotto', 'Cook:risotto', 'Groceries', 'Controls', 'Rooms', 'Light:living', 'Scenes', 'Climate', 'Heat:living.heating', 'Air', 'Music', 'Clock', 'Digits', 'Calendar', 'Quick', 'Battery', 'Connection', 'Quiet'].map((page) => [page, '17:45']),
   ['Messages', '17:45', '=messages'], ['Food', '17:45', '=message,low,weak'], ['Climate', '17:45', '=message,low,weak'], ['Groceries', '17:45', '&items=30'], ['Rooms', '17:45', '=long'], ['Light:living', '17:45', '=long&lamps=24'],
 ]
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.woff2': 'font/woff2' }

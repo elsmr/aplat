@@ -1,0 +1,16 @@
+/* The digits of the clock. In these fonts 1em is the height of a digit and its box ends where the ink does, so a size and a place here are those of what one sees.
+   A size that is a multiple of 40 puts every digit on a whole pixel. Then a screen that draws them itself draws them the same. */
+@font-face { font-family: clock-soft; src: url(fonts/clock-soft.woff2) }
+@font-face { font-family: clock-round; src: url(fonts/clock-round.woff2) }
+@font-face { font-family: clock-slab; src: url(fonts/clock-slab.woff2) }
+@font-face { font-family: clock-serif; src: url(fonts/clock-serif.woff2) }
+@font-face { font-family: clock-stencil; src: url(fonts/clock-stencil.woff2) }
+@font-face { font-family: clock-wide; src: url(fonts/clock-wide.woff2) }
+@font-face { font-family: clock-tall; src: url(fonts/clock-tall.woff2) }
+@font-face { font-family: clock-heavy; src: url(fonts/clock-heavy.woff2) }
+@font-face { font-family: clock-thin; src: url(fonts/clock-thin.woff2) }
+@font-face { font-family: clock-puffy; src: url(fonts/clock-puffy.woff2) }
+.time { font-weight: 400; line-height: 1; letter-spacing: 0; white-space: nowrap; border-radius: 40px }
+.on-home .time { left: -28px; top: -20px; padding: 20px 28px; font-size: 240px }
+.on-clock .time { left: -28px; top: -20px; padding: 20px 28px; font-size: 280px }
+.on-digits ol { inset: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px } .on-digits .time { width: 100%; height: 100%; text-align: center; font-size: 150px } .on-digits [aria-pressed=true] { background: #000; color: #fff }

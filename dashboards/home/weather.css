@@ -1,6 +1,6 @@
 /* All of it only on this page: names like `week` can be in another view too. */
 #screen .on-weather {
-  .now { left: 0; top: 0; width: 820px } .week { left: 860px; top: -34px; width: 820px } .tabs { left: 0; top: 640px } .reset { right: 0; top: 634px } .hours { left: calc(-1 * var(--edge)); bottom: -18px }
+  .now { left: 0; top: 0; width: 820px } .week { left: 860px; top: -24px; width: 820px } .tabs { left: 0; top: 640px } .reset { right: 0; top: 634px } .hours { left: calc(-1 * var(--edge)); bottom: -18px }
 
   .now p:first-child { display: flex; align-items: center; gap: 36px; height: 182px } .now p:first-child b { font-size: 250px; font-weight: 500; letter-spacing: -.055em; text-box: trim-both cap alphabetic }
   .now h2 { font-size: 68px; margin: 36px 0 12px } .now h2 + p { margin-bottom: 44px }
