@@ -7,6 +7,6 @@
 @font-face { font-family: clock-tall; src: url(fonts/clock-tall.woff2) }
 @font-face { font-family: clock-thin; src: url(fonts/clock-thin.woff2) }
 .time { font-weight: 400; line-height: 1; letter-spacing: 0; white-space: nowrap; border-radius: 40px }
-.on-home .time { left: -28px; top: -20px; padding: 20px 28px; font-size: 240px }
+.on-home .time { left: -28px; top: -20px; padding: 20px 28px; font-size: 200px }
 .on-clock .time { left: -28px; top: -20px; padding: 20px 28px; font-size: 280px }
 .on-digits ol { inset: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 16px } .on-digits .time { width: 100%; height: 100%; text-align: center; font-size: 150px } .on-digits [aria-pressed=true] { background: #000; color: #fff }
