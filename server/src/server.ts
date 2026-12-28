@@ -522,7 +522,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   /** `isGlass` when these are really fingers. Only then may the microphone go on. */
   const touch = (fingers: readonly Finger[], isGlass = false) => {
     if (glass.touch === 'none') return
-    const now = typed(typing, fingers, isOnKey)
+    const now = typed(glass, typing, fingers, isOnKey)
     typing = now.typing
     lookSoon()
     if (now.isTyping && isGlass) ear.touched()

@@ -64,7 +64,7 @@ The keyboard has a key with a microphone when the screen has one and the model i
   | Whisper small | 250 MB | 78, 64 %, not tried | 2.8 s |
 
 - **One way in:** `openSpeech(folder).hear(sound, words)` in `server/src/voice/speech.ts` turns sound into words, each with its time, and knows nothing of screens. `stream.ts` beside it asks that once a second for what came after the last pause, so a long text costs no more per second than a short one.
-- **For a page it is like a keyboard for Chinese:** `compositionstart`, `input` with `isComposing`, `compositionend`.
+- **A page hears `input` only when words are sure**, as if they were typed. What may still change is in the field with a thin line under it. A page may draw itself anew at any moment, also with another field in the place of the first: the keyboard looks at what the field has before each change, and writes all of it again when it is something else (`server/test/spoken.ts`).
 - **The sound is nowhere but in memory.** It is not in a file and not in the log, and neither is the text.
 
 ## What the two say

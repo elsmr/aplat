@@ -22,6 +22,7 @@ import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
 import type { Act } from './touch.ts'
 import type { Ear } from './voice/ear.ts'
+import type { News } from './voice/stream.ts'
 
 const TOO_LONG = 30_000
 const STEADY = 60_000
@@ -82,11 +83,10 @@ const focus = (page: WebContents, isTypedOn: boolean) => {
   page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
 }
 
-/** As a keyboard for Chinese does it: what may still change has a thin line under it, and the page knows that it is not done. */
-const typeInto = async (page: WebContents, sure: string, maybe: string) => {
+/** Types what may still change, as a keyboard for Chinese does it: with a thin line under it. */
+const typeMaybe = async (page: WebContents, text: string) => {
   if (page.isDestroyed() || !page.debugger.isAttached()) return
-  if (sure) await page.debugger.sendCommand('Input.insertText', { text: sure })
-  await page.debugger.sendCommand('Input.imeSetComposition', { text: maybe, selectionStart: maybe.length, selectionEnd: maybe.length })
+  await page.debugger.sendCommand('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
 }
 
 /** Ends when what the page has now is also in its pictures, with the right letters. */
@@ -348,8 +348,11 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     page.on('will-prevent-unload', (event) => event.preventDefault())
 
     page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keyboard(), mm: panel.dpi / 25.4, hears: ear()?.isReady() ?? false }))
-    page.ipc.handle('voice:listen', (_, words: string[]) => ear()?.listen(words, (news) => { if (!page.isDestroyed()) page.send('voice:news', news) }, () => { if (!page.isDestroyed()) page.send('voice:over') }) ?? 'No microphone')
-    page.ipc.handle('voice:type', (_, sure: string, maybe: string) => typeInto(page, sure, maybe))
+    page.ipc.on('voice:listen', async (_, number: number, words: string[]) => {
+      const answer = (what: 'news' | 'over' | 'end', more?: News | string | null) => { if (!page.isDestroyed()) page.send(`voice:${what}`, number, more) }
+      answer('end', await ear()?.listen(words, (news) => answer('news', news), () => answer('over')) ?? (ear() ? null : 'No microphone'))
+    })
+    page.ipc.handle('voice:maybe', (_, text: string) => typeMaybe(page, text))
     page.ipc.on('voice:enough', () => ear()?.enough(true))
     page.ipc.on('keys:at', (_, top: number | null) => {
       keysFrom = top !== null && top >= panel.height * HIGHEST_KEYS ? top : null
