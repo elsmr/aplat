@@ -110,7 +110,7 @@ const half = new Int16Array(RATE / 2).fill(100)
 
 test('asking to listen is proven, and never the same twice', () => {
   const asks = listenMessage(key, 5, 7)
-  assert.equal(asks.toString('hex'), '19050000000700000019770c0a9d916b437f30554e33cb7f0a', 'like openssl')
+  assert.equal(asks.toString('hex'), '1a0500000007000000f79baab5d7017df75f2ea40f989e33bb', 'like openssl')
   assert.notDeepEqual(listenMessage(key, 5, 8).subarray(9), asks.subarray(9))
 })
 
@@ -129,7 +129,7 @@ test('a screen listens only after a tap, and the microphone is off before the la
   ear.enough(true)
   assert.equal(await all, null)
   assert.deepEqual([told, toldBefore, asked], [['Gehakt'], 0, [['Gehakt']]])
-  assert.deepEqual(kinds(), [25, 26])
+  assert.deepEqual(kinds(), [26, 27])
 })
 
 test('a tap in the middle of a look loses nothing', async () => {
@@ -160,7 +160,7 @@ test('it says go on for as long as someone speaks, and nothing after that', asyn
   ear.enough(false)
   assert.equal(await all, null)
   await wait(800)
-  assert.deepEqual(kinds(), [25, 25, 25, 26])
+  assert.deepEqual(kinds(), [26, 26, 26, 27])
 })
 
 test('it stops when it is not wanted, when the screen goes, and when the model fails', async () => {

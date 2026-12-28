@@ -181,11 +181,11 @@ const numbered = (kind: number, number: number) => {
  * `turn` counts them on this connection, so that nobody else can say an old one again.
  */
 export const listenMessage = (key: Buffer, listening: number, turn: number) => {
-  const head = Buffer.concat([numbered(25, listening), Buffer.alloc(4)])
+  const head = Buffer.concat([numbered(26, listening), Buffer.alloc(4)])
   head.writeUInt32LE(turn, 5)
   return Buffer.concat([head, createHmac('sha256', key).update('listen').update(head).digest().subarray(0, TAG)])
 }
-export const deafMessage = (listening: number) => numbered(26, listening)
+export const deafMessage = (listening: number) => numbered(27, listening)
 
 /** Its layout is the same in every version. */
 const readHello = (data: Buffer): FromScreen | null => {

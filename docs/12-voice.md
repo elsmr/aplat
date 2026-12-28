@@ -74,18 +74,18 @@ For the firmware. Numbers are little endian. `HMAC` is HMAC-SHA256 with the key 
 | # | From | Name | Fields |
 |---|---|---|---|
 | 22 | screen | has a microphone | nothing. Once, after the welcome |
-| 25 | server | listen, and go on | listening u32, turn u32, proof 16 bytes |
-| 26 | server | enough | listening u32 |
+| 26 | server | listen, and go on | listening u32, turn u32, proof 16 bytes |
+| 27 | server | enough | listening u32 |
 | 23 | screen | sound | listening u32, count u32, sealed sound, tag 16 bytes |
 
 1. **The key** of a connection is all 32 bytes of `HMAC("voice" + server nonce + screen nonce)`, with the nonces of the challenge and the hello of this connection. So each connection has another one, and it is never sent.
 2. **Sound** is 16 000 samples a second, one channel, i16. A piece has at most 8000 samples; 1600 (0.1 s, 3225 bytes with all around it) is good.
 3. **Sealed** with AES-256-GCM. The nonce is 12 bytes: count u32, then eight zeros. The additional data is the 9 bytes in front: 23, listening, count. The tag is 16 bytes.
 4. **`count` starts at 0 with each connection and goes up by one with each piece**, also when a new listening starts. It never starts again within a connection: the same count twice with one key would give the sound away. The server refuses a count that is not higher than the last.
-5. **The proof** of a 25 is the first 16 bytes of HMAC-SHA256 with the key of the connection over `"listen"` and the 9 bytes in front: 25, listening, turn. `turn` goes up by one with each 25 of a connection. The screen ignores a 25 with a wrong proof, or with a turn that is not higher than the last. So nobody else on the network can turn the microphone on, or keep it on.
-6. **A listening begins** with a 25 whose `listening` is higher than any before on this connection, and only when a finger was on the glass in the last 2 seconds. Else the screen ignores it. It takes the place of one that goes on.
-7. **It goes on for 2 seconds after each 25** with the same `listening`. The server sends one every 0.7 seconds. When none comes the screen takes the power off the microphone by itself, and that listening is over for good. The same at a 26, and when the connection ends. There is no longest time.
+5. **The proof** of a 26 is the first 16 bytes of HMAC-SHA256 with the key of the connection over `"listen"` and the 9 bytes in front: 26, listening, turn. `turn` goes up by one with each 26 of a connection. The screen ignores a 26 with a wrong proof, or with a turn that is not higher than the last. So nobody else on the network can turn the microphone on, or keep it on.
+6. **A listening begins** with a 26 whose `listening` is higher than any before on this connection, and only when a finger was on the glass in the last 2 seconds. Else the screen ignores it. It takes the place of one that goes on.
+7. **It goes on for 2 seconds after each 26** with the same `listening`. The server sends one every 0.7 seconds. When none comes the screen takes the power off the microphone by itself, and that listening is over for good. The same at a 27, and when the connection ends. There is no longest time.
 8. A piece without samples (only the tag) says that it hears nothing more, or that the microphone does not work.
 9. The LED is on for exactly as long as the microphone has power.
 
-To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` × 32 the key of the connection is `cf86e564fa8d2e2057ccd6c36a6e65543880666b2614b6812b6475da4aaab989`. The samples 1, -2, 3 as piece 7 of listening 5 are the message `1705000000070000008da6dbd773aaff77eddf3abc432d8349004a7fce9d1f`. Turn 7 of listening 5 is `19050000000700000019770c0a9d916b437f30554e33cb7f0a`.
+To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` × 32 the key of the connection is `cf86e564fa8d2e2057ccd6c36a6e65543880666b2614b6812b6475da4aaab989`. The samples 1, -2, 3 as piece 7 of listening 5 are the message `1705000000070000008da6dbd773aaff77eddf3abc432d8349004a7fce9d1f`. Turn 7 of listening 5 is `1a0500000007000000f79baab5d7017df75f2ea40f989e33bb`.
