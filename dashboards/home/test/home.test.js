@@ -191,5 +191,5 @@ test('every letter of the clock has a font of a few kB, and a letter that nobody
     assert.ok(statSync(new URL(`../fonts/clock-${name}.woff2`, import.meta.url)).size < 4096)
   }
   const digitsFor = (saved) => time({ kept: (_, isRight) => (isRight(saved) ? saved : null) }).state.digits
-  assert.deepEqual([digitsFor('wide'), digitsFor('gone')], ['wide', DIGITS[0]])
+  assert.deepEqual([digitsFor('slab'), digitsFor('gone')], ['slab', DIGITS[0]])
 })

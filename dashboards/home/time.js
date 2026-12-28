@@ -3,7 +3,7 @@ import { clockOf, dateOf } from './things.js'
 import { TIMER_FAILS, html, icon, old, on, opens, pill, pressed, round, stepper, today } from './parts.js'
 
 /** Each is a font in `clock.css`. The first is the usual one. */
-export const DIGITS = ['soft', 'round', 'slab', 'serif', 'stencil', 'wide', 'tall', 'heavy', 'thin', 'puffy']
+export const DIGITS = ['plain', 'slab', 'round', 'stencil', 'tall', 'thin']
 /** Nobody chooses for longer, and a page of clocks that stays would be stored on the screen every minute. */
 const CHOOSING = 120_000
 const MINUTES = [5, 10, 20, 45]

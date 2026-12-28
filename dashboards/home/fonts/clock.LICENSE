@@ -1,15 +1,11 @@
 The files clock-*.woff2 are the digits and the colon of these fonts, changed for a clock and with names of their own:
 
-clock-heavy: Gasoek One. Copyright 2022 The Gasoek Project Authors (https://github.com/JAMO-TYPEFACE/Gasoek)
-clock-puffy: DynaPuff. Copyright 2021 The DynaPuff Project Authors (https://github.com/googlefonts/dynapuff)
+clock-plain: Inter. Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 clock-round: Nunito. Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
-clock-serif: Bodoni Moda. Copyright 2020 The Bodoni Moda Project Authors (https://github.com/indestructible-type/Bodoni)
 clock-slab: Rokkitt. Copyright 2016 The Rokkit Project Authors (https://github.com/googlefonts/RokkittFont)
-clock-soft: Fraunces. Copyright 2020 The Fraunces Project Authors (github.com/undercasetype/Fraunces)
 clock-stencil: Stardos Stencil. Copyright (c) 2011 by vernon adams, with Reserved Font Names "Stardos" and "Stardos Stencil".
 clock-tall: Antonio. Copyright 2013 The Antonio Project Authors (https://github.com/googlefonts/antonioFont)
 clock-thin: Jost. Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
-clock-wide: Unbounded. Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
