@@ -38,7 +38,7 @@ const wordsFor = (words, typed) => {
 const wordIn = ({ type, value, selectionStart }) => (type === 'text' ? value.slice(0, selectionStart).match(/\S*$/)[0] : value)
 const SPOKEN = ['text', 'search']
 /** Spoken words as they go in after what is `before`: with a space, and in the middle of a text without a capital. */
-const spoken = (text, before, words) => {
+const asTyped = (text, before, words) => {
   const known = words.find((word) => plain(word) === plain(text))
   const isStart = !before.trim() || /[.!?]\s*$/.test(before)
   return (/\S$/.test(before) ? ' ' : '') + (known ?? (isStart ? text : text.replace(/^\p{Lu}(?=\p{Ll})/u, (one) => one.toLowerCase())))
@@ -55,23 +55,32 @@ const replacedBy = (word, field) => {
 const button = (does, text, look = '', isOn = false) => `<button data-does="${does}" class="${look}"${isOn ? ' aria-pressed="true"' : ''}>${text}</button>`
 const icon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`
 const key = (sign) => `<button data-key="${escape(sign)}">${escape(sign)}</button>`
-const rub = '<button data-does="rub" data-hold="clear" class="big">' + icon('rub') + '</button>'
+const rub = '<button data-does="rub" data-hold="rub" class="big">' + icon('rub') + '</button>'
+/** Milliseconds before the next word goes while the last key is held, and how many go then: first one a second, then faster, up to the four pictures a second that the glass can show, and then more at a time. */
+const pace = (nth) => {
+  const wait = Math.max(250, Math.round(1000 * 0.8 ** Math.max(0, nth - 2)))
+  return { wait, count: wait > 250 ? 1 : 2 + Math.floor((nth - 9) / 4) }
+}
+/** How long the last words of a text are, with the spaces after them. Signs are a word of their own. */
+const lengthOfLast = (text, count) => [...text.matchAll(/([\p{L}\p{M}\p{N}'’]+|[^\s\p{L}\p{M}\p{N}]+)\s*|^\s+/gu)].slice(-count).reduce((sum, [one]) => sum + one.length, 0)
 /** All that was just spoken goes with one tap. */
 const back = button('back', icon('back'), 'big')
 
 const none = '<span></span>'
 /** The last two at the right are where the letters have them too. */
-const pad = (beside, go) => `<div class="pad">${[
+const pad = (beside, go, gone) => `${above(null, gone)}<div class="pad">${[
   ...[...'123'].map(key), none, ...[...'456'].map(key), none, ...[...'789'].map(key), rub, none, key('0'), beside ? key(beside) : none, button('go', escape(go), 'go'),
 ].join('')}</div>`
 
-const letters = ({ words, layout, isUpper, signs, more, go, hears, voice, heard }) => {
+const above = (words, gone) => (gone ? `<div class="words">${button('putBack', 'Put back')}</div>` : words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : '')
+
+const letters = ({ words, layout, isUpper, signs, more, go, hears, voice, heard, gone }) => {
   const letter = (sign) => {
     const [shown, others = ''] = [sign, ACCENTS[sign]].map((text) => (isUpper ? text?.toUpperCase() : text))
     return `<button data-key="${escape(shown)}"${others && ` data-hold="${escape(others)}"`}>${escape(shown)}</button>`
   }
   const rows = (SIGNS[signs] ?? LAYOUTS[layout]).map((row) => [...row].map(letter).join(''))
-  return `${words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : ''}
+  return `${above(words, gone)}
   <div class="keys">${rows[0]}</div><div class="keys inner">${rows[1]}</div>
   <div class="keys">${signs === null ? button('shift', icon('shift'), 'big', isUpper) : button('others', signs ? '123' : '#+=', 'big small')}${rows[2]}${heard ? back : rub}</div>
   <div class="keys">${button('signs', signs === null ? '123' : 'abc', 'big small')}${hears ? button('listen', icon('mic'), '', voice === 'over') : ''}<button data-key=" " class="space"></button>${key('.')}${button('go', escape(go), 'go')}</div>
@@ -88,6 +97,8 @@ const start = (ipcRenderer) => {
   let typing = null
   let shown = ''
   let isPressed = false
+  /** What is spoken now, between what was in the field `before` and `after` it. `told` is the last value that the page heard of. */
+  let spoken = null
 
   const isTyped = (field) => field?.matches?.('input') && TYPES.includes(field.type) && field.inputMode !== 'none' && !field.readOnly && !field.disabled
   const goOf = (field) => {
@@ -109,13 +120,18 @@ const start = (ipcRenderer) => {
   const draw = () => {
     const { field } = typing
     const beside = BESIDE_ZERO[field.inputMode] ?? BESIDE_ZERO[field.type]
-    const next = beside === undefined ? letters({ ...typing, words: wordsOf(field), go: goOf(field) }) : pad(beside, goOf(field))
+    const next = beside === undefined ? letters({ ...typing, words: wordsOf(field), go: goOf(field) }) : pad(beside, goOf(field), typing.gone)
     if (next !== shown) root.innerHTML = next
     shown = next
   }
   const set = (change) => {
     typing = { ...typing, ...change }
     draw()
+  }
+  /** For what makes the keyboard higher or lower. */
+  const arrange = (change) => {
+    set(change)
+    place()
   }
   const holderOf = (field) => field.closest('dialog') ?? document.documentElement
   /** Moves the page up when the keyboard would lie over the field. */
@@ -135,26 +151,39 @@ const start = (ipcRenderer) => {
   const close = () => {
     if (!typing) return
     holderOf(typing.field).style.translate = document.documentElement.style.translate = ''
-    typing = null
+    typing = spoken = null
     shown = ''
     root.replaceChildren()
     host.remove()
     ipcRenderer.send('keys:at', null)
   }
-  const open = async (field) => {
-    if (typing?.field === field) return
-    hideList(field)
+  /** A page that draws itself anew may put another field in the place of one. */
+  const isInPlaceOf = (now, before) => now !== before && !before.isConnected && isTyped(now) && Boolean(now.name || now.id) && now.name === before.name && now.id === before.id
+  const open = async (wanted) => {
+    if (typing?.field === wanted) return
     const { look, layout, mm, hears } = await ipcRenderer.invoke('keys:open')
-    if (document.activeElement !== field) return
+    const field = document.activeElement
+    if (field !== wanted && !isInPlaceOf(field, wanted)) return
+    hideList(field)
+    spoken = null
     if (typing) holderOf(typing.field).style.translate = ''
     sheet.replaceSync(look)
     host.style.setProperty('--mm', `${mm}px`)
-    typing = { field, mm, layout, isUpper: false, signs: null, more: null, hears: hears && SPOKEN.includes(field.type) && !['email', 'url', 'tel'].includes(field.inputMode), voice: null, heard: 0, before: '', sure: '', written: null }
+    typing = { field, mm, layout, isUpper: false, signs: null, more: null, hears: hears && SPOKEN.includes(field.type) && !['email', 'url', 'tel'].includes(field.inputMode), voice: null, heard: null, gone: null }
     draw()
+    place()
+  }
+  /** The keys stay as they are for a field in the place of this one. */
+  const follow = () => {
+    const now = document.activeElement
+    if (!typing || !isInPlaceOf(now, typing.field)) return
+    hideList(now)
+    typing = { ...typing, field: now }
     place()
   }
   /** Follows where the page types now. Only after the finger is done: a page that moves back under it would not get its click. */
   const settle = () => {
+    follow()
     const now = document.activeElement
     if (!typing || isPressed || now === typing.field) return
     if (isTyped(now)) open(now)
@@ -180,26 +209,66 @@ const start = (ipcRenderer) => {
   }
   const change = (command, text) => document.execCommand(command, false, text)
   const allWords = ({ dataset }) => [...document.getElementById(dataset.words)?.options ?? []].map((one) => one.value).filter(Boolean)
-  const listen = async () => {
+  let written = Promise.resolve()
+  const tell = () => {
+    const { value } = typing.field
+    if (value === spoken.told) return
+    spoken = { ...spoken, told: value }
+    typing.field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', bubbles: true, composed: true }))
+  }
+  /** All at once, so that a page cannot draw in between. */
+  const replace = (from, to, text) => {
+    typing.field.setSelectionRange(from, to)
+    if (text) change('insertText', text)
+    else if (to > from) change('delete')
+  }
+  /**
+   * Puts a text in the place of the one before. Many pages take their field away for a moment when they draw, and then the browser takes what may still change for good.
+   * So this counts on nothing but what the field has now, and a page that made something else of it gets all of it again.
+   */
+  const write = async (mine, { sure, maybe }) => {
+    follow()
+    if (spoken?.mine !== mine || document.activeElement !== typing?.field) return
+    const { before, after } = spoken
+    const add = (piece, sure) => (piece && (sure ? ` ${piece}` : asTyped(piece, before, allWords(typing.field))))
+    const now = spoken.sure + add(sure, spoken.sure)
+    const text = now + add(maybe, now)
+    const { value } = typing.field
+    const isSame = value === before + spoken.text + after
+    if (isSame) replace(before.length + spoken.sure.length, value.length - after.length, now.slice(spoken.sure.length))
+    else replace(0, value.length, before + now + after)
+    spoken = { ...spoken, sure: now, text }
+    if (sure || !isSame) tell()
+    follow()
+    if (!maybe || document.activeElement !== typing?.field) return
+    const at = Math.max(0, typing.field.value.length - after.length)
+    typing.field.setSelectionRange(at, at)
+    await ipcRenderer.invoke('voice:maybe', text.slice(now.length))
+    follow()
+    if (spoken?.mine !== mine || document.activeElement !== typing?.field || typing.field.value === before + text + after) return
+    replace(0, typing.field.value.length, before + text + after)
+  }
+  let number = 0
+  const listen = () => {
     const { field } = typing
     if (typing.voice) return
-    set({ voice: 'on', before: field.value.slice(0, field.selectionStart), sure: '', written: null })
-    const problem = await ipcRenderer.invoke('voice:listen', allWords(field))
-    await typing?.written
-    await ipcRenderer.invoke('voice:type', '', '')
-    if (typing?.field !== field || document.activeElement !== field) return
-    if (typing.sure) return set({ voice: null, heard: typing.sure.length })
+    const at = field.selectionStart
+    spoken = { mine: ++number, before: field.value.slice(0, at), after: field.value.slice(field.selectionEnd), sure: '', text: field.value.slice(at, field.selectionEnd), told: field.value }
+    set({ voice: 'on' })
+    ipcRenderer.send('voice:listen', number, allWords(field))
+  }
+  /** Nothing more comes. */
+  const end = async (mine, problem) => {
+    if (spoken?.mine !== mine) return
+    if (spoken.text !== spoken.sure) await write(mine, { sure: '', maybe: '' })
+    follow()
+    const { sure, before } = spoken
+    spoken = null
+    if (!typing?.voice || document.activeElement !== typing.field) return
+    if (sure) return set({ voice: null, heard: { from: before.length, to: before.length + sure.length } })
     const voice = { note: problem ?? 'Nothing heard' }
     set({ voice })
     setTimeout(() => { if (typing?.voice === voice) set({ voice: null }) }, NOTE_FOR)
-  }
-  /** Only the first piece has to fit to what was there. */
-  const write = ({ sure, maybe }) => {
-    if (!typing?.voice || document.activeElement !== typing.field) return
-    const { before, field } = typing
-    const add = (piece, sure) => (piece && (sure ? ` ${piece}` : spoken(piece, before, allWords(field))))
-    const now = typing.sure + add(sure, typing.sure)
-    typing = { ...typing, sure: now, written: ipcRenderer.invoke('voice:type', now.slice(typing.sure.length), add(maybe, now)) }
   }
   const does = {
     go,
@@ -208,21 +277,30 @@ const start = (ipcRenderer) => {
     quiet: () => set({ voice: null }),
     back: () => {
       const { field, heard } = typing
-      field.setSelectionRange(field.selectionStart - heard, field.selectionStart)
+      field.setSelectionRange(heard.from, heard.to)
       change('delete')
-      set({ heard: 0 })
+      set({ heard: null })
     },
     rub: () => change('delete'),
+    putBack: () => {
+      const { field, gone } = typing
+      field.select()
+      change('insertText', gone.value)
+      if (gone.at !== null) field.setSelectionRange(gone.at, gone.at)
+      arrange({ gone: null })
+    },
     shift: () => set({ isUpper: !typing.isUpper }),
     signs: () => set({ signs: typing.signs === null ? 0 : null, isUpper: false }),
     others: () => set({ signs: 1 - typing.signs }),
   }
   const press = ({ dataset }) => {
+    follow()
     if (document.activeElement !== typing?.field) return close()
     if (typing.voice === 'over') return
+    if (typing.gone && dataset.does !== 'putBack') arrange({ gone: null })
     if (dataset.key !== undefined) {
       change('insertText', dataset.key)
-      return set({ isUpper: false, more: null, heard: 0 })
+      return set({ isUpper: false, more: null, heard: null })
     }
     if (dataset.word !== undefined) {
       const { field } = typing
@@ -230,8 +308,41 @@ const start = (ipcRenderer) => {
       else field.select()
       change('insertText', dataset.word)
     }
-    set({ more: null, heard: dataset.does === 'back' ? typing.heard : 0 })
+    set({ more: null, heard: dataset.does === 'back' ? typing.heard : null })
     does[dataset.does]?.()
+  }
+
+  /** What goes while the last key is held: how it was before, and the timer of the next word. */
+  let rubbing = null
+  const rubWords = (nth, count) => {
+    follow()
+    const { field } = typing ?? {}
+    const at = field?.selectionStart
+    if (!field || document.activeElement !== field || !field.value || field.selectionEnd === 0) return
+    const isWhole = at !== null && field.type !== 'password' && BESIDE_ZERO[field.inputMode] === undefined
+    if (at !== null && at !== field.selectionEnd) return change('delete')
+    if (isWhole) field.setSelectionRange(at - lengthOfLast(field.value.slice(0, at), count), at)
+    for (let i = 0; i < (isWhole ? 1 : count); i++) change('delete')
+    const next = pace(nth)
+    rubbing = { ...rubbing, timer: setTimeout(rubWords, next.wait, nth + 1, next.count) }
+  }
+  /** A tap with two fingers is a hold too, and then there is no finger that lifts: only one word goes. */
+  const beginRubbing = () => {
+    follow()
+    if (!typing || typing.voice) return
+    const { value, selectionStart } = typing.field
+    const { value: whole, at } = typing.gone?.left === value ? typing.gone : { value, at: selectionStart }
+    rubbing = { value: whole, at, timer: 0 }
+    set({ more: null, heard: null })
+    rubWords(1, 1)
+    if (!isPressed) endRubbing()
+  }
+  const endRubbing = () => {
+    if (!rubbing) return
+    clearTimeout(rubbing.timer)
+    const { value, at } = rubbing
+    rubbing = null
+    if (typing && typing.field.value !== value) arrange({ gone: { value, at, left: typing.field.value } })
   }
 
   root.addEventListener('pointerdown', (event) => event.preventDefault())
@@ -242,21 +353,19 @@ const start = (ipcRenderer) => {
     if (pressed && isTrusted) press(pressed)
   })
   root.addEventListener('hold', ({ target, detail }) => {
-    if (detail === 'clear') {
-      typing.field.select()
-      return change('delete')
-    }
+    if (detail === 'rub') return beginRubbing()
     const { left, top, width } = target.getBoundingClientRect()
     set({ more: { signs: detail, at: Math.round(left + width / 2), below: Math.round(host.getBoundingClientRect().bottom - top) } })
   })
   /** What happens on the keys is nothing for the page. */
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'mousedown', 'mousemove', 'mouseup', 'click']) host.addEventListener(type, (event) => event.stopPropagation())
 
-  ipcRenderer.on('voice:news', (_, news) => write(news))
-  ipcRenderer.on('voice:over', () => { if (typing?.voice === 'on') set({ voice: 'over' }) })
+  for (const [what, act] of [['news', write], ['end', end]]) ipcRenderer.on(`voice:${what}`, (_, mine, more) => { written = written.then(() => act(mine, more)).catch(() => {}) })
+  ipcRenderer.on('voice:over', (_, mine) => { if (spoken?.mine === mine && typing?.voice === 'on') set({ voice: 'over' }) })
 
   const lifted = () => {
     isPressed = false
+    endRubbing()
     setTimeout(settle)
   }
   addEventListener('pointerdown', (event) => {
@@ -270,8 +379,13 @@ const start = (ipcRenderer) => {
     const [target] = event.composedPath()
     if (isTyped(target)) setTimeout(() => { if (document.activeElement === target) open(target) })
   }, true)
-  addEventListener('input', ({ target }) => { if (target === typing?.field) draw() }, true)
+  /** The page hears of spoken words when they are sure, and then as if they were typed: else it would look for something else every second. */
+  for (const type of ['input', 'compositionstart', 'compositionupdate', 'compositionend']) addEventListener(type, (event) => {
+    if (event.target !== typing?.field) return
+    if (spoken && event.isTrusted) event.stopImmediatePropagation()
+    else if (type === 'input') draw()
+  }, true)
 }
 
-module.exports = { LAYOUTS, SIGNS, replacedBy, spoken, wordIn, wordsFor }
+module.exports = { LAYOUTS, SIGNS, replacedBy, asTyped, lengthOfLast, pace, wordIn, wordsFor }
 if (process.type === 'renderer') start(require('electron').ipcRenderer)

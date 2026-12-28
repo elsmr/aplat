@@ -68,7 +68,7 @@ The server gives all three to every page. There is nothing to load.
   - `list` with a `<datalist>` gives up to three words to choose from. It is read again at each letter. In a `text` the chosen word takes the place of the word before the cursor, or of more words when it begins with those, elsewhere of all that was typed.
   - Listen to `input` for each letter and to `change` for the end. The black key also sends the `submit` of a `<form>`: always `preventDefault` that. To keep the keyboard, for one thing after another, `preventDefault` the `keydown` of `Enter`.
   - Which letters it has is a setting of the screen, not of the page.
-  - On a screen with a microphone one can speak too, in a `text` or `search`. The page does nothing for it: `input` comes about once a second with all that was heard, and what was heard may still change. Words of the `<datalist>` are understood better.
+  - On a screen with a microphone one can speak too, in a `text` or `search`. The page does nothing for it: `input` comes only when words are sure, as if they were typed. The field may have more in it until then. Words of the `<datalist>` are understood better.
   - The field with the cursor gets a thick line. `:focus` changes that.
 - **Holding:** `data-hold="lamp"` on a button. `addEventListener('hold', ({ detail }) => …)` gets `lamp`, once, after about half a second, while the finger is still there. Lifting it is no click. It does not come when the finger moves, or for a palm. **A tap with two fingers is the same at once**, where the first one landed, and never on a slider. Nobody sees that something can be held, so what it opens must also be there with a tap.
 

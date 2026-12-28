@@ -558,7 +558,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const touch = (fingers: readonly Finger[], isGlass = false) => {
     if (glass.touch === 'none') return
     if (hand.is === 'up' && fingers.length) [isAnswered, hoped] = [false, null]
-    const now = typed(typing, fingers, isOnKey)
+    const now = typed(glass, typing, fingers, isOnKey)
     typing = now.typing
     lookSoon()
     if (now.isTyping && isGlass) ear.touched()

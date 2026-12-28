@@ -29,6 +29,8 @@ const HAND = 90
 export const THREE = 3
 /** Before that, a finger was on its way to what was there before. The screen needs most of this time to change. */
 const COVERED = 500
+/** In millimetres: more than a finger slips when it types, and less than a key is wide. */
+const AWAY = 10
 
 export type Finger = { id: number, x: number, y: number, size: number }
 export type Edge = 'left' | 'right' | 'top' | 'bottom'
@@ -224,22 +226,26 @@ export const follow = (hand: Hand, fingers: readonly Finger[], at: number): Next
 }
 
 /** The fingers that are on the screen, each where it landed. `newest` is the last one that landed on a key. */
-export type Typing = { landed: readonly (Finger & { isKey: boolean })[], newest: number | null, isGesture: boolean }
+export type Typing = { landed: readonly (Finger & { isKey: boolean, isAway: boolean })[], newest: number | null, isGesture: boolean }
 export const noTyping: Typing = { landed: [], newest: null, isGesture: false }
 
 /**
  * On the keyboard every finger is a tap of its own, there where it landed: two that overlap are two letters and no gesture, and one that slips is no drag.
+ * One that goes further than `AWAY` is off its key, and counts as lifted.
  * Three at once are a gesture there too, so that the way Home works everywhere.
  * Gives the `fingers` that `follow` should hear of. When it `isTyping`, nothing about them belongs in the log.
  */
-export const typed = (before: Typing, fingers: readonly Finger[], isOnKey: (finger: Finger) => boolean) => {
+export const typed = (panel: Panel, before: Typing, fingers: readonly Finger[], isOnKey: (finger: Finger) => boolean) => {
   const known = (id: number) => before.landed.find((one) => one.id === id)
-  const landed = fingers.map((one) => ({ ...(known(one.id) ?? { ...one, isKey: isOnKey(one) }), size: one.size }))
+  const landed = fingers.map((one) => {
+    const first = known(one.id) ?? { ...one, isKey: isOnKey(one), isAway: false }
+    return { ...first, size: one.size, isAway: first.isAway || distance(first, one) > pixels(panel, AWAY) }
+  })
   const newest = landed.findLast(({ id, isKey }) => isKey && !known(id))?.id ?? before.newest
   const others = fingers.filter((_, i) => !landed[i].isKey)
   const isGesture = fingers.length > 0 && (before.isGesture || fingers.length >= THREE)
   const isTyping = !isGesture && !others.length && [...before.landed, ...landed].some(({ isKey }) => isKey)
-  const pressed = landed.filter(({ id }) => id === newest).map(({ isKey, ...finger }) => finger)
+  const pressed = landed.filter(({ id, isAway }) => id === newest && !isAway).map(({ isKey, isAway, ...finger }) => finger)
   return { typing: { landed, newest, isGesture }, isTyping, fingers: isGesture ? fingers : isTyping ? pressed : others }
 }
 

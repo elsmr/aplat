@@ -253,7 +253,7 @@ test('random hands: no click after two fingers, no mouse down without an end', (
 
 /** What the page hears while the keyboard begins at `top`, null when it is away. */
 const onKeys = (...steps: { top: number | null, fingers: Finger[] }[]) => steps.reduce((state, { top, fingers }, i) => {
-  const now = typed(state.typing, fingers, ({ y }) => top !== null && y >= top)
+  const now = typed(PANEL, state.typing, fingers, ({ y }) => top !== null && y >= top)
   const { hand, acts } = follow(state.hand, now.fingers, 1000 + i * 30)
   return { hand, typing: now.typing, acts: [...state.acts, ...acts.filter(({ kind }) => kind !== 'ended').map(name)], isTyping: [...state.isTyping, now.isTyping] }
 }, { hand: noHand(PANEL), typing: noTyping, acts: [] as string[], isTyping: [] as boolean[] })
@@ -267,6 +267,7 @@ test('on the keyboard every finger is a tap where it landed', () => {
   assert.ok(onKeys(keys(a), keys()).isTyping.every(Boolean))
   assert.deepEqual(onKeys(keys(a), keys(a, b), { top: null, fingers: [a, b] }, { top: null, fingers: [a] }, { top: null, fingers: [] }).acts, taps, 'the keyboard went away under them')
   assert.deepEqual(onKeys(keys({ ...a, size: 200 }), keys()).acts, [], 'a palm')
+  assert.deepEqual(onKeys(keys(a), keys({ ...a, x: 400 }), keys({ ...a, x: 310 }), keys()).acts, taps.slice(0, 2), 'one that slides off its key has lifted, and does not come back')
   const above = { id: 0, x: 300, y: 400, size: 20 }
   assert.deepEqual(onKeys(keys(above), keys({ ...above, y: 1000 }), keys({ ...above, y: 1010 }), keys()), { ...onKeys({ top: null, fingers: [above] }, { top: null, fingers: [{ ...above, y: 1000 }] }, { top: null, fingers: [{ ...above, y: 1010 }] }, { top: null, fingers: [] }), typing: noTyping }, 'one that came from the page')
 })

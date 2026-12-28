@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LAYOUTS, SIGNS, replacedBy, spoken, wordIn, wordsFor } from '../keyboard.cjs'
+import { LAYOUTS, SIGNS, replacedBy, asTyped, lengthOfLast, pace, wordIn, wordsFor } from '../keyboard.cjs'
 
 test('every sign of a password has a key on every layout, without holding', () => {
   const all = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i))
@@ -39,12 +39,33 @@ test('a chosen word replaces as many words of a text as it begins with, or else 
 })
 
 test('spoken words go in as if they were typed there', () => {
-  assert.equal(spoken('Schorseneren', '', []), 'Schorseneren')
-  assert.equal(spoken('Creme fraiche', '', ['Crème fraîche']), 'Crème fraîche')
-  assert.equal(spoken('Bel Jan. Morgen.', '', []), 'Bel Jan. Morgen.')
-  assert.equal(spoken('Is dat zo?', 'Hallo.', []), ' Is dat zo?')
-  assert.equal(spoken('En boter', 'melk', []), ' en boter')
-  assert.equal(spoken('En boter', 'melk ', []), 'en boter')
-  assert.equal(spoken('GFT', 'melk ', []), 'GFT')
-  assert.equal(spoken('Gehakt', 'twee ', ['Gehakt']), 'Gehakt')
+  assert.equal(asTyped('Schorseneren', '', []), 'Schorseneren')
+  assert.equal(asTyped('Creme fraiche', '', ['Crème fraîche']), 'Crème fraîche')
+  assert.equal(asTyped('Bel Jan. Morgen.', '', []), 'Bel Jan. Morgen.')
+  assert.equal(asTyped('Is dat zo?', 'Hallo.', []), ' Is dat zo?')
+  assert.equal(asTyped('En boter', 'melk', []), ' en boter')
+  assert.equal(asTyped('En boter', 'melk ', []), 'en boter')
+  assert.equal(asTyped('GFT', 'melk ', []), 'GFT')
+  assert.equal(asTyped('Gehakt', 'twee ', ['Gehakt']), 'Gehakt')
+})
+
+test('holding the last key takes whole words, with their spaces, and signs apart', () => {
+  const left = (text, count = 1) => text.slice(0, text.length - lengthOfLast(text, count))
+  assert.equal(left('melk en kaas'), 'melk en ')
+  assert.equal(left('melk en '), 'melk ')
+  assert.equal(left('crème fraîche, 2 l'), 'crème fraîche, 2 ')
+  assert.equal(left('crème fraîche, '), 'crème fraîche')
+  assert.equal(left("foto's"), '')
+  assert.equal(left('een twee drie', 2), 'een ')
+  assert.equal(left('een', 5), '')
+  assert.equal(left('  '), '')
+  assert.equal(left(''), '')
+})
+
+test('the first words go one a second, then faster, and at most four times a second', () => {
+  const steps = Array.from({ length: 24 }, (_, i) => pace(i + 1))
+  assert.deepEqual(steps.slice(0, 5), [1000, 1000, 800, 640, 512].map((wait) => ({ wait, count: 1 })))
+  assert.ok(steps.every(({ wait, count }, i) => wait >= 250 && (i === 0 || (wait <= steps[i - 1].wait && count >= steps[i - 1].count))))
+  assert.ok(steps.every(({ wait, count }) => count === 1 || wait === 250), 'more at a time only when it cannot be faster')
+  assert.ok(steps.at(-1).count > 3)
 })

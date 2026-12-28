@@ -15,7 +15,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>Voice</title>
 <input id="text" list="food"><input id="password" type="password"><datalist id="food"><option value="Gehakt"><option value="Crème fraîche"></datalist>
 <script>
   told = []
-  for (const type of ['compositionstart', 'compositionupdate', 'compositionend']) addEventListener(type, ({ type }) => told.push(type))
+  addEventListener('input', ({ target }) => told.push(target.value))
   addEventListener('focusin', () => setTimeout(() => document.querySelector('[popover]')?.shadowRoot.querySelector('[data-does=listen]')?.click(), 300))</script>`
 
 const freePort = () => new Promise<number>((resolve) => {
@@ -95,7 +95,7 @@ const run = async () => {
   await until('the first words', value, 6000)
   log(`measured: the first words ${Math.round(performance.now() - began)} ms after the tap, "${await value()}"`)
   assert.ok(await has(does('enough')), 'while it listens')
-  assert.deepEqual((await inPage('told')).slice(0, 2), ['compositionstart', 'compositionupdate'], 'the page knows that it may change')
+  assert.deepEqual(await inPage('told'), [], 'the page does not hear of what may still change')
   await wait(700)
   await draw('listening')
   await until('the microphone is off', () => inPage(`!(${KEYS})?.querySelector('.voice')`), 16_000)
@@ -109,7 +109,7 @@ const run = async () => {
   await wait(1000)
   assert.equal(await inGlass('heard.length'), pieces, 'it is really off')
   assert.equal(await inGlass('document.title'), 'Pretend screen')
-  assert.equal((await inPage('told')).at(-1), 'compositionend')
+  assert.equal((await inPage('told')).at(-1), await value())
   assert.ok(!logged.some((line) => plain(line).includes(plain(said))), 'the log does not say what was said')
   assert.ok(readdirSync(folder, { recursive: true }).every((name) => !/\.(wav|pcm|raw)$/.test(String(name))))
   log(`ok: ${pieces} sealed pieces became the text, and then it was off`)
