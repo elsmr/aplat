@@ -61,6 +61,8 @@ type Parts = {
 
 /** What a connection that sends messages has to remember. Secret. */
 export const keptFileOf = (file: string, name: string) => `${file}.${name}.messages`
+/** The folder for what a connection keeps to ask less, like pictures. */
+export const folderOf = (file: string, name: string) => `${file}.${name}.kept`
 /** Which keys devices have used, not the keys themselves. */
 export const usedFileOf = (file: string) => `${file}.used-keys`
 /** How dashboards are tried, and what answers of apps look like. */
@@ -69,6 +71,8 @@ export const triesFileOf = (file: string) => `${file}.tries`
 export const devicesFileOf = (file: string) => `${file}.devices`
 /** Which layout the keyboard of each screen has. */
 export const layoutsFileOf = (file: string) => `${file}.layouts`
+/** What dashboards keep for themselves on each screen. */
+export const pocketsFileOf = (file: string) => `${file}.pockets`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 
@@ -411,7 +415,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const removeConnection = (name: string) => connectionsInTurn(async () => {
     const { usedBy, things: gone } = connection(name)
     await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
-    await Promise.all([secretFileOf(name), keptFileOf(file, name)].map((one) => rm(one, { force: true })))
+    await Promise.all([secretFileOf(name), keptFileOf(file, name), folderOf(file, name)].map((one) => rm(one, { force: true, recursive: true })))
     return { things: gone, usedBy }
   })
 

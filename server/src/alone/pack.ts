@@ -22,6 +22,13 @@ export type Place = { x: number, y: number, width: number, height: number }
 export type Font = Readonly<Record<string, string>>
 /** What `findTouches` gives. */
 export type Touch = Place & { says: string }
+/** In pixels. A button around a text that counts gets a little wider or narrower all the time. */
+const NEAR = 16
+/** What to go on with: the touches from before while they are about the same, because a screen would store new ones again. */
+export const sameTouches = (before: readonly Touch[], now: readonly Touch[]): readonly Touch[] => {
+  const isNear = (one: Touch, other: Touch) => one.says === other.says && (['x', 'y', 'width', 'height'] as const).every((side) => Math.abs(one[side] - other[side]) <= NEAR)
+  return before.length === now.length && now.every((one, i) => isNear(one, before[i])) ? before : now
+}
 /** What `findMarks` gives. `places` are those of the signs, or the one that is only true until a `moment` (in seconds since 1970). */
 /** `said` is the text on the page. */
 type Digits = { kind: 'clock' | 'minutes' | 'seconds', said: string, font: Font, size: number }

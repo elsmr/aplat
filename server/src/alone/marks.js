@@ -30,11 +30,15 @@ export const findMarks = () => {
   return [...all('live').flatMap(live), ...all('until').flatMap(until)].filter(({ moment }) => Number.isFinite(moment))
 }
 
-/** Finds what can be touched, and what to say when it does nothing because the server is away: `data-fails`, or made from its name. Only in letters that a screen has. */
+/** Finds what can be touched, and what to say when it does nothing because the server is away: `data-fails`, or made from its name. Only in letters that a screen has, and without what comes from the first number on: that can count down, and a screen stores all of this again when a word is another one. */
 export const findTouches = () => {
   const [MOST, MOST_LETTERS] = [24, 40]
   const plain = (text) => text.normalize('NFD').replace(/\s+/g, ' ').replace(/[^ -z]/g, '').trim()
-  const nameOf = (element) => [element.getAttribute('aria-label'), element.querySelector('b')?.textContent, element.textContent].map((text) => plain(text ?? '')).find(Boolean)
+  const beforeNumber = (text) => text.replace(/\S*\d.*/, '').replace(/[^a-z\d)]+$/i, '')
+  const nameOf = (element) => {
+    const names = [element.getAttribute('aria-label'), element.querySelector('b')?.textContent, element.textContent].map((text) => plain(text ?? '')).filter(Boolean)
+    return names.map(beforeNumber).find(Boolean) ?? (names.length ? 'This' : '')
+  }
   const saysOf = (element) => {
     if (element.dataset.fails) return plain(element.dataset.fails).slice(0, MOST_LETTERS).trim()
     const [name, end] = [nameOf(element), ' did not work']

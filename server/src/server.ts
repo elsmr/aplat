@@ -19,7 +19,8 @@ import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
 import { follow as followClock, wordsOf } from './alone/drift.ts'
 import type { Drift } from './alone/drift.ts'
-import type { Packed } from './alone/pack.ts'
+import { sameTouches } from './alone/pack.ts'
+import type { Packed, Touch } from './alone/pack.ts'
 import { withLine } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
 import { examples } from './app/examples.ts'
@@ -33,10 +34,11 @@ import { signedInPage } from './connections/app/sign-in.ts'
 import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import type { Dashboard } from './dashboards/dashboard.ts'
 import { judgeOnce, openGuarded } from './dashboards/guard.ts'
+import { openPockets, openTrial } from './dashboards/pockets.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { openDoor } from './door.ts'
-import { devicesFileOf, keptFileOf, layoutsFileOf, openManager, parse, triesFileOf, usedFileOf } from './manager.ts'
+import { devicesFileOf, folderOf, keptFileOf, layoutsFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -232,6 +234,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let keepAt: NodeJS.Timeout | undefined
   let marksAt: NodeJS.Timeout | undefined
   let looks = 0
+  let touched: readonly Touch[] = []
   /** What was being drawn before the last one is old. */
   let reloads = 0
   /** Pages to keep that were drawn, the newest last. */
@@ -296,7 +299,8 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       keeper.release()
       update()
     }
-    const touches = contents && seen ? await touchesOf(contents) : []
+    touched = sameTouches(touched, contents && seen ? await touchesOf(contents) : [])
+    const touches = touched
     if (!seen || !(marks.length + touches.length)) return null
     const partsWith = (some: typeof marks) => drawer.parts(on(round.shown()), seen, some, touches)
     const parts = await partsWith(marks)
@@ -746,6 +750,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     return isBriefly ? null : { isOnline, air, percent: battery?.percent ?? null }
   }
   const screensFor = (name: string): Screens => ({
+    folder: folderOf(file, name),
     ...(messages.from.includes(name) && { post: postFor(name) }),
     ...(sensors.includes(name) && { senses: { ...signInFor(name), screens: atHome.filter(({ id }) => id !== pretend?.id), read: sensed } }),
   })
@@ -799,6 +804,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       home.stateOf, () => screen()?.clean(),
     )
   }
+  const pockets = openPockets(keptIn(pocketsFileOf(file)), (all) => keep(pocketsFileOf(file), all))
   let layouts: Readonly<Record<string, string>> = Object(keptIn(layoutsFileOf(file)))
   const keysOf = (id: string): Keys => ({
     layout: () => layouts[id] ?? null,
@@ -820,7 +826,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say) }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard) } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -840,7 +846,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }) }
+    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard) } }
   }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
@@ -900,7 +906,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         const aplat = isExample ? { uses, actions: rehearsals.open(tried) } : await aplatFor(id, from, isStranger ? null : isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, tried, hear)
         trial = aplat.actions
         const seen = home.only(() => connected(id, needs).allowed)
-        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat }
+        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial() } }
       } catch (error) {
         hear((error as Error).message)
         return null
@@ -917,7 +923,11 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const manage = openManager({
     file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, wantsMore: (id) => sharing.wantsMore(id),
     put: (screen) => { put(screen); tellHomes() },
-    take: (id) => { take(id); tellHomes() },
+    take: (id) => {
+      take(id)
+      tellHomes()
+      pockets.forget(id).catch(({ message }) => log(id, `What its dashboards kept is not deleted: ${message}`))
+    },
     ownInstaller: async () => (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
     invite: pictures.invite,

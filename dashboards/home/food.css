@@ -1,0 +1,51 @@
+/* Where everything stands on the pages of food, and how it looks. */
+.photo { display: grid; place-items: center; flex: none; border-radius: 28px } i.photo { border: 4px solid }
+.sheets, .turn { display: flex; justify-content: flex-end }
+.acts { display: flex; gap: 24px }
+/* Ingredients, in columns that turn when there are more. */
+.parts { flex: 1; min-height: 0; height: 100%; overflow: hidden; columns: 1; column-fill: auto; column-gap: 40px; font-size: 46px } .parts.many { columns: 2; font-size: 40px }
+.parts p { break-inside: avoid; line-height: 1.2; padding: 8px 0; overflow-wrap: anywhere } .parts .part { font-weight: 600; padding-top: 20px; break-after: avoid } .parts .part:first-child { padding-top: 8px } .parts .end { break-before: column; height: 1px }
+
+.on-food {
+  .tonight { left: 112px; top: 190px; width: 640px } .week { left: 860px; top: 184px; width: 900px } .acts { left: 860px; top: 1190px }
+  .tonight > button:not(.pill) { display: block; border-radius: 28px; margin-bottom: 28px } .tonight > i.photo { margin-bottom: 28px } .photo { width: 640px; height: 560px }
+  .tonight h2 { font-size: 64px; padding-bottom: .05em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden } .tonight .pill { margin-top: 32px } .cat { position: static; display: block; margin: 120px 0 60px }
+  .week h2 { margin-bottom: 8px }
+  .planned { display: flex; align-items: center; gap: 32px; width: 100%; min-height: 112px; border-radius: 28px } .planned b { width: 130px; flex: none }
+  .planned span { flex: 1; min-width: 0; line-height: 1.12; padding: .1em 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden } .planned .small { font-size: 40px }
+}
+
+.on-recipes {
+  .page .field { left: 112px; top: 172px; width: 1648px } .filters { left: 112px; top: 326px; width: 1648px } .hits { left: 112px; top: 450px; width: 1648px } .hits.typing { top: 330px } .turn { right: 112px; top: 1262px }
+  /* One line: a filter that does not fit is not seen. */
+  .filters { height: 92px; overflow: hidden; display: flex; flex-wrap: wrap; gap: 20px 16px } .filters .pill { height: 92px; padding: 0 32px; font-size: 42px; font-weight: 500 } .filters [aria-pressed=true] { background: #000; color: #fff }
+  .hits { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 200px; gap: 0 56px }
+  .hit { display: flex; align-items: center; gap: 30px; height: 180px; min-width: 0; border-radius: 28px; line-height: 1.15 } .hit .photo { width: 220px; height: 164px } .hit > span { min-width: 0 }
+  .hit b { padding-bottom: .1em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden } .hit small { margin-top: 1px }
+}
+
+.on-recipe {
+  .look { left: 112px; top: 180px; width: 640px } .what { left: 840px; top: 176px; width: 920px; height: 890px } .sheets { right: 112px; top: 1078px } .acts { left: 112px; top: 1220px }
+  .photo { width: 640px; height: 640px } .look > div { display: flex; align-items: center; justify-content: space-between; margin-top: 36px } .people { display: flex; gap: 20px }
+  .what { display: flex; flex-direction: column; gap: 30px } h1 { font-size: 84px; margin: 0; padding: 0 0 .1em; flex: none } h1.small { font-size: 68px }
+}
+
+.on-plan {
+  .choice { left: 112px; top: 190px; width: 1400px }
+  h2 { font-size: 68px } .choice > h2 { margin-bottom: 28px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden } .bar h2 { font-size: 56px }
+}
+
+.on-cook {
+  .progress { left: 112px; top: 168px; width: 1648px } .where { left: 112px; top: 212px; width: 1648px } .text { left: 112px; top: 350px; width: 1648px; height: 750px } .text.less { height: 584px } .timers { left: 112px; top: 960px } .steps { left: 112px; top: 1130px; width: 1648px }
+  .progress { display: flex; gap: 10px } .progress li { flex: 1; height: 14px; border: 3px solid; border-radius: 7px } .progress .full { background: #000 }
+  .where { height: 96px; display: flex; align-items: center; gap: 28px } .where p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .where p b { margin-right: 28px } .where .pill { height: 96px }
+  .step { line-height: 1.36; font-weight: 480; letter-spacing: -.018em; overflow-wrap: anywhere } .parts { columns: 2; font-size: 46px }
+  .timers { display: flex; gap: 16px } .timers .pill { padding: 0 34px }
+  .steps { display: flex; gap: 28px } .steps button { height: 210px; width: 420px; border: 4px solid; border-radius: 60px; display: flex; align-items: center; justify-content: center; gap: 20px; font-size: 60px; font-weight: 600 }
+  .steps .next { flex: 1; background: #000; color: #fff; border-color: #000; font-size: 72px } .steps .next:active { background: #fff; color: #000 }
+}
+
+.on-groceries {
+  .page .field { left: 112px; top: 176px; width: 1648px } .list { left: 112px; top: 330px; width: 1648px } .none { left: 112px; top: 360px } .turn { right: 112px; top: 1240px }
+  .list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px } .option { min-width: 0 } .bar .old { margin-left: auto }
+}

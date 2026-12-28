@@ -1,9 +1,10 @@
 import { meaningOf, turnOf, watchTurns } from '/kit/turn.js'
-import { ageOf, batteryOf, clockOf, conditionOf, dateOf, homeOf, isClose, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, stepsOf, withWishes } from './things.js'
-import { icon as drawIcon } from './icons.js'
+import { batteryOf, clockOf, conditionOf, dateOf, homeOf, isClose, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from './things.js'
+import { aged, html, icon, old, on, opens, plural, textOf, ticking, today } from './parts.js'
+import { VIEWS, answersOf } from './views.js'
 import './cat/cat.js'
 
-const { home: source = window.home, aplat = window.aplat, samples: earlier = [] } = new URLSearchParams(location.search).has('demo') ? await import('./demo.js') : {}
+const { home: source = window.home, aplat = window.aplat } = new URLSearchParams(location.search).has('demo') ? await import('./demo.js') : {}
 /** The one app to show and nothing else, for a screen that keeps it. */
 const asked = new URLSearchParams(location.search).get('page')
 
@@ -18,7 +19,8 @@ const SEND_EVERY = 300
 const SURE_AFTER = 60
 /** For a lamp that nobody saw on before. */
 const USUAL_LEVEL = 70
-const RETRY = 60_000
+/** A timer that runs asks once more for so long. */
+const ASKS = 5000
 const PROBLEM_STAYS = 10_000
 /** A first finger that turns out to be a gesture within this time did not mean the slider. */
 const LATE = 500
@@ -28,15 +30,12 @@ let things = {}
 let wishes = {}
 /** What each lamp had when it was last on. */
 let lastLevels = {}
-let samples = earlier
 /** The messages for this screen, the newest first. */
 let mail = []
 /** What this screen runs on, null while nobody knows. */
 let battery = null
 /** How the screen and its apps are, null while nobody told. */
 let status = null
-/** Recipes by id, null while one is on its way. */
-let recipes = {}
 let home = homeOf({}, new Date())
 let condition = conditionOf(null, null, new Date())
 let state = {
@@ -45,40 +44,22 @@ let state = {
   problem: null,
   /** Pages on top of the dashboard, the last one is shown. A page is a name, or a name and what it is about: `Room:kitchen`. */
   stack: [],
-  step: 0, timerEnd: null,
+  /** `{ end, name }`, and the `end` of the one that was asked to stop: that takes a second tap. */
+  timers: [], asking: null,
   /** `end` is when everything goes off, `before` the lamps as they were then. */
   leaving: null,
   /** Which part of each long list is shown. */
   turns: {},
-  /** What was already in the basket when the page opened. That goes last. */
-  bought: [],
 }
 
-/** `data-fails` on what one can touch is what a screen without its server says there, see `alone` in the README of the server. */
-const SAFE = Symbol('safe')
-const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-const textOf = (value) => (Array.isArray(value) ? value.map(textOf).join('') : value === false || value == null ? '' : value[SAFE] ?? String(value).replace(/[&<>"]/g, (one) => ESCAPES[one]))
-/** Texts of the home come from anywhere, so everything is escaped except what this made itself. */
-const html = (parts, ...values) => ({ [SAFE]: String.raw({ raw: parts }, ...values.map(textOf)) })
-const icon = (name, size) => ({ [SAFE]: drawIcon(name, size) })
-
-const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
-const countdown = (end) => { const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }
-/** These tell a screen without its server how to go on: what counts, and what is over at the end of the day. */
-const ticking = (end, text) => html`<span data-live="countdown" data-end="${new Date(end).toISOString()}">${text}</span>`
-const today = () => { const now = new Date(); return html`data-until="${new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString()}"` }
 const between = (low, x, high) => Math.min(high, Math.max(low, x))
-const hourOf = (at) => at.getHours() + at.getMinutes() / 60
-const old = (oldSince, text = '') => { const age = ageOf(oldSince, new Date()); return age && html`<span class="old ${text && 'after'}">${icon('history', 40)}${age}</span>` }
-/** A text, and since when it is old if it is. */
-const aged = (text, oldSince) => html`${text}${old(oldSince, text)}`
-
 const lampsOn = (lamps = home.lamps) => lamps.filter(({ level }) => level > 0).length
 const lampsStatus = () => (lampsOn() ? `${plural(lampsOn(), 'lamp')} on` : 'Lights off')
 const isGone = () => state.leaving?.before != null
-const isTimeUp = () => state.timerEnd !== null && state.timerEnd <= Date.now()
-const timerText = () => (isTimeUp() ? 'Time is up' : ticking(state.timerEnd, countdown(state.timerEnd)))
-const recipe = () => recipes[home.meals?.tonight?.recipe] ?? null
+const isOver = ({ end }) => end <= Date.now()
+const isAsking = ({ end }) => state.asking?.end === end && Date.now() < state.asking.until
+/** Every timer as a button that stops it, on any page. One that still runs asks first. */
+const timerChips = () => state.timers.map((timer) => html`<button class="pill dark" ${on('stopTimer', timer.end)}>${icon('timer')}${isOver(timer) ? 'Time is up' : isAsking(timer) ? 'Stop?' : ticking(timer.end)}</button>`)
 const isChristmas = () => { const now = new Date(); return now.getMonth() === 11 && [24, 25, 26].includes(now.getDate()) }
 
 /** The first thing that is true decides what the cat does. */
@@ -89,25 +70,30 @@ const mood = () => [
 ].find(([isTrue]) => isTrue)[1]
 const cat = (pose) => html`<house-cat class="cat" pose="${pose}" still></house-cat>`
 
-/** Home, and the apps when there are any. */
+/** `[page, sign, what is worth knowing now, since when that is old]`. */
 const apps = () => [
   home.rooms.length && ['Rooms', 'lamp', lampsStatus(), home.rooms.map(({ oldSince }) => oldSince).filter(Boolean).toSorted()[0]],
   home.days && ['Days', 'calendar-days', home.calendar ? home.next ?? 'Nothing more today' : home.outside?.outlook, home.calendar?.oldSince],
-  (home.groceries || home.meals) && ['Food', 'utensils', home.meals?.tonight?.title ?? (home.groceries ? toBuy() : 'Nothing planned'), home.meals?.oldSince ?? home.groceries?.oldSince],
   home.tvs.length && ['Watch', 'popcorn', shownTv().isOn ? `${shownTv().title ?? shownTv().label} is on` : 'Nothing is on', shownTv().oldSince],
-  home.energy && ['Energy', 'zap', home.energy.sun ? `${home.energy.sun} W from the sun` : home.energy.use !== null ? `${home.energy.use} W in use` : '', home.energy.oldSince],
+  ...Object.values(made).flatMap((view) => view.apps?.() ?? []),
 ].filter(Boolean)
 const slides = () => ['Home', ...(apps().length ? ['Apps'] : [])]
+/** `Recipe:12` is the page `Recipe` about "12". */
+const partsOf = (page) => { const [name, ...about] = page.split(':'); return { name, about: about.join(':') || undefined } }
+/** The view with a file of its own that has this page, or undefined. */
+const viewOf = (name) => Object.values(made).find(({ pages }) => name in pages)
 const isOpenable = (page) => {
-  const [name, about] = page.split(':')
+  const { name, about } = partsOf(page)
+  const view = viewOf(name)
+  if (view) return view.pages[name].isThere?.(about) ?? true
   if (name === 'Group') return home.groups.isGroup(about)
   if (name === 'Messages') return mail.length > 0
   if (name === 'Status') return condition.rows.length > 0
   if (name === QUICK) return home.lamps.length > 0
-  return name === 'Room' ? roomNamed(about) !== undefined : name === 'Recipe' ? recipe() !== null : apps().some(([app]) => app === name)
+  return name === 'Room' ? roomNamed(about) !== undefined : apps().some(([app]) => app === name)
 }
 const page = () => state.stack.at(-1) ?? slides()[state.slide]
-const about = () => page().split(':')[1]
+const about = () => partsOf(page()).about
 /** The ground floor counts as one large room. */
 const GROUND = '@ground'
 /** In the stack under a page that was opened from quick settings, so that Back goes there. */
@@ -148,9 +134,9 @@ const newestLetter = () => {
 /** What wants attention on any page, the most important first: most pages have a place for one. */
 const messages = () => {
   return [
-    isTimeUp() && ['time-up', note(['timer', 'Time is up', 'timer', 'off', 'check'])],
+    ...state.timers.filter(isOver).slice(0, 1).map(({ end }) => ['time-up', html`<button class="note" ${on('stopTimer', end)}>${icon('timer')}<span>Time is up</span>${icon('check')}</button>`]),
     mail.length > 0 && ['message', newestLetter()],
-    state.timerEnd !== null && !isTimeUp() && ['timer', note(['timer', html`${ticking(state.timerEnd, Math.ceil((state.timerEnd - Date.now()) / 60_000))} min left`, 'open', 'Food'])],
+    ...state.timers.filter((one) => !isOver(one)).slice(0, 1).map(({ end }) => ['timer', note(['timer', html`${ticking(end, Math.ceil((end - Date.now()) / 60_000))} min left`, 'open', 'Food'])]),
   ].filter(Boolean)
 }
 const notes = () => {
@@ -159,7 +145,7 @@ const notes = () => {
     condition.away && ['unplug', condition.away, 'open', 'Status'],
     ...home.today.map((title) => ['calendar-days', title, 'open', 'Days', null, home.calendar.oldSince]),
     home.part === 'Morning' && home.outside?.outlook.startsWith('Rain from') && ['umbrella', 'Take an umbrella', 'open', 'Days', null, home.outside.oldSince],
-    dinner && home.part !== 'Night' && (home.focus.isDinner ? recipe() && ['utensils', 'Open the recipe', 'open', 'Recipe'] : ['utensils', dinner.title, 'open', recipe() ? 'Recipe' : 'Food', null, home.meals.oldSince]),
+    dinner && home.part !== 'Night' && !home.focus.isDinner && ['utensils', dinner.title, 'open', 'Food', null, home.meals.oldSince],
     home.groceries && home.part !== 'Night' && ['shopping-basket', toBuy(), 'open', 'Food', null, home.groceries.oldSince],
   ].filter(Boolean)
   return html`<div class="notes" ${today()}>${[...messages().map(([, drawn]) => drawn), ...usual.map(note)].slice(0, 3)}</div>`
@@ -192,7 +178,7 @@ const problem = () => {
 const focus = () => {
   const { when, what, then } = home.focus
   if (isGone()) return { when: '', what: 'See you later', then: lampsOn() ? `${plural(lampsOn(), 'lamp')} still on` : 'All lamps are off', actions: [['I am back', 'leave', 'stop', true]] }
-  if (state.leaving) return { when: '', what: html`Leaving in ${ticking(state.leaving.end, countdown(state.leaving.end))}`, then: lampsOn() ? `${plural(lampsOn(), 'lamp')} will go off` : 'All lamps are off', actions: [['Leave now', 'leave', 'now', true], ['Stay', 'leave', 'stop']] }
+  if (state.leaving) return { when: '', what: html`Leaving in ${ticking(state.leaving.end)}`, then: lampsOn() ? `${plural(lampsOn(), 'lamp')} will go off` : 'All lamps are off', actions: [['Leave now', 'leave', 'now', true], ['Stay', 'leave', 'stop']] }
   if (home.part === 'Night' && lampsOn(home.ground) && home.mood !== 'Bed') {
     const toBed = home.moods.some(({ name }) => name === 'Bed') && ['To bed', 'mood', 'Bed', true]
     return { when, what, then: `${plural(lampsOn(home.ground), 'lamp')} still on${home.ground.length < home.lamps.length ? ' downstairs' : ''}`, actions: [toBed, ['All off', 'mood', 'Off', !toBed]].filter(Boolean) }
@@ -217,21 +203,6 @@ const daySection = ({ name, sky: forecast, events }, i) => {
     <ol>${shown.map(([time, what]) => html`<li><time>${time}</time>${what}</li>`)}</ol>${shown.length < events.length && html`<p class="more">${events.length - shown.length} more</p>`}${i === 0 && old(home.calendar?.oldSince)}</section>`
 }
 
-const PLACES = 6
-const groceries = () => {
-  const { items, canChange, oldSince } = home.groceries
-  const sorted = [...items.filter(({ id }) => !state.bought.includes(id)), ...items.filter(({ id }) => state.bought.includes(id))]
-  return html`<div class="ticks" data-turns="groceries">${listed('groceries', sorted, PLACES, (shown) => html`<ul>${shown.map(({ id, text, done }) => (canChange
-    ? html`<li><button data-tick="${id}" data-fails="${text} did not change" aria-pressed="${done}"><i>${done && icon('check', 48)}</i><span>${text}</span></button></li>`
-    : html`<li><p aria-pressed="${done}"><span>${text}</span></p></li>`))}</ul>`)}${old(oldSince)}</div>`
-}
-const tonight = () => {
-  if (!home.meals) return html`<h1>${toBuy()}</h1>`
-  const { tonight: dinner, oldSince } = home.meals
-  const about = dinner && [recipe()?.minutes && `${recipe().minutes} minutes`, dinner.people && `for ${dinner.people}`].filter(Boolean).join(', ')
-  return html`<p>Tonight</p><h1>${dinner?.title ?? 'Nothing planned'}</h1><p>${aged(about, oldSince)}</p>${recipe()?.steps.length > 0 && html`<button class="plain" data-open="Recipe">${state.step ? 'Continue cooking' : 'Start cooking'}</button>`}`
-}
-
 const views = {
   Home: () => { const { when, what, then, actions, oldSince } = focus(); const now = new Date(); return html`
     <header><div><p class="time" data-live="clock">${clockOf(now)}</p><p ${today()}>${dateOf(now)}</p></div>
@@ -239,7 +210,7 @@ const views = {
     <section class="focus" ${today()}><p>${when}</p><h1>${what}</h1><p>${aged(then, oldSince)}</p>${actions.length > 0 && html`<div>${actions.map(button)}</div>`}</section>
     ${line(cat(mood()))}${notes()}` },
 
-  Apps: () => html`<div class="apps">${apps().map(([name, sign, status, oldSince]) => html`<button data-open="${name}" data-fails="${name} did not open">${icon(sign, 112)}<b>${name}</b><span>${status}</span>${old(oldSince)}</button>`)}</div>`,
+  Apps: () => html`<div class="grid">${apps().map(([name, sign]) => html`<button ${opens(name)} data-fails="${name} did not open"><i>${icon(sign, 96)}</i>${name}</button>`)}</div>`,
 
   Rooms: () => html`<div class="long" data-turns="Rooms">${listed('Rooms', home.rooms, 7, (shown) => html`<ul class="devices rooms">${shown.map(roomRow)}</ul>`)}</div>`,
   Room: () => lights(roomNamed(about())),
@@ -247,27 +218,12 @@ const views = {
   Messages: () => html`<div class="long" data-turns="Messages">${listed('Messages', mail, 6, (shown) => html`<ul class="letters">${shown.map((one) => html`<li>${letter(messageOf([one], new Date()))}</li>`)}</ul>`)}</div>`,
   Status: () => html`<div class="long" data-turns="Status">${listed('Status', condition.rows, 7, (shown) => html`<ul class="devices">${shown.map(([sign, label, text]) => html`<li>${reading(sign, label, text)}</li>`)}</ul>`)}</div>`,
 
-  Recipe: () => { const { steps } = recipe(); const { title, text, minutes } = steps[state.step]; return html`<section class="step"><p>Step ${state.step + 1} of ${steps.length}</p>${title && html`<h1>${title}</h1>`}<p>${text}</p>
-      ${(minutes > 0 || state.timerEnd !== null) && html`<div>${state.timerEnd === null ? html`<button class="plain" data-timer="${minutes}">${icon('timer')}Start ${minutes} min</button>` : html`<button class="main" data-timer="off">${icon('timer')}${timerText()}</button>`}</div>`}</section>
-    ${line(cat('cook'))}<div class="segments steps">${state.step > 0 && html`<button data-step="-1">${icon('chevron-left')}Before</button>`}${state.step === steps.length - 1 ? html`<button data-step="done">${icon('check')}Done</button>` : html`<button data-step="1">Next step${icon('chevron-right')}</button>`}</div>` },
-
   Days: () => html`<div class="calendar">${home.days.map(daySection)}</div>
     ${line(cat('rain-2'))}${home.rain && html`<section class="hourly"><div><h2>Rain</h2><p>${home.rain.text}</p>${old(home.rain.oldSince)}</div>${rainBars(home.rain.hours, 1180, 170)}</section>`}`,
-
-  Food: () => html`<header><div class="tonight" ${today()}>${tonight()}</div>
-      ${home.meals && html`<ol class="week">${home.meals.week.map(([day, dish]) => html`<li><time>${day}</time><span>${dish}</span></li>`)}</ol>`}</header>
-    ${line(cat('cook'))}${home.groceries && groceries()}
-    <div class="segments timers"><b>${icon('timer')}${state.timerEnd !== null && timerText()}</b>${state.timerEnd === null ? [5, 10, 20, 45].map((m) => html`<button data-timer="${m}">${m} min</button>`) : html`<button data-timer="off">Stop</button>`}</div>`,
 
   Watch: () => { const tv = shownTv(); return html`<section class="focus"><p>${aged(tv.isOn ? `${tv.isPaused ? 'Paused' : 'Playing'} on ${tv.label} TV` : '', tv.oldSince)}</p><h1>${tv.isOn ? tv.title ?? 'Something without a name' : 'Nothing is on'}</h1></section>${line(cat('rest-2'))}
     ${home.tvs.length > 1 && html`<div class="cast"><div class="segments">${home.tvs.map(({ name, label }) => html`<button data-tv="${name}" aria-pressed="${name === tv.name}">${icon('tv')}${label}</button>`)}</div></div>`}` },
 
-  Energy: () => { const { sun, use, periods, oldSince } = home.energy; const isMade = sun > 0
-    const about = isMade ? [use !== null && `The house uses ${use} W`, use !== null && sun > use && `${sun - use} W goes to the grid`] : [sun === 0 && 'From the grid']
-    return html`
-    <header><div class="tonight"><p>${isMade ? 'From the sun, now' : sun === 0 && 'No sun now'}</p><h1>${isMade ? `${sun} W` : use !== null && `${use} W in use`}</h1><p>${aged(about.filter(Boolean).join(', '), oldSince)}</p></div></header>
-    ${(sun !== null || use !== null) && html`${chart()}<div class="hours">${[0, 6, 12, 18].map((h) => html`<span style="left:${h / 24 * 100}%">${h}</span>`)}</div>`}${line(hourOf(new Date()) < 17 && cat('sun'))}
-    <dl>${periods.map(({ name, lines, oldSince: since }) => html`<div><dt>${name}</dt>${lines.map((text) => html`<dd>${text}</dd>`)}${old(since)}</div>`)}</dl>` },
 }
 
 /** A smaller screen than the page was made for has no touch and gets a new picture only now and then. */
@@ -349,25 +305,6 @@ const quick = () => {
   <div class="long" data-turns="quick">${listed('quick', rows, 4, (shown) => html`<ul class="devices">${shown.map((one) => html`<li>${row(one)}</li>`)}</ul>`)}</div>${dock()}</section>`
 }
 
-/** The day so far, as far as the page was open. */
-const chart = () => {
-  const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  const { sun, use: used, oldSince } = home.energy
-  const all = [...samples, ...(oldSince ? [] : [{ at: now.getTime(), sun, use: used }])].filter(({ at }) => at >= start).map((one) => ({ ...one, hour: (one.at - start) / 3_600_000 }))
-  /** A hole in what we know stays a hole. */
-  const runs = all.reduce((made, one) => (made.length && one.hour - made.at(-1).at(-1).hour < 0.25 ? [...made.slice(0, -1), [...made.at(-1), one]] : [...made, [one]]), [])
-  const most = Math.max(1200, ...all.flatMap(({ sun, use }) => [sun, use]))
-  const [x, y] = [(hour) => (hour / 24 * 1648).toFixed(1), (watts) => (330 - watts / most * 320).toFixed(1)]
-  const path = (key) => (run) => run.filter((one) => one[key] !== null).map((one, i) => `${i ? 'L' : 'M'}${x(one.hour)} ${y(one[key])}`).join('')
-  const made = runs.filter((run) => run.some(({ sun }) => sun > 0)).map((run) => run.filter(({ sun }, i) => sun > 0 || run[i + 1]?.sun > 0 || run[i - 1]?.sun > 0))
-  const use = runs.map(path('use')).join('')
-  return html`<svg class="chart" viewBox="0 0 1648 332" role="img" aria-label="Sun and use today"><pattern id="sunny" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9L9 0" stroke="#000" stroke-width="2.6"/></pattern>
-    ${made.map((run) => html`<path d="${path('sun')(run)}L${x(run.at(-1).hour)} 330L${x(run[0].hour)} 330Z" fill="url(#sunny)"/><path d="${path('sun')(run)}" fill="none" stroke="#000" stroke-width="4"/>`)}
-    <path d="${use}" fill="none" stroke="#fff" stroke-width="16"/><path d="${use}" fill="none" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
-    ${!oldSince && used !== null && html`<circle cx="${x(all.at(-1).hour)}" cy="${y(used)}" r="13" stroke="#fff" stroke-width="6"/>`}</svg>`
-}
-
 const screen = document.querySelector('#screen')
 let shown = ''
 /** How many dashboard pages there are and which one shows, as the server knows it. */
@@ -375,26 +312,37 @@ let told = ''
 let held = null
 let isPressed = false
 
+/** An `input` stays the same one, with what was typed, and the keyboard with it. */
+const replace = (next) => {
+  const typed = [...screen.querySelectorAll('input[name]')]
+  const focused = document.activeElement
+  screen.innerHTML = next
+  typed.forEach((one) => screen.querySelector(`input[name="${CSS.escape(one.name)}"]`)?.replaceWith(one))
+  if (typed.includes(focused)) focused.focus()
+}
 /** Draws only what differs, and never while a finger is on a button: a button that is replaced is not clicked. */
 const draw = () => {
   if (isPressed && held === null) return
   home = homeOf(withWishes(things, wishes), new Date())
   condition = conditionOf(status, battery, new Date())
-  state = { ...state, stack: (asked ? [asked] : state.stack).filter(isOpenable), slide: Math.min(state.slide, slides().length - 1), isQuick: state.isQuick && home.lamps.length > 0, step: Math.min(state.step, (recipe()?.steps.length ?? Infinity) - 1) }
+  state = { ...state, stack: (asked ? [asked] : state.stack).filter(isOpenable), slide: Math.min(state.slide, slides().length - 1), isQuick: state.isQuick && home.lamps.length > 0 }
   if (state.stack.at(-1) === QUICK) state = { ...state, isQuick: true, stack: state.stack.slice(0, -1) }
-  const [name] = page().split(':')
+  const { name, about: what } = partsOf(page())
+  const own = !state.isQuick && viewOf(name)?.pages[name]
+  heard.ask(Object.values(made).flatMap((view) => Object.values(view.asks?.() ?? {})))
   const isLights = ['Rooms', 'Room', 'Group'].includes(name) || state.isQuick
   const since = isLights && old(home.rooms.map(({ oldSince }) => oldSince).filter(Boolean).toSorted()[0])
-  const title = { Recipe: () => home.meals.tonight.title, Room: () => roomNamed(about()).name, Group: () => group().name, Status: () => 'Screen and apps' }[name]?.() ?? name
-  const message = name !== 'Messages' && messages().find(([about]) => !['timer', 'time-up'].includes(about) || !['Food', 'Recipe'].includes(name))?.[1]
-  const bar = (text) => html`<header class="bar"><button data-back>${icon('arrow-left', 64)}Back</button><h2>${text}</h2>${since}${message}</header>`
+  const title = own?.title?.(what) ?? { Room: () => roomNamed(about()).name, Group: () => group().name, Status: () => 'Screen and apps' }[name]?.() ?? name
+  const message = name !== 'Messages' && messages().find(([kind]) => !['timer', 'time-up'].includes(kind) || !own?.hasTimers)?.[1]
+  const bar = (text) => html`<header class="bar"><button data-back>${icon(own?.back?.[0] ?? 'arrow-left', 64)}${own?.back?.[1] ?? 'Back'}</button><h2>${text}</h2>${since}${message || own?.aside?.(what)}</header>`
   const frame = state.stack.length ? bar(title)
     : html`${dock()}${name !== 'Home' && message}`
-  const kind = state.isQuick ? 'on-quick dashboard' : `on-${name.toLowerCase()} ${state.stack.length ? 'stacked' : 'dashboard'}`
-  const next = textOf(isOnlyRead() ? onlyRead() : html`<div class="${kind}">${state.isQuick ? html`${quick()}${bar('Quick settings')}` : html`<div class="page">${views[name]()}</div>${frame}`}${corner()}${problem()}</div>`)
+  const kind = state.isQuick ? 'on-quick dashboard' : `on-${name.toLowerCase()} ${own ? 'own' : ''} ${state.stack.length ? 'stacked' : 'dashboard'}`
+  const next = textOf(isOnlyRead() ? onlyRead() : html`<div class="${kind}">${state.isQuick ? html`${quick()}${bar('Quick settings')}` : html`<div class="page">${own ? own.draw(what) : views[name]()}</div>${frame}`}${corner()}${problem()}</div>`)
   if (next !== shown) {
-    screen.innerHTML = next
+    replace(next)
     sayOnce()
+    own?.drawn?.(screen.querySelector('.page'), what)
   }
   shown = next
   const [count, at] = [slides().length, state.stack.length || state.isQuick ? null : state.slide]
@@ -412,20 +360,20 @@ let touched = { x: 936, top: 1092, bottom: 1292 }
 /** `error` is what the home said, `thing` what it was about. */
 const failed = (title, error, thing, spot) => set({ problem: { title, reason: reasonOf(error, thing, status), spot, end: Date.now() + PROBLEM_STAYS } })
 
-/** Shows it at once and asks for it. Resolves with the reason when it failed and nothing newer was asked, else with null. */
+/** Shows it at once and asks for it. Fails with the reason when nothing newer was asked meanwhile. */
 const wish = async (key, value, ask, settle = SETTLE) => {
   const made = { value }
   const drop = () => { if (wishes[key] === made) wishes = Object.fromEntries(Object.entries(wishes).filter(([other]) => other !== key)) }
   wishes = { ...wishes, [key]: made }
+  draw()
   try {
     await ask()
     made.isDone = true
     setTimeout(() => { drop(); draw() }, settle)
-    return null
-  } catch ({ message }) {
+  } catch (error) {
     const isNewest = wishes[key] === made
     drop()
-    return isNewest ? message : null
+    if (isNewest) throw error
   }
 }
 /** Takes levels by the name of the lamp. `isSure` asks also for what the lamp has already, as far as we know. So does one that nobody heard of for a while. `who` is for the words when it fails. */
@@ -433,17 +381,8 @@ const dim = async (levels, isSure = false, who = null) => {
   const spot = touched
   const changed = Object.keys(levels).map(home.lightNamed).filter(({ name, level, oldSince }) => (isSure || oldSince || levels[name] !== level))
   const asked = changed.map(({ name }) => wish(name, levels[name], () => source.act(name, 'dim', levels[name]), LAMP_SETTLES))
-  draw()
-  const refused = (await Promise.all(asked)).flatMap((error, i) => (error === null ? [] : [{ ...changed[i], error }]))
+  const refused = (await Promise.allSettled(asked)).flatMap(({ reason }, i) => (reason ? [{ ...changed[i], error: reason.message }] : []))
   if (refused.length) failed(`${refused.length === 1 ? refused[0].label : who && refused.length === changed.length ? who : plural(refused.length, 'lamp')} did not change`, refused[0].error, refused[0].name, spot)
-}
-const tick = async (id) => {
-  const spot = touched
-  const { text, done } = home.groceries.items.find((item) => item.id === id)
-  const asked = wish(`groceries ${id}`, !done, () => source.act('groceries', 'tick', { item: id, done: !done }))
-  draw()
-  const error = await asked
-  if (error !== null) failed(`${text} did not change`, error, 'groceries', spot)
 }
 /** What gets one order for this `target`: the lamp or group with that name, or the group that is a whole room. Null for a room or floor with several. */
 const oneFor = (target) => (home.lightNamed(target) ? target : home.rooms.find(({ id }) => id === target)?.group ?? null)
@@ -463,10 +402,9 @@ const setMood = async (name) => {
   const mood = home.moods.find((one) => one.name === name)
   if (!mood?.scene) return dim(mood?.levels ?? {})
   const [{ key }, spot] = [mood.scene, touched]
-  const asked = wish(key, new Date().toISOString(), () => source.act(key, 'start', true))
-  draw()
-  const error = await asked
-  if (error !== null) failed(`${name} did not start`, error, key, spot)
+  try {
+    await wish(key, new Date().toISOString(), () => source.act(key, 'start', true))
+  } catch ({ message }) { failed(`${name} did not start`, message, key, spot) }
 }
 
 const leave = (what) => {
@@ -479,7 +417,38 @@ const leave = (what) => {
   set({ leaving: null })
   if (before) dim(before)
 }
-const openPage = (name) => set({ isQuick: false, stack: [...state.stack, ...(state.isQuick ? [QUICK] : []), name], turns: { ...state.turns, [name]: 0 }, ...(name === 'Food' && { turns: {}, bought: home.groceries?.items.filter(({ done }) => done).map(({ id }) => id) ?? [] }) })
+const openPage = (page) => {
+  const { name, about } = partsOf(page)
+  state = { ...state, isQuick: false, stack: [...state.stack, ...(state.isQuick ? [QUICK] : []), page], turns: { ...state.turns, [page]: 0 } }
+  viewOf(name)?.pages[name].opened?.(about)
+  draw()
+}
+/** What a button does on every page. */
+const does = {
+  addTimer: (minutes, name = '') => set({ timers: [...state.timers, { end: Date.now() + Number(minutes) * 60_000, name }].toSorted((a, b) => a.end - b.end) }),
+  stopTimer: (at) => {
+    const end = Number(at)
+    const timer = state.timers.find((one) => one.end === end)
+    if (!timer) return
+    if (isOver(timer) || isAsking(timer)) set({ timers: state.timers.filter((one) => one !== timer), asking: null })
+    else set({ asking: { end, until: Date.now() + ASKS } })
+  },
+}
+/** Says at the finger what did not work. */
+const trying = async (work, title, thing) => {
+  const spot = touched
+  try {
+    await work()
+  } catch (error) {
+    console.error(error)
+    failed(title, error.message, thing, spot)
+  }
+}
+/** With `data-do`. The page that shows goes before what every page has. */
+const doIt = ({ do: name, arg, fails }) => {
+  const view = viewOf(partsOf(page()).name)
+  return trying(() => (view?.does?.[name] ?? does[name])(arg), fails ?? 'That did not work', view?.thing)
+}
 const turn = (by) => set({ slide: (state.slide + by + slides().length) % slides().length })
 const back = () => set({ isQuick: false, stack: state.isQuick ? state.stack : state.stack.slice(0, -1) })
 const turnList = (name, by) => {
@@ -549,7 +518,7 @@ document.addEventListener('hold', ({ detail }) => {
 })
 document.addEventListener('pointerdown', (event) => {
   isPressed = true
-  const thing = event.target.closest('button, [data-slide]')
+  const thing = event.target.closest('button, [data-slide], .field')
   if (thing) touched = { x: event.clientX, top: thing.getBoundingClientRect().top, bottom: thing.getBoundingClientRect().bottom }
   const slide = event.target.closest('[data-slide]')
   if (!slide) return
@@ -577,13 +546,11 @@ document.addEventListener('click', ({ target }) => {
   if (d.open) openPage(d.open)
   if ('back' in d) back()
   if (d.slideTo) set({ slide: Number(d.slideTo) })
-  if (d.step) set(d.step === 'done' ? { step: 0, timerEnd: null, stack: state.stack.slice(0, -1) } : { step: state.step + Number(d.step), timerEnd: null })
+  if (d.do) doIt(d)
   if (d.mood) setMood(d.mood)
   if (d.lamp) turnOver(d.lamp)
-  if (d.tick) tick(d.tick)
   if (d.turn) turnList(d.turn, Number(d.by))
   if (d.clean) aplat.clean()
-  if (d.timer) set({ timerEnd: d.timer === 'off' ? null : Date.now() + Number(d.timer) * 60_000 })
   if (d.tv) set({ tv: d.tv })
   if (d.leave) leave(d.leave)
   if (d.problem) set({ problem: null })
@@ -591,37 +558,50 @@ document.addEventListener('click', ({ target }) => {
   if (d.seen) source.messages.seen(d.seen)
 })
 document.addEventListener('keydown', ({ key, target }) => {
+  if (target.matches?.('input')) return
   const slide = target.closest?.('[data-slide]')?.dataset.slide
   if (slide && ['ArrowUp', 'ArrowDown'].includes(key)) { dim(levelsAt(slide, between(0, levelOf(slide) + (key === 'ArrowUp' ? 5 : -5), 100))); screen.querySelector(`[data-slide="${slide}"]`).focus() }
   press[{ ArrowLeft: 'left', ArrowRight: 'right' }[key]]?.()
 })
 
-const fetchRecipe = async () => {
-  const id = home.meals?.tonight?.recipe
-  if (!id || home.meals.oldSince || id in recipes) return
-  recipes = { ...recipes, [id]: null }
-  try {
-    const { steps, minutes } = await source.ask('meals', 'recipe', id)
-    recipes = { ...recipes, [id]: { steps: stepsOf(steps), minutes } }
-    draw()
-  } catch {
-    setTimeout(() => { recipes = Object.fromEntries(Object.entries(recipes).filter(([other]) => other !== id)) }, RETRY)
+const typed = (name) => viewOf(partsOf(page()).name)?.typed?.[name]
+document.addEventListener('input', ({ target }) => typed(target.name)?.(target.value))
+/** The black key of a field. It closes the keyboard, unless the field is for one thing after another. */
+document.addEventListener('keydown', (event) => {
+  const { key, target } = event
+  if (key !== 'Enter' || !target.matches('input[name]')) return
+  const text = target.value.trim()
+  if ('many' in target.dataset) {
+    event.preventDefault()
+    target.value = ''
   }
-}
-/** One sample in a minute, only of what is right. */
-const sample = () => {
-  const { sun, use, oldSince } = home.energy ?? { oldSince: true }
-  const at = Date.now()
-  if (oldSince || at - (samples.at(-1)?.at ?? 0) < 60_000) return
-  samples = [...samples.filter((one) => new Date(one.at).getDate() === new Date(at).getDate()), { at, sun, use }]
-}
+  const view = viewOf(partsOf(page()).name)
+  if (text) trying(() => view?.entered?.[target.name]?.(text), `${text} did not work`, view?.thing)
+})
+/** A page has less room while there is a keyboard. */
+for (const one of ['focusin', 'focusout']) document.addEventListener(one, () => setTimeout(draw))
+
 setInterval(() => {
   if (state.leaving && !isGone() && state.leaving.end <= Date.now()) leave('now')
   if (state.problem?.end <= Date.now()) set({ problem: null })
   draw()
-  sample()
-  fetchRecipe()
 }, 1000)
+
+/** What a view gets, see `views.js`. `home`, `my`, `page` and `timers` are always the newest, so read them where they are needed. */
+const appFor = (name) => ({
+  source, aplat, wish, timerChips, isTyping: (field) => document.activeElement?.name === field,
+  addTimer: does.addTimer,
+  get home() { return home },
+  get page() { return partsOf(page()) },
+  get timers() { return state.timers },
+  get my() { return state[name] },
+  set: (change) => set({ [name]: { ...state[name], ...change } }),
+  open: openPage, back,
+  answer: (key) => heard.answerTo(made[name].asks?.()[key]),
+})
+const heard = answersOf(aplat, () => setTimeout(draw))
+const made = Object.fromEntries(Object.entries(VIEWS).map(([name, make]) => [name, make(appFor(name))]))
+state = { ...Object.fromEntries(Object.entries(made).map(([name, view]) => [name, view.state ?? {}])), ...state }
 
 source?.listen((newest) => {
   things = newest.things
@@ -629,7 +609,6 @@ source?.listen((newest) => {
   wishes = Object.fromEntries(Object.entries(wishes).filter((one) => !isThere(one)))
   lastLevels = { ...lastLevels, ...Object.fromEntries(Object.entries(things).filter(([name, { kind, level }]) => kind === 'light' && level > 0 && !(name in wishes)).map(([name, { level }]) => [name, level])) }
   draw()
-  fetchRecipe()
 })
 source?.messages?.listen((newest) => {
   mail = newest

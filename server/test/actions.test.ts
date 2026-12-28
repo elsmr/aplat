@@ -13,6 +13,7 @@ import { USUAL_SEND, doorOf } from '../src/connections/app/web.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { norish } from '../src/connections/norish/source.ts'
 import { rehearse } from '../src/rehearse/rehearse.ts'
+import { Old } from '../src/things/kinds.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendApi, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
@@ -235,6 +236,18 @@ test('Home Assistant: states change at once, services, calendars and history', a
   const wrong = homeAssistant.open(null, { url: house.url, token: 'wrong' }, [], () => {}, () => {})
   await assert.rejects(only('ha', wrong.offer!).call('ha', 'states', {}), /refuses the token/)
   wrong.close()
+})
+
+test('who follows gets the last answer with its age when there is no new one, also who came later', async () => {
+  const at = new Date('2026-12-26T09:00:00Z')
+  const offer: Offer = { actions: async () => [{ name: 'look', what: '', input: {}, changes: false }], call: async () => { throw new Old(new Error('Too many requests.'), 'last', at) } }
+  const actions = only('kitchen', offer)
+  const heard: unknown[] = []
+  const end = actions.follow('kitchen', 'look', {}, {}, (news) => heard.push(news))
+  await until(() => heard.length)
+  end()
+  assert.deepEqual(heard, [{ answer: 'last', problem: 'Too many requests.', at: at.toISOString(), isSample: false, isAsked: true }])
+  await assert.rejects(actions.call('kitchen', 'look', {}), /Too many requests/)
 })
 
 test('Norish: plans, recipes, pictures and groceries', async (t) => {

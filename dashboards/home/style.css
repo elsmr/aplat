@@ -12,8 +12,8 @@ h1 { font-size: 108px; font-weight: 600; line-height: 1.08; letter-spacing: -.04
 header { display: flex; justify-content: space-between; align-items: flex-start }
 
 /* What someone else wrote can be long. */
-h1, .ticks li span, .devices b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } h1 { padding: 0 5px .1em; margin-bottom: -.1em; margin-right: -5px; margin-left: -10px }
-.note span, .week span, .calendar li, .apps span, .room > span, .bar h2, .cast button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+h1, .devices b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere } h1 { padding: 0 5px .1em; margin-bottom: -.1em; margin-right: -5px; margin-left: -10px }
+.note span, .calendar li, .room > span, .bar h2, .cast button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 
 /* Since when something is old, where it stands. */
 .old { display: inline-flex; align-items: center; gap: 12px; font-size: 40px; font-weight: 450; white-space: nowrap; vertical-align: bottom } .after { margin-left: 28px }
@@ -35,9 +35,7 @@ footer { position: absolute; inset: 1092px 112px auto; display: flex; gap: 28px 
 .notes:has(.message) { top: 856px; height: 144px; align-items: center } .bar .message { margin: -10px 0 -10px auto }
 /* The middle of the bottom is for the dots, which the server draws when a screen has several dashboards. */
 .dashboard > .message { position: absolute; left: 112px; top: 1260px; max-width: 690px } .dashboard:has(> .message) .dots { justify-content: flex-end; padding-right: 112px } .dashboard:has(> .message) :is(footer button, footer .segments) { height: 168px } .dashboard:has(> .message) footer .segments button { height: auto }
-.apps { display: grid; grid-template: repeat(2, 460px) / repeat(3, minmax(0, 1fr)); gap: 0 40px } .apps button { display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 44px; border-radius: 44px } .apps b { font-size: 64px; margin-top: 28px }
-.step { position: absolute; left: 112px; right: 700px; top: 60px } .step h1 { margin-top: 16px; margin-bottom: 17px } .step p:last-of-type { font-size: 56px } .step div { margin-top: 48px } .steps { position: absolute; inset: 900px 112px auto } .steps.segments button { min-height: 180px; font-size: 64px; font-weight: 600 }
-.tonight .plain { margin-top: 36px }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 56px 0; padding-top: 120px } .grid button { display: flex; flex-direction: column; align-items: center; gap: 22px; font-size: 44px; font-weight: 550; border-radius: 40px } .grid i { width: 190px; height: 190px; border: 4px solid; border-radius: 54px; display: grid; place-items: center }
 .line { position: absolute; inset: 816px 112px auto; height: 4px; background: #000 } .cat { position: absolute; right: 40px; bottom: 0 }
 .main, .plain { height: 128px; padding: 0 64px; border-radius: 64px; border: 4px solid #000; font-size: 52px; font-weight: 600; display: inline-flex; align-items: center; gap: 24px } .main { background: #000; color: #fff }
 .segments { display: flex; border: 4px solid #000; border-radius: 44px; overflow: hidden } .segments button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 20px; min-height: 112px } .segments [aria-pressed=true], button:active { background: #000; color: #fff } .main:active { background: #fff; color: #000 }
@@ -62,14 +60,22 @@ footer { position: absolute; inset: 1092px 112px auto; display: flex; gap: 28px 
 .calendar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px } .sky { display: flex; align-items: center; gap: 14px; margin: 12px 0 24px; font-size: 44px } .sky b { font-size: 76px; font-weight: 500; letter-spacing: -.04em } .calendar li { font-size: 44px; line-height: 1.2; margin-bottom: 14px } .calendar time { display: block; font-weight: 600 } .more { font-size: 44px; line-height: 1.2 }
 .hourly { position: absolute; inset: 880px 112px auto; display: flex; justify-content: space-between; align-items: center } .hourly p { margin-top: 8px }
 
-.week { max-width: 620px } .week li { display: flex; height: 72px } .week time { width: 128px; flex: none; font-weight: 600 } .tonight { flex: 1 } .tonight h1 { margin-top: 10px; margin-bottom: 3px }
-.ticks { position: absolute; inset: 836px 112px auto; height: 252px } .ticks ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) } .ticks > .old { position: absolute; right: 0; bottom: 0 } .ticks .turner button { min-height: 0; height: 122px } .ticks li button, .ticks p { display: flex; align-items: center; gap: 28px; width: 100%; height: 116px; line-height: 1.1 } .ticks i { width: 60px; height: 60px; flex: none; border: 4px solid #000; border-radius: 16px; display: grid; place-items: center } .ticks [aria-pressed=true] span { text-decoration: line-through; text-decoration-thickness: 4px } .ticks li button:active { background: none }
-.timers { position: absolute; inset: 1096px 112px auto; height: 124px } .timers b { width: 330px; display: flex; align-items: center; justify-content: center; gap: 20px; font-size: 56px } .timers b:first-child:not(:last-child) { flex: none }
 .cast { position: absolute; inset: 940px 112px auto } .cast .segments { width: 980px } .cast .segments button { min-height: 152px }
 
-.chart { position: absolute; left: 112px; top: 488px; width: 1648px; height: 332px } .hours { position: absolute; inset: 832px 112px auto; font-size: 40px } .hours span { position: absolute }
-.on-energy dl { position: absolute; inset: 968px 112px auto; display: grid; grid-template-columns: repeat(3, 1fr) } dt { font-size: 56px; font-weight: 600; margin-bottom: 8px } .on-energy .cat { right: 0 }
 .on-home .page .line { top: 844px } .on-home .focus { bottom: 596px } .stacked .focus { bottom: 488px } .on-watch .page .line { top: 836px } .on-watch .focus { bottom: 456px }
+
+/* A page of a view with its own file: every part has its place on the whole screen, in the css of that view. Back and the title are above 152px. */
+.own .page { top: 0; padding: 0 } .own .page > * { position: absolute }
+.own h2, .own small { line-height: 1.2 } .own small { display: block; font-size: 40px }
+.pill { height: 116px; padding: 0 44px; border: 4px solid #000; border-radius: 58px; display: inline-flex; align-items: center; gap: 20px; font-weight: 600; white-space: nowrap; flex: none } .pill.dark { background: #000; color: #fff } .pill.dark:active { background: #fff; color: #000 }
+.round { width: 124px; height: 124px; border: 4px solid; border-radius: 50%; display: grid; place-items: center; flex: none }
+.option { display: flex; align-items: center; gap: 32px; width: 100%; min-height: 124px; border-radius: 36px; line-height: 1.2 } .option > i { width: 60px; height: 60px; border: 4px solid; border-radius: 50%; display: grid; place-items: center; flex: none } .option > span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.option:not(.box)[aria-pressed=true] > i::after { content: ''; width: 32px; height: 32px; border-radius: 50%; background: currentColor } .option.box > i { border-radius: 16px } .option.box[aria-pressed=false] svg { display: none } .option.box[aria-pressed=true] > i { background: #000; color: #fff } .option.box[aria-pressed=true] > span { text-decoration: line-through; text-decoration-thickness: 4px }
+.tabs { display: flex; gap: 44px } .tabs button { height: 104px; min-width: 96px; text-align: center; white-space: nowrap; border-bottom: 6px solid transparent } .tabs [aria-pressed=true] { border-color: #000; font-weight: 600 }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 20px } .pager span { min-width: 150px; text-align: center }
+.glance { display: flex; align-items: center; gap: 26px; min-width: 0; border-radius: 32px; line-height: 1.2 } .glance span { min-width: 0 } .glance :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .glance small { font-size: 40px }
+.field { height: 124px; border: 4px solid; border-radius: 62px; display: flex; align-items: center; gap: 26px; padding: 0 44px; cursor: text } .field:focus-within { border-width: 8px; padding: 0 40px } .field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: inherit; font: inherit } .field input::placeholder { color: inherit; opacity: 1 } .field input::-webkit-search-cancel-button { display: none }
+.bar .field { margin-left: auto; width: 780px }
 
 /* Quick settings, a page of its own over the others. */
 .quick { position: absolute; inset: 0; padding: 172px 112px 0 } .quick .long > ul { min-height: 640px } .quick .devices li { height: 160px }

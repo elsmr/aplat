@@ -7,6 +7,8 @@ import type { TestContext } from 'node:test'
 import timers, { setTimeout as wait } from 'node:timers/promises'
 import { norish } from '../src/connections/norish/source.ts'
 import { itemsOf, mealsOf, recipeOf } from '../src/connections/norish/translate.ts'
+import { Old } from '../src/things/kinds.ts'
+import type { News } from '../src/things/kinds.ts'
 import { readAllowed } from '../src/things/allowed.ts'
 import type { View } from '../src/things/allowed.ts'
 import { openThings } from '../src/things/things.ts'
@@ -34,6 +36,11 @@ const kitchen = async (t: TestContext, key = KEY) => {
   const things = openThings({ connections, allowed, mayChange: true }, (_, text) => said.push(text))
   const items = () => Object(things.now().things.shopping).items?.map(({ text, group, done }: Record<string, unknown>) => [text, group, done])
   return { server, things, items, said, tick: (n: number, done = true) => things.act('shopping', 'tick', { item: uuid(n), done }) }
+}
+/** As if so much time went by, for how old an answer is. */
+const later = (t: TestContext, ms: number) => {
+  const now = Date.now
+  t.mock.method(Date, 'now', () => now() + ms)
 }
 const SOUP = `/recipes/${uuid(50)}/soup.png`
 
@@ -94,11 +101,11 @@ test('a tick uses the newest version, and tries once more when that is stale', a
 test('a slow answer from before a tick does not undo it', async (t) => {
   const { server, things, items, tick } = await kitchen(t)
   await until('groceries', items)
-  server.mood.slow = { '/groceries': 0 }
+  later(t, 60_000)
   const count = server.heard.length
-  Object.defineProperty(server.mood, 'slow', { get: () => (server.heard.at(-1) === 'GET /groceries' ? { '/groceries': 400 } : {}) })
+  Object.defineProperty(server.mood, 'slow', { get: () => (server.heard.at(-1)!.startsWith('GET') ? { '/groceries': 400 } : {}) })
   things.visit().listen(() => {})
-  await until('it asks again when a page listens', () => server.heard.length > count && server.heard.at(-1) === 'GET /groceries')
+  await until('it asks again when a page listens', () => server.heard.slice(count).includes('GET /groceries'))
   assert.equal(await tick(1), null)
   await wait(600)
   assert.deepEqual(items()[1], ['2 l Milk', 'Market', true])
@@ -111,6 +118,7 @@ test('no answer is a reason, and the old list stays with its age', async (t) => 
   t.mock.method(AbortSignal, 'timeout', () => timeout.call(AbortSignal, 50))
   server.mood.slow = { '/': 300 }
   assert.equal(await tick(1), 'Norish does not answer.')
+  later(t, 60_000)
   const views: View[] = []
   things.visit().listen((view) => views.push(view))
   await until('all is old', () => views.at(-1)!.things.shopping.oldSince && views.at(-1)!.things.dinners.oldSince)
@@ -135,22 +143,33 @@ test('a wrong key, too many requests and an answer from elsewhere are explained,
   }
 })
 
-test('groceries come every 15 seconds while a page listens, else every 5 minutes, and never more than 500 requests an hour', async (t) => {
+/** Norish with a clock that only goes when it `pass`es. `answer` gets the path, and can be a status or fail. */
+const clocked = (t: TestContext, answer: (path: string) => unknown = () => [], folder?: string) => {
   let now = 1
   let waiting: readonly { until: number, end: () => void }[] = []
   const timer = t.mock.method(timers, 'setTimeout', (ms: number, _: unknown, { signal }: { signal: AbortSignal }) => new Promise<void>((end, fail) => {
+    if (signal.aborted) return fail()
     waiting = [...waiting, { until: now + ms, end }]
-    signal.addEventListener('abort', fail)
+    signal.addEventListener('abort', () => fail())
   }))
   syncBuiltinESMExports()
   t.after(() => { timer.mock.restore(); syncBuiltinESMExports() })
   t.mock.method(performance, 'now', () => now)
+  t.mock.method(Date, 'now', () => now)
   const heard: string[] = []
+  const news: News[] = []
   t.mock.method(globalThis, 'fetch', async (url: string) => {
-    heard.push(new URL(url).pathname.replace('/api/v1/', ''))
-    return Response.json([])
+    const { pathname } = new URL(url)
+    const path = pathname.replace('/api/v1/', '')
+    heard.push(path)
+    const said = answer(path)
+    return said instanceof Response ? said : Response.json(said)
   })
-  const connection = norish.open(null, { url: 'http://norish', key: 'k' }, ['groceries', 'meals'], () => {}, () => {})
+  const open = () => {
+    const connection = norish.open(null, { url: 'http://norish', key: 'k' }, ['groceries', 'meals'], (one) => news.push(one), () => {}, { folder })
+    t.after(connection.close)
+    return connection
+  }
   const pass = async (seconds: number) => {
     heard.length = 0
     for (let i = 0; i < seconds; i++) {
@@ -162,15 +181,137 @@ test('groceries come every 15 seconds while a page listens, else every 5 minutes
     }
     return ['groceries', 'stores', 'planned-recipes'].map((path) => heard.filter((one) => one === path).length)
   }
+  return { open, pass, heard, news, call: (connection: ReturnType<typeof open>, action: string, input = {}) => connection.offer!.call(action, input) }
+}
+const times = async (count: number, work: (i: number) => Promise<unknown>) => { for (let i = 0; i < count; i++) await work(i).catch(() => {}) }
+
+test('at rest it asks a few times an hour, also while a page listens, and often only while someone else is at the groceries', async (t) => {
+  let list = [{ id: 'a', name: 'Milk' }]
+  const { open, pass } = clocked(t, (path) => (path === 'groceries' ? list : []))
+  const connection = open()
+  const isCalm = async () => { const [groceries, stores, planned] = await pass(3600); return groceries >= 5 && groceries <= 6 && stores <= 1 && planned >= 5 && planned <= 6 }
   await pass(1)
-  assert.deepEqual(await pass(3600), [12, 12, 12])
+  assert.ok(await isCalm())
   connection.listening!(true)
-  const [groceries, stores, planned] = await pass(3600)
-  assert.ok(groceries >= 239 && groceries <= 241 && stores <= 13 && planned <= 13, `${[groceries, stores, planned]}`)
+  await pass(1)
+  assert.ok(await isCalm())
+  list = [...list, { id: 'b', name: 'Bread' }]
+  const [groceries] = await pass(3600)
+  assert.ok(groceries >= 14 && groceries <= 17, `${groceries}`)
+  assert.ok(await isCalm())
+})
+
+test('who looks at it gets what is true now, at most every 30 seconds, also when it was away', async (t) => {
+  let isAway = false
+  const { open, pass, heard, news } = clocked(t, () => { if (isAway) throw new Error('No connection'); return [] })
+  const connection = open()
+  await pass(20)
+  const look = async () => {
+    heard.length = 0
+    connection.fresh!('groceries')
+    await new Promise(setImmediate)
+    return [...heard]
+  }
+  assert.deepEqual([await look(), await look()], [[], []])
+  assert.deepEqual([(await pass(9))[0], (await pass(2))[0], (await pass(60))[0]], [0, 1, 0], 'too soon, so it is asked as soon as it may')
+  assert.deepEqual([await look(), await look()], [['groceries'], []])
+  assert.equal((await pass(60))[0], 1)
+  isAway = true
+  await pass(800)
+  assert.ok(news.at(-1)!.isAway)
+  isAway = false
+  await pass(30)
+  assert.deepEqual(await look(), ['groceries'])
+  assert.equal(news.at(-1)!.things.groceries.oldSince, null)
+})
+
+const PNG = () => new Response('png', { headers: { 'content-type': 'image/png' } })
+const isPicture = (path: string) => path.startsWith('/')
+
+test('pictures leave something for the text of recipes, and reading leaves something for what a person does', async (t) => {
+  const { open, pass, heard, news, call } = clocked(t, (path) => (isPicture(path) ? PNG() : path === 'groceries' ? [{ id: 'a', name: 'Milk', version: 1 }] : path.startsWith('recipes/') ? { name: path, recipeIngredients: [], steps: [] } : []))
+  const connection = open()
+  await pass(1)
+  await call(connection, 'get_recipe', { id: 'known' })
+  await times(600, (i) => call(connection, 'get_picture', { path: `/${i}.png` }))
+  assert.ok(heard.filter(isPicture).length > 290 && heard.length <= 300)
+  await times(600, (i) => call(connection, 'get_recipe', { id: i }))
+  assert.equal(heard.filter((path) => path.startsWith('recipes/')).length, 61)
+  await pass(1800)
+  assert.ok(heard.includes('groceries') && heard.includes('planned-recipes'), 'what is on the page stays up to date')
+  await connection.act('groceries', 'tick', { item: 'a', done: true })
+  await call(connection, 'plan_recipe', { recipeId: 'known', date: '2026-12-29' })
+  assert.deepEqual(['groceries/a/done', 'planned-recipes'].map((path) => heard.includes(path)), [true, true])
+  await times(600, () => call(connection, 'add_grocery', { name: 'Leek' }))
+  await assert.rejects(call(connection, 'add_grocery', { name: 'Leek' }), /too many requests in this hour/)
+  await pass(700)
+  assert.deepEqual([news.at(-1)!.isAway, typeof news.at(-1)!.things.groceries.oldSince], [false, 'string'], 'old, and still something that can be changed')
   await pass(3600)
-  for (let i = 0; i < 600; i++) await connection.picture!('/x').catch(() => {})
-  assert.equal(heard.filter((one) => one === '/x').length, 200)
-  connection.close()
+  await call(connection, 'get_picture', { path: '/599.png' })
+})
+
+test('a recipe is asked once, and again when a list has another version of it. When that fails the last one comes with its age', async (t) => {
+  const recipe = (version: number) => ({ id: 'soup', name: `Soup ${version}`, version, updatedAt: `2026-12-0${version}`, recipeIngredients: [], steps: [] })
+  let [version, isAway] = [1, false]
+  const { open, pass, heard, call } = clocked(t, (path) => {
+    if (isAway) throw new Error('No connection')
+    return path === 'recipes/search' ? { recipes: [recipe(version)] } : path === 'recipes/soup' ? recipe(version) : []
+  })
+  const connection = open()
+  const soup = async () => Object(await call(connection, 'get_recipe', { id: 'soup' })).name
+  const list = () => call(connection, 'search_recipes', { limit: 200 })
+  const asked = () => ['recipes/soup', 'recipes/search'].map((path) => heard.filter((one) => one === path).length)
+  await pass(1)
+  assert.deepEqual([await soup(), await soup(), (await list(), await list(), asked())], ['Soup 1', 'Soup 1', [1, 1]])
+  version = 2
+  await pass(3600)
+  assert.deepEqual([await soup(), (await list(), await soup()), asked()], ['Soup 1', 'Soup 2', [1, 1]])
+  await pass(3600)
+  isAway = true
+  await times(1000, list)
+  await assert.rejects(list(), (error) => error instanceof Old && /no connection/.test(error.message) && Object(error.answer).recipes[0].version === 2)
+  assert.equal(await soup(), 'Soup 2')
+  isAway = false
+  await list()
+})
+
+test('after a change only what it changed is asked again, once for everybody', async (t) => {
+  const { open, pass, heard, call } = clocked(t, (path) => (path.startsWith('recipes/') ? { recipes: [], recipeIngredients: [], steps: [] } : []))
+  const connection = open()
+  const told: string[] = []
+  const looks = ['list_groceries', 'get_planned_recipes', 'list_stores', 'search_recipes', 'get_recipe']
+  assert.deepEqual(looks.filter((action) => connection.offer!.watch!(action, () => told.push(action))), looks.slice(0, 2))
+  const look = () => Promise.all(looks.map((action) => call(connection, action, { id: 'a' })))
+  await pass(1)
+  await look()
+  const after = async (action: string, input: object) => {
+    await pass(20)
+    told.length = 0
+    await call(connection, action, input)
+    await call(connection, action, input)
+    const [, ...more] = heard.splice(0)
+    await look()
+    await new Promise(setImmediate)
+    const asked = heard.splice(0)
+    return [more.length, asked, (await pass(3), [...heard]), [...told]]
+  }
+  assert.deepEqual(await after('plan_recipe', { recipeId: 'a', date: '2026-12-29' }), [1, ['planned-recipes'], [], ['get_planned_recipes']])
+  assert.deepEqual(await after('add_grocery', { name: 'Leek' }), [1, ['groceries'], [], ['list_groceries']])
+})
+
+test('pictures are asked once, also after a restart, and one that is gone is not asked at every look', async (t) => {
+  const folder = `${mkdtempSync(`${tmpdir()}/norish-`)}/kept`
+  const { open, pass, heard, call } = clocked(t, (path) => (path === '/soup.png' ? PNG() : isPicture(path) ? new Response('', { status: 404 }) : []), folder)
+  const asked = async () => {
+    const connection = open()
+    await pass(1)
+    const pictures = [await call(connection, 'get_picture', { path: '/soup.png' }), `data:image/png;base64,${(await connection.picture!('/soup.png')).bytes.toString('base64')}`]
+    assert.deepEqual(pictures, Array(2).fill(`data:image/png;base64,${Buffer.from('png').toString('base64')}`))
+    for (let i = 0; i < 5; i++) await assert.rejects(call(connection, 'get_picture', { path: '/gone.png' }), /does not have this any more/)
+    connection.close()
+    return heard.filter(isPicture)
+  }
+  assert.deepEqual([await asked(), await asked()], [['/soup.png', '/gone.png'], ['/gone.png']])
 })
 
 test('odd and much too long data becomes something that fits', () => {

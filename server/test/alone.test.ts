@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { withLine } from '../src/alone/line.ts'
 import { openKeeper } from '../src/alone/keeper.ts'
-import { nameOf, pack, signsOf, zoneAt } from '../src/alone/pack.ts'
+import { findTouches } from '../src/alone/marks.js'
+import { nameOf, pack, sameTouches, signsOf, zoneAt } from '../src/alone/pack.ts'
 import type { Size } from '../src/panels/panel.ts'
 import type { Mark, Own, Packed } from '../src/alone/pack.ts'
 import { follow, wordsOf } from '../src/alone/drift.ts'
@@ -69,6 +70,24 @@ test('a page with buttons and without a clock is worth telling, and the screen d
   assert.deepEqual([...buttons.bytes.subarray(0, 14)], [31, 0, 3, 112, 0, 0x44, 4, 24, 1, 196, 0, 21, 67, 111])
   assert.ok(withoutDigits(PANEL, buttons.own!, picture, 0)!.equals(picture))
   assert.ok(isRight(buttons.own!, 0) && isStillThere(buttons.own!, []))
+})
+
+test('a button that counts down says the same every second, so the screen has nothing new to store', (t) => {
+  const button = (text: string, { label = null as string | null, width = 200, fails = undefined as string | undefined } = {}) => ({
+    dataset: { fails }, textContent: text, checkVisibility: () => true, getAttribute: () => label, querySelector: () => null,
+    getBoundingClientRect: () => ({ left: 100, top: 100, right: 100 + width, bottom: 200 }),
+  })
+  const touchesOf = (...all: object[]) => {
+    Object.assign(globalThis, { document: { querySelectorAll: () => all }, innerWidth: 1872, innerHeight: 1404 })
+    return findTouches()
+  }
+  t.after(() => { for (const name of ['document', 'innerWidth', 'innerHeight']) delete (globalThis as Record<string, unknown>)[name] })
+  const says = (...all: object[]) => touchesOf(...all).map((one) => one.says)
+  assert.deepEqual(says(button('Rice 7:43'), button('Rice (7 min left)'), button('7:43'), button('Stop', { label: 'Tea, 3 minutes' }), button('Café'), button(''), button('7:43', { fails: 'Timer 2 did not open' })),
+    ['Rice did not work', 'Rice did not work', 'This did not work', 'Tea did not work', 'Cafe did not work', 'Timer 2 did not open'])
+  const first = touchesOf(button('Rice 10:00'))
+  assert.equal(sameTouches(first, touchesOf(button('Rice 9:59', { width: 190 }))), first)
+  for (const other of [[button('Rice 9:59', { width: 180 })], [button('Tea 10:00')], [], [button('Rice 9:59'), button('Tea')]]) assert.notEqual(sameTouches(first, touchesOf(...other)), first)
 })
 
 test('the screen hears when the clocks change', () => {

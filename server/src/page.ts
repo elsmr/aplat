@@ -9,6 +9,7 @@ import type { Sniffer, Told } from './air.ts'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
 import type { Battery, Meter } from './battery.ts'
+import type { Pocket } from './dashboards/pockets.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Line } from './messages/messages.ts'
 import type { Panel, Size } from './panels/panel.ts'
@@ -37,13 +38,15 @@ const KEYS = { left: 'Left', right: 'Right' }
 const NO_SELECTING = 'html { user-select: none }'
 /** Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
 const TYPED_IN = 'input { caret-animation: manual } input:focus { outline: 4px solid }'
+/** Else the places of digits depend on those beside them, as in 11, and a screen that draws them would get new places again and again. */
+const COUNTS = '[data-live] { font-kerning: none; font-variant-numeric: tabular-nums }'
 const LIKE_A_FINGER = `
   addEventListener('dragstart', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
   0`
 
 /** What a page gets from us. `aplat` is only for dashboards. `needs` are the names of things that it cannot do without. */
-export type Gets = { home: Home, mail: Mail, battery: Meter, air: Sniffer, status: Status, aplat: Grant | null, needs?: readonly string[] }
+export type Gets = { home: Home, mail: Mail, battery: Meter, air: Sniffer, status: Status, aplat: Grant & { pocket: Pocket } | null, needs?: readonly string[] }
 /** Hears how a dashboard does. Nothing of a page goes to the screen before it `works`. */
 export type Judge = {
   /** Comes before each opening. */
@@ -286,7 +289,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     })
     page.on('dom-ready', () => {
       page.insertCSS(NO_SELECTING).catch(() => {})
-      page.insertCSS(TYPED_IN, { cssOrigin: 'user' }).catch(() => {})
+      page.insertCSS(TYPED_IN + COUNTS, { cssOrigin: 'user' }).catch(() => {})
       runIn(page, LIKE_A_FINGER)
       if (state === 'loading') {
         clearTimeout(timer)
@@ -367,6 +370,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value).then(noted) : refused))
     page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value).then(noted) : { problem: refused }))
     page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id).then(noted) : { problem: refused }))
+    page.ipc.on('home:fresh', ({ senderFrame }, name) => { if (isOurs(senderFrame)) visit.fresh(name) })
     let stopMail = () => {}
     page.ipc.on('messages:listen', ({ senderFrame }) => {
       if (!isOurs(senderFrame)) return
@@ -423,6 +427,9 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keys }: Pick<Sc
     page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
     page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
       ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return noted({ problem: message }) }) : { problem: refused }))
+    page.ipc.handle('aplat:kept', ({ senderFrame }, name) => (isOurs(senderFrame) && aplat ? { answer: aplat.pocket.kept(name) } : { problem: refused }))
+    page.ipc.handle('aplat:keep', ({ senderFrame }, name, value) => (isOurs(senderFrame) && aplat
+      ? aplat.pocket.keep(name, value).then(() => ({}), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
     page.on('destroyed', () => { stop(); stopMail(); stopBattery(); stopAir(); stopStatus(); apps?.close() })
   }
 

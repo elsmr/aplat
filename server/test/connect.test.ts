@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -90,8 +90,11 @@ test('a connection is tried, saved with its secret apart, changed and removed', 
   assert.equal((await call('POST', 'connections/house', { fields: { token: 'wrong-token' } })).code, 400)
   assert.equal(JSON.parse(readFileSync(secret, 'utf8')).token, TOKEN)
 
+  const pictures = `${folder}/screens.json.house.kept`
+  mkdirSync(pictures)
+  writeFileSync(`${pictures}/one.png`, '')
   assert.deepEqual((await call('DELETE', 'connections/house')).body, { things: [], usedBy: [] })
-  assert.deepEqual([saved().connections, existsSync(secret), (await call('DELETE', 'connections/house')).code], [{}, false, 400])
+  assert.deepEqual([saved().connections, existsSync(secret) || existsSync(pictures), (await call('DELETE', 'connections/house')).code], [{}, false, 400])
   assert.ok(!heard.join().includes(TOKEN) && !heard.join().includes('wrong-token') && !heard.join().includes('hidden'))
 })
 

@@ -247,6 +247,11 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
           hear()
           return () => { if (listeners.delete(hear) && !listeners.size) tellListening(false) }
         },
+        /** Someone looks at it now. */
+        fresh: (name: unknown) => {
+          const thing = typeof name === 'string' ? allowedNow().get(name) : undefined
+          if (thing) opened.get(thing.from)?.connection?.fresh?.(thing.id)
+        },
         ask: (name: unknown, question: unknown, value: unknown) => answered(async () => {
           const { from, id, ...wish } = questionFor(allowedNow(), name, question, value)
           const { ask } = connectionOf(name, from)

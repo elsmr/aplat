@@ -85,7 +85,9 @@ Open `http://<this computer>:4180` there and ask for a code. It is in the log an
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
 - In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
 - A dashboard can say how things are, as a phone does in its corner: `aplat.status.listen(({ since, wifi, apps }) => ...)`. `since` is when the screen connected, `wifi` is `{ bars, name }` with 1 to 4 bars and the name when the screen tells it, or null, and `apps` are those that this dashboard uses: `[{ name, isAway, awaySince, things }]`, with the names of their things on this page. `aplat.clean()` lets the whole screen flash once, against traces, at most every ten seconds.
-- A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server.
+- A page cannot leave its address, open windows, ask for permissions or save files. What it stores is gone after a restart of the server, except with `aplat.keep`.
+- A dashboard can keep something small: `await aplat.keep('tiles', ['lamp', 'air'])` ends when it is on the disk (`screens.json.pockets`) and fails with the reason, `await aplat.kept('tiles')` gives it back, or null when there is nothing. `aplat.keep('tiles', null)` forgets it. Anything that can be JSON, at most 20,000 letters for a dashboard on a screen. It is written at most once a second, the newest counts.
+- What is kept is only for this dashboard on this screen, also when it is from someone else. It is not of a version: after going back, or deleted and put back, the dashboard still has it, so a page must cope with what another version of it kept. It goes when the screen is deleted. A page to try (every preview, and what an agent looks at) begins with nothing, one that is drawn for when the screen is alone begins with what is there, and neither changes the real one.
 - When a screen gets another dashboard, the old picture stays until the new page has drawn its first things. After a save the old page itself goes on until then.
 - **A new version that does not work never takes the place of one that does.** It does not work when it has an error that nobody caught before it is shown (about a second), or when it is still empty (one colour) after ten seconds. Then the last version that drew something stays, also after a restart of the server, with "The new version does not work" at the top of a large screen. `troubles` of the screen and `trouble` of the dashboard say what is wrong with file and line, and so does the log. The new version is tried again as soon as a file changes, also by hand, and every five minutes.
 - An empty page that waits for an app or a thing is not broken: the old page stays until it draws. An error later on is only in the log, unless it leaves the page empty: then the last picture stays and the page opens again. When there is no older version, one with an error is shown all the same if it draws something.
@@ -154,10 +156,10 @@ What you change in the folder yourself is kept as a version of its own at the ne
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
 - It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
-- When someone touches a button, a link or a slider, the screen says there for eight seconds that it did nothing, and that there is no Wi-Fi or no connection to Aplat. `data-fails="Cooking did not start"` gives the words, else they are made of its name: "Cooking did not work". At most 40 letters, without accents, and 24 of these on a page.
+- When someone touches a button, a link or a slider, the screen says there for eight seconds that it did nothing, and that there is no Wi-Fi or no connection to Aplat. `data-fails="Cooking did not start"` gives the words, else they are made of its name: "Cooking did not work". The name ends before its first number, because that can be a countdown, and a screen stores all of this again when a word changes. So leave a number that changes out of `data-fails` too. At most 40 letters, without accents, and 24 of these on a page.
 - The left and right button turn these pages, the green one cleans the screen.
 - After a minute small signs stand at the top right: "Updated 16:22" and what is missing. On a page that it kept that is when the page was last right. Touched, they say more.
-- In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. `clock`, `countdown` and `until` of the kit do this.
+- In a page, `data-live="clock"` on the element with the time (`14:05`), or `data-live="countdown"` with `data-end` (a moment, like `2026-12-27T18:30:00Z`) on whole minutes (`12`) or minutes and seconds (`1:30`), makes it go on. What has `data-until` is wiped at that moment. At most six of these on a page. Its digits are all as wide as each other and without kerning, because the screen puts each in a fixed place. `clock`, `countdown` and `until` of the kit do this.
 - It shows no clock when it is not sure of the time: after the battery and USB were both away, until the server is back.
 - When the server is back, the screen says what is on its glass, and gets only what differs. There is a flash only after a start without a page.
 
@@ -212,7 +214,7 @@ Pages can show and change things from one or more connections. They only know th
 
 - **`home-assistant`**: put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git and name it in `access`. `pnpm home <that file>` lists what is in the home. It only looks.
 - **`open-meteo`**: weather without a key, for the place that you give. Its only `id` is `weather`.
-- **`norish`**: put `{ "url": "https://norish.example.com", "key": "..." }` in a file outside git and name it in `access`. Make the key in Norish, in the account settings under API keys. The `id`s are `groceries` and `meals`, the planned meals of today and the six days after it. Groceries are at most 15 seconds old while a page listens, meals 5 minutes.
+- **`norish`**: put `{ "url": "https://norish.example.com", "key": "..." }` in a file outside git and name it in `access`. Make the key in Norish, in the account settings under API keys. The `id`s are `groceries` and `meals`, the planned meals of today and the six days after it. See below for how often it is asked.
 
 These commands do the same without a restart, under the same rules as those for dashboards. Only the connection that changed is opened again, and open pages get the new things without loading again.
 
@@ -246,9 +248,12 @@ await home.act('shopping', 'tick', { item: item.id, done: true })
 await home.act('living.heating', 'set', 20.5) // or 'mode', 'auto'
 const recipe = await home.ask('dinners', 'recipe', meal.recipe) // { title, ingredients, steps, minutes, picture }
 img.src = await home.picture('dinners', recipe.picture)
+home.fresh('shopping') // someone looks at it now
 ```
 
 `listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `src/things/kinds.ts` has the fields, units and words of every kind.
+
+`fresh` is for a source that is only asked now and then, like Norish. Call it when someone opens a page with that thing, or touches the screen after a while. It is asked again at once, or 30 seconds after the last time when that is later, and `listen` tells what is new. For all others it does nothing.
 
 `act` ends when the thing has done it, and fails with the reason when it did not. Each thing gets at most 5 changes a second, one by one. Of `dim`, `set`, `mode` and `volume` only the newest value goes out, so do not wait for one before you send the next. `home.version` is 1.
 
@@ -301,6 +306,12 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 | `norish` | `get_planned_recipes`, `get_recipe`, `search_recipes`, `list_groceries`, `list_stores`, `get_picture`, `set_grocery_done`, `add_grocery`, `plan_recipe`, `unplan_recipe` |
 | an MCP server | its tools. One that does not say that it only looks counts as one that may change something |
 | an API | `request` with `method`, `path`, `query` and `body`. Only `GET` changes nothing. `path` cannot leave the address that you gave |
+
+**Norish** allows 500 requests an hour for a key, so all pages share what it said, also the pages that a screen keeps:
+
+- Groceries and planned meals are asked every 10 minutes, and at once when a page says with `home.fresh` that someone looks at them, at most every 30 seconds. When someone else changed the groceries and a page shows them, every 30 seconds until nothing changed for 5 minutes. A recipe is kept for a day, or until a list has another version of it, a list of recipes for half an hour, shops for an hour. After a change by a page only what it changed is asked again.
+- Pictures are kept on the disk by their path, up to 200 MB, in a folder like `screens.json.kitchen.kept` that only you can read. They are not asked again. The folder goes with the connection.
+- Pictures stop at 300 requests in an hour, other reading by pages at 360, our own at 420, so what a person does always has at least 80. A page that follows something then gets the last answer, with the `problem` and its age in `at`. A `call` that only reads fails.
 
 **Energy.** `energy_history` with `period` `hour`, `day` or `month` gives `{ unit: "kWh", rows: [{ start, from, sun, to, used }] }`: from the grid, made by the sun, to the grid, and `used` = from + sun - to. It takes the meters of the energy dashboard in Home Assistant, or those that you name in `meters`.
 

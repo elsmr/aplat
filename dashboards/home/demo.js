@@ -2,6 +2,9 @@
  * A home that does not exist, for `?demo`. It has the same functions as `window.home`, and keeps what you change until the page is loaded again.
  * `?demo=away,low` shows it with something going on: `message`, `messages`, `away` (Home Assistant does not answer), `refuses` (it does nothing), `weak` (Wi-Fi), `low` or `charging`, `long` (names). `&lamps=40` puts so many lamps in the living room, `&items=14` so many more things on the list.
  */
+import { energyActions } from './demo-energy.js'
+import { foodActions } from './demo-food.js'
+
 const asked = new URLSearchParams(location.search)
 const is = (word) => asked.get('demo').split(',').includes(word)
 
@@ -27,7 +30,6 @@ const heating = (target) => thing('climate', { state: 'heat', target, current: t
 const blinds = () => thing('cover', { state: 'open', position: 100 }, 'Blinds')
 const sensor = (state, unit) => thing('sensor', { state, unit })
 const event = (title, start, end = start) => ({ title, start, end, place: '' })
-const meal = (later, title, recipe = null) => ({ day: day(later), moment: 'dinner', title, people: 6, recipe, picture: null })
 const forecast = (datetime, condition, temperature, templow = null, precipitation = 0) => (
   { datetime, condition, temperature, templow, precipitation, precipitation_probability: null, wind_speed: null, wind_bearing: null, humidity: null })
 
@@ -66,19 +68,10 @@ let things = {
     events: [event('Dinner for six', at(0, '18:30'), at(0, '22:00')), event('Call with Lisbon', at(0, '21:00')), event('Christmas', day(1), day(2)), event('Walk on the beach', at(2, '10:30')), event('Film with Sam', at(2, '19:00'))],
   }, 'Robin'),
   groceries: thing('list', { items: [...['Arborio rice', 'Mushrooms', 'Parmesan', 'Oat milk', 'Lemons', 'Coffee beans'], ...Array.from({ length: Number(asked.get('items') ?? 0) }, (_, i) => `Something else ${i + 1}`)].map((text, i) => ({ id: String(i), text, group: null, done: i === 0 })) }),
-  meals: thing('meals', { meals: [meal(0, 'Mushroom risotto', 'risotto'), meal(1, 'At Nora\'s'), meal(2, 'Leek soup'), meal(3, 'Leftovers'), meal(4, 'Lentil curry')] }),
+  meals: thing('meals', { meals: [] }),
   'energy.sun.now': sensor(power(SUN, hourNow()), 'W'), 'energy.use.now': sensor(power(USE, hourNow()), 'W'),
   'energy.sun.today': sensor(3.1, 'kWh'), 'energy.use.today': sensor(6.4, 'kWh'), 'energy.sun.week': sensor(22, 'kWh'), 'energy.use.week': sensor(58, 'kWh'),
   'energy.sun.month': sensor(71, 'kWh'), 'energy.use.month': sensor(204, 'kWh'),
-}
-
-const RECIPE = {
-  title: 'Mushroom risotto', ingredients: ['300 g arborio rice', '400 g mushrooms', '100 g parmesan'], minutes: 45, picture: null,
-  steps: [
-    'Fry the mushrooms. Large pan, high heat, until brown, about 8 minutes. Take them out.', 'Soften the onion. Same pan, a little butter, low heat, 5 minutes.',
-    'Toast the rice. Stir for 2 minutes until the edges turn clear. Then the wine.', 'Add the stock, spoon by spoon. Keep stirring for 18 minutes. Wait until it is almost gone before the next.',
-    'Butter and parmesan. Off the heat. Stir, cover, let it rest for 2 minutes.', 'Mushrooms on top. Pepper, lemon, serve at once.',
-  ],
 }
 
 const messagesOf = (first) => {
@@ -107,6 +100,14 @@ const actions = {
 }
 
 const SINCE = new Date(Date.now() - HOUR / 4).toISOString()
+/** What the apps answer. Everything that is followed is asked again after a change, as the server does it. */
+const answers = { ha: energyActions, norish: foodActions({ get: (name) => things[name], change }) }
+const followers = new Set()
+const answerTo = async (connection, action, input) => {
+  await later(100)
+  if (is('away') && connection === 'ha') throw new Error('Home Assistant is away.')
+  return answers[connection][action](input ?? {})
+}
 /** Meals and groceries come from another app. */
 const isOfHome = (name) => !['meals', 'groceries'].includes(name)
 const seen = () => (is('away') ? Object.fromEntries(Object.entries(things).map(([name, one]) => [name, isOfHome(name) ? { ...one, oldSince: SINCE } : one])) : things)
@@ -122,7 +123,6 @@ export const home = {
     if (is('refuses')) throw new Error('Home Assistant did not do it: unknown')
     actions[action](name, value)
   },
-  ask: async () => { await later(100); return RECIPE },
   battery: { listen: (fn) => { queueMicrotask(() => fn(is('low') ? { power: 'battery', percent: 15 } : is('charging') ? { power: 'charging', percent: 60 } : { power: 'battery', percent: 80 })) } },
   picture: async () => { throw new Error('There are no pictures here.') },
   ...(news.length > 0 && { messages: messagesOf(news) }),
@@ -135,8 +135,17 @@ export const aplat = {
     })),
   },
   clean: () => {},
+  call: async (connection, action, input) => {
+    if (is('refuses')) throw new Error('Norish did not do it: unknown')
+    const answer = await answerTo(connection, action, input)
+    if (/^(un)?plan_|^add_/.test(action)) followers.forEach((ask) => ask())
+    return answer
+  },
+  follow: (connection, action, input, fn) => {
+    const ask = () => answerTo(connection, action, input).then((answer) => ({ answer, problem: null }), ({ message }) => ({ answer: null, problem: message })).then((news) => { if (followers.has(ask)) fn({ ...news, at: new Date().toISOString(), isSample: false }) })
+    followers.add(ask)
+    ask()
+    return () => { followers.delete(ask) }
+  },
 }
 setInterval(() => { change('energy.sun.now', { state: power(SUN, hourNow()) }); change('energy.use.now', { state: power(USE, hourNow()) }) }, 60_000)
-
-/** What the page would have seen of the energy, had it been open since midnight. */
-export const samples = Array.from({ length: Math.floor(hourNow() * 6) + 1 }, (_, i) => ({ at: midnight().getTime() + i * HOUR / 6, sun: power(SUN, i / 6), use: power(USE, i / 6) }))

@@ -70,6 +70,11 @@ contextBridge.exposeInMainWorld('home', {
     check(isShort(name) && isShort(id, 300))
     return answerOf(await ipcRenderer.invoke('home:picture', name, id))
   },
+  /** For example fresh('shopping'), when someone looks at it now. What only comes now and then is asked again, at most every 30 seconds, and `listen` tells what is new. */
+  fresh: (name) => {
+    check(isShort(name))
+    ipcRenderer.send('home:fresh', name)
+  },
   battery: {
     /** Calls `fn` with what this screen runs on, once that is known, and again at every change: { power, percent }. */
     listen: follow('battery'),
@@ -143,6 +148,18 @@ if (facts) {
       check(Number.isInteger(count) && (at === null || Number.isInteger(at)))
       turner = turn
       ipcRenderer.send('aplat:pages', count, at)
+    },
+    /** What this dashboard kept under this name on this screen, null when that is nothing. Also after a restart of the server. */
+    kept: async (name) => {
+      check(isShort(name))
+      return answerOf(await ipcRenderer.invoke('aplat:kept', name))
+    },
+    /** Keeps something small that can be JSON, null forgets it. Ends when it is on the disk, fails with the reason. */
+    keep: async (name, value) => {
+      check(isShort(name))
+      const copy = small(value, MOST_FOR_INPUT)
+      if (copy === undefined) throw new Error('This is too much to keep, or it cannot be JSON.')
+      answerOf(await ipcRenderer.invoke('aplat:keep', name, copy))
     },
     /** Does it once. Gives the answer, or fails with the reason. */
     call: async (connection, action, input) => answerOf(await ipcRenderer.invoke('aplat:call', connection, action, wished(connection, action, input))),

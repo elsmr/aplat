@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as wait } from 'node:timers/promises'
 import { oneAtATime } from '../dashboards/store.ts'
+import { Old } from '../things/kinds.ts'
 import type { Action, Effect, KnownAction, Offer } from '../things/kinds.ts'
 import { inTime, reasonOf } from '../things/things.ts'
 
@@ -188,7 +189,8 @@ export const openActions = ({ connected, others = () => [], heard = () => {} }: 
         if (listeners.size) stopWatching ??= offer.watch?.(action, soon) ?? null
         return { answer: await carryOut(id, action, input, mayChange, true), problem: null, at: new Date().toISOString(), isSample: false, isAsked: true }
       } catch (error) {
-        return { answer: news?.answer ?? null, at: news?.at ?? null, problem: reasonOf(error), isSample: false, isAsked: !(error instanceof NotConnected || error instanceof MayChange) }
+        const last = error instanceof Old ? { answer: error.answer, at: error.at.toISOString() } : news
+        return { answer: last?.answer ?? null, at: last?.at ?? null, problem: reasonOf(error), isSample: false, isAsked: !(error instanceof NotConnected || error instanceof MayChange) }
       }
     }
     const next = (pause: number) => {

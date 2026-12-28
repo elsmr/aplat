@@ -10,7 +10,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { BrowserWindow, app, nativeImage, session } from 'electron'
+import { BrowserWindow, app, nativeImage, session, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { seal } from '../../firmware/sign.ts'
@@ -99,9 +99,9 @@ const canvasOf = async (window: BrowserWindow) => {
 const isSame = async (window: BrowserWindow, page: WebContents) => (await canvasOf(window)).equals(await truth(page))
 
 /** Connects like a real screen that is always done at once. Resolves with the kinds of the messages that came back before `after` ms or the end. */
-const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = [], { says = [], speaks = 3, firmware = '', hears = () => [] }: { says?: readonly number[][], speaks?: number, firmware?: string, hears?: (data: Buffer) => readonly Buffer[] } = {}) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
+const knock = (id: string, key: Buffer, options = {}, after = 700, last = 0, kinds: number[] = [], { says = [], speaks = 3, firmware = '', port = PORT, hears = () => [] }: { says?: readonly number[][], speaks?: number, firmware?: string, port?: number, hears?: (data: Buffer) => readonly Buffer[] } = {}) => new Promise<{ kinds: number[], isOpen: boolean, session: number }>((resolve) => {
   let session = 0
-  const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`, options)
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/screen`, options)
   const end = () => { resolve({ kinds, isOpen: socket.readyState === socket.OPEN, session }); socket.terminate() }
   socket.on('error', () => {})
   socket.on('close', end)
@@ -343,9 +343,9 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents, key: 
   const washing = await pretendMcp()
   const inPage = async (code: string) => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
   await command('dashboards/washing', { version: null, files: {
-    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['list_stores'] } }),
-    'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { list_stores: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
-    'index.html': `<body>Washing<script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'list_stores', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
+    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['search_recipes'] } }),
+    'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { search_recipes: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
+    'index.html': `<body>Washing<script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'search_recipes', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
   } })
   await command('screens/right', { dashboard: 'washing' })
   await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
@@ -405,7 +405,7 @@ const strangers = async (command: Command, key: Buffer) => {
 const guarded = async (command: Command, pageOf: (id: string) => WebContents, file: string, key: Buffer) => {
   const APP = `import { text } from './things.js'; globalThis.shown = document.body.textContent = text`
   const content = (text: string, app = APP) => ({
-    'dashboard.json': JSON.stringify({ name: 'Guarded', alone: ['?kept'], uses: { norish: ['list_stores'] } }),
+    'dashboard.json': JSON.stringify({ name: 'Guarded', alone: ['?kept'], uses: { norish: ['search_recipes'] } }),
     'index.html': '<body style="background:#fff;font:200px serif;padding:200px"><script type="module" src="app.js"></script>',
     'things.js': `export const text = '${text}'`,
     'app.js': app,
@@ -479,7 +479,7 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
   await save({ 'app.js': `globalThis.shown = 'Dot'; document.body.innerHTML = '<div style="width:8px;height:8px;background:#000">'` })
   await shows('Dot')
   assert.equal(await trouble(), null, 'almost white is a page too')
-  await save({ 'app.js': `globalThis.shown = 'Waits'; aplat.follow('norish', 'list_stores', {}, ({ answer }) => { if (answer) document.body.textContent = answer.length })` })
+  await save({ 'app.js': `globalThis.shown = 'Waits'; aplat.follow('norish', 'search_recipes', {}, ({ answer }) => { if (answer) document.body.textContent = answer.length })` })
   await until('it waits for an app', async () => /waits/.test(await trouble() ?? ''), 15_000)
   assert.equal(await shown(), 'Dot')
 
@@ -852,6 +852,76 @@ const fromNothing = async (port: number) => {
   console.log(`ok: from no connections to a page that dims a lamp without a restart, in ${took} ms`)
 }
 
+/** What a page keeps, also when another server starts with the same files. */
+const keeps = async (port: number, later: number) => {
+  const file = `${mkdtempSync(`${tmpdir()}/live-`)}/screens.json`
+  const key = randomBytes(32)
+  writeFileSync(file, JSON.stringify({ port, screens: ['hall', 'attic'].map((id) => ({ id, name: id, key: (id === 'hall' ? key : randomBytes(32)).toString('hex'), dashboard: 'keeps' })) }))
+  const start = async (port: number) => {
+    const { screens } = await serve({ ...readSettings(readFileSync(file, 'utf8')), port }, file)
+    const command = async (method: string, path: string, body?: object) => {
+      const answer = await fetch(`http://127.0.0.1:${port}/api/${path}`, { method, body: body && JSON.stringify(body) })
+      const said = await answer.json()
+      assert.equal(answer.status, 200, JSON.stringify(said))
+      return said
+    }
+    return { command, pageOf: (id: string) => screens.find((one) => one.id === id)?.page() }
+  }
+  const { command, pageOf } = await start(port)
+  const onDisk = () => JSON.parse(readFileSync(`${file}.pockets`, 'utf8'))
+  const run = async (page: WebContents | null | undefined, code: string) => page?.mainFrame.executeJavaScript(code).catch(() => null)
+  const at = (address: string) => webContents.getAllWebContents().find((one) => !one.isDestroyed() && one.getURL() === address)
+  const begins = (what: string, page: () => WebContents | null | undefined, before: unknown) => until(what, async () => JSON.stringify(await run(page(), 'ready')) === JSON.stringify([before]))
+  const page = (text: string) => ({
+    'dashboard.json': JSON.stringify({ name: 'Keeps', alone: ['?unseen'] }),
+    'index.html': `<body style="background:#fff">${text}<script>ready = (async () => { const before = await aplat.kept('tiles'); if (location.search) { await aplat.keep('tiles', null); left = [await aplat.kept('tiles')] } return [before] })()</script>`,
+  })
+  const { version } = await command('POST', 'dashboards/keeps', { version: null, files: page('One') })
+  await begins('nothing is kept at the start', () => pageOf('hall'), null)
+  await run(pageOf('hall'), `aplat.keep('tiles', ['lamp', { until: 1 }])`)
+  const kept = ['lamp', { until: 1 }]
+  const real = { hall: { keeps: { tiles: kept } } }
+  assert.deepEqual([onDisk(), statSync(`${file}.pockets`).mode & 0o777], [real, 0o600], 'it is on the disk when the page hears that')
+  await begins('another screen has its own', () => pageOf('attic'), null)
+  assert.deepEqual(await run(pageOf('hall'), `Promise.all([aplat.keep('b', 'x'.repeat(19990)), aplat.keep('b', 'x'.repeat(1e6)), aplat.keep('b', undefined), aplat.kept({})].map((one) => one.then(() => 'done', ({ message }) => message)))`),
+    ['This is too much to keep: at most 20000 letters of JSON for a dashboard on a screen.', ...Array(2).fill('This is too much to keep, or it cannot be JSON.'), 'This page may not do that.'])
+
+  const { id } = await command('POST', 'previews', { dashboard: 'keeps', way: 'live', width: 800, height: 480, dpi: 124, shades: 2 })
+  const preview = () => at(`http://keeps.localhost:${port}/`)
+  await begins('a preview begins with nothing', preview, null)
+  assert.equal(await run(preview(), `aplat.keep('tiles', 'tried').then(() => aplat.kept('tiles'))`), 'tried')
+  await command('DELETE', `previews/${id}`)
+  const screen = knock('hall', key, {}, 12_000, 0, [], { port, speaks: 5, says: [[17, 1, 1, ...Array(9).fill(0)]] })
+  const unseen = () => at(`http://hall.keeps.localhost:${port}/?unseen`)
+  await begins('a page that is drawn to be kept knows what is kept', unseen, kept)
+  assert.deepEqual(await run(unseen(), 'left'), [null], 'and forgets only its own')
+  await screen
+  await wait(1500)
+  assert.deepEqual(onDisk(), real)
+  assert.deepEqual(await run(pageOf('hall'), `aplat.kept('tiles')`), kept)
+
+  const shows = async (text: string) => {
+    await until(`the page shows ${text}`, async () => await run(pageOf('hall'), 'document.body.firstChild.data') === text)
+    await begins(`${text} has what is kept`, () => pageOf('hall'), kept)
+  }
+  const { version: second } = await command('POST', 'dashboards/keeps', { version, files: page('Two') })
+  await shows('Two')
+  await command('POST', 'dashboards/keeps/back', { version: second, to: version })
+  await shows('One')
+  await command('DELETE', 'dashboards/keeps')
+  await until('the page is gone', async () => !pageOf('hall')?.getURL().includes('keeps'))
+  await command('POST', 'dashboards/keeps/put-back')
+  await shows('One')
+
+  const again = await start(later)
+  await begins('it is there after a restart', () => again.pageOf('hall'), kept)
+  await begins('the other one still has nothing', () => again.pageOf('attic'), null)
+  await run(again.pageOf('attic'), `aplat.keep('tiles', 1)`)
+  await again.command('DELETE', 'screens/hall')
+  await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk()) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }), 3000)
+  console.log('ok: a page keeps something on its screen, also after a restart, and one that is only tried or drawn changes nothing of it')
+}
+
 const APP = randomBytes(32).toString('hex')
 
 const run = async () => {
@@ -955,6 +1025,11 @@ const run = async () => {
   })()`), ['Soup', 1, 'This page does not have this picture.', ...Array(3).fill('This page may not do that.')])
   console.log('ok: a page ticks groceries, reads a recipe and shows its picture')
 
+  kitchen.data.groceries = kitchen.data.groceries.map((one) => (one.id === uuid(2) ? { ...one, name: 'Rye bread', version: one.version + 1 } : one))
+  await inPage(`for (const name of ['shopping', 'nothing', 'constructor']) home.fresh(name)`)
+  await until('who looks at the groceries sees what someone else changed', () => inPage(`views.at(-1).things.shopping.items.some(({ text }) => text === 'Rye bread')`), 32_000)
+  console.log('ok: a page that says someone looks gets the newest groceries, at most 30 seconds after the last time')
+
   await messages(command, home, APP, slow.key.toString('hex'), pageOf, window)
   await senses(home, away.key)
 
@@ -1044,12 +1119,17 @@ const run = async () => {
   assert.deepEqual(await inPage('events'), ['fingers start', 'left null 2', 'fingers end'])
   await inPage('events.splice(0)')
   await wait(200)
-  const contacts = [[700, 20], [860, 30], [1020, 20]].map(([x, y], i) => ({ x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), id: i, radiusX: 8, radiusY: 8 }))
-  window.webContents.debugger.attach()
-  const touch = (type: string, touchPoints: object[]) => window.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type, touchPoints })
-  for (const count of [1, 2, 3]) await touch('touchStart', contacts.slice(0, count))
-  for (let i = 1; i <= 10; i++) { await touch('touchMove', contacts.map((one) => ({ ...one, y: one.y + i * 15 }))); await wait(20) }
-  await touch('touchEnd', [])
+  const contacts = [[700, 20], [860, 30], [1020, 20]].map(([x, y], i) => ({ x: Math.round(box.x + x * box.scale), y: Math.round(box.y + y * box.scale), id: i }))
+  /** Made in the page: a touch event through the debugger crashes Electron 45 when the finger lifts. Such a pointer cannot be captured. */
+  const touch = (type: string, spots: typeof contacts) => window.webContents.executeJavaScript(`{
+    const canvas = document.querySelector('canvas')
+    canvas.setPointerCapture = () => {}
+    for (const { id, x, y } of ${JSON.stringify(spots)}) canvas.dispatchEvent(new PointerEvent('${type}', { pointerId: 100 + id, pointerType: 'touch', clientX: x, clientY: y, width: 16, height: 16 }))
+    delete canvas.setPointerCapture
+  }`)
+  for (const one of contacts) await touch('pointerdown', [one])
+  for (let i = 1; i <= 10; i++) { await touch('pointermove', contacts.map((one) => ({ ...one, y: one.y + i * 15 }))); await wait(20) }
+  await touch('pointerup', contacts)
   await until('three fingers are up', () => inPage(`events.includes('fingers end')`))
   assert.deepEqual(await inPage('events.splice(0)'), ['fingers start', 'down top 3', 'fingers end'])
   await wait(200)
@@ -1148,6 +1228,7 @@ const run = async () => {
   pages.close()
   pages.closeAllConnections()
   await fromNothing(PAGES)
+  await keeps(PORT - 2, PORT - 3)
 }
 
 app.disableHardwareAcceleration()

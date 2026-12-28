@@ -163,8 +163,8 @@ export type Post = SignIn & {
 export type Sensed = { isOnline: boolean, air: { celsius: number, humidity: number, isRoom: boolean } | null, percent: number | null }
 /** What a connection gets that hears what the screens measure. `read` gives null while nothing is known of a screen. */
 export type Senses = SignIn & { read: (screen: string) => Sensed | null }
-/** What the owner lets a connection do for the screens. */
-export type Screens = { post?: Post, senses?: Senses }
+/** What the owner lets a connection do for the screens. `folder` is where it may keep files of its own. They are private, and go when the connection is deleted. */
+export type Screens = { post?: Post, senses?: Senses, folder?: string }
 
 /** Something an app can do or answer. `input` is a JSON Schema. */
 export type Action = { name: string, what: string, input: object, changes: boolean }
@@ -180,7 +180,17 @@ export type KnownAction = Action & {
   shows?: (input: unknown, asked: { action: string, input: unknown, answer: unknown }) => unknown
 }
 
-/** The actions of one connection. Errors are for people, and never have a key in them. */
+/** Why there is no new answer, with the last one that was right. */
+export class Old extends Error {
+  answer: unknown
+  at: Date
+  constructor({ message, cause }: Error, answer: unknown, at: Date) {
+    super(message, { cause })
+    this.answer = answer
+    this.at = at
+  }
+}
+/** The actions of one connection. `call` can fail with `Old`. Errors are for people, and never have a key in them. */
 export type Offer = {
   actions: () => Promise<readonly KnownAction[]>
   call: (action: string, input: unknown) => Promise<unknown>
@@ -199,6 +209,8 @@ export type Connection = {
   picture?: (id: string) => Promise<Picture>
   /** Whether any page listens, at first none. A source that is asked again and again can be asked less while nobody does. */
   listening?: (isListening: boolean) => void
+  /** Someone looks at this now, so a source that is asked now and then is asked again. It sees to it itself that this is not too often. */
+  fresh?: (id: string) => void
   /** Follows these from now on, at least one, without a gap for what it follows already. A source without this is opened again. */
   want?: (wanted: readonly string[]) => void
   /** What it can do and answer by itself, besides its things. */
