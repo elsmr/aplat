@@ -1,5 +1,5 @@
 /** What is not a lamp: heating, ventilation and music. */
-import { actOn, degreesOf, html, icon, old, on, opens, option, percent, pill, pillar, round, stepper, tabs } from './parts.js'
+import { actOn, degreesOf, html, icon, old, on, opens, option, percent, pill, pillar, rest, round, stepper, tabs } from './parts.js'
 
 const WARM = { least: 10, most: 25, step: 0.5, usual: 20 }
 /** What `mode` can be, in words. */
@@ -29,11 +29,12 @@ const dial = ({ current, target }) => {
   const spot = (warmth, far) => { const angle = turn(warmth) * Math.PI / 180; return [420 + far * Math.cos(angle), 420 + far * Math.sin(angle)].map((one) => one.toFixed(1)) }
   const arc = (from, to) => html`M${spot(from, 360).join(' ')}A360 360 0 ${turn(to) - turn(from) > 180 ? 1 : 0} 1 ${spot(to, 360).join(' ')}`
   const [x, y] = target === null ? [] : spot(target, 360)
+  const ring = `M${spot(least, 382).join(' ')}A382 382 0 1 1 ${spot(most, 382).join(' ')}A22 22 0 0 1 ${spot(most, 338).join(' ')}A338 338 0 1 0 ${spot(least, 338).join(' ')}A22 22 0 0 1 ${spot(least, 382).join(' ')}Z`
   const [nowX, nowY] = current === null ? [] : spot(current, 300)
-  return html`<svg class="dial" width="840" height="780" role="img" aria-label="Heating"><path d="${arc(least, most)}" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/>
+  return html`<div class="dial">${rest(ring)}<svg width="840" height="780" role="img" aria-label="Heating">
     ${target !== null && html`<path d="${arc(least, target)}" fill="none" stroke="#000" stroke-width="44" stroke-linecap="round"/><circle cx="${x}" cy="${y}" r="44" fill="#fff" stroke="#000" stroke-width="7"/>`}
     ${current !== null && html`<circle cx="${nowX}" cy="${nowY}" r="11"/>`}
-    <text class="aim" x="420" y="450">${target === null ? 'Off' : degreesOf(target)}</text>${current !== null && html`<text class="now" x="420" y="540">Now ${current}°</text>`}</svg>`
+    <text class="aim" x="420" y="450">${target === null ? 'Off' : degreesOf(target)}</text>${current !== null && html`<text class="now" x="420" y="540">Now ${current}°</text>`}</svg></div>`
 }
 
 export const climate = (app) => {

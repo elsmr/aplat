@@ -1,7 +1,8 @@
-/* How the keyboard looks. `--mm` is a millimetre on this screen, `--at`, `--below` and `--count` are where a held key is and how many signs it offers. */
+/* How the keyboard looks. `--mm` is a millimetre on this screen, `--at`, `--below` and `--count` are where a held key is and how many signs it offers.
+ * Letters are 64, 48 and 76 pixels high on 227 dots per inch, at weights that make all their stems equally wide there, see `server/test/stems.ts`. */
 :host { all: initial !important; display: block !important; position: fixed !important; inset: auto 0 0 !important; user-select: none !important; --row: min(calc(13.4 * var(--mm)), 10vh); --line: max(2px, calc(.45 * var(--mm))) }
 * { box-sizing: border-box }
-:host { background: #fff !important; color: #000 !important; border-top: var(--line) solid !important; padding: 0 calc(4.5 * var(--mm)) calc(1.5 * var(--mm)) !important; font: 500 calc(.52 * var(--row))/1.2 Inter, system-ui, sans-serif !important }
+:host { background: #fff !important; color: #000 !important; border-top: var(--line) solid !important; padding: 0 calc(4.5 * var(--mm)) calc(1.5 * var(--mm)) !important; font: 468 round(.535 * var(--row), 1px)/1.2 Inter, system-ui, sans-serif !important }
 button { all: unset; box-sizing: border-box; display: grid; place-items: center; min-width: 0; border-radius: calc(3.4 * var(--mm)) }
 button[aria-pressed=true] { background: #000; color: #fff }
 svg { width: 1.16em; height: 1.16em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
@@ -10,17 +11,17 @@ svg { width: 1.16em; height: 1.16em; fill: none; stroke: currentColor; stroke-wi
 .keys.inner { padding: 0 calc(1.5 * var(--mm)) }
 .keys button { flex: 1 1 0; max-width: calc(20 * var(--mm)) }
 .keys .big { flex: 1.5; max-width: none }
-.keys .small { font-size: .77em }
+.keys .small { font-size: .75em; font-weight: 430 }
 .keys .space { flex: 5; max-width: none; border: var(--line) solid; margin: calc(1.3 * var(--mm)) calc(1.6 * var(--mm)) }
 .keys .go { flex: 2; max-width: none; margin: calc(1.3 * var(--mm)) 0 }
-.go { background: #000; color: #fff; font-size: .74em; font-weight: 600; white-space: nowrap }
+.go { background: #000; color: #fff; font-size: .75em; font-weight: 640; white-space: nowrap }
 
-.words { display: grid; grid-template-columns: repeat(3, 1fr); height: calc(.93 * var(--row)); align-items: center; font-size: .77em }
+.words { display: grid; grid-template-columns: repeat(3, 1fr); height: calc(.93 * var(--row)); align-items: center; font-size: .75em; font-weight: 430 }
 .words button { display: block; height: 80%; line-height: calc(.74 * var(--row)); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(2.2 * var(--mm)) }
 .words button + button { border-left: var(--line) solid; border-radius: 0 }
 
-.pad { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: var(--row); font-size: 1.16em; padding-top: calc(1.5 * var(--mm)) }
-.pad .go { margin: calc(1.3 * var(--mm)) 0; font-size: .64em }
+.pad { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: var(--row); font-size: 1.19em; font-weight: 450; padding-top: calc(1.5 * var(--mm)) }
+.pad .go { margin: calc(1.3 * var(--mm)) 0; font-size: .63em }
 
 .voice { position: absolute; inset: 0; border-radius: 0; background: #fff; grid-auto-flow: column; place-content: center; gap: .5em; font-size: 1.8em; font-weight: 650 }
 .voice.note { font-size: 1.2em }

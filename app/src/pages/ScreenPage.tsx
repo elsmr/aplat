@@ -14,6 +14,7 @@ import type { Dashboard, Screen } from '../words.ts'
 import { movesOf } from './ScreensPage.tsx'
 
 const FEW = 4
+const TAPS = [{ value: '0', label: 'Off' }, ...['1', '2', '3', '4', '5', '6'].map((value) => ({ value, label: value }))]
 
 function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonly Dashboard[] }) {
   const change = useChange()
@@ -44,6 +45,9 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
         )}
         {panel.isLive && panel.touch && (
           <Form autosave values={{ keyboard: screen.keyboard }} onSubmit={(all: Pick<Screen, 'keyboard'>) => change(`screens/${id}`, all)} className="mt-2 w-full max-w-72"><Field name="keyboard" label="Keyboard" type="segmented" options={['QWERTY', 'AZERTY']} /></Form>
+        )}
+        {panel.isLive && panel.touch && !isPretend && (
+          <Form autosave values={{ click: String(screen.click) }} onSubmit={({ click }: { click: string }) => change(`screens/${id}`, { click: Number(click) })} className="mt-2 w-full max-w-md"><Field name="click" label="Tap sound" hint="Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery." type="segmented" options={TAPS} /></Form>
         )}
         {isEmpty && others.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-x-5.5 gap-y-3">{others.slice(0, FEW).map((one) => <Button key={one.id} label={`Show ${one.name}`} intent="primary" onClick={() => show(one.id)} />)}</div>

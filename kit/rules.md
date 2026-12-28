@@ -21,7 +21,7 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 
 - This is the size of the font. It comes from 16 to 21 arc minutes for a capital **(not tried)**.
 - Sizes only in `em` or `calc(5 * var(--mm))`. Never in pixels: they are 0.11 mm on one screen and 0.2 on another.
-- Weight 500 for text, 650 for what matters. Thin letters break up in black and white. About 28 letters fit on a line of a 6 inch screen, 55 on 7.5 inch.
+- `font-weight: var(--medium)` for text and `var(--bold)` for what matters, never a number: at these all stems of a letter are equally wide on the ink. Thin letters break up in black and white. About 28 letters fit on a line of a 6 inch screen, 55 on 7.5 inch.
 
 - **What someone else wrote can be ten times as long.** The kit ends headings, `p`, `small`, `b` and the blocks with … after `--lines` lines: 2 or 3, set another number in the page where there is less room. The longest part gives way, so put a time or a name in an element of its own or first. Text that stands loose in a `div` is not shortened.
 - A title with something short at the right goes in `main > header`: `<header><h1>…</h1><p>Ready at 18:30</p></header>`.
