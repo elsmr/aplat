@@ -369,14 +369,13 @@ export const greysIn = (picture: Picture): Greys | null => greysOf.get(picture) 
 
 /** Whether a pixel of this colour becomes light. */
 const LIGHT = new Map(GREYS.map(({ isLight, colour: [red, green, blue] }) => [(0xff000000 | red << 16 | green << 8 | blue) >>> 0, isLight]))
-/** How much more green than blue is in each of them, to pass over nearly all other pixels in no time. */
-const GREENER = GREYS[0].colour[1] - GREYS[0].colour[2]
 
 /** The greys of a part of a colour picture. Null when it has none. */
 const readGreys = (from: Uint32Array): Greys | null => {
   let greys: Greys | null = null
   for (let i = 0; i < from.length; i++) {
-    if ((from[i] >>> 8 & 255) - (from[i] & 255) !== GREENER) continue
+    // Black, white and plain greys, so nearly every pixel. The colours of a photo have more green.
+    if ((from[i] >>> 8 & 255) === (from[i] & 255)) continue
     const isLight = LIGHT.get(from[i])
     if (isLight === undefined) continue
     greys ??= { middle: Buffer.alloc(from.length / 8, 0xff), light: Buffer.alloc(from.length / 8, 0xff) }
