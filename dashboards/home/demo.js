@@ -128,7 +128,22 @@ export const home = {
   picture: async () => { throw new Error('There are no pictures here.') },
   ...(news.length > 0 && { messages: messagesOf(news) }),
 }
+/** Every number is so many hours ago. Plugged in for three hours at a time. */
+const historyOf = () => {
+  const ago = (hours) => new Date(Date.now() - hours * HOUR).toISOString()
+  const fall = (from, to, start, end) => Array.from({ length: (from - to) / 5 + 1 }, (_, i) => ({ at: ago(start + (end - start) * i / ((from - to) / 5)), percent: from - 5 * i, power: 'battery' }))
+  const rise = (from, start, hours = 3) => Array.from({ length: (100 - from) / 5 + 1 }, (_, i) => ({ at: ago(start - hours * i / ((100 - from) / 5)), percent: from + 5 * i, power: from + 5 * i === 100 ? 'full' : 'charging' }))
+  const last = is('low') ? fall(100, 15, 190, 1) : is('charging') ? [...fall(100, 30, 170, 3), ...rise(30, 2, 3.5).filter(({ percent }) => percent <= 60)] : fall(100, 80, 47, 5)
+  const start = is('low') ? 194 : is('charging') ? 174 : 51
+  const before = [...fall(95, 35, 700, 560), ...rise(35, 558), ...fall(100, 40, 552, 410), ...rise(40, 408), ...fall(100, 20, 402, start + 1)]
+  return {
+    since: ago(700), battery: [...before, ...rise(20, start), ...last],
+    away: [[400, 398, false], [220, 219.9, true], [150, 147.8, false], [31, 30.8, false], [9, 8.6, true], [5, 4.93, false]].map(([from, to, isServer]) => ({ from: ago(from), to: ago(to), isServer })),
+    wifi: Array.from({ length: 700 }, (_, i) => ({ at: ago(700 - i), bars: is('weak') && i > 696 ? 1 : [684, 685].includes(i) ? 1 : 3 + i % 2 })),
+  }
+}
 export const aplat = {
+  history: async () => historyOf(),
   status: {
     listen: (fn) => queueMicrotask(() => fn({
       since: at(0, '00:10'), wifi: { bars: is('weak') ? 1 : 3, name: null },

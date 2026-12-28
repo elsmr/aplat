@@ -9,6 +9,29 @@ export const textOf = (value) => (Array.isArray(value) ? value.map(textOf).join(
 export const html = (parts, ...values) => ({ [SAFE]: String.raw({ raw: parts }, ...values.map(textOf)) })
 export const icon = (name, size) => ({ [SAFE]: drawIcon(name, size) })
 
+const BOLT = 'M10 0 0 17h7L5 30 16 12H9z'
+const clip = (name, from, to) => html`<clipPath id="${name}"><rect x="${from}" width="${to - from}" height="56"/></clipPath>`
+/** Where the charge may end without running through a digit. The number says exactly how much it is. */
+const edgeOf = (percent, digits, middle) => {
+  const width = percent * 1.08
+  const edges = Array.from({ length: digits + 1 }, (_, i) => middle + (i - digits / 2) * 24)
+  const [first, last] = [edges[0] - 4, edges.at(-1) + 4]
+  if (width <= first || width >= last) return width
+  return [first, ...edges.slice(1, -1), last].reduce((best, one) => (Math.abs(one - width) < Math.abs(best - width) ? one : best))
+}
+/** A battery with its number inside, black as far as it is charged. */
+export const batteryMark = ({ percent, isLow, isCharging }, height) => {
+  const [text, middle] = [String(percent), isLow || isCharging ? 42 : 54]
+  const edge = percent >= 100 ? 108 : edgeOf(percent, text.length, middle)
+  const id = `charge-${percent}-${height}`
+  const inside = (colour) => html`<g fill="${colour}"><text class="${text.length > 2 && isCharging && 'tight'}" x="${middle}" y="42" fill="${colour}">${text}</text>${isCharging && html`<path d="${BOLT}" transform="translate(77 13)"/>`}${isLow && html`<path d="M81 13h9l-1.500 18h-6zM81.500 36h8v7h-8z"/>`}</g>`
+  return html`<svg class="battery" width="${Math.round(height * 120 / 56)}" height="${height}" viewBox="0 0 120 56" role="img" aria-label="Battery ${text}"><defs>${clip(`${id}-in`, 0, edge)}${clip(`${id}-out`, edge, 120)}</defs>
+    <rect x="3" y="3" width="102" height="50" rx="14" fill="#fff" stroke="#000" stroke-width="${isLow ? 6 : 4}"/><g clip-path="url(#${id}-in)"><rect x="1" y="1" width="106" height="54" rx="16"/>${inside('#fff')}</g><g clip-path="url(#${id}-out)">${inside('#000')}</g><path d="M113 20v16" stroke="#000" stroke-width="7" stroke-linecap="round"/></svg>`
+}
+const FAN = 'M12 20.500 1.180 9.890A15.150 15.150 0 0 1 22.820 9.890z'
+/** The connection as a fan: full when it is good, half when it is weak, with a cross when something does not answer. */
+export const connectionMark = (state, size) => html`<svg class="connection" width="${size}" height="${size}" viewBox="0 2 24 21" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Connection"><path d="${FAN}" fill="${state === 'good' ? 'currentColor' : 'none'}"/>${state === 'weak' && html`<path d="M12 20.500 6.400 15A7.850 7.850 0 0 1 17.600 15z" fill="currentColor"/>`}${state === 'off' && html`<path d="m9.700 8.800 4.600 4.600m0-4.600-4.600 4.600" stroke-width="2.200"/>`}</svg>`
+
 export const plural = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`
 export const countdown = (end) => { const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` }
 /** A dish by its first word, or not at all: nothing is cut where there is little place. */

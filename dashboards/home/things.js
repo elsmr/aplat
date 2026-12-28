@@ -58,38 +58,31 @@ export const messageOf = ([newest, ...others], now) => (!newest ? null : {
 })
 
 const LOW = 20
-const RUNS_ON = { none: 'No battery', battery: 'On the battery', usb: 'Not charging', charging: 'Charging', full: 'Full, on USB' }
-/** What this screen runs on, null while nobody knows. */
+const RUNS_ON = { battery: 'On battery', usb: 'Not charging', charging: 'Charging', full: 'Full' }
+/** What this screen runs on, null while nobody knows and for one without a battery. */
 export const batteryOf = (battery) => {
   const words = RUNS_ON[battery?.power]
-  if (!words) return null
+  if (!words || battery.percent === null) return null
   const { power, percent } = battery
-  const level = percent === null ? '' : `${percent}\u00a0%`
-  const sign = power === 'charging' ? 'battery-charging' : power !== 'battery' ? 'plug' : percent < 40 ? 'battery-low' : percent < 75 ? 'battery-medium' : 'battery-full'
-  return { sign, level, words, isLow: power === 'battery' && percent < LOW, isCharging: power === 'charging' }
+  return { percent, words, isLow: power === 'battery' && percent < LOW, isCharging: power === 'charging' }
 }
 
-const SIGNALS = [['wifi-low', 'Weak'], ['wifi-high', 'Fair'], ['wifi', 'Good'], ['wifi', 'Strong']]
-const NO_ANSWER = 'Does not answer'
+const WORDS = { good: 'Good', weak: 'Weak', off: 'No answer' }
 /**
- * What the screen and its apps are like: `signs` for the corner of every page, only what is worth knowing, and all of it in `rows`.
- * `status` is null while nobody told, then nothing is said about it.
+ * What the screen is like: its battery, and its connection, which is `off` when an app does not answer. `isWorth` is what every page says of it.
+ * Null while nobody told, then nothing is said about it.
  */
 export const conditionOf = (status, battery, now) => {
-  const [power, wifi, apps] = [batteryOf(battery), status?.wifi && SIGNALS[status.wifi.bars - 1], status?.apps ?? []]
+  const [power, apps] = [batteryOf(battery), status?.apps ?? []]
   const away = apps.filter(({ isAway }) => isAway)
+  const state = away.length ? 'off' : status?.wifi?.bars === 1 ? 'weak' : 'good'
   return {
-    /** For quick settings: how the screen is, also when all is well. */
-    all: [wifi && [wifi[0]], status?.since && [away.length ? 'unplug' : 'server'], power && [power.sign, power.level]].filter(Boolean),
-    signs: [away.length > 0 && ['unplug'], status?.wifi?.bars === 1 && ['wifi-low', 'Weak'], power && (power.isLow || power.isCharging) && [power.sign, power.level]].filter(Boolean),
-    away: away.length === 0 ? null : away.length === 1 ? `${away[0].name} does not answer` : `${away.length} apps do not answer`,
+    battery: power && { ...power, isWorth: power.isLow || power.isCharging },
+    connection: (status?.since || status?.wifi || apps.length > 0) ? {
+      state, words: WORDS[state], since: status.since, isWorth: state !== 'good',
+      apps: apps.map(({ name, isAway, awaySince }) => ({ name, isAway, since: isAway ? whenOf(awaySince, now) : null })),
+    } : null,
     awayName: away.length === 0 ? null : away.length === 1 ? away[0].name : `${away.length} apps`,
-    rows: [
-      wifi && [wifi[0], status.wifi.name ?? 'Wi-Fi', wifi[1]],
-      status?.since && ['server', 'Aplat', `Connected since ${whenOf(status.since, now)}`],
-      power && [power.sign, 'Battery', [power.words, power.level].filter(Boolean).join(', ')],
-      ...apps.map(({ name, isAway, awaySince }) => (isAway ? ['unplug', name, whenOf(awaySince, now) ? `${NO_ANSWER} since ${whenOf(awaySince, now)}` : NO_ANSWER] : ['plug-zap', name, 'Connected'])),
-    ].filter(Boolean),
   }
 }
 /** Why something did not work, for someone who just touched it. `thing` is its name on the page. */

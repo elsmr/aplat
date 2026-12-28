@@ -5,7 +5,7 @@ import { amountFor } from '../food.js'
 import { glancesOf, momentOf } from '../home.js'
 import { textOf } from '../parts.js'
 import { changed, rowsOf, withAway } from '../quick.js'
-import { nextMorning } from '../screen.js'
+import { chargesIn, lengthOf, lineOf, nextMorning, sinceOf } from '../screen.js'
 import { homeOf } from '../things.js'
 import { monthOf } from '../time.js'
 
@@ -52,7 +52,7 @@ test('beside it stand three things that are not said already, what is wrong and 
   const energy = { sign: 'zap', title: '620 W', about: 'In use' }
   const old = thing('calendar', { ...calendar(['Friends', '2026-12-29T19:30']), oldSince: '2026-12-28T06:00:00.000Z' })
   assert.deepEqual(glancesOf(given({ 'calendar.1': old }, '07:20'), at('07:20')).map(({ about }) => about), ['Friends'])
-  assert.deepEqual(titles({ says: { energy }, condition: { away: 'Norish does not answer', awayName: 'Norish' }, timers: [{ end: at('07:30').getTime() }] }).map(([, about]) => about), ['Timer', 'No answer', 'In use'])
+  assert.deepEqual(titles({ says: { energy }, condition: { awayName: 'Norish' }, timers: [{ end: at('07:30').getTime() }] }).map(([, about]) => about), ['Timer', 'No answer', 'In use'])
 })
 
 test('energy always has a place, also beside a message and a timer', () => {
@@ -93,6 +93,14 @@ test('an appointment stands once on Home', () => {
 
 test('quiet lasts until seven in the morning', () => {
   assert.deepEqual(['22:00', '06:59'].map((clock) => new Date(nextMorning(at(clock))).toLocaleString('sv')), ['2026-12-29 07:00:00', '2026-12-28 07:00:00'])
+})
+
+test('what the battery did follows from its changes', () => {
+  const battery = [['06:00', 40, 'battery'], ['08:00', 30, 'battery'], ['09:00', 30, 'charging'], ['11:00', 100, 'full'], ['12:00', 100, 'usb'], ['13:00', 100, 'battery'], ['15:00', 90, 'battery']].map(([clock, percent, power]) => ({ at: at(clock).toISOString(), percent, power }))
+  assert.deepEqual([sinceOf(battery), sinceOf(battery.slice(0, 5)), sinceOf([])], [battery[5].at, battery[2].at, null])
+  assert.deepEqual([chargesIn(battery, at('00:00')), chargesIn(battery, at('10:00'))], [1, 0])
+  assert.deepEqual(lineOf(battery, at('07:00').getTime(), at('16:00').getTime()).filter((_, i, { length }) => [0, 1, 2, length - 1].includes(i)), [[at('07:00').getTime(), 35, false], [at('08:00').getTime(), 30, false], [at('09:00').getTime(), 30, true], [at('16:00').getTime(), 90, false]])
+  assert.deepEqual([0.2, 4, 60, 130, 5000].map((minutes) => lengthOf(minutes * 60_000)), ['1 min', '4 min', '1 h', '2 h 10 min', '3 days'])
 })
 
 /** A view with a home of its own, that remembers what it was told to do. */

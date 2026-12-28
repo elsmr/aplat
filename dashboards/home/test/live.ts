@@ -273,8 +273,8 @@ const run = async () => {
   assert.match(await inPage(`document.querySelector('.problem').textContent`), /did not change.*No answer from Home Assistant/)
   const [bubble, button] = [await middle('.tip'), await middle('[data-do=setMood][data-arg=Off]')]
   assert.ok(Math.abs(bubble.x - button.x) < 5)
-  await tap('.corner')
-  assert.match(await inPage(`document.querySelector('.rows').textContent`), /Home Assistant.*Does not answer since/)
+  await tap('.corner [data-open=Connection]')
+  assert.match(await inPage(`document.querySelector('.apps').textContent`), /Home Assistant.*Since/)
   console.log('ok: without Home Assistant a button says at the finger what did not work and why, and the corner opens the details')
 }
 
