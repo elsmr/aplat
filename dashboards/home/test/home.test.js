@@ -55,11 +55,11 @@ test('beside it stand three things that are not said already, what is wrong and 
   assert.deepEqual(titles({ says: { energy }, condition: { away: 'Norish does not answer', awayName: 'Norish' }, timers: [{ end: at('07:30').getTime() }] }).map(([, about]) => about), ['Timer', 'No answer', 'In use'])
 })
 
-test('energy always has a place, and only a timer takes it when there is one place', () => {
+test('energy always has a place, also beside a message and a timer', () => {
   const says = { energy: { sign: 'zap', title: '620 W', about: 'In use' } }
   const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T16:30']), groceries: thing('list', { items: [{ id: '1', text: 'Milk', done: false }] }) }
-  const titles = (places, timers = []) => glancesOf(given(things, '14:10', { says, timers }), at('14:10'), places).map(({ sign }) => sign)
-  assert.deepEqual([titles(), titles(1), titles(1, [{ end: at('14:20').getTime() }])], [['calendar-days', 'shopping-basket', 'zap'], ['zap'], ['timer']])
+  const titles = (places, timers = [], mail = []) => glancesOf(given(things, '14:10', { says, timers, mail }), at('14:10'), places).map(({ sign }) => sign)
+  assert.deepEqual([titles(), titles(1), titles(3, [{ end: at('14:20').getTime() }], [{ id: '1', title: 'Washing is done', text: '', at: at('14:00').toISOString(), hasMore: false }])], [['calendar-days', 'shopping-basket', 'zap'], ['zap'], ['bell', 'timer', 'zap']])
 })
 
 test('tiles move, widen and never take more than four rows', () => {

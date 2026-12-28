@@ -1,7 +1,7 @@
 /** Home: what matters at this moment of the day, three things beside it, and the dock. */
 import { ageOf, batteryOf, clockOf, dateOf, messageOf } from './things.js'
 import { eventsOn } from './time.js'
-import { aged, glance, goes, holds, html, icon, leads, old, on, opens, paintAll, pill, plural, shortOf, ticking, timerName, today } from './parts.js'
+import { aged, glance, goes, holds, html, icon, leads, old, on, opens, paintAll, pill, plural, ticking, timerName, today } from './parts.js'
 
 const MINUTE = 60_000
 const PLACES = 3
@@ -47,7 +47,7 @@ export const momentOf = ({ home, says, leaving, timers = [] }, now) => {
 /** "Mushrooms, 4 more" */
 const firstOf = ([first = '', ...others]) => (others.length ? `${first}, ${others.length} more` : first)
 /** What is worth knowing now, the most important first: `{ sign, title, about, act }`. The weather is not in it: that stands at the top. */
-export const glancesOf = ({ home, says, timers, condition }, now, places = PLACES) => {
+export const glancesOf = ({ home, says, timers, condition, mail = [] }, now, places = PLACES) => {
   const { part, events, focus, groceries, meals } = home
   const known = (sign, title, about, act, oldSince = null) => ({ sign, title, about: oldSince ? ageOf(oldSince, now) : about, act })
   const others = events.filter(({ title, end, start }) => title !== focus.what && (end > now || start > now))
@@ -66,10 +66,12 @@ export const glancesOf = ({ home, says, timers, condition }, now, places = PLACE
   }[part]
   const away = condition.away && known('unplug', condition.awayName, 'No answer', leads('Status'))
   const energy = says.energy && { ...says.energy, ...(home.energy?.oldSince && { about: ageOf(home.energy.oldSince, now) }), act: leads('Energy') }
-  const all = [clock, away, ...usual].filter(Boolean)
-  if (!energy) return all.slice(0, places)
-  /** Energy always has a place. Only a timer goes before it, where a message left one place. */
-  return [...(places === 1 ? all.filter((one) => one === clock) : all.slice(0, places - 1)), energy].slice(0, places)
+  /** Without a timer a message has the room of two, with a button of its own. */
+  const newest = clock && messageOf(mail, now)
+  const message = newest && known('bell', newest.title, newest.when, leads('Messages'))
+  const all = [message, clock, away, ...usual].filter(Boolean)
+  /** Energy always has a place. */
+  return energy ? [...all.slice(0, places - 1), energy] : all.slice(0, places)
 }
 
 /** The first thing that is true decides what the cat does. */
@@ -82,7 +84,7 @@ const cat = (pose) => html`<house-cat class="cat" pose="${pose}" still></house-c
 
 /** The same row below Home and the large apps. */
 export const dock = (app) => {
-  const { moods, lamps, ground, meals, part } = app.home
+  const { moods, lamps, ground, meals } = app.home
   const { zone, speaker } = app.says('climate')
   const count = lampsOn(lamps).length
   const icons = [
@@ -90,7 +92,7 @@ export const dock = (app) => {
     app.home.rooms.length > 0 && ['lightbulb', count ? `${count} on` : 'Off', 'Controls', ground.length > 0 && 'Light:@ground'],
     zone && ['thermometer', zone.current === null ? 'Heating' : `${zone.current}°`, app.home.zones.length > 1 || app.home.air ? 'Climate' : `Heat:${zone.name}`, `Heat:${zone.name}`],
     speaker && ['music', speaker.isOn ? speaker.text : 'Music', 'Music', 'Music'],
-    meals && ['utensils', meals.tonight && !isAfterDinner(part) ? shortOf(meals.tonight.title) : 'Food', 'Food'],
+    meals && ['utensils', 'Food', 'Food'],
     ['layout-grid', 'Apps', 'Apps', 'Quick'],
   ].filter(Boolean)
   return html`<nav class="dock">${icons.map(([sign, text, page, held]) => html`<button ${goes(page)} ${held && holds(held)}>${icon(sign, 80)}<span>${text}</span></button>`)}</nav>`
@@ -104,9 +106,9 @@ export const home = (app) => ({
       draw: () => {
         const now = new Date()
         const { outside, calendar } = app.home
-        const given = { home: app.home, says: { food: app.says('food'), energy: app.says('energy') }, timers: app.timers, leaving: app.leaving, condition: app.condition }
+        const given = { home: app.home, says: { food: app.says('food'), energy: app.says('energy') }, timers: app.timers, leaving: app.leaving, condition: app.condition, mail: app.mail }
         const { label, what, then, acts, picture, oldSince } = momentOf(given, now)
-        const letter = app.letter()
+        const letter = !app.timers.some(({ end }) => end > now) && app.letter()
         const isLong = typeof what === 'string' && what.length > LONG
         return html`<button class="time" ${leads('Clock')} data-live="clock">${clockOf(now)}</button><button class="date" ${leads(calendar ? 'Calendar' : 'Clock')} ${today()}>${dateOf(now)}</button>
           ${outside && html`<button class="outside" ${leads('Weather')}><span>${outside.sign && icon(outside.sign, 132)}${outside.degrees !== null && html`<b>${outside.degrees}°</b>`}</span><span>${old(outside.oldSince) || outside.outlook}</span></button>`}
