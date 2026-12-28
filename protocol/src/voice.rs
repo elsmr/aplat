@@ -31,6 +31,8 @@ pub struct Ear {
     last_turn: Option<u32>,
     last: u32,
     now: Option<Listening>,
+    /// The server does not know yet that this one is over, or will be.
+    untold: Option<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +55,7 @@ impl Ear {
             last_turn: None,
             last: 0,
             now: None,
+            untold: None,
         }
     }
 
@@ -68,6 +71,7 @@ impl Ear {
         let is_touched = touched.is_some_and(|at| now.saturating_sub(at) <= JUST_NOW_MS);
         if goes_on || (is_touched && asked.listening > self.last) {
             self.last = asked.listening;
+            self.untold = Some(asked.listening);
             self.now = Some(Listening {
                 number: asked.listening,
                 until: now + GOES_ON_MS,
@@ -75,8 +79,25 @@ impl Ear {
         }
     }
 
+    /// The server has heard enough.
     pub fn stop(&mut self, listening: u32) {
         self.now = self.now.filter(|now| now.number != listening);
+        self.untold = self.untold.filter(|&untold| untold != listening);
+    }
+
+    /// The microphone does not work.
+    pub fn give_up(&mut self) {
+        self.now = None;
+    }
+
+    /// Returns which listening is over without the server knowing. It gets a piece without samples,
+    /// and then `has_told` is to be called.
+    pub fn over(&self, now: u64) -> Option<u32> {
+        self.untold.filter(|_| self.listening(now).is_none())
+    }
+
+    pub fn has_told(&mut self) {
+        self.untold = None;
     }
 
     /// Returns which listening goes on. One that is over never begins again.
@@ -207,6 +228,23 @@ mod tests {
         assert_eq!(ear.listening(9000), None);
         ear.hear(&asks(2, 6), Some(9000), 9000);
         assert_eq!(ear.listening(9000), None, "it was stopped");
+    }
+
+    #[test]
+    fn the_server_hears_once_that_the_screen_stopped_by_itself() {
+        let mut ear = ear();
+        assert_eq!(ear.over(0), None);
+        ear.hear(&asks(1, 0), Some(0), 0);
+        assert_eq!([1999, 2000].map(|now| ear.over(now)), [None, Some(1)]);
+        ear.has_told();
+        assert_eq!(ear.over(2000), None);
+        ear.hear(&asks(2, 1), Some(3000), 3000);
+        ear.give_up();
+        assert_eq!((ear.listening(3000), ear.over(3000)), (None, Some(2)));
+        ear.hear(&asks(3, 2), Some(3000), 3000);
+        assert_eq!(ear.over(3000), None, "the server is further already");
+        ear.stop(3);
+        assert_eq!(ear.over(9000), None, "the server said it");
     }
 
     #[test]

@@ -459,7 +459,8 @@ async fn play(buzzer: Buzzer) {
 #[embassy_executor::task]
 async fn listen(microphone: Microphone) {
     static ROOM: ConstStaticCell<[u8; MOST_PIECE]> = ConstStaticCell::new([0; MOST_PIECE]);
-    let give = || EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Sound).is_ok();
+    let give =
+        |size| EVENTS.free_capacity() > MOST_AREAS && EVENTS.try_send(Event::Sound(size)).is_ok();
     MICROPHONE.run(microphone, SPEED, ROOM.take(), give).await
 }
 

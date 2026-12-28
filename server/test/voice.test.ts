@@ -152,6 +152,18 @@ test('a tap in the middle of a look loses nothing', async () => {
   assert.deepEqual([looks.length, told.at(-1)], [3, { sure: 'een', maybe: '' }], 'nothing new is not heard again')
 })
 
+test('a lost piece does not end the listening, and a screen that stops by itself does', async () => {
+  const { ear, told, listen, kinds } = open()
+  ear.touched()
+  const all = listen()
+  ear.hear(heard(seal(half, 1, 0)))
+  ear.hear(heard(seal(half, 1, 9)))
+  assert.deepEqual(kinds(), [26], 'it goes on')
+  ear.hear(heard(seal(new Int16Array(), 1, 10)))
+  assert.equal(await all, null)
+  assert.deepEqual([told.at(-1), kinds()], ['Gehakt', [26, 27]], 'what was said until then counts')
+})
+
 test('it says go on for as long as someone speaks, and nothing after that', async () => {
   const { ear, sent, listen, kinds } = open()
   ear.touched()
