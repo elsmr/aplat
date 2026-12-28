@@ -16,6 +16,12 @@ const LONG = 8
 const KEPT = 1
 /** So little sound more has no word in it. */
 const SAME = 0.2
+/** To know how loud it is when nobody speaks, there was no word for so long, not counting the end of the last one. */
+const KNOWN = 0.8
+const FADES = 0.3
+/** In energy: 3 decibels, and how much louder a voice is than a quiet room, 13. */
+const LOUDER = 2
+const VOICE = 20
 /** Of so much sound one loudness is taken, to cut where it is quiet. */
 const FRAME = RATE / 50
 
@@ -40,11 +46,19 @@ export const sureUntil = (words: readonly Word[], end: number) => {
   return best && (best.gap >= PAUSE || end >= LONG) ? best.after : 0
 }
 
+/** How loud it is between two moments, for each `FRAME`. */
+const loudness = (sound: Int16Array, from: number, to: number) => Array.from({ length: Math.max(1, Math.floor((to - from) * RATE / FRAME)) }, (_, i) => {
+  const start = Math.max(0, Math.round(from * RATE)) + i * FRAME
+  return { start, loud: sound.subarray(start, start + FRAME).reduce((sum, one) => sum + one * one, 0) }
+})
 /** The quietest place between two moments, in samples. */
-const quietest = (sound: Int16Array, from: number, to: number) => {
-  const starts = Array.from({ length: Math.max(1, Math.floor((to - from) * RATE / FRAME)) }, (_, i) => Math.max(0, Math.round(from * RATE)) + i * FRAME)
-  const loudness = (start: number) => sound.subarray(start, start + FRAME).reduce((sum, one) => sum + one * one, 0)
-  return starts.map((start) => ({ start, loud: loudness(start) })).reduce((best, one) => (one.loud < best.loud ? one : best)).start + FRAME / 2
+const quietest = (sound: Int16Array, from: number, to: number) => loudness(sound, from, to).reduce((best, one) => (one.loud < best.loud ? one : best)).start + FRAME / 2
+/** Whether it is as quiet after a moment as between the end of the last word and that moment. In a loud room nobody can say, and a word may just begin. */
+const isStill = (sound: Int16Array, word: number, moment: number) => {
+  if (moment - word < KNOWN) return false
+  const loudest = (from: number, to: number) => Math.max(...loudness(sound, from, to).map(({ loud }) => loud))
+  const room = loudest(word + FADES, moment)
+  return room * VOICE <= loudest(word - 1, word) && loudest(moment, sound.length / RATE) <= room * LOUDER
 }
 
 /** Follows one who speaks, for as long as they do. Each look hears only what came after the last pause, so a long text costs no more than a short one. */
@@ -91,7 +105,13 @@ export const openStream = (hear: Hear, words: readonly string[], tell: (news: Ne
   }
   const lookWhenDue = () => {
     const now = cut + length()
-    if (looking || isOver || now < Math.min(looked + EVERY, Math.max(looked + 0.1, quietFrom()))) return
+    if (looking || isOver) return
+    if (lastWord !== null && isStill(sound, lastWord - cut, looked - cut)) {
+      if (now < quietFrom()) return
+      looked = now
+      return end('done')
+    }
+    if (now < Math.min(looked + EVERY, Math.max(looked + 0.1, quietFrom()))) return
     looking = next().catch(() => end('broken')).finally(() => {
       looking = null
       lookWhenDue()
