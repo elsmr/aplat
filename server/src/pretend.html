@@ -52,6 +52,12 @@ let socket = null
 let failures = 0
 let underWay = []
 let session = 0
+/** So long after a finger the server may ask to listen. It never listens for longer than `MOST_HEARD`. */
+const JUST_NOW = 2000
+const MOST_HEARD = 16_000
+let touchedAt = -Infinity
+/** Turns the microphone off, null when it is. */
+let deafen = null
 
 const message = (size, write) => {
   const view = new DataView(new ArrayBuffer(size))
@@ -131,6 +137,55 @@ const readBack = (view) => {
   send(answer)
 }
 
+/** Gives a function that sends one piece of sound, for one connection. See "What the two say" in docs/12-voice.md. */
+const openSealer = (current, voice) => {
+  let count = 0
+  let last = Promise.resolve()
+  return (listening, samples) => {
+    const head = message(9, (view) => { view.setUint8(0, 23); view.setUint32(1, listening, true); view.setUint32(5, count, true) })
+    const iv = message(12, (view) => view.setUint32(0, count++, true))
+    const sealed = voice.then((key) => crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: head }, key, samples))
+    last = last.then(async () => { if (current === socket) send(join(new Uint8Array(head.buffer), new Uint8Array(await sealed))) })
+  }
+}
+const TAKES = `registerProcessor('takes', class extends AudioWorkletProcessor {
+  constructor() { super(); this.all = [] }
+  process([[one]]) {
+    if (one) this.all.push(...one.map((sample) => Math.max(-1, Math.min(1, sample)) * 32767))
+    if (this.all.length >= 1600) this.port.postMessage(Int16Array.from(this.all.splice(0, 1600)))
+    return true
+  }
+})`
+const listen = async (sendSound, listening) => {
+  if (performance.now() - touchedAt > JUST_NOW) return
+  deafen?.()
+  let isOver = false
+  let stop = () => {}
+  const off = deafen = () => {
+    isOver = true
+    stop()
+    clearTimeout(tooLong)
+    if (deafen === off) deafen = null
+    document.title = 'Pretend screen'
+  }
+  const tooLong = setTimeout(off, MOST_HEARD)
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } })
+    const audio = new AudioContext({ sampleRate: 16_000 })
+    stop = () => { stream.getTracks().forEach((track) => track.stop()); audio.close() }
+    if (isOver) return stop()
+    document.title = '● Listening'
+    await audio.audioWorklet.addModule(URL.createObjectURL(new Blob([TAKES], { type: 'text/javascript' })))
+    const takes = new AudioWorkletNode(audio, 'takes')
+    takes.port.onmessage = ({ data }) => { if (!isOver) sendSound(listening, data) }
+    audio.createMediaStreamSource(stream).connect(takes)
+  } catch (error) {
+    say(`No microphone: ${error.message}`)
+    off()
+    sendSound(listening, new Int16Array())
+  }
+}
+
 const connect = async () => {
   const { id, key, panel: newest } = await (await fetch('/pretend/key')).json()
   become(newest)
@@ -139,8 +194,9 @@ const connect = async () => {
   const mine = crypto.getRandomValues(new Uint8Array(32))
   const current = new WebSocket(`ws://${location.host}/screen`)
   let theirs = null
+  let sendSound = null
   current.binaryType = 'arraybuffer'
-  const closed = new Promise((resolve) => { current.onclose = ({ code }) => resolve(code) })
+  const closed = new Promise((resolve) => { current.onclose = ({ code }) => { deafen?.(); resolve(code) } })
   current.onmessage = async ({ data }) => {
     const view = new DataView(data)
     const kind = view.getUint8(0)
@@ -157,27 +213,34 @@ const connect = async () => {
       if (!same(new Uint8Array(data, 5), await expected)) return current.close()
       session = view.getUint32(1, true)
       failures = 0
+      sendSound = openSealer(current, mac('voice', theirs, mine).then((voice) => crypto.subtle.importKey('raw', voice, 'AES-GCM', false, ['encrypt'])))
+      if (navigator.mediaDevices) send(Uint8Array.of(22))
       say(`Connected.${TOUCH[panel.touch]}${panel.buttons.length ? ' The arrow keys and Escape are the buttons.' : ''}`)
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
     if (kind === 11 && current.isWelcome) show(current, view)
     if (kind === 9 && current.isWelcome) readBack(view)
+    if (kind === 25 && current.isWelcome) listen(sendSound, view.getUint32(1, true))
+    if (kind === 26 && current.isWelcome) deafen?.()
   }
   return closed
 }
 
 /** Of the fingers that are down now, all of them. */
-const onFingers = (fingers) => send(message(2 + fingers.length * 6, (view) => {
-  view.setUint8(0, 6)
-  view.setUint8(1, fingers.length)
-  fingers.forEach(({ id, x, y, size }, i) => {
-    const at = 2 + i * 6
-    view.setUint8(at, id)
-    view.setUint16(at + 1, x, true)
-    view.setUint16(at + 3, y, true)
-    view.setUint8(at + 5, size)
-  })
-}))
+const onFingers = (fingers) => {
+  touchedAt = performance.now()
+  send(message(2 + fingers.length * 6, (view) => {
+    view.setUint8(0, 6)
+    view.setUint8(1, fingers.length)
+    fingers.forEach(({ id, x, y, size }, i) => {
+      const at = 2 + i * 6
+      view.setUint8(at, id)
+      view.setUint16(at + 1, x, true)
+      view.setUint16(at + 3, y, true)
+      view.setUint8(at + 5, size)
+    })
+  }))
+}
 const onButton = (button) => send(Uint8Array.of(7, BUTTONS.indexOf(button)))
 
 const stayConnected = async () => {
