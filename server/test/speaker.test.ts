@@ -43,7 +43,7 @@ test('every tick of every set is at most the third click, with a rest after it, 
     for (const [name, ticks] of Object.entries(set)) assert.ok(isSoft(ticks), name)
     assert.equal(new Set(Object.values(set).map((ticks) => JSON.stringify(ticks))).size, ANSWERS.length, 'all different')
   }
-  for (const wrong of [[], [[41, 4, 5]], [[40, 5, 5]], [[0, 4, 5]], [[40, 0, 5]], [[40, 4, 1.9]], [[40, 4, 79]], Array(3).fill([40, 4, 30]), Array(11).fill([40, 1, 2]), [[30.5, 4, 5]], [[40, 4]], 'up']) assert.ok(!isSoft(wrong), JSON.stringify(wrong))
+  for (const wrong of [[], [[31, 4, 5]], [[30, 5, 5]], [[0, 4, 5]], [[30, 0, 5]], [[30, 4, 1.9]], [[30, 4, 79]], Array(3).fill([30, 4, 30]), Array(11).fill([30, 1, 2]), [[30.5, 4, 5]], [[30, 4]], 'up']) assert.ok(!isSoft(wrong), JSON.stringify(wrong))
 })
 
 test('holding is two sounds far enough apart in every set, and nothing else has so much between', () => {
@@ -60,9 +60,9 @@ test('somebody who wants to compare hears a set one after the other, and it stay
   for (let i = 0; i < 20; i++) t.mock.timers.tick(600)
   assert.deepEqual(heard(), ANSWERS.map((what) => [...ticksMessage(SETS[1][what])]))
   speaker.play(['home'])
-  speaker.play(undefined, [[[40, 2, 14], [40, 4, 2]]])
+  speaker.play(undefined, [[[30, 2, 14], [30, 4, 2]]])
   speaker.answer('hold', at(12))
-  assert.deepEqual(heard(), [[...ticksMessage(SETS[1].home)], [28, 40, 2, 0xb0, 0x36, 40, 4, 0xd0, 7], [...ticksMessage(SETS[1].hold)]])
+  assert.deepEqual(heard(), [[...ticksMessage(SETS[1].home)], [28, 30, 2, 0xb0, 0x36, 30, 4, 0xd0, 7], [...ticksMessage(SETS[1].hold)]])
 })
 
 test('a sound comes at most every ten seconds, and at night only for what is urgent', () => {
