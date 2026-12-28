@@ -14,6 +14,7 @@ import { BrowserWindow, app, nativeImage, session, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
 import { seal } from '../../firmware/sign.ts'
+import { GREYS } from '../../kit/picture.js'
 import { blank, cutOut, paste, pasteColours } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import { macOf } from '../src/protocol.ts'
@@ -704,6 +705,16 @@ const photos = async (command: Command, pageOf: (id: string) => WebContents, win
   const grey = () => window.webContents.executeJavaScript(`Number(document.querySelector('canvas').dataset.photos)`)
   await command('screens/pretend', { dashboard: 'photo' })
   await until('the photo is grey', async () => await grey() === 1)
+  await wait(500)
+  const inside = { x: 80, y: 80, width: 400, height: 400 }
+  const page = (await pageOf('pretend').capturePage(inside)).toBitmap()
+  const glass: number[] = await window.webContents.executeJavaScript(`[...new Uint32Array(document.querySelector('canvas').getContext('2d').getImageData(80, 80, 400, 400).data.buffer)]`)
+  /** What the pixels of one colour of the page became on the glass. */
+  const became = (red: number, green: number, blue: number) => [...new Set(glass.filter((_, i) => page[i * 4] === blue && page[i * 4 + 1] === green && page[i * 4 + 2] === red))]
+  const four = [became(0, 0, 0), ...GREYS.map(({ colour: [red, green, blue] }) => became(red, green, blue)), became(255, 255, 255)]
+  assert.deepEqual(four.map(({ length }) => length), [1, 1, 1, 1, 1, 1], 'each colour of the page is one on the glass')
+  const [black, dark, light, darkToo, lightToo, white] = four.flat()
+  assert.deepEqual([darkToo, lightToo, new Set([black, dark, light, white]).size], [dark, light, 4])
   await inPage('box(800); 0')
   await wait(600)
   assert.equal(await grey(), 1, 'a change beside it leaves it alone')
