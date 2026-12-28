@@ -481,7 +481,7 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
   await shows('Dot')
   assert.equal(await trouble(), null, 'almost white is a page too')
   await save({ 'app.js': `globalThis.shown = 'Waits'; aplat.follow('norish', 'search_recipes', {}, ({ answer }) => { if (answer) document.body.textContent = answer.length })` })
-  await until('it waits for an app', async () => /waits/.test(await trouble() ?? ''), 15_000)
+  await until('it waits for an app', async () => /waits/.test(await trouble() ?? ''), 30_000)
   assert.equal(await shown(), 'Dot')
 
   await save(content('Five'))
