@@ -693,6 +693,33 @@ const several = async (command: Command, pageOf: (id: string) => WebContents, wi
   console.log('ok: the buttons and a swipe turn the pages of a dashboard and then the next dashboard, and never show another page between')
 }
 
+/** A photo on the pretend screen turns grey when it rests, and nothing beside it changes that. */
+const photos = async (command: Command, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><linearGradient id='a'><stop/><stop offset='1' stop-color='white'/></linearGradient><rect width='400' height='400' fill='url(#a)'/></svg>`
+  await command('dashboards/photo', { version: null, files: { 'dashboard.json': '{ "name": "Photo" }', 'index.html': `<body style="margin:0;background:#fff">
+    <canvas style="position:absolute;left:80px;top:80px;width:400px;height:400px" data-picture="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}"></canvas>
+    <script type="module">import { paint } from '/kit/picture.js'; await paint(document.querySelector('canvas'), aplat.screen.shades)</script>
+    <script>box = (left) => document.body.insertAdjacentHTML('beforeend', '<div style="position:absolute;background:#000;width:64px;height:64px;top:200px;left:' + left + 'px"></div>')</script>` } })
+  const inPage = (code: string) => pageOf('pretend')?.mainFrame.executeJavaScript(code).catch(() => null)
+  const grey = () => window.webContents.executeJavaScript(`Number(document.querySelector('canvas').dataset.photos)`)
+  await command('screens/pretend', { dashboard: 'photo' })
+  await until('the photo is grey', async () => await grey() === 1)
+  await inPage('box(800); 0')
+  await wait(600)
+  assert.equal(await grey(), 1, 'a change beside it leaves it alone')
+  await inPage('box(200); 0')
+  await until('it goes back to dots', async () => await grey() === 0)
+  await until('it is grey again', async () => await grey() === 1)
+  const chip = await fetch(`http://127.0.0.1:${PORT}/screens/pretend/chip.png`)
+  assert.equal(chip.headers.get('x-different-pixels'), '0', 'the dots are still in the chip')
+  assert.equal(await window.webContents.executeJavaScript(`document.querySelector('canvas').dataset.mistakes`), undefined)
+  await command('screens/pretend', { dashboard: null })
+  await until('the url is back', () => pageOf('pretend')?.getURL().endsWith('/storm'))
+  await inPage('storm = false; 0')
+  await until('no photo is left', async () => await grey() === 0)
+  console.log('ok: a photo that rests turns grey, and goes back to dots only when something changes in it')
+}
+
 type Touch = { fingers: { id: number, x: number, y: number, size: number }[], ms: number }
 
 const messages = async (command: Command, home: Awaited<ReturnType<typeof pretendHome>>, key: string, slowKey: string, pageOf: (id: string) => WebContents, window: BrowserWindow) => {
@@ -1230,6 +1257,7 @@ const run = async () => {
   console.log('ok: a TRMNL device that hangs upright gets its key and its page, turned')
 
   await several(command, pageOf, window, small.key.toString('hex'))
+  await photos(command, pageOf, window)
   await battery(command, pageOf, right.key)
   await updates(command, file, left.key)
   if (half !== 'first') await second()

@@ -48,6 +48,20 @@ Caster does not have the first problem: every pixel gets all its frames unless i
 - Switches to grey only after 60 quiet frames (`caster.v`, `AUTOLUT_QUIET_FRAMES`).
 - Goes through white when a region changes mode (`defines.vh`, `OP_EXT_SETMODE`). E Ink advises the same before and after fast updates.
 
+## Photos in grey on the live page (built, not yet seen on the glass)
+
+A photo comes as dots. One second after its last change it turns grey, and back before anything else is loaded or shown there. All in the table of every day (`it8951/src/photo.rs`), so nothing beside it waits for another table.
+
+| Pass | Levels for 0 and 1 | Pushes at 22 °C |
+|---|---|---|
+| Middle | moved, stayed | 4 away from black or white, for what becomes grey |
+| Greys | dark, light | 2 back to black, or 2 on to white |
+
+- So dark is 2 from black or 6 from white, and light 6 from black or 2 from white, as judged by eye below. In other bands it is the same part of the full pushes.
+- After a pass the chip knows one bit of each pixel. The way back needs the pictures that made it, so the screen itself keeps all of its orders away from a grey photo until its dots are back (`it8951/src/changes.rs`). A test sends thousands of orders at random moments and finds every pixel at black or white with nothing left over.
+- An engine reads the levels of 0 and 1 in its first scan, so a start with other levels waits 12 ms after the last one.
+- Not known: how even dark and light are when they come from different sides, and whether many times there and back leaves a trace. The server leaves a photo in dots when something small in it changed three times in an hour.
+
 ## Our own waveform (runs on the device)
 
 The engines read their table from the chip's memory, at the address in register `0x1110`: `0xD4318` on this unit. The firmware keeps only the table of the current mode there and clears the rest of that 256 KB buffer when it changes mode. Our table goes 64 KB further on, and the register then points to it. No flash is written, the chip's own table stays intact, and a power cycle undoes everything.

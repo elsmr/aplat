@@ -12,6 +12,7 @@ Needs a yes from the owner, because each program replaces the one on the wall fo
 | 5 | Flash of half a page | 10 s, after a normal day | **look 2**, 1 min |
 | 6 | The first night | read the log in the morning | no |
 | 7 | Clicks | 5 min | **listen**, 2 min |
+| 8 | Photos in grey | 10 min | **look 3**, 3 min |
 
 Stop when a test does something else than what is written here, above all when the screen stays on after test 1.
 
@@ -101,3 +102,16 @@ Between three and five, at the first quiet moment, the server orders the flash. 
 - The log of the program ends its lines with `failures of the touch controller`. That has to stay 0.
 - With the live page: tap while the page changes. `chip.png` still says `x-different-pixels: 0`.
 - Swipe with two fingers, drag a slider, lay a hand on it: no click.
+
+## 8. Photos in grey: look 3
+
+With `screen` and a server that speaks version 7 of the protocol. Stop at the first step that goes wrong.
+
+1. **A page without a photo**, some minutes: everything as before, and as quick.
+2. **A page with one photo.** It comes in dots and turns grey a second later. Is it one soft change, without a flash? From where you stand: better than dots, too dark, too light?
+3. **Close by:** spots or grain in an even part means that dark or light from black is not the same as from white. Then the pushes in `firmware/src/panel.rs` have to change.
+4. **A slider beside the photo**, up and down for ten seconds. It is as quick as without a photo, and the photo stays grey.
+5. **Something in the photo changes**, or a message covers it: dots first, then the change. No part of the photo may stay behind.
+6. `chip.png` says `x-different-pixels: 0`, as in test 4. It shows only the dots.
+7. **There and back twenty times**, by turning the page. Then a white page: is the place of the photo to be seen? And after a flash?
+8. **Without the server** for a minute: the photo stays grey, the notice comes over it, and with the server all is as before.

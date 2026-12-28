@@ -29,7 +29,7 @@ Read this before you make or change a page. `/kit/kit.css` has the sizes, `/kit/
 ## Black, white and grey
 
 - Text is black on white, or white on black. **Never grey text**: with two shades everything lighter than the middle disappears. Quiet text is smaller, not lighter.
-- Grey is only for photos, and only where `screen.shades` is 16. `picture` makes a photo of dots on the others, so give it the photo as it is.
+- Grey is only for photos. `picture` makes dots of a photo where `screen.shades` is 2, and a screen that can turns those grey by itself once nothing changes there. So give it the photo as it is, and put nothing over it that changes.
 - No shadows, see-through colours, gradients or blur. Lines of `var(--line)`; a thinner one can vanish.
 - Two series in one chart differ in form, not in shade: a full shape, a line, open bars.
 - How dark a photo of dots looks on the panel is a guess (`GAMMA` in `picture.js`) **(not tried)**.
