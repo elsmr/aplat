@@ -1,0 +1,3 @@
+# It only prints a warning about versions.
+allowBuilds:
+  protobufjs: false

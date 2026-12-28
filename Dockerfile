@@ -3,7 +3,7 @@ FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS parts
 ARG TARGETARCH
 WORKDIR /app/server
 RUN npm install --global pnpm@12.5.1
-COPY server/package.json server/pnpm-lock.yaml ./
+COPY server/package.json server/pnpm-lock.yaml server/pnpm-workspace.yaml ./
 RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
   && pnpm install --prod --frozen-lockfile --os linux --cpu $arch --libc glibc \
   && ELECTRON_INSTALL_ARCH=$arch node node_modules/electron/install.js
