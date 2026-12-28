@@ -5,8 +5,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { listenMessage, read, unsealed, voiceKey } from '../src/protocol.ts'
 import type { Sealed } from '../src/protocol.ts'
 import { openEar } from '../src/voice/ear.ts'
-import { loudness, openLevelling, voiceAndRoom } from '../src/voice/level.ts'
-import { openKnown } from '../src/voice/known.ts'
+import { loudness, madeLouder, openLevelling, voiceAndRoom } from '../src/voice/level.ts'
+import { openKnown, withLostLetters } from '../src/voice/known.ts'
 import type { Speech } from '../src/voice/speech.ts'
 import { RATE, openStream, sureUntil } from '../src/voice/stream.ts'
 import type { News, Word } from '../src/voice/stream.ts'
@@ -109,6 +109,15 @@ const open = (hear: Speech['hear'] = async (sound) => (sound.length > RATE / 5 ?
 }
 const half = new Int16Array(RATE / 2).fill(100)
 
+test('the last letter of a known word comes back when the next word begins with it, and else nothing changes', () => {
+  const heard = (text: string, words: readonly string[]) => withLostLetters(text.split(' ').map((text) => ({ text })), words).map(({ text }) => text).join(' ')
+  const known = ['Gehakt', 'Kip met rijst', 'Appels', 'Mosterd']
+  assert.equal(heard('melk en gehak toe', known), 'melk en gehakt toe')
+  assert.equal(heard('Moster doen', known), 'Mosterd doen')
+  for (const right of ['geef me twee', 'een appel schillen', 'gehak aan', 'gehak', 'gehakt toe', 'gehak, toe', 'gehard toe']) assert.equal(heard(right, known), right)
+  assert.equal(heard('gehak toe', []), 'gehak toe')
+})
+
 test('asking to listen is proven, and never the same twice', () => {
   const asks = listenMessage(key, 5, 7)
   assert.equal(asks.toString('hex'), '1a0500000007000000f79baab5d7017df75f2ea40f989e33bb', 'like openssl')
@@ -194,6 +203,13 @@ test('it stops when it is not wanted, when the screen goes, and when the model f
   broken.ear.hear(heard(seal(half, 1, 0)))
   broken.ear.enough(true)
   assert.equal(await third, 'Try again')
+})
+
+test('a far voice gets louder, a near one is never too loud, and a room without a voice stays quiet', () => {
+  assert.deepEqual([...madeLouder(Int16Array.of(1024, -512))], [0.5, -0.25])
+  assert.deepEqual([...madeLouder(Int16Array.of(-32768, 16384))], [-0.5, 0.25])
+  assert.deepEqual([...madeLouder(Int16Array.of(4, 0))], [4 * 32 / 32768, 0])
+  assert.deepEqual([...madeLouder(new Int16Array(2))], [0, 0])
 })
 
 test('silence comes to lie at zero, over the borders of pieces, and a voice stays as it is', () => {

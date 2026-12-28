@@ -7,8 +7,17 @@ export const openLevelling = () => {
   return (samples: Int16Array) => samples.map((one) => {
     last = one - (before ?? one) + KEEPS * last
     before = one
-    return Math.max(-32768, Math.min(32767, last))
+    return Math.max(-32768, Math.min(32767, Math.round(last)))
   })
+}
+
+/** A voice at 1 m from the screen is at -58 decibels, and then the model has one wrong word in ten more. A room without a voice stays quiet with this limit. */
+const MOST_LOUDER = 32
+/** As the model wants it: between -1 and 1, and the loudest half of what there is room for. */
+export const madeLouder = (sound: Int16Array) => {
+  const loudest = sound.reduce((most, one) => Math.max(most, Math.abs(one)), 1) / 32768
+  const by = Math.min(MOST_LOUDER, 0.5 / loudest) / 32768
+  return Float32Array.from(sound, (one) => one * by)
 }
 
 /** How loud a piece is, in decibels below the loudest that there is. */

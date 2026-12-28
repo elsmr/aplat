@@ -1,6 +1,6 @@
 # Talking to the screen
 
-Speaking instead of typing works in the server and on the pretend screen, see "Speaking instead of typing" and "What the two say" at the end. The firmware for it is written and builds, and **has not run on the device**. The rest is research from 27 December 2026. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
+Speaking instead of typing works in the server and on the pretend screen, see "Speaking instead of typing" and "What the two say" at the end. The microphone was tried on the device with a program of its own, see "Trying the microphone". The firmware that sends its sound to the server is written and builds, and **has not run on the device**. The rest is research from 27 December 2026. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
 
 **In short: yes, it can.** Someone already talks to Home Assistant through the microphone of an E1003. For us the shortest way is: hold a button, the screen sends the sound to our server, our server gives it to Home Assistant, and the answer comes back as text on the glass. No wake word, so it listens only while a finger is on the button.
 
@@ -92,7 +92,20 @@ To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` �
 
 ## Trying the microphone
 
-It works: the slow clock gives sound, measured on 28 December 2026. How far away it understands someone is still to be seen, with the program `mic`: it uses neither the display nor the Wi-Fi, so the page stays on the glass and stands still meanwhile. It comes as an update over Wi-Fi and never passes its trial (docs/08), so the version before is back after the green button, after a crash, and after five minutes in any case. To hear it the screen has to be on USB; without that the program is of no use.
+**It understands someone up to 3 m away.** Tried on the glass on 28 December 2026, one take of ten seconds each:
+
+| From | Clock | Voice, room | Between them | What was understood |
+|---|---|---|---|---|
+| 1 m, Dutch | slow | -28, -49 dB | 21 dB | "Voeg melk en gehak toe aan de boodschappenlijst." |
+| 1 m, English | slow | -23, -50 dB | 27 dB | all right |
+| 3 m, Dutch | slow | -30, -47 dB | 17 dB | "Boeg melk en gehactoe aan de boodschaplijst." |
+| 1 m, Dutch | fast | -24, -53 dB | 29 dB | "Voeg melk een gehak toe aan de boodschappenlijst." |
+
+The firmware uses the slow clock. One take of the fast one is too little to say that it is better.
+
+`mic` makes everything 30 dB louder before it sends it, the firmware does not: there a voice at 1 m is at about -58 dB. The server makes it louder for the model. "Gehakt toe" sounds the same as "gehak toe", so a `t` or `d` at the end of a word that the field knows comes back when the next word begins with it.
+
+The program `mic` uses neither the display nor the Wi-Fi, so the page stays on the glass and stands still meanwhile. It comes as an update over Wi-Fi and never passes its trial (docs/08), so the version before is back after the green button, after a crash, and after five minutes in any case. To hear it the screen has to be on USB; without that the program is of no use.
 
 In bash, in `firmware/`, with `SETTINGS` and `hall` as in docs/08:
 
@@ -111,6 +124,6 @@ After `READY`, press the left button and speak for ten seconds, from 0.5, 1 and 
 | `Err(NoSound)`, or everything at the same level | wrong pin, side or clock |
 | 1 m is not understood | speaking to a screen on the wall makes no sense, stop here |
 
-It needs no more gain in the firmware: the model does not care how loud it is, and making samples of 16 bits larger adds nothing to them.
+It needs no gain in the firmware: samples of 16 bits are fine enough, and the server makes them louder. Without that, 380 words were wrong where it is 343 with it (made-up sound with the levels of the glass).
 
-Without a cable, only the whole firmware can show it: as a trial version of `screen`, with the server that listens. The log of the server then has a line like `Listened, voice -37 dB, room -54 dB` for each time, and the field has the text.
+Without a cable, only the whole firmware can show it: as a trial version of `screen`, with the server that listens. The log of the server then has a line like `Listened, voice -58 dB, room -79 dB` for each time, and the field has the text.

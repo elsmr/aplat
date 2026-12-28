@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { parentPort, workerData } from 'node:worker_threads'
 import * as ort from 'onnxruntime-web'
-import { openKnown } from './known.ts'
+import { openKnown, withLostLetters } from './known.ts'
+import { madeLouder } from './level.ts'
 import type { Word } from './stream.ts'
 
 /** More threads are hardly quicker, and pages have to be drawn meanwhile. */
@@ -47,7 +48,7 @@ const logOfSum = (numbers: Float32Array) => {
 
 /** The sound in steps of 80 ms, each as what the decoder needs of it. */
 const encode = async (sound: Int16Array) => {
-  const samples = Float32Array.from(sound, (one) => one / 32768)
+  const samples = madeLouder(sound)
   const shaped = await shaper.run({ waveforms: floats(samples, [1, samples.length]), waveforms_lens: new ort.Tensor('int64', BigInt64Array.of(BigInt(samples.length)), [1]) })
   const { outputs, encoded_lengths } = await encoder.run({ audio_signal: shaped.features, length: shaped.features_lens })
   const [, size, count] = outputs.dims
@@ -92,7 +93,7 @@ const hear = async (sound: Int16Array, words: readonly string[]) => {
     done = different.filter(({ at }) => at >= steps.length).slice(0, 1)
     open = different.filter(({ at }) => at < steps.length).slice(0, WIDTH)
   }
-  return wordsOf(done[0]?.parts ?? [])
+  return withLostLetters(wordsOf(done[0]?.parts ?? []), words)
 }
 
 parentPort!.on('message', async ({ number, sound, words }: { number: number, sound: Int16Array, words: readonly string[] }) => {
