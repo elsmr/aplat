@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import lz4 from 'lz4-napi'
 import type { Area, Sending, Showing } from './areas.ts'
 import type { Air } from './air.ts'
@@ -23,6 +23,12 @@ const MOST_FINGERS = 5
 const LOOKS = { plain: 0, flash: 2, grey: 3 }
 const KINDS = { area: 4, greys: 25 }
 
+/** Bytes at the end that prove a piece of sound, or that the server asks for it. */
+const TAG = 16
+const SOUND_HEAD = 9
+/** Half a second. */
+const MOST_SAMPLES = 8000
+
 /** How many different clicks there are. */
 export const CLICKS = 6
 
@@ -39,6 +45,8 @@ export type Glass = { kind: 'glass', canStore: boolean, below: 'same' | 'white' 
 export type Zone = { minutes: number, changesAt: number, minutesAfter: number }
 /** What time the clock chip of the screen makes it, in milliseconds since 1970. `setFor` is how many seconds ago it was set, null when nobody knows. */
 export type ClockReading = { kind: 'clock', shows: number, setFor: number | null, celsius: number | null }
+/** A piece of what the microphone hears, for the listening with this number. `head` is what is not secret in it. */
+export type Sealed = { kind: 'sound', listening: number, head: Buffer, count: number, sealed: Buffer }
 export type FromScreen =
   | { kind: 'unknown' }
   | { kind: 'hello', speaks: number, session: number, id: string, firmware: string, nonce: Buffer, mac: Buffer }
@@ -55,15 +63,33 @@ export type FromScreen =
   | ClockReading
   | Air & { kind: 'air' }
   | { kind: 'wifi', name: string }
+  | { kind: 'ears' }
+  | Sealed
 
 export const newNonce = () => randomBytes(32)
 
-export const macOf = (from: 'screen' | 'server', key: Buffer, first: Buffer, second: Buffer) =>
+export const macOf = (from: 'screen' | 'server' | 'voice', key: Buffer, first: Buffer, second: Buffer) =>
   createHmac('sha256', key).update(from).update(first).update(second).digest()
 
 /** Did this hello come from someone who has the key? */
 export const isGenuine = (key: Buffer, challenged: Buffer, hello: { nonce: Buffer, mac: Buffer }) =>
   timingSafeEqual(hello.mac, macOf('screen', key, challenged, hello.nonce))
+
+/** The sound of one connection has a key of its own. Nobody else on the network can make it from what they saw. */
+export const voiceKey = (key: Buffer, challenged: Buffer, nonce: Buffer) => macOf('voice', key, challenged, nonce)
+
+/** The samples in it, or null when it is not from this connection, or changed on the way. */
+export const unsealed = (key: Buffer, { head, count, sealed }: Sealed): Int16Array | null => {
+  const iv = Buffer.alloc(12)
+  iv.writeUInt32LE(count)
+  const cipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: TAG }).setAAD(head).setAuthTag(sealed.subarray(-TAG))
+  try {
+    const plain = Buffer.concat([cipher.update(sealed.subarray(0, -TAG)), cipher.final()])
+    return Int16Array.from({ length: plain.length / 2 }, (_, i) => plain.readInt16LE(i * 2))
+  } catch {
+    return null
+  }
+}
 
 export const challenge = (nonce: Buffer) => Buffer.concat([Buffer.of(1, OLDEST), nonce])
 
@@ -148,6 +174,22 @@ export const runsMessage = (name: Buffer) => Buffer.concat([Buffer.of(21), name]
 export const clickMessage = (number: number) => Buffer.of(23, number)
 export const soundMessage = (sound: Sound) => Buffer.of(24, SOUNDS.indexOf(sound) + 1)
 
+const numbered = (kind: number, number: number) => {
+  const message = Buffer.of(kind, 0, 0, 0, 0)
+  message.writeUInt32LE(number, 1)
+  return message
+}
+/**
+ * A screen begins with a new `listening` only when a finger was on the glass just before, and goes on for 2 seconds after each of these.
+ * `turn` counts them on this connection, so that nobody else can say an old one again.
+ */
+export const listenMessage = (key: Buffer, listening: number, turn: number) => {
+  const head = Buffer.concat([numbered(26, listening), Buffer.alloc(4)])
+  head.writeUInt32LE(turn, 5)
+  return Buffer.concat([head, createHmac('sha256', key).update('listen').update(head).digest().subarray(0, TAG)])
+}
+export const deafMessage = (listening: number) => numbered(27, listening)
+
 /** Its layout is the same in every version. */
 const readHello = (data: Buffer): FromScreen | null => {
   if (data.length < 7 || data[1] < OLDEST) return null
@@ -213,6 +255,12 @@ const readClock = (data: Buffer): FromScreen | null => {
   return { kind: 'clock', shows: data.readUInt32LE(1) * 1000 + data.readUInt16LE(5), setFor: setFor === 0xffffffff ? null : setFor, celsius: celsius === -32768 ? null : celsius / 100 }
 }
 
+const readSound = (data: Buffer): FromScreen | null => {
+  const bytes = data.length - SOUND_HEAD - TAG
+  if (bytes < 0 || bytes % 2 || bytes > MOST_SAMPLES * 2) return null
+  return { kind: 'sound', listening: data.readUInt32LE(1), count: data.readUInt32LE(5), head: data.subarray(0, SOUND_HEAD), sealed: data.subarray(SOUND_HEAD) }
+}
+
 /** Null when the message is broken. Until the hello nobody knows the size, so nothing with a place is read. */
 export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromScreen | null => {
   switch (data[0]) {
@@ -233,6 +281,8 @@ export const read = (data: Buffer, size: Size = { width: 0, height: 0 }): FromSc
     case 19: return readClock(data)
     case 20: return data.length === 5 ? { kind: 'air', celsius: data.readInt16LE(1) / 100, humidity: data.readUInt16LE(3) / 100 } : null
     case 21: return data.length > 1 && data.length <= 33 ? { kind: 'wifi', name: data.toString('utf8', 1) } : null
+    case 22: return data.length === 1 ? { kind: 'ears' } : null
+    case 23: return readSound(data)
     default: return { kind: 'unknown' }
   }
 }

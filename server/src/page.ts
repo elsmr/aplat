@@ -21,6 +21,7 @@ import type { State, Status } from './status.ts'
 import type { View } from './things/allowed.ts'
 import type { Home } from './things/things.ts'
 import type { Act } from './touch.ts'
+import type { Ear } from './voice/ear.ts'
 
 const TOO_LONG = 30_000
 const STEADY = 60_000
@@ -85,6 +86,13 @@ const focus = (page: WebContents, isTypedOn: boolean) => {
   page.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {})
 }
 
+/** As a keyboard for Chinese does it: what may still change has a thin line under it, and the page knows that it is not done. */
+const typeInto = async (page: WebContents, sure: string, maybe: string) => {
+  if (page.isDestroyed() || !page.debugger.isAttached()) return
+  if (sure) await page.debugger.sendCommand('Input.insertText', { text: sure })
+  await page.debugger.sendCommand('Input.imeSetComposition', { text: maybe, selectionStart: maybe.length, selectionEnd: maybe.length })
+}
+
 /** Ends when what the page has now is also in its pictures, with the right letters. */
 const drawn = async (page: WebContents) => {
   await runIn(page, '(async () => { const next = () => new Promise(requestAnimationFrame); await next(); await document.fonts.ready; await next(); await next() })()')
@@ -142,8 +150,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `keyboard` says which letters are on the keys. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () => 'QWERTY' }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keyboard?: () => string }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `keyboard` says which letters are on the keys, `ear` is the microphone of the screen. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
+export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () => 'QWERTY', ear = () => undefined }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keyboard?: () => string, ear?: () => Ear | undefined }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -319,6 +327,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
       if (!isMainFrame || isSameDocument) return
       isLeaving = true
+      if (keysFrom !== null) ear()?.enough(false)
       keysFrom = null
       leftAt = performance.now()
     })
@@ -339,10 +348,14 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     page.on('content-bounds-updated', (event) => event.preventDefault())
     page.on('will-prevent-unload', (event) => event.preventDefault())
 
-    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keyboard(), mm: panel.dpi / 25.4 }))
+    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keyboard(), mm: panel.dpi / 25.4, hears: ear()?.isReady() ?? false }))
+    page.ipc.handle('voice:listen', (_, words: string[]) => ear()?.listen(words, (news) => { if (!page.isDestroyed()) page.send('voice:news', news) }, () => { if (!page.isDestroyed()) page.send('voice:over') }) ?? 'No microphone')
+    page.ipc.handle('voice:type', (_, sure: string, maybe: string) => typeInto(page, sure, maybe))
+    page.ipc.on('voice:enough', () => ear()?.enough(true))
     page.ipc.on('keys:at', (_, top: number | null) => {
       keysFrom = top !== null && top >= panel.height * HIGHEST_KEYS ? top : null
       focus(page, top !== null)
+      if (top === null) ear()?.enough(false)
     })
     page.ipc.on('scroll:is', (_, number: number, is: boolean) => {
       if (number !== drags || !waiting) return

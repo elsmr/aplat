@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LAYOUTS, SIGNS, replacedBy, wordIn, wordsFor } from '../keyboard.cjs'
+import { LAYOUTS, SIGNS, replacedBy, spoken, wordIn, wordsFor } from '../keyboard.cjs'
 
 test('every sign of a password has a key on every layout, without holding', () => {
   const all = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i))
@@ -36,4 +36,15 @@ test('a chosen word replaces as many words of a text as it begins with, or else 
   assert.equal(after('two cream', 'Ice cream'), 'two Ice cream')
   assert.equal(after('milk ', 'Milk'), 'milk Milk')
   assert.equal(after('two ice cr', 'Ice cream', 'search'), 'Ice cream')
+})
+
+test('spoken words go in as if they were typed there', () => {
+  assert.equal(spoken('Schorseneren', '', []), 'Schorseneren')
+  assert.equal(spoken('Creme fraiche', '', ['Crème fraîche']), 'Crème fraîche')
+  assert.equal(spoken('Bel Jan. Morgen.', '', []), 'Bel Jan. Morgen.')
+  assert.equal(spoken('Is dat zo?', 'Hallo.', []), ' Is dat zo?')
+  assert.equal(spoken('En boter', 'melk', []), ' en boter')
+  assert.equal(spoken('En boter', 'melk ', []), 'en boter')
+  assert.equal(spoken('GFT', 'melk ', []), 'GFT')
+  assert.equal(spoken('Gehakt', 'twee ', ['Gehakt']), 'Gehakt')
 })

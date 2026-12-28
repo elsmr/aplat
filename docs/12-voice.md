@@ -1,6 +1,6 @@
 # Talking to the screen
 
-Research only, 27 December 2026. Nothing here ran on our device. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
+Speaking instead of typing works in the server and on the pretend screen, see "Speaking instead of typing" and "What the two say" at the end. The firmware cannot do it yet. The rest is research from 27 December 2026: nothing of it ran on our device. **[read]** in the source or the schematic, **[others]** someone did it on an E1003, **[calc]** calculated.
 
 **In short: yes, it can.** Someone already talks to Home Assistant through the microphone of an E1003. For us the shortest way is: hold a button, the screen sends the sound to our server, our server gives it to Home Assistant, and the answer comes back as text on the glass. No wake word, so it listens only while a finger is on the button.
 
@@ -46,3 +46,46 @@ There is no speaker, only a buzzer. So the question appears as it was understood
 1. **Does it hear well enough?** (1 h, no firmware of ours.) Install Seeed's `MicRecordToSD` with a card, or a program of ours that writes ten seconds to the USB log. Speak from 0.5, 1 and 3 m and listen to it. If 1 m is not clear, stop here.
 2. **Does Home Assistant understand it?** (30 min, on the Mac.) Send that file to `assist_pipeline/run` from `stt` to `intent`, with "turn on the kitchen lamp".
 3. **Then decide.** What is left: a program part for I2S, one new message for sound, the page for question and answer, and encryption. Days, not an evening.
+
+## Speaking instead of typing
+
+The keyboard has a key with a microphone when the screen has one and the model is there. It is not there for a password, an address or a number. One tap: "Listening". The words appear where the cursor is, about once a second. What may still change has a thin line under it. It stops when no word came for 2 seconds, however loud the room is, by a tap, and when someone leaves the field or the page. There is no longest time. One tap takes all of it back.
+
+- **The model** is Parakeet Ultra, 402 MB, CC BY 4.0. It knows 25 languages, Dutch, French and English among them, and runs on the processor, in WebAssembly, so nothing has to be installed. `node src/voice/files.ts <your screens.json>` in `server/` fetches it, once. Without it there is no key.
+- **The words that a field knows** (its `<datalist>`) help: a known word wins from one that sounds like it.
+- **Why this model.** 31 short lines in Dutch, French and English, spoken by the voices of a Mac, on 4 threads of an M2 Pro, 28 December 2026. Of real voices only one was tried since, and he was content.
+
+  | Model | Download | Words right: clean, soft, very noisy | Time |
+  |---|---|---|---|
+  | Parakeet Ultra | 402 MB | 82, 75, 48 % | 0.6 s |
+  | the same, with known words | | 87, 83, 52 % | 0.6 s |
+  | Parakeet Redux, with known words | 208 MB | 76, 67, 53 % | 0.5 s |
+  | Cohere Transcribe 2 nano | 550 MB | 86, 75, 55 % | 0.6 s |
+  | Whisper small | 250 MB | 78, 64 %, not tried | 2.8 s |
+
+- **One way in:** `openSpeech(folder).hear(sound, words)` in `server/src/voice/speech.ts` turns sound into words, each with its time, and knows nothing of screens. `stream.ts` beside it asks that once a second for what came after the last pause, so a long text costs no more per second than a short one.
+- **For a page it is like a keyboard for Chinese:** `compositionstart`, `input` with `isComposing`, `compositionend`.
+- **The sound is nowhere but in memory.** It is not in a file and not in the log, and neither is the text.
+
+## What the two say
+
+For the firmware. Numbers are little endian. `HMAC` is HMAC-SHA256 with the key of the screen, as for the proofs.
+
+| # | From | Name | Fields |
+|---|---|---|---|
+| 22 | screen | has a microphone | nothing. Once, after the welcome |
+| 26 | server | listen, and go on | listening u32, turn u32, proof 16 bytes |
+| 27 | server | enough | listening u32 |
+| 23 | screen | sound | listening u32, count u32, sealed sound, tag 16 bytes |
+
+1. **The key** of a connection is all 32 bytes of `HMAC("voice" + server nonce + screen nonce)`, with the nonces of the challenge and the hello of this connection. So each connection has another one, and it is never sent.
+2. **Sound** is 16 000 samples a second, one channel, i16. A piece has at most 8000 samples; 1600 (0.1 s, 3225 bytes with all around it) is good.
+3. **Sealed** with AES-256-GCM. The nonce is 12 bytes: count u32, then eight zeros. The additional data is the 9 bytes in front: 23, listening, count. The tag is 16 bytes.
+4. **`count` starts at 0 with each connection and goes up by one with each piece**, also when a new listening starts. It never starts again within a connection: the same count twice with one key would give the sound away. The server refuses a count that is not higher than the last.
+5. **The proof** of a 26 is the first 16 bytes of HMAC-SHA256 with the key of the connection over `"listen"` and the 9 bytes in front: 26, listening, turn. `turn` goes up by one with each 26 of a connection. The screen ignores a 26 with a wrong proof, or with a turn that is not higher than the last. So nobody else on the network can turn the microphone on, or keep it on.
+6. **A listening begins** with a 26 whose `listening` is higher than any before on this connection, and only when a finger was on the glass in the last 2 seconds. Else the screen ignores it. It takes the place of one that goes on.
+7. **It goes on for 2 seconds after each 26** with the same `listening`. The server sends one every 0.7 seconds. When none comes the screen takes the power off the microphone by itself, and that listening is over for good. The same at a 27, and when the connection ends. There is no longest time.
+8. A piece without samples (only the tag) says that it hears nothing more, or that the microphone does not work.
+9. The LED is on for exactly as long as the microphone has power.
+
+To test it: with key `01` × 32, server nonce `02` × 32 and screen nonce `03` × 32 the key of the connection is `cf86e564fa8d2e2057ccd6c36a6e65543880666b2614b6812b6475da4aaab989`. The samples 1, -2, 3 as piece 7 of listening 5 are the message `1705000000070000008da6dbd773aaff77eddf3abc432d8349004a7fce9d1f`. Turn 7 of listening 5 is `1a0500000007000000f79baab5d7017df75f2ea40f989e33bb`.

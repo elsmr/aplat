@@ -53,7 +53,7 @@ import { openPage } from './page.ts'
 import type { Judge } from './page.ts'
 import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
-import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, welcome } from './protocol.ts'
+import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, ReadBack } from './protocol.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
@@ -84,6 +84,10 @@ import { HOLD, cut, follow, hold, letGo, noHand, noTyping, readTouches, typed } 
 import type { Finger } from './touch.ts'
 import { openUpdates } from './update.ts'
 import type { Release } from './update.ts'
+import { openEar } from './voice/ear.ts'
+import { speechFolderOf } from './voice/files.ts'
+import { openSpeech } from './voice/speech.ts'
+import type { Speech } from './voice/speech.ts'
 import { watch } from './watch.ts'
 
 const MOST_FOR_HELLO = 10_000
@@ -210,7 +214,7 @@ const greysOnGlass = (greys: Greys | null, onGlass: (picture: Picture) => Pictur
 }
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[]) => {
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[], speech: Speech) => {
   let screen = first
   /** What the device has. Its page can be turned. */
   const glass: Panel = glassOf(first)
@@ -250,6 +254,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   let network: string | null = null
   let answer: (strip: ReadBack | null) => void = () => {}
   const updates = openUpdates(say)
+  const ear = openEar(speech, say)
   const speaker = openSpeaker(first.click)
   const tellings = setInterval(() => speaker.tell(), MINUTE).unref()
   const alarm = openAlarm(() => endsOf(screen), speaker.ringTimer)
@@ -446,6 +451,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const goTo = (dashboard: string | null, by: Direction = 1, among = round.all()) => {
     turnedAt = Date.now()
     if (dashboard !== round.shown()) {
+      ear.enough(false)
       if (!cover) move(cut(hand, performance.now()))
       looks += 1
       keeper.shows(null)
@@ -485,6 +491,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   const isTypedOn = () => top().keysFrom() !== null
   /** The page below stays open and hears nothing. */
   const take = (next: Cover | null) => {
+    ear.enough(false)
     move(cut(hand, performance.now()))
     cover?.page.close()
     cover = next
@@ -512,11 +519,13 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     const at = actOnPage(screen.panel, screen.turn, { kind: 'mouse', phase: 'down', x, y })
     return at.kind === 'mouse' && at.y >= (top().keysFrom() ?? Infinity)
   }
-  const touch = (fingers: readonly Finger[]) => {
+  /** `isGlass` when these are really fingers. Only then may the microphone go on. */
+  const touch = (fingers: readonly Finger[], isGlass = false) => {
     if (glass.touch === 'none') return
     const now = typed(typing, fingers, isOnKey)
     typing = now.typing
     lookSoon()
+    if (now.isTyping && isGlass) ear.touched()
     const { hand: next, acts } = follow(hand, now.fingers, performance.now())
     move({ hand: next, acts: now.isTyping ? acts.filter(({ kind }) => kind !== 'ended') : acts })
   }
@@ -563,6 +572,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     key: screen.key,
     panel: screen.panel,
     glass,
+    ear,
     every: screen.every,
     turn: screen.turn,
     mac: screen.mac,
@@ -607,7 +617,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       update()
     },
     look,
-    touch,
+    touch: (fingers: readonly Finger[]) => touch(fingers),
     /** What the page looks like when it is asked, not when it last told us. */
     now: async () => {
       const image = await top().contents()?.capturePage()
@@ -620,6 +630,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       stopMail()
       stopBattery()
       speaker.stop()
+      ear.stop()
       alarm.stop()
       keeper.stop()
       coming?.page.close()
@@ -659,6 +670,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       newest.send(welcome(session, screen.key, nonce, hello.nonce))
       if (speaks >= SKIPS_UNKNOWN) speaker.start((message) => newest.send(message))
       else speaker.stop()
+      ear.start((message) => newest.send(message), voiceKey(screen.key, nonce, hello.nonce))
       update()
     },
     disconnect: (old: WebSocket) => {
@@ -667,6 +679,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       diary.gone()
       updates.disconnect()
       speaker.stop()
+      ear.stop()
       keeper.stop()
       stopWaiting()
       answer(null)
@@ -714,8 +727,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
         clearTimeout(soon)
         soon = setTimeout(update, ink.round ? 0 : TOGETHER)
       }
-      if (said.kind === 'touch') touch(said.fingers)
+      if (said.kind === 'touch') touch(said.fingers, true)
       if (said.kind === 'read') answer(said)
+      if (said.kind === 'ears') ear.hasMicrophone()
+      if (said.kind === 'sound') ear.hear(said)
       if (said.kind === 'button' && said.which !== 'green' && !cover && !turn(said.which === 'right' ? 1 : -1)) round.page().act({ kind: 'press', which: said.which })
       if (said.kind === 'button' && said.which === 'green' && cover) mail.seen(cover.message)
       if (said.kind === 'button' && said.which === 'green' && !cover) {
@@ -815,6 +830,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     withdraw: (tag, phone) => desk.withdraw({ name, phone }, tag),
   })
   const startedAt = new Date()
+  const speech = openSpeech(speechFolderOf(file))
   /** One that is away for a moment is not away for a home. */
   const sensed: Senses['read'] = (id) => {
     const screen = all.find((one) => one.id === id)
@@ -885,7 +901,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     all.find((one) => one.id === id)?.timers()
     return isKept
   }
-  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keyboard: () => all.find(({ id }) => id === screen.id)?.state().keyboard ?? screen.keyboard }, show, say, async () => {
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keyboard: () => all.find(({ id }) => id === screen.id)?.state().keyboard ?? screen.keyboard, ear: () => all.find(({ id }) => id === screen.id)?.ear }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!
@@ -944,7 +960,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     if (!batteries.has(screen.id)) batteries.set(screen.id, meterFor(screen.id))
     if (!airs.has(screen.id)) airs.set(screen.id, openSniffer(screen.tooWarm))
     desk.meet(waitsFor(screen))
-    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf)
+    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf, speech)
     all.splice(at < 0 ? all.length : at, 0, { ...opened, state: () => stateOf(opened) })
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }

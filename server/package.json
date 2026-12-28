@@ -15,6 +15,7 @@
     "lz4-napi": "2.10.0",
     "node-ical": "0.27.7",
     "oauth4webapi": "3.8.9",
+    "onnxruntime-web": "1.31.1",
     "ws": "8.23.4"
   }
 }
