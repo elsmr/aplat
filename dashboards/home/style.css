@@ -22,7 +22,7 @@ h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; 
 /* In the same place on every page. The screen itself writes here too while it is alone. */
 .corner { position: absolute; right: 88px; top: 0; height: 104px; display: flex; gap: 12px } .corner button { min-width: 112px; padding: 0 24px; display: grid; place-items: center; border-radius: 40px }
 .bar ~ .corner { top: 20px } :has(> .corner) > .bar { right: 290px } :has(> .corner > :nth-child(2)) > .bar { right: 410px }
-#screen .battery text { font: 700 40px Inter; letter-spacing: -.04em; text-anchor: middle } #screen .battery .tight { font-size: 34px } button:active > .battery { filter: invert(1) }
+#screen .battery text { font: 700 40px Inter; letter-spacing: 0; text-anchor: middle } #screen .battery .tight { font-size: 34px } button:active > .battery { filter: invert(1) }
 /* At the finger that asked for it, with a tip that points there. */
 .problem { position: absolute; z-index: 2; width: max-content; max-width: 1000px; min-height: 144px; padding: 24px 48px 26px 40px; border-radius: 44px; background: #000; color: #fff; display: flex; align-items: center; gap: 32px; line-height: 1.25; outline: 8px solid #fff } .problem b { display: block; font-size: 52px } .problem span { overflow-wrap: anywhere }
 .tip { position: absolute; z-index: 3; border: 24px solid transparent; border-bottom-width: 0; border-top-color: #000 } .tip.below { border-bottom-width: 24px; border-top-width: 0; border-bottom-color: #000 }

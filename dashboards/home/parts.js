@@ -11,19 +11,21 @@ export const icon = (name, size) => ({ [SAFE]: drawIcon(name, size) })
 
 const BOLT = 'M10 0 0 17h7L5 30 16 12H9z'
 const clip = (name, from, to) => html`<clipPath id="${name}"><rect x="${from}" width="${to - from}" height="56"/></clipPath>`
-/** Where the charge may end without running through a digit. The number says exactly how much it is. */
-const edgeOf = (percent, digits, middle) => {
+/** How wide a digit is in the mark of the battery. */
+const DIGIT = 26
+/** Where the charge ends: never through a digit or the sign beside them. The number says exactly how much it is. */
+const edgeOf = (percent, digits, middle, hasSign) => {
   const width = percent * 1.08
-  const edges = Array.from({ length: digits + 1 }, (_, i) => middle + (i - digits / 2) * 24)
-  const [first, last] = [edges[0] - 4, edges.at(-1) + 4]
-  if (width <= first || width >= last) return width
-  return [first, ...edges.slice(1, -1), last].reduce((best, one) => (Math.abs(one - width) < Math.abs(best - width) ? one : best))
+  const between = Array.from({ length: digits - 1 }, (_, i) => middle + (i + 1 - digits / 2) * DIGIT)
+  const [first, last] = [middle - digits / 2 * DIGIT - 3, middle + digits / 2 * DIGIT + 3]
+  if (width <= first || width >= (hasSign ? 95 : last)) return width
+  return [first, ...between, last, ...(hasSign ? [95] : [])].reduce((best, one) => (Math.abs(one - width) < Math.abs(best - width) ? one : best))
 }
 /** A battery with its number inside, black as far as it is charged. */
 export const batteryMark = ({ percent, isLow, isCharging }, height) => {
   const [text, middle] = [String(percent), isLow || isCharging ? 42 : 54]
-  const edge = percent >= 100 ? 108 : edgeOf(percent, text.length, middle)
-  const id = `charge-${percent}-${height}`
+  const edge = percent >= 100 ? 108 : edgeOf(percent, text.length, middle, isLow || isCharging)
+  const id = `charge-${percent}-${height}-${Boolean(isCharging)}`
   const inside = (colour) => html`<g fill="${colour}"><text class="${text.length > 2 && isCharging && 'tight'}" x="${middle}" y="42" fill="${colour}">${text}</text>${isCharging && html`<path d="${BOLT}" transform="translate(77 13)"/>`}${isLow && html`<path d="M81 13h9l-1.500 18h-6zM81.500 36h8v7h-8z"/>`}</g>`
   return html`<svg class="battery" width="${Math.round(height * 120 / 56)}" height="${height}" viewBox="0 0 120 56" role="img" aria-label="Battery ${text}"><defs>${clip(`${id}-in`, 0, edge)}${clip(`${id}-out`, edge, 120)}</defs>
     <rect x="3" y="3" width="102" height="50" rx="14" fill="#fff" stroke="#000" stroke-width="${isLow ? 6 : 4}"/><g clip-path="url(#${id}-in)"><rect x="1" y="1" width="106" height="54" rx="16"/>${inside('#fff')}</g><g clip-path="url(#${id}-out)">${inside('#000')}</g><path d="M113 20v16" stroke="#000" stroke-width="7" stroke-linecap="round"/></svg>`
