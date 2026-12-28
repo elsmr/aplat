@@ -21,6 +21,8 @@ const edgeOf = (percent, digits, middle, hasSign) => {
   if (width <= first || width >= (hasSign ? 95 : last)) return width
   return [first, ...between, last, ...(hasSign ? [95] : [])].reduce((best, one) => (Math.abs(one - width) < Math.abs(best - width) ? one : best))
 }
+/** The light part of something that has a level, in the form of `path`, behind what is black. In pixels of the element around it. */
+export const rest = (path) => html`<i class="rest" style="clip-path:path('${path}')"></i>`
 /** A battery with its number inside, black as far as it is charged. */
 export const batteryMark = ({ percent, isLow, isCharging }, height) => {
   const [text, middle] = [String(percent), isLow || isCharging ? 42 : 54]

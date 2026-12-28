@@ -9,6 +9,8 @@ export type Screen = {
   /** What is wrong with its dashboards, by their id. It shows a version before that works. */
   troubles?: Record<string, string>
   keyboard: 'QWERTY' | 'AZERTY'
+  /** Which sound a tap makes, 0 for none. */
+  click: number
   isOnline: boolean, lastSeen: string | null, firmware: string | null, update: Update | null
   battery: { power: 'battery' | 'charging' | 'full' | 'usb' | 'none', percent: number | null } | null
 }

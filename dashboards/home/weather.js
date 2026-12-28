@@ -68,6 +68,16 @@ const middle = (i) => (i + 0.5) * STEP
 const isNamed = ({ at }) => at.getHours() % 4 === 0
 const times = (hours) => hours.map((hour, i) => isNamed(hour) && html`<text class="${hour.at.getHours() === 0 && 'day'}" x="${middle(i)}" y="${TOP + TALL + 62}">${hour.at.getHours() ? clockOf(hour.at) : weekday(hour.at, 'short')}</text>`)
 
+/** From one evening to the next morning, behind the hours. The sun is up as long tomorrow as today, for so short a time. */
+const nights = (hours, rise, set) => {
+  if (!rise || !set || !hours.length) return ''
+  const [start, day] = [hours[0].at.getTime(), 24 * HOUR]
+  const sunset = [set.getTime()].map((at) => at - Math.ceil((at - start) / day + 1) * day)[0]
+  const long = ((rise.getTime() - set.getTime()) % day + day) % day
+  const x = (at) => Math.min(hours.length * STEP, Math.max(0, (at - start) / HOUR * STEP))
+  return [0, 1, 2, 3, 4].map((i) => [x(sunset + i * day), x(sunset + i * day + long)]).filter(([from, to]) => to > from).map(([from, to]) => html`<i class="rest night" style="left:calc(var(--edge) + ${from}px);width:${to - from}px"></i>`)
+}
+
 const isRain = (hour) => hour.precipitation !== null && isWet(hour)
 /** The hours that say how much falls: the most of each shower, and never two so near that their numbers touch. */
 export const peaksOf = (hours) => {
@@ -117,7 +127,7 @@ export const weather = (app) => {
               <p class="signs">${sign('wind', windOf(hours[0]?.wind_speed))}${sign('sunrise', rise && clockOf(rise))}${sign('sunset', set && clockOf(set))}</p>${old(outside.oldSince)}</section>
             <section class="week" ${today()}>${week(days, now, hours)}</section>
             ${hours.length > 0 && html`${tabs([RAIN, WARMTH], shows, (one) => on('show', one))}<div class="reset" hidden>${pill('Now', on('hour', 0))}</div>
-              <div class="hours" data-scroll="hours"><svg width="${hours.length * STEP}" height="360">${shows === RAIN ? rainBars(hours) : warmth(hours)}${times(hours)}<path d="M0 ${TOP + TALL + 2}H${hours.length * STEP}"/></svg></div>`}`
+              <div class="hours" data-scroll="hours">${nights(hours, rise, set)}<svg width="${hours.length * STEP}" height="360">${shows === RAIN ? rainBars(hours) : warmth(hours)}${times(hours)}<path d="M0 ${TOP + TALL + 2}H${hours.length * STEP}"/></svg></div>`}`
         },
         drawn: (page) => {
           const [strip, reset] = ['.hours', '.reset'].map((one) => page.querySelector(one))
