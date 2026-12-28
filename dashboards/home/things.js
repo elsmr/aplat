@@ -79,13 +79,9 @@ export const conditionOf = (status, battery, now) => {
   const [power, wifi, apps] = [batteryOf(battery), status?.wifi && SIGNALS[status.wifi.bars - 1], status?.apps ?? []]
   const away = apps.filter(({ isAway }) => isAway)
   return {
+    /** For quick settings: how the screen is, also when all is well. */
+    all: [wifi && [wifi[0]], status?.since && [away.length ? 'unplug' : 'server'], power && [power.sign, power.level]].filter(Boolean),
     signs: [away.length > 0 && ['unplug'], status?.wifi?.bars === 1 && ['wifi-low', 'Weak'], power && (power.isLow || power.isCharging) && [power.sign, power.level]].filter(Boolean),
-    wifi: wifi && { sign: wifi[0], name: status.wifi.name ?? 'Wi-Fi', text: wifi[1] },
-    power,
-    apps: apps.length > 0 && {
-      sign: away.length ? 'unplug' : 'plug-zap', name: plural(apps.length, 'app'),
-      text: !away.length ? 'Connected' : `${away.length} away`,
-    },
     away: away.length === 0 ? null : away.length === 1 ? `${away[0].name} does not answer` : `${away.length} apps do not answer`,
     awayName: away.length === 0 ? null : away.length === 1 ? away[0].name : `${away.length} apps`,
     rows: [
@@ -104,8 +100,8 @@ export const reasonOf = (message, thing, status) => {
   return `${app?.name ?? 'The app'} refused it`
 }
 
-/** Which field of a thing shows what `act` did, and with what, or null when nothing does. */
-export const changeOf = (what, value) => ({ set: ['target', value], mode: ['mode', value], volume: ['volume', value], play: ['state', 'playing'], pause: ['state', 'paused'] }[what] ?? null)
+/** Which field of a thing shows what `act` did, and with what, or null when nothing does. What only says that it is on never says whether it plays. */
+export const changeOf = (what, value, state = null) => (state === 'on' && ['play', 'pause'].includes(what) ? null : { set: ['target', value], mode: ['mode', value], volume: ['volume', value], play: ['state', 'playing'], pause: ['state', 'paused'], on: ['state', 'on'], off: ['state', 'off'] }[what] ?? null)
 const FIELDS = ['target', 'mode', 'volume', 'state']
 /** Levels by the name of the lamp. A wish for a group is one for each of its lamps too, and the newest wins. */
 const lampWishes = (things, wishes) => {
@@ -252,14 +248,14 @@ const airOf = (things) => {
   const [name, thing] = found
   return { name, isOn: thing.isOn, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [], isThere: thing.isThere, oldSince: thing.oldSince }
 }
-/** "Living room TV" of a source, or else the room. */
-const speakerName = (name, label) => (!name.endsWith('.tv') ? roomOfThing(name) : `${(label && label !== name && label.replace(/\s*tv$/i, '')) || roomOfThing(name)} TV`)
+const speakerName = (name, label) => (label && label !== name ? label : `${roomOfThing(name)}${name.endsWith('.tv') ? ' TV' : ''}`)
 /** Everything that plays, the televisions last. */
 const speakersOf = (things) => Object.entries(things).filter(([, { kind }]) => kind === 'media').map(([name, thing]) => {
   const isOn = thing.isThere && ON_SCREEN.includes(thing.state)
+  const isPlaying = isOn && !['paused', 'on'].includes(thing.state)
   return {
-    name, label: speakerName(name, thing.label), isTv: name.endsWith('.tv'), isOn, isPlaying: isOn && thing.state !== 'paused', title: thing.title, volume: thing.volume ?? null, isThere: thing.isThere, oldSince: thing.oldSince,
-    can: Object.fromEntries(['play', 'pause', 'next', 'volume'].map((what) => [what, canNow(thing, what)])),
+    name, label: speakerName(name, thing.label), isTv: name.endsWith('.tv'), isOn, isPlaying, text: !isOn ? 'Off' : isPlaying ? 'Playing' : capital(thing.state), title: thing.title, volume: thing.volume ?? null, isThere: thing.isThere, oldSince: thing.oldSince,
+    can: Object.fromEntries(['on', 'off', 'play', 'pause', 'next', 'volume', 'volume_up', 'volume_down'].map((what) => [what, canNow(thing, what)])),
   }
 }).toSorted((a, b) => a.isTv - b.isTv)
 
@@ -310,20 +306,14 @@ const partOf = (now, eatAt, isCooking) => {
 }
 /** What still starts today, or did just now. */
 const comingOf = (events, now) => eventsOn(events, midnight(now)).filter(({ isWhole, start }) => !isWhole && start.getTime() + 10 * MINUTE > now)
-/** The one thing that gets the large place. */
-const focusOf = ({ part, coming: [next, after], events, calendar, meals }, now) => {
-  const isAfterMidnight = now.getHours() < 5
-  const nextDay = midnight(now, isAfterMidnight ? 0 : 1)
-  const [first] = eventsOn(events, nextDay).filter(({ isWhole, start }) => !isWhole && start >= nextDay)
-  const tomorrow = !first ? '' : isAfterMidnight ? `${first.title} at ${clockOf(first.start)}` : `Tomorrow at ${clockOf(first.start)}, ${first.title}`
-  const say = (when, what, then, more) => ({ when, what, then, oldSince: oldest(calendar?.oldSince, more) })
+/** The one thing that gets the large place, or a greeting. `when` is empty for a greeting. */
+const focusOf = ({ part, coming: [next], calendar, meals }, now) => {
+  const say = (when, what, more) => ({ when, what, oldSince: oldest(calendar?.oldSince, more) })
   const dinner = part !== 'Evening' && meals?.tonight
-
-  if (part === 'Night' && !(next && next.start - now < 2 * HOUR)) return say('', 'Good night', !calendar ? '' : first && first.start.getHours() < 12 ? tomorrow : `Nothing ${first ? 'before noon' : 'planned'}${isAfterMidnight ? '' : ' tomorrow'}`)
-  if (dinner && (part === 'Cooking' || !next)) return { ...say('Tonight', dinner.title, next ? `${next.title} at ${clockOf(next.start)}` : tomorrow, meals.oldSince), isDinner: true }
-  if (next) return say(next.start <= now ? 'Now' : clockOf(next.start), next.title, after ? `${after.title} at ${clockOf(after.start)}` : tomorrow)
-  if (calendar) return say('', 'Nothing more today', tomorrow)
-  return say('', `Good ${part === 'Cooking' ? (now.getHours() < 18 ? 'afternoon' : 'evening') : part.toLowerCase()}`, '')
+  if (part === 'Night' && !(next && next.start - now < 2 * HOUR)) return say('', 'Good night')
+  if (dinner && (part === 'Cooking' || !next)) return { ...say('Tonight', dinner.title, meals.oldSince), isDinner: true }
+  if (next) return say(next.start <= now ? 'Now' : clockOf(next.start), next.title)
+  return say('', `Good ${part === 'Cooking' ? (now.getHours() < 18 ? 'afternoon' : 'evening') : part.toLowerCase()}`)
 }
 
 /** These have one place on the page, so something else under their name is left out. */
@@ -350,7 +340,7 @@ export const homeOf = (given, now, { eatAt = DINNER, isCooking = false } = {}) =
     calendar, days: calendar ? daysOf(events, now) : null,
     meals, groceries: groceriesOf(things.groceries),
     zones: zonesOf(things), air: airOf(things), speakers: speakersOf(things), events, sunTimes: { rise, set }, weather: things.weather ?? null,
-    energy: energyOf(things), focus: focusOf({ part, coming, events, calendar, meals }, now),
+    energy: energyOf(things), focus: focusOf({ part, coming, calendar, meals }, now),
   }
 }
 

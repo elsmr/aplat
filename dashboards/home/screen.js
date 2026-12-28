@@ -31,17 +31,17 @@ export const screen = (app) => ({
       title: () => 'Messages',
       draw: () => {
         const { isQuiet } = app.says('screen')
-        return html`<div class="rows alone"><h1>${isQuiet ? QUIET : 'Shown'}</h1>${option('Show messages', 'On every page', !isQuiet, on('quiet', 'off'))}${option(QUIET, 'Only what is urgent still covers the screen', isQuiet, on('quiet', 'on'))}
+        return html`<div class="rows alone">${option('Shown', '', !isQuiet, on('quiet', 'off'))}${option(QUIET, '', isQuiet, on('quiet', 'on'))}
           ${app.mail.length > 0 && html`<button class="name" ${opens('Messages')}><span><b>${plural(app.mail.length, 'message')}</b></span>${icon('chevron-right')}</button>`}</div>`
       },
     },
     Messages: {
       isThere: () => app.mail.length > 0,
-      draw: () => html`<div class="rows" data-turns="Messages">${app.listed('Messages', app.mail, 7, (shown) => html`<ul class="letters">${shown.map((one) => html`<li>${letter(messageOf([one], new Date()))}</li>`)}</ul>`)}</div>`,
+      draw: () => html`<ul class="rows letters" data-scroll="messages">${app.mail.map((one) => html`<li>${letter(messageOf([one], new Date()))}</li>`)}</ul>`,
     },
     Status: {
       title: () => 'Screen and apps', isThere: () => app.condition.rows.length > 0,
-      draw: () => html`<div class="rows" data-turns="Status">${app.listed('Status', app.condition.rows, 8, (shown) => html`<ul>${shown.map(([sign, label, text]) => html`<li><p class="name">${icon(sign)}<b>${label}</b></p><p>${text}</p></li>`)}</ul>`)}</div>`,
+      draw: () => html`<ul class="rows" data-scroll="status">${app.condition.rows.map(([sign, label, text]) => html`<li><p class="name">${icon(sign)}<b>${label}</b></p><p>${text}</p></li>`)}</ul>`,
     },
   },
 })

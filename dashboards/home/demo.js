@@ -34,12 +34,12 @@ const isDayTime = () => Date.now() > new Date(at(0, '08:45')) && Date.now() < ne
 const next = (clock) => (Date.now() < new Date(at(0, clock)) ? at(0, clock) : at(1, clock))
 const hourNow = () => (Date.now() - midnight()) / HOUR
 
-/** What the scenes do with the lamps. */
+/** What the scenes do with the lamps: only with those of their own place, except for the morning and for bed. */
 const SCENES = {
   'mood.morning': { 'kitchen.ceiling': 60, 'kitchen.counter': 60, 'hallway.ceiling': 30 },
-  'mood.cooking': { 'kitchen.ceiling': 100, 'kitchen.counter': 100, 'dining.table': 40, 'dining.wall': 0, 'living.ceiling': 0, 'living.all': 0, 'hallway.ceiling': 30 },
-  'mood.dining': { 'kitchen.ceiling': 0, 'kitchen.counter': 30, 'dining.table': 60, 'dining.wall': 30, 'living.ceiling': 0, 'living.all': 0, 'living.shelf': 20, 'hallway.ceiling': 20 },
-  'mood.tv': { 'kitchen.ceiling': 0, 'kitchen.counter': 0, 'dining.table': 0, 'dining.wall': 0, 'living.ceiling': 0, 'living.all': 0, 'living.sofa': 15, 'living.shelf': 10, 'hallway.ceiling': 0 },
+  'mood.cooking': { 'kitchen.ceiling': 100, 'kitchen.counter': 100 },
+  'mood.dining': { 'kitchen.ceiling': 0, 'kitchen.counter': 30, 'dining.table': 60, 'dining.wall': 30 },
+  'mood.tv': { 'living.ceiling': 0, 'living.all': 40 },
   'mood.bed': { 'stairs.ceiling': 30, 'bedroom.bedside': 40, 'kitchen.ceiling': 0, 'kitchen.counter': 0, 'dining.table': 0, 'dining.wall': 0, 'living.ceiling': 0, 'living.all': 0, 'hallway.ceiling': 0 },
 }
 
@@ -47,12 +47,11 @@ let things = {
   'kitchen.ceiling': light('Kitchen ceiling'), 'kitchen.counter': light('Kitchen counter'), 'kitchen.heating': heating(20),
   'dining.table': light('Table'), 'dining.wall': light('Wall'), 'dining.blinds': blinds(), 'dining.heating': heating(20.5),
   'living.all': light('Around the sofa', 40, { members: ['living.sofa', 'living.shelf', 'living.tree'] }), 'living.ceiling': light('Living room ceiling'), 'living.sofa': light('Living room sofa', 40), 'living.shelf': light('Shelf'), 'living.tree': light('Christmas tree', 100, { isDimmable: false }), ...extra, 'living.blinds': blinds(), 'living.heating': heating(20.5, 20.9), 'air': thing('fan', { isOn: true, mode: 'auto', modes: ['auto', 'low', 'medium', 'high', 'away'] }, 'Ventilation'),
-  'living.music': thing('media', { state: 'paused', title: 'Clair de lune', volume: 30, can: ['play', 'pause', 'next', 'volume'] }, 'Music'),
+  'dining.music': thing('media', { state: 'paused', title: 'Clair de lune', volume: 30, can: ['play', 'pause', 'next', 'volume'] }, 'Dining room speaker'),
   'hallway.ceiling': light('Hallway ceiling'), 'stairs.ceiling': light('Stairs', 0, upstairs), 'bedroom.bedside': light('Bedside', 0, upstairs), 'bedroom.heating': heating(15, 18.9, 'eco'), 'office.desk': light('Desk', 0, upstairs), 'office.heating': heating(16, 19, 'eco'),
-  'kitchen.music': thing('media', { state: 'off', title: null, volume: 20, can: ['play', 'pause', 'volume'] }, 'Music'),
+  'bathroom.music': thing('media', { state: 'off', title: null, volume: 20, can: ['play', 'pause', 'next', 'volume'] }, 'Bathroom speaker'),
   ...Object.fromEntries(Object.keys(SCENES).map((name) => [name, thing('scene', { startedAt: null })])),
-  'living.tv': thing('media', { state: 'playing', title: 'Sintel', volume: 20, can: ['play', 'pause', 'volume'] }, 'Living room TV'),
-  'bedroom.tv': thing('media', { state: 'off', title: null, volume: null, can: ['play', 'pause', 'volume'] }, 'Bedroom TV'),
+  'living.tv': thing('media', { state: 'on', title: null, volume: null, can: ['on', 'off', 'play', 'pause', 'volume_up', 'volume_down'] }, 'TV'),
   weather: thing('weather', {
     state: RAIN[new Date().getHours()] ? 'rainy' : isDayTime() ? 'partlycloudy' : 'clear-night', temperature: 4, unit: '°C', ...forecast(RAIN),
   }),
@@ -90,8 +89,12 @@ const actions = {
   dim: (name, level) => [name, ...things[name].members ?? []].forEach((one) => change(one, { level: level && !things[one].isDimmable ? 100 : level, isOn: level > 0 })),
   set: (name, target) => change(name, { target }),
   mode: (name, mode) => change(name, things[name].kind === 'climate' ? { mode, target: { auto: 20.5, comfort: 21, eco: 16 }[mode] } : { mode }),
-  play: (name) => change(name, { state: 'playing', title: things[name].title ?? 'Clair de lune' }),
-  pause: (name) => change(name, { state: 'paused' }),
+  on: (name) => change(name, { state: 'on' }),
+  off: (name) => change(name, { state: 'off' }),
+  volume_up: () => {},
+  volume_down: () => {},
+  play: (name) => name.endsWith('.tv') || change(name, { state: 'playing', title: things[name].title ?? 'Clair de lune' }),
+  pause: (name) => name.endsWith('.tv') || change(name, { state: 'paused' }),
   next: (name) => change(name, { title: things[name].title === 'Clair de lune' ? 'Gymnopédie No. 1' : 'Clair de lune' }),
   volume: (name, volume) => change(name, { volume }),
   tick: (name, { item, done }) => change(name, { items: things[name].items.map((one) => (one.id === item ? { ...one, done } : one)) }),
