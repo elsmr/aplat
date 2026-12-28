@@ -19,6 +19,11 @@ pub enum FromServer<'a> {
         proof: Proof,
     },
     Area(Picture<'a>),
+    /// What makes a photo gray, which waits in the memory next to its dots until a `Show`.
+    ///
+    /// Two pictures, one after the other. In the first a pixel that stays black or white is 1, in the
+    /// second one of the others is 1 if it becomes light.
+    Grays(Picture<'a>),
     /// Brings what waits in an area to the panel.
     Show {
         number: u32,
@@ -66,9 +71,11 @@ pub enum Look {
     Plain,
     /// Goes to black and to white first.
     Flash,
+    /// Makes the dots gray with what came in `FromServer::Grays`.
+    Gray,
 }
 
-/// Black and white pixels for a part of the page.
+/// Pixels for a part of the page, one bit for each and picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Picture<'a> {
     pub number: u32,
@@ -76,6 +83,7 @@ pub struct Picture<'a> {
     pub area: Area,
     /// Whether the area only goes to the memory of the display chip.
     pub waits: bool,
+    pictures: usize,
     is_packed: bool,
     data: &'a [u8],
 }
@@ -105,7 +113,8 @@ impl<'a> FromServer<'a> {
                 session: u32::from_le_bytes([*s0, *s1, *s2, *s3]),
                 proof: proof.try_into().map_err(|_| Invalid::Message)?,
             }),
-            [4, picture @ ..] => Picture::parse(picture).map(Self::Area),
+            [4, picture @ ..] => Picture::parse(picture, 1).map(Self::Area),
+            [25, picture @ ..] => Picture::parse(picture, 2).map(Self::Grays),
             [9, area @ ..] => {
                 let area = parse_area(area.try_into().map_err(|_| Invalid::Message)?)?;
                 match bits_size(area) {
@@ -118,6 +127,7 @@ impl<'a> FromServer<'a> {
                 area: parse_area(area.try_into().map_err(|_| Invalid::Message)?)?,
                 look: match look {
                     2 => Look::Flash,
+                    3 => Look::Gray,
                     // 1 once moved the pixels that stay too, which made white grey.
                     _ => Look::Plain,
                 },
@@ -167,19 +177,20 @@ impl<'a> FromServer<'a> {
 }
 
 impl<'a> Picture<'a> {
-    fn parse(fields: &'a [u8]) -> Result<Self, Invalid> {
+    fn parse(fields: &'a [u8], pictures: usize) -> Result<Self, Invalid> {
         let (fields, data) = fields
             .split_first_chunk::<PICTURE_FIELDS>()
             .ok_or(Invalid::Message)?;
         let &[n0, n1, n2, n3, ref area @ .., look, packing] = fields;
         let area = parse_area(area)?;
-        if bits_size(area) > MAX_BITS {
+        if pictures * bits_size(area) > MAX_BITS {
             return Err(Invalid::Area(area));
         }
         Ok(Self {
             number: u32::from_le_bytes([n0, n1, n2, n3]),
             area,
             waits: look == 1,
+            pictures,
             is_packed: match packing {
                 0 => false,
                 1 => true,
@@ -194,7 +205,7 @@ impl<'a> Picture<'a> {
     /// Returns rows of eight pixels per byte, the left one in the high bit, 1 for white.
     pub fn unpack<'r>(&self, room: &'r mut [u8]) -> Result<&'r [u8], Invalid> {
         let bits = room
-            .get_mut(..bits_size(self.area))
+            .get_mut(..self.pictures * bits_size(self.area))
             .ok_or(Invalid::Pixels)?;
         unpack(self.data, self.is_packed, bits)
     }
@@ -255,6 +266,30 @@ mod tests {
     };
 
     const AREA_BYTES: [u8; 8] = [16, 0, 3, 0, 32, 0, 5, 0];
+
+    #[test]
+    fn grays_are_two_pictures_of_the_same_area() {
+        let of_kind = |data: &[u8]| [&[25], &message(AREA, 0, 0, data)[1..]].concat();
+        let pixels: Vec<u8> = (0..40).collect();
+        let whole = of_kind(&pixels);
+        let Ok(FromServer::Grays(picture)) = FromServer::parse(&whole) else {
+            panic!("no grays");
+        };
+        assert_eq!(picture.unpack(&mut [0; MAX_BITS]), Ok(&pixels[..]));
+        let half = of_kind(&pixels[..20]);
+        let Ok(FromServer::Grays(picture)) = FromServer::parse(&half) else {
+            panic!("no grays");
+        };
+        assert_eq!(picture.unpack(&mut [0; MAX_BITS]), Err(Invalid::Pixels));
+        let too_large = Area {
+            width: 1024,
+            height: 129,
+            x: 0,
+            y: 0,
+        };
+        let message = [&[25], &message(too_large, 0, 0, &[])[1..]].concat();
+        assert_eq!(FromServer::parse(&message), Err(Invalid::Area(too_large)));
+    }
 
     fn message(area: Area, look: u8, packing: u8, data: &[u8]) -> Vec<u8> {
         let numbers = [area.x, area.y, area.width, area.height].map(u16::to_le_bytes);
@@ -377,7 +412,7 @@ mod tests {
     #[test]
     fn shows_and_reads_an_area() {
         let show = |look| [&[11, 9, 0, 0, 0][..], &AREA_BYTES, &[look]].concat();
-        let looks = [0, 1, 2, 9].map(|look| match FromServer::parse(&show(look)) {
+        let looks = [0, 1, 2, 3, 9].map(|look| match FromServer::parse(&show(look)) {
             Ok(FromServer::Show {
                 number: 9,
                 area: AREA,
@@ -385,7 +420,8 @@ mod tests {
             }) => look,
             other => panic!("{other:?}"),
         });
-        assert_eq!(looks, [Look::Plain, Look::Plain, Look::Flash, Look::Plain]);
+        let plain = Look::Plain;
+        assert_eq!(looks, [plain, plain, Look::Flash, Look::Gray, plain]);
         assert_eq!(
             FromServer::parse(&[&[9][..], &AREA_BYTES].concat()),
             Ok(FromServer::ReadBack(AREA))

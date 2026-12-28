@@ -299,17 +299,15 @@ async fn try_to_show(
         IS_CHANGING.store(page.is_changing(), Ordering::Relaxed);
         let seconds = since.elapsed().as_secs();
         page.tell(notice(trouble, seconds, page.has_picture(), page.notice()))?;
-        let alive = Instant::now() + SIGN_OF_LIFE;
-        let look = page.next_look().map_or(alive, |look| look.min(alive));
-        match select3(frames.receive(), NEWS.receive(), Timer::at(look)).await {
-            Either3::First(frame) if page.has_room(frame.area) => {
+        match select3(frames.receive(), NEWS.receive(), next_look(&page)).await {
+            Either3::First(frame) if page.has_room(frame.order, frame.area)? => {
                 match frame.order {
                     Order::ReadBack => copy(&mut page, &frame).await?,
                     _ => page.take(&frame)?,
                 }
                 frame.receive_done();
             }
-            Either3::First(_) => Timer::at(look).await,
+            Either3::First(_) => next_look(&page).await,
             Either3::Second(News::Touched) => page.wake()?,
             Either3::Second(News::Temperature(celsius)) => page.set_temperature(celsius),
             Either3::Second(News::Sleep) => must_sleep = true,
@@ -323,6 +321,11 @@ async fn try_to_show(
             Either3::Third(()) => {}
         }
     }
+}
+
+fn next_look(page: &Page) -> Timer {
+    let alive = Instant::now() + SIGN_OF_LIFE;
+    Timer::at(page.next_look().map_or(alive, |look| look.min(alive)))
 }
 
 /// Reads an area from the display chip and passes it on row by row, to need no memory for it.

@@ -64,7 +64,7 @@ fn compare(mut display: Display, usual: Pushes, now: Pushes) -> Result<()> {
                 if !display.use_table(plain(pushes))? {
                     info!("RESULT the chip did not store the table");
                 }
-                display.show(half, PANEL.scans(pushes))?;
+                display.show(half, PANEL.scans(pushes.full))?;
                 display.settle()
             })
     })?;

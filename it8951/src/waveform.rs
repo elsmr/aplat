@@ -42,6 +42,8 @@ pub struct Pushes {
     pub full: u8,
     /// Away from a color that stays, and as many back; at most half of `full`.
     pub away: u8,
+    /// Between two grays of a photo, half of those between a gray and black or white.
+    pub gray: u8,
 }
 
 /// Waveform rule for black and white that moves only pixels that change.
@@ -76,7 +78,12 @@ mod tests {
 
     #[test]
     fn places_transitions_like_the_table_in_the_chip() {
-        let words: Vec<u16> = table(26, plain(Pushes { full: 24, away: 8 })).collect();
+        let pushes = Pushes {
+            full: 24,
+            away: 8,
+            gray: 2,
+        };
+        let words: Vec<u16> = table(26, plain(pushes)).collect();
         let first_scan: Vec<u8> = words[..32].iter().flat_map(|w| w.to_le_bytes()).collect();
         assert_eq!(words.len(), 26 * 32);
         assert_eq!((first_scan[0], first_scan[63]), (0x02, 0x40));

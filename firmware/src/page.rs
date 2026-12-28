@@ -1,6 +1,6 @@
 use embassy_time::{Duration, Instant};
 use esp_hal::time::Rate;
-use it8951::{Area, Engine, Pushes, plain};
+use it8951::{Area, Changes, Engine, Layer, Next, Pushes, Step, Way, plain_and_photo};
 use log::{error, info};
 use protocol::{Look, MAX_BITS, Notice};
 
@@ -14,11 +14,16 @@ use crate::{
 const ENGINES: usize = Engine::COUNT as usize;
 /// Our own, for the temperature of the room.
 const PLAIN: Table = Table::Own(0);
-const LOOK_AGAIN: Duration = Duration::from_millis(2);
-/// Much longer than an engine needs; then the device restarts, to take the voltage off the panel.
-const PATIENCE: Duration = Duration::from_secs(2);
 /// Then the voltage comes off the panel. It takes 0.15 seconds to come back.
 const REST_AFTER: Duration = Duration::from_secs(20);
+
+const PICTURE: &[Step] = &[Step(Layer::Picture, Way::Across)];
+const NOTICE: &[Step] = &[Step(Layer::Notice, Way::Across)];
+const FLASH: &[Step] = &[
+    Step(Layer::Black, Way::Across),
+    Step(Layer::White, Way::Across),
+    Step(Layer::Picture, Way::Across),
+];
 
 /// What to do with a part of the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +34,8 @@ pub enum Order {
     Wait,
     /// Load the pixels and show them, but keep the page below. `Show` brings it back.
     Over,
+    /// Load what makes a photo gray: two pictures, one after the other in `bits`.
+    Grays,
     /// Show the pixels that were loaded before.
     Show(Look),
     /// Tell what the display chip has in its memory.
@@ -67,29 +74,11 @@ pub struct Ticket {
     pub number: u32,
 }
 
-/// Pictures of the whole page, side by side in the chip's memory.
-#[derive(Clone, Copy, Debug)]
-enum Layer {
-    Picture,
-    Black,
-    White,
-    /// Pictures of the screen itself, so that the page below stays whole.
-    Notice,
-}
-
-/// Area that one engine takes through its layers.
-#[derive(Clone, Copy)]
-struct Change {
-    area: Area,
-    ticket: Option<Ticket>,
-    next: &'static [Layer],
-    since: Instant,
-}
-
-/// Page whose areas change independently, each on an engine of its own.
+/// Page whose areas change independently, each on an engine of its own. Its photos can be gray, and
+/// go back to dots by themselves before anything else is loaded or shown there.
 pub struct Page {
     display: Display,
-    changes: [Option<Change>; ENGINES],
+    changes: Changes<Ticket>,
     pushes: Pushes,
     /// Those for the temperature now, which take over when nothing changes.
     wanted: Pushes,
@@ -110,7 +99,7 @@ impl Page {
         display.screen.use_one_bit_images(true)?;
         let mut page = Self {
             display,
-            changes: [None; ENGINES],
+            changes: Changes::NONE,
             pushes,
             wanted: pushes,
             has_voltage: true,
@@ -142,30 +131,26 @@ impl Page {
 
     /// Returns when `advance` has something to do, if nothing new comes in.
     pub fn next_look(&self) -> Option<Instant> {
-        let time = Duration::from_micros(PANEL.time_us(self.pushes).into());
-        let next_free = self
-            .changes
-            .iter()
-            .flatten()
-            .map(|change| change.since + time)
-            .min();
-        next_free
-            .map(|free| free.max(Instant::now() + LOOK_AGAIN))
+        self.changes
+            .next_look_us(Instant::now().as_micros())
+            .map(Instant::from_micros)
             .or(self.has_voltage.then(|| self.last_change + REST_AFTER))
     }
 
     pub fn is_changing(&self) -> bool {
-        self.changes.iter().any(Option::is_some)
+        self.changes.is_running()
     }
 
-    /// Returns whether an engine is free and nothing in the area is still changing.
-    pub fn has_room(&self, area: Area) -> bool {
-        self.changes.iter().any(Option::is_none)
-            && !self
-                .changes
-                .iter()
-                .flatten()
-                .any(|change| change.area.overlaps(area))
+    /// Returns whether an order can be taken now. If not, `advance` works on it.
+    pub fn has_room(&mut self, order: Order, area: Area) -> Result<bool> {
+        if order == Order::ReadBack {
+            return Ok(self.changes.is_free(area));
+        }
+        let has_room = self.changes.make_room(area);
+        if self.is_changing() {
+            self.wake()?;
+        }
+        Ok(has_room)
     }
 
     /// Puts the voltage on the panel, if it is off.
@@ -175,6 +160,7 @@ impl Page {
             return Ok(());
         }
         self.has_voltage = true;
+        self.changes.forget_levels();
         self.display.screen.hold_panel_power(true)?;
         store_table(&mut self.display, self.pushes)
     }
@@ -203,21 +189,32 @@ impl Page {
             error!("refused, because it starts between two multiples of 32: {area:?}");
             return Ok(());
         }
-        let loads = match frame.order {
-            Order::Change | Order::Wait => Some(Layer::Picture),
-            Order::Over => Some(Layer::Notice),
-            Order::Show(_) | Order::ReadBack => None,
-        };
-        if let Some(layer) = loads {
-            let bytes = usize::from(area.width / 8) * usize::from(area.height);
-            let words = mirrored_bits(&frame.bits[..bytes], area.width);
-            self.load(layer, area, words)?;
-        }
-        let next: &[Layer] = match frame.order {
-            Order::Change | Order::Show(Look::Plain) => &[Layer::Picture],
+        let loads: &[Layer] = match frame.order {
+            Order::Change | Order::Wait => &[Layer::Picture],
             Order::Over => &[Layer::Notice],
-            Order::Show(Look::Flash) => &[Layer::Black, Layer::White, Layer::Picture],
-            Order::Wait | Order::ReadBack => &[],
+            Order::Grays => &[Layer::Middle, Layer::Grays],
+            Order::Show(_) | Order::ReadBack => &[],
+        };
+        let bytes = usize::from(area.width / 8) * usize::from(area.height);
+        loads
+            .iter()
+            .zip(frame.bits.chunks_exact(bytes))
+            .try_for_each(|(&layer, bits)| {
+                self.load(layer, area, mirrored_bits(bits, area.width))
+            })?;
+        if let Order::Wait | Order::Over = frame.order {
+            self.changes.leave_unshown(area);
+        }
+        let next = match frame.order {
+            Order::Show(Look::Gray) => {
+                self.wake()?;
+                self.changes.turn_gray(area, frame.ticket);
+                return Ok(());
+            }
+            Order::Change | Order::Show(Look::Plain) => PICTURE,
+            Order::Over => NOTICE,
+            Order::Show(Look::Flash) => FLASH,
+            Order::Wait | Order::Grays | Order::ReadBack => &[],
         };
         self.has_picture |= !next.is_empty();
         self.add(area, frame.ticket, next)
@@ -228,12 +225,12 @@ impl Page {
     /// Does nothing for now if its area is still changing.
     pub fn tell(&mut self, notice: Option<Notice>) -> Result<()> {
         let area = notice::TEXT;
-        if notice == self.notice || !self.has_room(area) {
+        if notice == self.notice || !self.has_room(Order::Over, area)? {
             return Ok(());
         }
         self.notice = notice;
         let Some(notice) = notice else {
-            return self.add(area, None, &[Layer::Picture]);
+            return self.add(area, None, PICTURE);
         };
         let mut room = [0; notice::MAX_PART];
         notice::parts(notice).try_for_each(|picture| {
@@ -241,7 +238,8 @@ impl Page {
             let words = mirrored_bits(bits, picture.area.width);
             self.load(Layer::Notice, picture.area, words)
         })?;
-        self.add(area, None, &[Layer::Notice])
+        self.changes.leave_unshown(area);
+        self.add(area, None, NOTICE)
     }
 
     /// Lets every engine that is ready go on.
@@ -253,40 +251,44 @@ impl Page {
             false => 0,
         };
         let mut finished = [None; ENGINES];
-        for ((slot, engine), finished) in self
-            .changes
-            .iter_mut()
-            .zip(Engine::all())
-            .zip(&mut finished)
-        {
-            let Some(change) = *slot else { continue };
-            if !engine.is_free(busy) {
-                assert!(change.since.elapsed() < PATIENCE, "{engine:?} hangs");
-                continue;
-            }
-            let Some((&layer, next)) = change.next.split_first() else {
-                *finished = change.ticket;
-                *slot = None;
-                continue;
+        let pushes = self.pushes;
+        let time_us = |way: Way| PANEL.time_us(way.count(pushes)).into();
+        for (engine, finished) in Engine::all().zip(&mut finished) {
+            let now = Instant::now();
+            let is_ready = engine.is_free(busy);
+            let next = self
+                .changes
+                .look(engine, is_ready, now.as_micros(), time_us);
+            let (area, Step(layer, way), levels) = match next {
+                None => continue,
+                Some(Next::Hangs) => panic!("{engine:?} hangs"),
+                Some(Next::Done(ticket)) => {
+                    *finished = ticket;
+                    continue;
+                }
+                Some(Next::Start { area, step, levels }) => (area, step, levels),
             };
+            if let Some(pass) = levels {
+                self.display.screen.set_bit_levels(pass.levels())?;
+            }
             self.display.screen.start_engine(
                 engine,
                 address(&self.display, layer),
-                mirrored(change.area),
-                PANEL.scans(self.pushes),
+                mirrored(area),
+                PANEL.scans(way.count(pushes)),
             )?;
-            self.last_change = Instant::now();
-            *slot = Some(Change {
-                next,
-                since: self.last_change,
-                ..change
-            });
+            self.last_change = now;
         }
         if self.pushes != self.wanted && !self.is_changing() {
+            if self.changes.pause_photos() {
+                self.wake()?;
+                return Ok(finished);
+            }
             self.pushes = self.wanted;
             if self.has_voltage {
                 store_table(&mut self.display, self.pushes)?;
             }
+            self.changes.resume_photos();
         }
         if self.has_voltage && !self.is_changing() && self.last_change.elapsed() >= REST_AFTER {
             self.display.screen.hold_panel_power(false)?;
@@ -319,18 +321,11 @@ impl Page {
         Ok((bytes, usize::from(row.width / 8)))
     }
 
-    fn add(&mut self, area: Area, ticket: Option<Ticket>, next: &'static [Layer]) -> Result<()> {
+    fn add(&mut self, area: Area, ticket: Option<Ticket>, next: &'static [Step]) -> Result<()> {
         if !next.is_empty() {
             self.wake()?;
         }
-        if let Some(free) = self.changes.iter_mut().find(|change| change.is_none()) {
-            *free = Some(Change {
-                area,
-                ticket,
-                next,
-                since: Instant::now(),
-            });
-        }
+        self.changes.add(area, ticket, next);
         Ok(())
     }
 
@@ -360,8 +355,8 @@ fn load_clock(width: u16, is_changing: bool) -> Rate {
 
 /// Stores our waveform, also after a rest, because the chip may drop it with the voltage.
 fn store_table(display: &mut Display, pushes: Pushes) -> Result<()> {
-    let scans = PANEL.length(pushes).into();
-    let is_stored = display.store(PLAIN, scans, plain(pushes))?;
+    let scans = PANEL.length(pushes.full).into();
+    let is_stored = display.store(PLAIN, scans, plain_and_photo(pushes))?;
     assert!(is_stored, "the chip lost the waveform");
     display.follow(PLAIN)
 }

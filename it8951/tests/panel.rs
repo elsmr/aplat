@@ -8,7 +8,7 @@ mod panel;
 mod care;
 
 use care::{Care, refresh, rule};
-use it8951::{Gray, Push, Pushes, plain, quick_step, step, still};
+use it8951::{Gray, Pass, Push, Pushes, plain, plain_and_photo, quick_step, step, still};
 use panel::PANEL;
 
 const LONGEST: usize = 256;
@@ -42,6 +42,7 @@ fn every_way_there_and_back_is_balanced_in_every_band() {
     for pushes in all_pushes() {
         assert!(is_balanced(plain(pushes)), "{pushes:?}");
         assert!(is_balanced(refresh(pushes)), "{pushes:?}");
+        assert!(is_balanced(plain_and_photo(pushes)), "{pushes:?}");
         assert!(
             pairs().all(|pair| net(plain(pushes), pair) == net(refresh(pushes), pair)),
             "one after the other: {pushes:?}"
@@ -110,6 +111,66 @@ fn no_care_pushes_more_often_than_the_clearing_mode_of_the_chip() {
         let is_push = |&scan: &usize| rule(pushes)(old, new, scan) != Push::Nothing;
         (0..LONGEST).filter(is_push).count() <= 96
     }));
+}
+
+/// One pixel: what the display chip knows of it, and how many pushes it is from black.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Pixel {
+    level: Gray,
+    place: i32,
+}
+
+/// Lets an engine run for `count` pushes and the rest, like the page does.
+fn drive(pushes: Pushes, pixel: Pixel, pass: Pass, bit: usize, count: u8) -> Pixel {
+    let (rule, pair) = (plain_and_photo(pushes), (pixel.level, pass.levels()[bit]));
+    let net = net(rule, pair);
+    assert!((count.into()..LONGEST).all(|scan| rule(pair.0, pair.1, scan) == Push::Nothing));
+    Pixel {
+        level: pair.1,
+        place: pixel.place + net,
+    }
+}
+
+#[test]
+fn a_photo_turns_gray_and_leaves_the_same_dots_behind_in_every_band() {
+    for pushes in all_pushes() {
+        let (few, full) = (pushes.gray, i32::from(pushes.full));
+        let n = i32::from(few);
+        for (dot, middle, gray) in (0..8).map(|bits| (bits & 1, bits >> 1 & 1, bits >> 2)) {
+            let dots = Pixel {
+                level: Pass::Dots.levels()[dot],
+                place: dot as i32 * full,
+            };
+            let half = drive(pushes, dots, Pass::Middle, middle, 2 * few);
+            let photo = drive(pushes, half, Pass::Grays, gray, few);
+            let expected = match (dot, middle, gray) {
+                (_, 1, _) => dots.place,
+                (0, _, 0) => n,
+                (0, ..) => 3 * n,
+                (_, _, 0) => full - 3 * n,
+                _ => full - n,
+            };
+            assert_eq!(photo.place, expected, "{pushes:?}");
+            let back = drive(pushes, photo, Pass::Middle, middle, few);
+            assert_eq!(back, half);
+            assert_eq!(drive(pushes, back, Pass::Dots, dot, 2 * few), dots);
+        }
+    }
+}
+
+#[test]
+fn photos_change_nothing_about_black_and_white() {
+    let ends = [Gray::BLACK, Gray::WHITE];
+    for pushes in all_pushes() {
+        assert!(pushes.gray > 0 && 3 * pushes.gray < pushes.full);
+        assert!(
+            pairs()
+                .filter(|(old, new)| ends.contains(old) && ends.contains(new))
+                .all(|(old, new)| (0..LONGEST).all(|scan| {
+                    plain_and_photo(pushes)(old, new, scan) == plain(pushes)(old, new, scan)
+                }))
+        );
+    }
 }
 
 fn full(celsius: Option<f32>, in_use: Option<Pushes>) -> u8 {

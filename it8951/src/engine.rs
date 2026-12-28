@@ -23,6 +23,10 @@ impl Engine {
         (0..Self::COUNT).map(Self)
     }
 
+    pub(crate) const fn number(self) -> usize {
+        self.0 as usize
+    }
+
     /// * `busy` - one bit per engine, set while it runs
     pub const fn is_free(self, busy: u16) -> bool {
         busy >> self.0 & 1 == 0

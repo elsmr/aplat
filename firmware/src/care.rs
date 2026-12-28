@@ -39,7 +39,7 @@ impl Care {
     }
 
     /// Returns after how many scans every pixel is done.
-    pub fn length(self, Pushes { full, away }: Pushes) -> u16 {
+    pub fn length(self, Pushes { full, away, .. }: Pushes) -> u16 {
         let (full, away) = (u16::from(full), u16::from(away));
         match self {
             Self::Change | Self::Refresh | Self::Gentle => full,
@@ -98,7 +98,7 @@ fn color(level: Gray) -> Gray {
 ///
 /// Those go a part of the way to the other color and back. Only for now and then: 50 times in a row
 /// cannot be seen, 200 times make white darker.
-pub fn refresh(Pushes { full, away }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
+pub fn refresh(Pushes { full, away, .. }: Pushes) -> impl Fn(Gray, Gray, usize) -> Push + Copy {
     let (full, away) = (usize::from(full), usize::from(away));
     move |old, new, scan| {
         let (there, back) = match new {

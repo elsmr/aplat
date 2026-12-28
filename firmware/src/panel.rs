@@ -29,7 +29,8 @@ pub struct Band {
 /// The ED103TC2 of the E1003.
 ///
 /// The bands and their full pushes are those of the fast black and white mode in the flash of the
-/// display chip, waveform `3M29T`. Going away for a third of that was judged by eye at 22 °C.
+/// display chip, waveform `3M29T`. Going away for a third of that was judged by eye at 22 °C, and so
+/// were 2 and 6 pushes for grays (docs/07). In other bands those are the same part of `full`.
 pub const PANEL: Panel = Panel {
     width: 1872,
     height: 1404,
@@ -67,7 +68,11 @@ pub const PANEL: Panel = Panel {
 const fn band(from: f32, full: u8, away: u8) -> Band {
     Band {
         from,
-        pushes: Pushes { full, away },
+        pushes: Pushes {
+            full,
+            away,
+            gray: (full + 6) / 12,
+        },
     }
 }
 
@@ -87,18 +92,20 @@ impl Panel {
     }
 
     /// Returns how long an engine has to run.
-    pub fn scans(&self, pushes: Pushes) -> Scans {
-        Scans::new(self.length(pushes)).expect("fewer than 256 pushes")
+    ///
+    /// * `count` - of the pushes
+    pub fn scans(&self, count: u8) -> Scans {
+        Scans::new(self.length(count)).expect("fewer than 256 pushes")
     }
 
     /// Returns nearly the time an engine needs.
-    pub fn time_us(&self, pushes: Pushes) -> u32 {
-        u32::from(self.length(pushes)) * self.scan_us
+    pub fn time_us(&self, count: u8) -> u32 {
+        u32::from(self.length(count)) * self.scan_us
     }
 
     /// Returns the number of scans with their rest.
-    pub fn length(&self, pushes: Pushes) -> u16 {
-        u16::from(pushes.full) + self.rest
+    pub fn length(&self, count: u8) -> u16 {
+        u16::from(count) + self.rest
     }
 
     fn pushes_at(&self, celsius: f32) -> Pushes {

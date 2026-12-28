@@ -189,7 +189,7 @@ mod tests {
             .to_bytes()
         };
         let bytes = hello("hall").unwrap();
-        assert_eq!(bytes[..15], *b"\x02\x06\x07\0\0\0\x04hall\x030.1");
+        assert_eq!(bytes[..15], *b"\x02\x07\x07\0\0\0\x04hall\x030.1");
         assert_eq!(bytes[15..], [[7; 32], [8; 32]].concat());
         assert!(hello(&"x".repeat(64)).is_some());
         assert_eq!(hello(&"x".repeat(300)), None);

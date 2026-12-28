@@ -467,7 +467,10 @@ async fn receive(
         let answer = match reader.next(buffer).await? {
             FromServer::Offer(sealed) => Some(updates.borrow_mut().offer(sealed)),
             FromServer::Part { at, data } => updates.borrow_mut().take(at, data),
-            message @ (FromServer::Area(_) | FromServer::Show { .. } | FromServer::ReadBack(_)) => {
+            message @ (FromServer::Area(_)
+            | FromServer::Grays(_)
+            | FromServer::Show { .. }
+            | FromServer::ReadBack(_)) => {
                 pass_on(message, *keeper.lock().await, connection).await?;
                 None
             }
@@ -526,6 +529,10 @@ async fn pass_on(
                 Order::Change
             };
             (order, picture.area, picture.number)
+        }
+        FromServer::Grays(picture) => {
+            picture.unpack(&mut frame.bits)?;
+            (Order::Grays, picture.area, picture.number)
         }
         FromServer::Show { number, area, look } => (Order::Show(look), area, number),
         FromServer::ReadBack(area) => (Order::ReadBack, area, 0),

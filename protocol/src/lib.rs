@@ -1,4 +1,4 @@
-//! What a screen and the server say to each other, version 6.
+//! What a screen and the server say to each other, version 7.
 //!
 //! So that old and new go together:
 //!
@@ -9,6 +9,8 @@
 //! - From version 5 on a screen says after the welcome what is on its glass, because it may have gone
 //!   on alone. The server draws nothing before that.
 //! - From version 6 on a screen can draw its digits while it is connected too.
+//! - From version 7 on it can show photos in grays, and brings them back to dots by itself before
+//!   anything else changes there.
 
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -38,7 +40,7 @@ pub use tap::Taps;
 pub use to_server::{Bytes, MAX_TO_SERVER, ToServer};
 pub use touch::{Contact, Hand, MOST_FINGERS, Touches};
 
-pub const VERSION: u8 = 6;
+pub const VERSION: u8 = 7;
 pub const WIDTH: u16 = 1872;
 pub const HEIGHT: u16 = 1404;
 

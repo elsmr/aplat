@@ -29,6 +29,22 @@ impl Area {
             && meet(self.y, self.height, other.y, other.height)
     }
 
+    /// Returns whether all of the other area is in this one.
+    pub(crate) fn covers(self, other: Self) -> bool {
+        self.around(other) == self
+    }
+
+    /// Returns the smallest area with both in it.
+    pub(crate) fn around(self, other: Self) -> Self {
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        Self {
+            x,
+            y,
+            width: (self.x + self.width).max(other.x + other.width) - x,
+            height: (self.y + self.height).max(other.y + other.height) - y,
+        }
+    }
+
     pub(crate) const fn words(self) -> [u16; 4] {
         [self.x, self.y, self.width, self.height]
     }
