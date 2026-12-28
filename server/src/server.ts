@@ -38,7 +38,9 @@ import { openPockets, openTrial } from './dashboards/pockets.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { openDoor } from './door.ts'
-import { devicesFileOf, folderOf, keptFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
+import { noHistory, openHistories } from './history.ts'
+import type { Diary } from './history.ts'
+import { devicesFileOf, folderOf, historyFileOf, keptFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -195,7 +197,7 @@ type Cover = { message: string, page: Page }
 type Status = Omit<Extract<Said, { kind: 'status' }>, 'kind'>
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[]) => {
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[]) => {
   let screen = first
   /** What the device has. Its page can be turned. */
   const glass: Panel = glassOf(first)
@@ -577,6 +579,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       const last = socket
       socket = null
       last?.close()
+      if (last) diary.gone()
     },
     /** Null while there is no page, or while it is still loading. What hangs for ever does not count for ever. */
     capture: async () => {
@@ -600,6 +603,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       ink = isKnown ? resume(ink) : newInk(glass)
       socket = newest
       lastSeen = new Date()
+      diary.here()
       if (!isKnown || !since) since = lastSeen
       say(`Screen ${isKnown ? 'is back' : 'connected'}, firmware ${JSON.stringify(hello.firmware)}`)
       updates.connect(hello)
@@ -611,6 +615,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     disconnect: (old: WebSocket) => {
       if (old !== socket) return
       socket = null
+      diary.gone()
       updates.disconnect()
       speaker.stop()
       keeper.stop()
@@ -622,6 +627,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     hear: (from: WebSocket, said: Said) => {
       if (from !== socket) return
       lastSeen = new Date()
+      diary.here()
       if (said.kind === 'touch' || said.kind === 'button') lastTouched = lastSeen
       if (said.kind === 'glass' && isUntold) {
         isUntold = false
@@ -670,6 +676,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (said.kind === 'status') {
         const { kind, ...status } = said
         lastStatus = status
+        diary.wifi(said.wifi)
         say(`Up ${said.uptime} s, free ${said.free}, lowest ${said.lowestFree}, Wi-Fi ${said.wifi} dBm`)
       }
       if (said.kind === 'air') air.hear(said)
@@ -725,7 +732,6 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   })
   /** All screens that are open now. The same list for everybody, because screens come and go. */
   const all: OpenScreen[] = []
-  const batteries = new Map(everyScreen.map(({ id }) => [id, openMeter()]))
   const airs = new Map(everyScreen.map(({ id, tooWarm }) => [id, openSniffer(tooWarm)]))
   const senders = messages.apps.map(({ name, key, answer }) => ({ key, sender: webSender(name, answer) }))
   for (const name of new Set([...messages.from, ...sensors])) if (!things.connections.has(name)) log('server', `There is no connection "${name}".`)
@@ -738,6 +744,14 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     }
   }
   const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
+  const histories = openHistories(keptIn(historyFileOf(file)), (all) => keep(historyFileOf(file), all))
+  setInterval(() => { histories.beat().catch(({ message }) => log('server', `What screens can look back at is not kept: ${message}`)) }, MINUTE).unref()
+  const meterFor = (id: string) => {
+    const meter = openMeter(histories.of(id).level())
+    meter.listen(histories.of(id).battery)
+    return meter
+  }
+  const batteries = new Map(everyScreen.map(({ id }) => [id, meterFor(id)]))
   /** Changes when a screen comes or goes while the server runs. */
   let atHome: readonly { id: string, name: string }[] = everyScreen.map(({ id, name }) => ({ id, name }))
   const signInFor = (name: string): SignIn => ({
@@ -834,7 +848,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard) } }
+      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -854,7 +868,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing } }
+    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
   }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
@@ -877,10 +891,10 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const put = (screen: Screen) => {
     const at = all.findIndex(({ id }) => id === screen.id)
     take(screen.id)
-    if (!batteries.has(screen.id)) batteries.set(screen.id, openMeter())
+    if (!batteries.has(screen.id)) batteries.set(screen.id, meterFor(screen.id))
     if (!airs.has(screen.id)) airs.set(screen.id, openSniffer(screen.tooWarm))
     desk.meet(waitsFor(screen))
-    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, openCover, drawer, aloneOf, endsOf)
+    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf)
     all.splice(at < 0 ? all.length : at, 0, { ...opened, state: () => stateOf(opened) })
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }
@@ -914,7 +928,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         const aplat = isExample ? { uses, actions: rehearsals.open(tried) } : await aplatFor(id, from, isStranger ? null : isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, tried, hear)
         trial = aplat.actions
         const seen = home.only(() => connected(id, needs).allowed)
-        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial(), ring: noRing } }
+        return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial(), ring: noRing, history: noHistory } }
       } catch (error) {
         hear((error as Error).message)
         return null
@@ -934,7 +948,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     take: (id) => {
       take(id)
       tellHomes()
-      pockets.forget(id).catch(({ message }) => log(id, `What its dashboards kept is not deleted: ${message}`))
+      for (const kept of [pockets, histories]) kept.forget(id).catch(({ message }) => log(id, `What was kept of it is not deleted: ${message}`))
     },
     ownInstaller: async () => (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),

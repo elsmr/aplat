@@ -5,7 +5,7 @@ export type Reading = { power: Power, volts: number | null }
 /** What a page gets. `percent` goes in steps of 5, and is null without a battery. */
 export type Battery = { power: Power, percent: number | null }
 /** `shown` stays until `exact` is clearly nearer to another step. */
-type Level = { at: number, exact: number, shown: number }
+export type Level = { at: number, exact: number, shown: number }
 
 /**
  * Percent and volts of the battery in the reTerminal E1003, from the 101 points that Seeed measured:
@@ -38,10 +38,10 @@ export const follow = (before: Level | null, { power, volts }: Reading, at: numb
 }
 
 export type Meter = ReturnType<typeof openMeter>
-/** The battery of one screen, in memory. */
-export const openMeter = () => {
+/** The battery of one screen, in memory. `first` is the level from before a restart: without it, one that charges would seem much fuller. */
+export const openMeter = (first: Level | null = null) => {
   const listeners = new Set<(battery: Battery) => void>()
-  let level: Level | null = null
+  let level = first
   let volts: number | null = null
   /** Null while nothing is known. */
   let battery: Battery | null = null

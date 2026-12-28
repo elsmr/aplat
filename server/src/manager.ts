@@ -71,6 +71,8 @@ export const triesFileOf = (file: string) => `${file}.tries`
 export const devicesFileOf = (file: string) => `${file}.devices`
 /** What dashboards keep for themselves on each screen. */
 export const pocketsFileOf = (file: string) => `${file}.pockets`
+/** What pages can look back at of each screen. */
+export const historyFileOf = (file: string) => `${file}.history`
 /** The newest firmware that the owner signed. `firmware/run` puts it there. */
 const releaseFileOf = (file: string) => `${file}.firmware`
 

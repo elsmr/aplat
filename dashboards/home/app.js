@@ -1,5 +1,5 @@
 import { calmEnergy, changeOf, conditionOf, homeOf, isClose, levelAt, levelsFor, reasonOf, withWishes } from './things.js'
-import { html, icon, leads, on, opens, overText, overTexts, plural, textOf, ticking } from './parts.js'
+import { batteryMark, connectionMark, html, icon, leads, on, opens, overText, overTexts, plural, textOf, ticking } from './parts.js'
 import { VIEWS, answersOf } from './views.js'
 import { dock, onlyRead } from './home.js'
 import { lightsOf } from './lights.js'
@@ -94,11 +94,13 @@ const notice = (hasTimers) => {
   if (timer && isOver(timer)) return html`<button class="note" ${on('stopTimer', timer.end, 'The timer did not stop')}>${icon('timer')}<span>${overText(timer)}</span>${icon('check')}</button>`
   return newestLetter(mailNow()) || (timer && html`<button class="note" ${leads('Clock')}>${icon('timer')}<span>${ticking(timer.end)}</span></button>`)
 }
-/** What is worth knowing now, in the same place on every page. Nothing when all is well. */
+/** What is worth knowing of the screen now, in the same place on every page, and all of it in quick settings. Nothing when all is well. */
 const corner = () => {
-  const isQuick = state.stack.at(-1) === 'Quick'
-  const signs = isQuick ? condition.all : condition.signs
-  return signs.length > 0 && html`<button class="corner" ${opens(condition.away || isQuick ? 'Status' : 'Quick')} aria-label="Screen and apps">${signs.map(([sign, text]) => html`<span>${icon(sign, 60)}${text}</span>`)}</button>`
+  const { name } = page()
+  const { battery: power, connection } = condition
+  const shows = (what, one) => one && name !== what && (one.isWorth || name === 'Quick')
+  const marks = [shows('Connection', connection) && ['Connection', connectionMark(connection.state, 72)], shows('Battery', power) && ['Battery', batteryMark(power, 56)]].filter(Boolean)
+  return marks.length > 0 && html`<div class="corner">${marks.map(([to, mark]) => html`<button ${opens(to)} aria-label="${to}">${mark}</button>`)}</div>`
 }
 /** What did not work, at the finger that asked for it. */
 const problem = () => {

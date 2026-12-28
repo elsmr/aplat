@@ -1,7 +1,7 @@
 /** Home: what matters at this moment of the day, three things beside it, and the dock. */
 import { ageOf, batteryOf, clockOf, dateOf, messageOf } from './things.js'
 import { eventsOn } from './time.js'
-import { aged, glance, goes, holds, html, icon, leads, old, on, opens, paintAll, pill, plural, ticking, timerName, today } from './parts.js'
+import { aged, batteryMark, glance, goes, holds, html, icon, leads, old, on, opens, paintAll, pill, plural, ticking, timerName, today } from './parts.js'
 
 const MINUTE = 60_000
 const PLACES = 3
@@ -64,7 +64,7 @@ export const glancesOf = ({ home, says, timers, condition, mail = [] }, now, pla
   const usual = {
     Morning: [event(whole ?? nextOne), dinner], Afternoon: [event(whole), buy, event(nextOne)], Cooking: [buy, event(nextOne)], Evening: [event(nextOne ?? whole), buy], Night: [event(nextOne), bedroom],
   }[part]
-  const away = condition.away && known('unplug', condition.awayName, 'No answer', leads('Status'))
+  const away = condition.awayName && known('unplug', condition.awayName, 'No answer', leads('Connection'))
   const energy = says.energy && { ...says.energy, ...(home.energy?.oldSince && { about: ageOf(home.energy.oldSince, now) }), act: leads('Energy') }
   /** Without a timer a message has the room of two, with a button of its own. */
   const newest = clock && messageOf(mail, now)
@@ -88,7 +88,7 @@ export const dock = (app) => {
   const { zone, speaker } = app.says('climate')
   const count = lampsOn(lamps).length
   const icons = [
-    moods.length > 0 && ['sparkles', 'Scenes', 'Scenes'],
+    moods.length > 0 && ['palette', 'Scenes', 'Scenes'],
     app.home.rooms.length > 0 && ['lightbulb', count ? `${count} on` : 'Off', 'Controls', ground.length > 0 && 'Light:@ground'],
     zone && ['thermometer', zone.current === null ? 'Heating' : `${zone.current}°`, app.home.zones.length > 1 || app.home.air ? 'Climate' : `Heat:${zone.name}`, `Heat:${zone.name}`],
     speaker && ['music', speaker.isOn ? speaker.text : 'Music', 'Music', 'Music'],
@@ -146,7 +146,7 @@ export const onlyRead = ({ home: now, mail, battery }) => {
   const { focus: { when, what, oldSince }, outside } = now
   const [day, ...date] = dateOf(new Date()).split(' ')
   const power = batteryOf(battery)
-  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}${power && html`<span class="power ${power.isLow && 'low'}">${icon(power.sign, 72)}${power.level}</span>`}</p></div>
+  return html`<div class="read"><header><div><p class="day">${day}</p><p>${date.join(' ')}${power && html`<span class="power">${batteryMark(power, 28)}</span>`}</p></div>
     ${outside && html`<div class="weather"><p>${outside.sign && icon(outside.sign)}${outside.degrees !== null && html`<b>${outside.degrees}°</b>`}</p><p>${outside.outlook}</p>${old(outside.oldSince)}</div>`}</header>
     <section><p>${when}</p><h1>${what}</h1>${old(oldSince)}</section><div class="line">${cat(poseOf(now, null, new Date()))}</div>
     <ul>${factsOf(now, mail).map(([sign, text, since]) => html`<li><b>${sign}</b><span>${text}</span>${old(since)}</li>`)}</ul></div>`

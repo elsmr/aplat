@@ -100,27 +100,19 @@ test('a message opens when it has more, or a text that the page does not show', 
 })
 
 test('what the screen runs on, in a sign and in words, and nothing while that is unknown', () => {
-  const said = (power, percent) => { const { sign, level, words, isLow } = batteryOf({ power, percent }); return [sign, level, words, isLow] }
-  assert.deepEqual(said('charging', 15), ['battery-charging', '15\u00a0%', 'Charging', false])
-  assert.deepEqual(said('battery', 20), ['battery-low', '20\u00a0%', 'On the battery', false])
-  assert.deepEqual(said('battery', 15), ['battery-low', '15\u00a0%', 'On the battery', true])
-  assert.deepEqual([40, 75].map((percent) => said('battery', percent)[0]), ['battery-medium', 'battery-full'])
-  assert.deepEqual(said('usb', 60), ['plug', '60\u00a0%', 'Not charging', false])
-  assert.deepEqual(said('full', 100), ['plug', '100\u00a0%', 'Full, on USB', false])
-  assert.deepEqual(said('none', null), ['plug', '', 'No battery', false])
-  assert.deepEqual([batteryOf(null), batteryOf({ power: 'sun', percent: 5 })], [null, null])
+  const said = (power, percent) => { const { words, isLow, isCharging } = batteryOf({ power, percent }); return [words, isLow, isCharging] }
+  assert.deepEqual([said('charging', 15), said('battery', 20), said('battery', 15), said('usb', 60), said('full', 100)], [['Charging', false, true], ['On battery', false, false], ['On battery', true, false], ['Not charging', false, false], ['Full', false, false]])
+  assert.deepEqual([batteryOf(null), batteryOf({ power: 'none', percent: null }), batteryOf({ power: 'sun', percent: 5 })], [null, null, null])
 })
 
 test('the corner has only what is worth knowing, and the details have all', () => {
   const app = (name, awaySince = null) => ({ name, isAway: awaySince !== null, awaySince: awaySince && local(awaySince), things: [`${name}.lamp`] })
   const status = (bars, ...apps) => ({ since: local('2026-12-24T09:05'), wifi: { bars, name: null }, apps })
-  const signs = (...given) => conditionOf(...given, now).signs.map((sign) => sign.join(' '))
-  assert.deepEqual([signs(null, null), signs(status(3, app('Norish')), { power: 'battery', percent: 80 }), signs(status(2), { power: 'full', percent: 100 })], [[], [], []])
-  const bad = conditionOf(status(1, app('Home Assistant', '2026-12-24T14:20'), app('Norish')), { power: 'battery', percent: 15 }, now)
-  assert.deepEqual([bad.all, conditionOf(status(4, app('Norish')), { power: 'battery', percent: 80 }, now).all], [[['wifi-low'], ['unplug'], ['battery-low', '15\u00a0%']], [['wifi'], ['server'], ['battery-full', '80\u00a0%']]])
-  assert.deepEqual(bad.signs, [['unplug'], ['wifi-low', 'Weak'], ['battery-low', '15\u00a0%']])
-  assert.deepEqual(bad.rows.map(([, name, text]) => `${name}: ${text}`), ['Wi-Fi: Weak', 'Aplat: Connected since 09:05', 'Battery: On the battery, 15\u00a0%', 'Home Assistant: Does not answer since 14:20', 'Norish: Connected'])
-  assert.deepEqual(conditionOf(null, null, now).rows, [])
+  const worth = (...given) => { const { battery, connection } = conditionOf(...given, now); return [battery?.isWorth ?? null, connection?.isWorth ?? null] }
+  assert.deepEqual([worth(null, null), worth(status(3, app('Norish')), { power: 'battery', percent: 80 }), worth(status(1), { power: 'charging', percent: 50 })], [[null, null], [false, false], [true, true]])
+  const { connection, awayName } = conditionOf(status(1, app('Home Assistant', '2026-12-24T14:20'), app('Norish')), null, now)
+  assert.deepEqual([connection.state, awayName, connection.apps], ['off', 'Home Assistant', [{ name: 'Home Assistant', isAway: true, since: '14:20' }, { name: 'Norish', isAway: false, since: null }]])
+  assert.deepEqual([1, 2, 4].map((bars) => conditionOf(status(bars), null, now).connection.state), ['weak', 'good', 'good'])
 })
 
 test('why something did not work names the app', () => {
