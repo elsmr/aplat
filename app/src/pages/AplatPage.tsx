@@ -80,7 +80,7 @@ const Before = ({ before }: Pick<Answers['GET aplat'], 'before'>) => (
 export function AplatPage() {
   const [about, versions] = [useAplat().data, useNewest().data]
   return (
-    <Page title="This Aplat" className="gap-10 md:gap-13 md:pt-4.5 md:pb-7 [&>*]:max-w-3xl">
+    <Page title="Copies and updates" className="gap-10 md:gap-13 md:pt-4.5 md:pb-7 [&>*]:max-w-3xl">
       {versions?.newest && <Versions {...versions} />}
       <Save />
       {about && <PutBack startedAt={about.startedAt} />}
