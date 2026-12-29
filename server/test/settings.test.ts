@@ -59,11 +59,13 @@ test('a screen has a click and a correction of its thermometer, which can change
 
 test('a device can be set only where it has a part for it', () => {
   const settingsOf = (parts: readonly Part[]) => parts.flatMap(({ settings = [] }) => settings)
-  const [e1003, buzzer] = [devices['reterminal-e1003'], { kind: 'buzzer', name: 'Buzzer', settings: [{ name: 'click', label: 'Tap', type: 'choice', options: [0, 1], usual: 0 }] } as const satisfies Part]
+  const [e1003, buzzer] = [devices['reterminal-e1003'], { kind: 'buzzer', name: 'Buzzer', settings: [{ name: 'click', label: 'Tap', type: 'choice', options: [0, 1], usual: 1 }] } as const satisfies Part]
   assert.deepEqual(Object.fromEntries(settingsOf(e1003.parts).map(({ name, usual }) => [name, usual])), chosenFor('it', e1003, {}))
   assert.deepEqual(settingsOf(e1003.parts).flatMap((one) => (one.name === 'keyboard' && one.type === 'choice' ? one.options : [])), Object.keys(LAYOUTS))
-  assert.equal(chosenFor('it', { parts: [buzzer] }, { click: 1 }).click, 1)
-  assert.throws(() => chosenFor('it', { parts: [buzzer] }, { keyboard: 'AZERTY' }), /"keyboard" of it, because it has no touch/)
+  assert.deepEqual([{}, { click: 0 }].map((given) => chosenFor('it', { parts: [buzzer] }, given).click), [1, 0])
+  assert.throws(() => chosenFor('it', { parts: [buzzer] }, { click: 5 }), /"click" of it must be 0 or 1/)
+  assert.throws(() => chosenFor('it', { parts: [buzzer] }, { tooWarm: 1 }), /"tooWarm" of it, because it has no thermometer/)
+  for (const more of [{ keyboard: 'AZERTY' }, { deepClean: false }]) assert.ok(readSettings(text([{ ...good, model: 'trmnl', ...more }])), 'as before')
   assert.throws(() => chosenFor('it', { parts: [] }, { touch: false }), /no touch/)
   assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model: 'kobo-clara' } })), /only be one of: reterminal-e1003, trmnl/)
   assert.deepEqual(Object.entries(devices).filter(([, { isTried }]) => isTried).map(([name]) => name), ['reterminal-e1003'])

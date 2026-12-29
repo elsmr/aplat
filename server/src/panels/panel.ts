@@ -19,8 +19,9 @@ export const known = allOf(emulated)
 
 export const pixels = ({ dpi }: Panel, millimetres: number) => Math.round(millimetres * dpi / 25.4)
 
-const settingsIn = (parts: readonly Part[]) => parts.flatMap(({ name, settings = [] }) => settings.map((setting) => ({ ...setting, part: name })))
-const ALL: ReadonlyMap<string, Setting & { part: string }> = new Map(settingsIn(Object.values<Device>(devices).flatMap(({ parts }) => parts)).map((one) => [one.name, one]))
+type InPart = Setting & { part: string }
+const settingsIn = (parts: readonly Part[]): ReadonlyMap<string, InPart> => new Map(parts.flatMap(({ name, settings = [] }) => settings.map((one) => [one.name, { ...one, part: name }])))
+const ALL = settingsIn(Object.values<Device>(devices).flatMap(({ parts }) => parts))
 export const isSetting = (name: string) => ALL.has(name)
 
 /** Null when this value is right, else what it has to be. */
@@ -30,13 +31,15 @@ const wrongWith = (setting: Setting, value: unknown): string | null => {
   if (setting.type === 'choice') return (setting.options as readonly unknown[]).includes(value) ? null : setting.options.join(' or ')
   return typeof value === 'number' && value >= setting.min && value <= setting.max ? null : `a number from ${setting.min} to ${setting.max}`
 }
+/** Every screen could have these in its settings before, without an effect where there is no such part. */
+const HARMLESS = ['keyboard', 'deepClean']
 /** Checks what is set for the parts of a device. What is not said is as usual, and a setting of a part that it does not have is a mistake. */
 export const chosenFor = (who: string, { parts }: Pick<Device, 'parts'>, given: Readonly<Record<string, unknown>>): Chosen => {
-  const own = settingsIn(parts).map(({ name }) => name)
-  return Object.fromEntries([...ALL.values()].map((setting) => {
-    const { name, part, usual } = setting
-    const value = given[name] === undefined ? usual : given[name]
-    if (value !== usual && !own.includes(name)) throw new Error(`Leave out "${name}" of ${who}, because it has no ${part.toLowerCase()} that we know.`)
+  const own = settingsIn(parts)
+  return Object.fromEntries([...ALL].map(([name, any]) => {
+    const setting = own.get(name) ?? any
+    const value = given[name] === undefined ? setting.usual : given[name]
+    if (value !== setting.usual && !own.has(name) && !HARMLESS.includes(name)) throw new Error(`Leave out "${name}" of ${who}, because it has no ${setting.part.toLowerCase()} that we know.`)
     const right = wrongWith(setting, value)
     if (right) throw new Error(`"${name}" of ${who} must be ${right}.`)
     return [name, value]

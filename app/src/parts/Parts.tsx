@@ -20,15 +20,17 @@ function One({ screen, setting }: { screen: Screen, setting: Setting }) {
   )
 }
 
+/** A browser cannot play what a buzzer does. */
+const isPretend = ({ id }: Screen) => id === 'pretend'
 /** All that is in a screen, what each says now, and what can be set. What there is comes from the catalog of devices. */
 export const Parts = ({ screen }: { screen: Screen }) => (
   <Section title="Parts">
     <ul className="grid gap-x-11 md:grid-cols-2">
-      {partsOf(deviceOf(screen), screen).map(({ name, says, settings = [] }) => (
+      {partsOf(deviceOf(screen), screen).filter(({ kind }) => kind !== 'buzzer' || !isPretend(screen)).map(({ name, says, settings = [] }) => (
         <li key={name} className="border-b py-3 leading-snug">
           <p className="font-medium">{name}</p>
           {says && <p className="text-[0.94em] text-muted-foreground">{says}</p>}
-          {settings.map((setting) => <One key={setting.name} screen={screen} setting={setting} />)}
+          {settings.filter(({ needs }) => !needs || screen[needs]).map((setting) => <One key={setting.name} screen={screen} setting={setting} />)}
         </li>
       ))}
     </ul>

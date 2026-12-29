@@ -50,7 +50,7 @@ const become = (newest) => {
   Object.assign(memory.canvas, { width: panel.width, height: panel.height })
   greys = new Uint8Array(panel.width * panel.height)
   photos = []
-  device = openDevice(document.body, { ...panel, shades: panel.glass.greys ? 4 : 2 }, { monitorDpi: Number(asked.get('monitor')), light: Number(asked.get('light') ?? LIGHT), hasTraces: ghosting.checked, isFast: asked.has('fast'), onFingers, onButton })
+  device = openDevice(document.body, { ...panel, shades: panel.glass.greys ? 4 : 2 }, { monitorDpi: Number(asked.get('monitor')), light: Number(asked.get('light') ?? LIGHT), hasTraces: ghosting.checked, isFast: asked.has('fast'), ...(panel.touch !== 'none' && { onFingers }), onButton })
 }
 const isEdge = (x) => x === 0 || x === panel.width || (panel.columns.from === 'right' ? panel.width - x : x) % panel.columns.step === 0
 

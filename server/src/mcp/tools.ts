@@ -4,7 +4,7 @@ import type { Actions } from '../actions/actions.ts'
 import type { Samples } from '../actions/visit.ts'
 import { readChanges } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
-import { panels } from '../panels/panel.ts'
+import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
 import { STATES, WAYS, readState, readWay } from '../rehearse/ways.ts'
@@ -83,7 +83,7 @@ const panelFor = (screens: Parts['screens'], { screen, width, height, inches, sh
   }
   if (screen !== undefined) throw new Error('Give a "screen" or a size, not both.')
   if (![width, height].every((side) => Number.isInteger(side) && side >= 200 && side <= 4000)) throw new Error('Give "width" and "height" in pixels, each from 200 to 4000.')
-  const known = Object.values(panels).find((one) => one.width === width && one.height === height)
+  const known = Object.values(devices).find((one) => one.width === width && one.height === height)
   if (!known && !(inches >= 2 && inches <= 60)) throw new Error('Say with "inches" how large this screen is from corner to corner.')
   if (![undefined, 2, 4, 16].includes(shades)) throw new Error('"shades" must be 2, 4 or 16.')
   const usual = known ?? { ...panels.trmnl, width: Math.ceil(width / 8) * 8, height }

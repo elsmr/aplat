@@ -152,7 +152,7 @@ const readThings = ({ connections = {}, things = {}, mayChange = false }: Record
 const readPretend = (pretend: unknown): Screen | null => {
   if (pretend === undefined) return null
   const page = readPage('the pretend screen', typeof pretend === 'string' ? { url: pretend } : Object(pretend))
-  need('glass' in page.panel, `The pretend screen can only be one of: ${Object.keys(known).join(', ')}.`)
+  need('glass' in page.panel, `The pretend screen can only be one of: ${[...Object.keys(known), OTHER].join(', ')}.`)
   return { id: PRETEND, name: 'Pretend screen', key: randomBytes(32), ...page }
 }
 
