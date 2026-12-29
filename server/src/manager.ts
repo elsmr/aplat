@@ -3,6 +3,7 @@ import { readdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
+import type { Answers, Sent } from './api.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
 import { filesOf, listExamples } from './app/examples.ts'
@@ -95,6 +96,9 @@ export const parse = (body: string): Record<string, unknown> => {
     throw new Error('This is not valid JSON.')
   }
 }
+
+/** For `satisfies`: the same answer, as it arrives. */
+const sent = <T>(value: T) => value as Sent<T>
 
 const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)
@@ -371,7 +375,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const chosen = things().filter(({ from }) => from === name).map((one) => one.name)
     const { id, title } = apps().find((one) => one.name === name)!
     const problem = problemOf(secretOf(known))
-    return { name, id, title, kind: known.source.kind, ...home.stateOf(name), ...(problem && { state: 'signed-out', problem }), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
+    return { name, id, title, kind: known.source.kind, ...home.stateOf(name), ...(problem && { state: 'signed-out' as const, problem }), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
   }
   const connections = () => ({
     connections: [...owned().things.connections.keys()].map(connection),
@@ -587,46 +591,46 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    if (`${method} ${pathname}` === 'GET /api/reach') return reach(searchParams.get('from'), searchParams.get('address'))
+    if (`${method} ${pathname}` === 'GET /api/reach') return reach(searchParams.get('from'), searchParams.get('address')) satisfies Promise<Answers['GET reach']>
     if (`${method} ${pathname}` === 'POST /api/signed-in') {
       const { signIn, address } = parse(body)
-      return signIns.finish(answerIn(address, signIn))
+      return signIns.finish(answerIn(address, signIn)) satisfies Promise<Answers['POST signed-in']>
     }
     const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
-    if (route === 'GET screens') return screens.map((screen) => screen.state())
-    if (route === 'POST screens') return add(parse(body))
+    if (route === 'GET screens') return sent(screens.map((screen) => screen.state())) satisfies Answers['GET screens']
+    if (route === 'POST screens') return add(parse(body)).then(sent) satisfies Promise<Answers['POST screens']>
     if (route === 'POST screens/id') return changeAll(id, parse(body))
     if (route === 'DELETE screens/id') return removeOne(id)
-    if (route === 'POST screens/id/invite') return { path: invite(stateOf(id).id) }
-    if (route === 'POST screens/id/installer') return forInstaller(id)
-    if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware }))
-    if (route === 'GET examples') return listExamples()
-    if (route === 'GET work') return work.state()
-    if (route === 'POST work') return work.ask(parse(body))
+    if (route === 'POST screens/id/invite') return { path: invite(stateOf(id).id) } satisfies Answers['POST screens/id/invite']
+    if (route === 'POST screens/id/installer') return forInstaller(id) satisfies Promise<Answers['POST screens/id/installer']>
+    if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware })) satisfies Promise<Answers['GET near']>
+    if (route === 'GET examples') return listExamples() satisfies Promise<Answers['GET examples']>
+    if (route === 'GET work') return work.state() satisfies Answers['GET work']
+    if (route === 'POST work') return work.ask(parse(body)) satisfies Answers['POST work']
     if (route === 'DELETE work/id') return { stopped: work.stop(id) ?? id }
     if (route === 'GET ways') return { ways: WAYS, states: STATES }
     if (route === 'POST dashboards/id/way') return { way: rehearsals.choose(id, parse(body).way) }
-    if (route === 'POST previews') return startPreview(parse(body))
+    if (route === 'POST previews') return startPreview(parse(body)) satisfies Answers['POST previews']
     if (route === 'POST previews/id') return { touched: previews.touch(id, parse(body)) ?? id }
-    if (route === 'GET previews/id') return { pretended: previews.pretended(id) }
+    if (route === 'GET previews/id') return { pretended: previews.pretended(id) } satisfies Answers['GET previews/id']
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'DELETE dashboards/id') return removeDashboard(id)
     if (route === 'POST dashboards/id/put-back') return putBack(id)
-    if (route === 'GET deleted') return store.deleted()
-    if (route === 'POST dashboards') return startFrom(String(parse(body).example))
-    if (route === 'GET dashboards/id/choices') return choicesOf(id)
-    if (route === 'GET dashboards/id/offers') return offersFor(id)
+    if (route === 'GET deleted') return store.deleted() satisfies Promise<Answers['GET deleted']>
+    if (route === 'POST dashboards') return startFrom(String(parse(body).example)) satisfies Promise<Answers['POST dashboards']>
+    if (route === 'GET dashboards/id/choices') return choicesOf(id) satisfies Promise<Answers['GET dashboards/id/choices']>
+    if (route === 'GET dashboards/id/offers') return offersFor(id) satisfies Promise<Answers['GET dashboards/id/offers']>
     if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
     if (route === 'POST screens/id/update') return startUpdate(id)
     if (route === 'POST screens/id/sounds') return playSounds(id, parse(body))
-    if (route === 'GET dashboards') return list()
-    if (route === 'GET dashboards/id/versions') return store.versions(id)
+    if (route === 'GET dashboards') return list() satisfies Promise<Answers['GET dashboards']>
+    if (route === 'GET dashboards/id/versions') return store.versions(id) satisfies Promise<Answers['GET dashboards/id/versions']>
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))
     if (route === 'POST dashboards/id/messages') return allowMessages(id, parse(body))
-    if (route === 'GET connections') return connections()
-    if (route === 'POST connections') return connectApp(parse(body))
-    if (route === 'GET catalog') return searched(searchParams.get('search') ?? '')
+    if (route === 'GET connections') return sent(connections()) satisfies Answers['GET connections']
+    if (route === 'POST connections') return connectApp(parse(body)).then(sent) satisfies Promise<Answers['POST connections']>
+    if (route === 'GET catalog') return searched(searchParams.get('search') ?? '') satisfies Answers['GET catalog']
     if (route === 'GET actions') return actions.list()
     if (route === 'POST connections/id') return saveConnection(id, parse(body))
     if (route === 'DELETE connections/id') return removeConnection(id)

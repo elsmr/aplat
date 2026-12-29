@@ -4,7 +4,7 @@ import { Screen } from 'aplat-design'
 import { ask, load, sizeIn, useDrawing } from '../api.ts'
 import { drawingOf } from '../hardware.ts'
 import { pretendedOf } from '../words.ts'
-import type { Screen as OneScreen } from '../words.ts'
+import type { Answers, Screen as OneScreen } from '../words.ts'
 
 const AGAIN = 2000
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
@@ -27,7 +27,7 @@ const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { 
       let after = 0
       while (!isGone) {
         try {
-          opened.current ??= (await ask<{ id: string }>('previews', { ...what, ...JSON.parse(size) })).id
+          opened.current ??= (await ask<Answers['POST previews']>('previews', { ...what, ...JSON.parse(size) })).id
           const next = await load(`/previews/${opened.current}.png?after=${after}`)
           if (isGone || !next.number) continue
           after = next.number
@@ -58,7 +58,7 @@ const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { 
     if (!preview) return
     last.current = last.current.then(async () => {
       await ask(`previews/${preview}`, { phase, x, y })
-      if (phase === 'up') setPretended((await wait(300).then(() => ask<{ pretended: string[] }>(`previews/${preview}`))).pretended)
+      if (phase === 'up') setPretended((await wait(300).then(() => ask<Answers['GET previews/id']>(`previews/${preview}`))).pretended)
     }).catch(() => {})
   }
   return { picture, pretended, touch }

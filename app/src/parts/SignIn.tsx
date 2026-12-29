@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Form, notify } from 'aplat-design'
 import { useChange } from '../api.ts'
+import type { Answers } from '../words.ts'
 
 /** An app sends the browser back to the computer that it runs on. Only on the computer of Aplat is there something at that address. */
 const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
@@ -13,7 +14,7 @@ export function SignIn({ name, address, onDone }: { name: string, address: strin
   const button = <Button label={isOpened ? 'Open it again' : `Sign in to ${name}`} intent={isOpened && !isHere ? 'secondary' : 'primary'} onClick={open} />
   if (isHere || !isOpened) return <div className="flex flex-col items-start gap-2"><p className="text-muted-foreground">{name} asks in a new tab whether Aplat may use it. Come back here afterwards.</p>{button}</div>
   const paste = async ({ back }: { back: string }) => {
-    const { title } = await change<{ title: string }>('signed-in', { signIn: address, address: back })
+    const { title } = await change<Answers['POST signed-in']>('signed-in', { signIn: address, address: back })
     void notify(`${title} is connected`)
     onDone()
   }

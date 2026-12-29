@@ -538,6 +538,8 @@ Why this way, read in the code of Home Assistant 2026.12.3:
 
 ## Test
 
-`pnpm test` checks the parts, then runs everything in Electron with a pretend screen, on ports 4188 and 4189, and then with a pretend agent.
+`pnpm check` lets the compiler look at the server, its tests and `../e2e`. What `/api` answers is in `src/api.ts`, and the app reads the same types, so run `bun run check` in `../app` too after a change there. The bytes that a screen and the server send are in `../protocol/tests/messages.txt`, and the tests of both read them.
+
+`pnpm test` does that first, checks the parts, then runs everything in Electron with a pretend screen, on ports 4188 and 4189, and then with a pretend agent.
 
 `src/areas.ts` decides what to send: pure functions, start reading there.

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Section, Status } from 'aplat-design'
 import { ask, useChange, useNear } from '../api.ts'
 import { deviceOf } from '../hardware.ts'
-import type { Screen } from '../words.ts'
+import type { Answers, Screen } from '../words.ts'
 
 const Steps = ({ children }: { children: readonly React.ReactNode[] }) => (
   <ol className="flex max-w-[62ch] flex-col gap-2.5">{children.map((one, i) => <li key={i} className="flex gap-3"><span className="font-medium tabular-nums">{i + 1}</span><div className="min-w-0 flex-1">{one}</div></li>)}</ol>
@@ -11,7 +11,6 @@ const Steps = ({ children }: { children: readonly React.ReactNode[] }) => (
 const Address = ({ children }: { children: string }) => <b className="font-medium break-all select-all">{children}</b>
 
 const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
-type Reach = { address: string | null, isProven: boolean, others: string[] }
 /** Long enough to type a number. */
 const PAUSE = 500
 /** After something went wrong, like a server that was away. */
@@ -22,7 +21,7 @@ const useReach = () => {
   const [asked, settle] = useState<string>()
   useEffect(() => { const timer = setTimeout(() => settle(typed), PAUSE); return () => clearTimeout(timer) }, [typed])
   const query = new URLSearchParams({ from: location.origin, ...(asked !== undefined && { address: asked }) })
-  const { data, error } = useQuery({ queryKey: ['reach', asked], queryFn: () => ask<Reach>(`reach?${query}`), retry: false, refetchInterval: ({ state }) => (state.error ? AGAIN : false), networkMode: 'always' })
+  const { data, error } = useQuery({ queryKey: ['reach', asked], queryFn: () => ask<Answers['GET reach']>(`reach?${query}`), retry: false, refetchInterval: ({ state }) => (state.error ? AGAIN : false), networkMode: 'always' })
   const isSettled = typed === asked && Boolean(data ?? error)
   return { shown: typed ?? data?.address ?? '', type, address: isSettled && !error ? data?.address ?? null : null, isProven: data?.isProven ?? false, others: data?.others ?? [], isSettled, error }
 }
@@ -44,7 +43,7 @@ function Reached({ name, children }: { name: string, children: (address: string 
   )
 }
 
-type Given = { id: string, key: string, version: string }
+type Given = Answers['POST screens/id/installer']['given']
 /** These cannot use a cable for this. An iPad says that it is a Mac. Whether this browser can use a cable only the page that installs can know: browsers hide that from a page without https. */
 const isPhone = /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 /** The installer asks its opener once for what the screen has to know. The key goes only to that window and only to its exact origin. */
@@ -60,7 +59,7 @@ const answerOnce = (page: Window, origin: string, given: Given & { server: strin
 }
 
 function ByCable({ screen: { id, name } }: { screen: Screen }) {
-  const { data, error } = useQuery({ queryKey: ['installer', id], queryFn: () => ask<{ installer: string | null, given: Given }>(`screens/${id}/installer`, {}), networkMode: 'always', gcTime: 0 })
+  const { data, error } = useQuery({ queryKey: ['installer', id], queryFn: () => ask<Answers['POST screens/id/installer']>(`screens/${id}/installer`, {}), networkMode: 'always', gcTime: 0 })
   const stop = useRef(() => {})
   const [isOpen, setOpen] = useState(false)
   useEffect(() => () => stop.current(), [])
@@ -111,7 +110,7 @@ function Trmnl({ screen }: { screen: Screen }) {
 /** The short address works for ten minutes after someone last looked at it here. */
 const RENEW = 4 * 60_000
 function ByAddress({ screen: { id, name }, isBrowser }: { screen: Screen, isBrowser: boolean }) {
-  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<{ path: string }>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always' })
+  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<Answers['POST screens/id/invite']>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always' })
   if (!data) return null
   const shown = (short: string) => (
     <>
