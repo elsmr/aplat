@@ -77,7 +77,7 @@ test('what is private is found, and a key or an address never goes', async () =>
   const known = { secrets: [TOKEN, 'casa.example.org'], ids: ['light.hall'], names: ['Noor'], answers: new Set(['Dentist at noon']) }
   const dashboard = readDashboard(FILES['dashboard.json'])
   const find = (line: string, keep: readonly string[] = [], path = 'index.html') => findPrivate(new Map([[path, Buffer.from(line)]]), dashboard, known, keep)
-  const never = [TOKEN, 'https://casa.example.org/x', '192.168.0.122', '"10.0.0.7"', 'http://homeassistant.local:8123', '94:A9:90:00:00:01', 'jo@smith.net', 'Bearer abcdefghijkl123', `'${'0123456789abcdef'.repeat(4)}'`,
+  const never = [TOKEN, 'https://casa.example.org/x', '192.168.1.23', '"10.0.0.7"', 'http://homeassistant.local:8123', '94:A9:90:00:00:01', 'jo@smith.net', 'Bearer abcdefghijkl123', `'${'0123456789abcdef'.repeat(4)}'`,
     'ghp_abcdefghijklmnop', 'eyJhbGciOiJIUzI1NiIs.eyJzdWIiOiIxMjM0NTY3', '-----BEGIN PRIVATE KEY', '/Users/jo/x', 'Ab3dEf6hIj9lMn2pQr5tUv8xYz1bCd4f']
   for (const line of never) assert.deepEqual(find(line, [line]).map(({ canStay }) => canStay)[0], false, line)
   assert.ok(!JSON.stringify(find(TOKEN)).includes(TOKEN))

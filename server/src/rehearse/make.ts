@@ -66,7 +66,7 @@ export const make = (shape: Shape, how: Making): unknown => {
     const [kind, form = ''] = sort.split(' ')
     const digest = hash(seed, at.field, at.index)
     const turn = hash(seed, at.field).readUInt16BE() + at.index % 100 + Math.floor(at.index / 100) * 3
-    const words = () => (/time_?zone$/i.test(at.field) ? 'Europe/Berlin' : phrase(`${topic} ${at.around} ${at.field}`, letters, turn))
+    const words = () => (/time_?zone$/i.test(at.field) ? 'Europe/Paris' : phrase(`${topic} ${at.around} ${at.field}`, letters, turn))
     const plain = () => phrase(`${topic} ${at.around}`, { least: 0, most: 20 }, turn).toLowerCase().replace(/[^a-z0-9]+/g, '_')
     const makers: Readonly<Record<string, () => string | number>> = {
       number: () => 101 + at.index,
