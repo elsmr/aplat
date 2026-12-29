@@ -31,7 +31,7 @@ type Waiting = Package & { seen: readonly Seen[], into: Into | null, origin: Ori
 type Into = { name: string, base: unknown, by: string | null }
 type Repositories = { bring: typeof fromRepository, newer: typeof newerOf, releases: typeof releasesOf }
 type Parts = {
-  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'keptOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'begunBy' | 'list'>
+  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'idsOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'originOf' | 'begunBy' | 'list'>
   repositories?: Repositories
   look: Look
   actions: Pick<Actions, 'list'>
@@ -178,7 +178,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     need(asked.mark === mark, 'It asks for something else than you saw. Load this page again.')
     const given = await knownIn(asked.uses)
     if (!isNew) {
-      await grants.give(id, { uses: given, starts: asked.starts, every: asked.every })
+      const [, ...before] = await store.idsOf(id)
+      await grants.give(id, { uses: given, starts: asked.starts, every: asked.every }, before)
       tellGiven(id)
       return id
     }
@@ -188,7 +189,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     need(updates || into || (!(await store.versions(target)).length && !hasRights(target)), `There is or was a dashboard "${target}". Give this one another name.`)
     if (updates) need((await store.versions(target))[0]?.version === updates.base, `"${target}" was changed meanwhile. Press "Update" again.`)
     const base = updates?.base ?? into?.base ?? null
-    await grants.giveWith(target, base as string | null, { uses: given, starts: asked.starts, every: asked.every, from: into ? null : asked.from }, into ? [String(into.base), ...store.keptOf(target)] : [], async () =>
+    await grants.giveWith(target, base as string | null, { uses: given, starts: asked.starts, every: asked.every, from: into ? null : asked.from }, await store.idsOf(target), async () =>
       store.save(target, base, updates ? await store.changesTo(target, files) : files, { by: into?.by ?? OTHERS, from: into ? null : origin, hasOthers: true, ...(!updates && { keepFor: shownOn(target) }) }))
     waiting = new Map([...waiting].filter(([other]) => other !== id))
     if (updates) tellGiven(target)
@@ -223,7 +224,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     return inTurn(async (): Promise<Updated> => {
       const chosen = (await store.file(id, CHOSEN))?.bytes.toString() ?? null
       if ((await moreFor(id, found.dashboard, chosen)).isMore) return { asks: (await hold({ ...found, origin: next, updates: { name: id, base: version } })).id }
-      const saved = await grants.giveWith(id, version as string, grants.keepFor(id, next), [], async () => store.save(id, version, await store.changesTo(id, found.files), { by: OTHERS, from: next }))
+      const saved = await grants.giveWith(id, version as string, grants.keepFor(id, next), await store.idsOf(id), async () => store.save(id, version, await store.changesTo(id, found.files), { by: OTHERS, from: next }))
       tellGiven(id)
       return { version: saved }
     })
@@ -251,13 +252,15 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   /** Whether a dashboard of this home waits for another yes. */
   const wantsMore = async (id: string) => grants.isFromOthers(id) && asking(id).then(() => true, () => false)
 
+  /** Only where it is from, that the list asks all the time. */
+  const cameFrom = async (id: string, version?: string | null) => (grants.isFromOthers(id) ? await store.originOf(id, version) ?? grants.fromOf(id) : null)
   const updates = openUpdates({
     newer: (origin) => repositories.newer(origin), mayAsk,
-    installed: async () => new Map((await Promise.all((await store.list()).map(async ({ id }) => [id, await takenFrom(id).then((taken) => taken?.origin, () => null)] as const))).flatMap(([id, origin]) => (origin ? [[id, origin] as const] : []))),
+    installed: async () => new Map((await Promise.all((await store.list()).map(async ({ id, version }) => [id, await cameFrom(id, version).catch(() => null)] as const))).flatMap(([id, origin]) => (origin ? [[id, origin] as const] : []))),
   })
   /** Who made a dashboard of this home, where it is from, and whether there is a newer one. */
-  const whence = async (id: string, dashboard: Dashboard | null): Promise<Whence> => {
-    const [from, by] = [(await takenFrom(id))?.origin ?? null, await store.begunBy(id)]
+  const whence = async (id: string, dashboard: Dashboard | null, version?: string | null): Promise<Whence> => {
+    const [from, by] = [await cameFrom(id, version), await store.begunBy(id)]
     const madeBy = from || by === OTHERS ? 'others' : by === APLAT ? 'aplat' : 'you'
     const directory = madeBy === 'aplat' ? dashboard?.directory : null
     return {
@@ -271,7 +274,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   const asKnown = (id: string): Whence => ({ from: grants.fromOf(id), madeBy: grants.isFromOthers(id) ? 'others' : 'you', author: null, source: null, release: null, update: null, wantsMore: false })
 
   return {
-    whence: (id: string, dashboard: Dashboard | null) => whence(id, dashboard).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
+    /** `version` is the newest, when that is known. */
+    whence: (id: string, dashboard: Dashboard | null, version?: string | null) => whence(id, dashboard, version).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
     /** What to save for another version of the package here. What the person chose and added stays. */
     changesFor: store.changesTo,
     /** What came from others and nobody said yes to yet. */

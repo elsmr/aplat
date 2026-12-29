@@ -40,7 +40,7 @@ const isTakenFrom = (theirs: Some, changes: Some, before: Some, kit: Some): bool
  * The same store, but a page that takes over text or files from one of others gets the mark of that one before it is saved, and
  * nothing in apps until the person says yes. The versions before stay ours.
  */
-export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'giveWith' | 'mark'>, strangers: () => readonly Some[]): Store => {
+export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'giveWith' | 'mark' | 'rightsAt'>, strangers: () => readonly Some[]): Store => {
   const kit = readKit()
   kit.catch(() => {})
   const isTaken = async (name: string, changes: Changes) => {
@@ -61,7 +61,12 @@ export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 
     save: async (name, base, changes, why) => {
       const before = typeof base === 'string' ? base : null
       const save = () => store.save(name, base, changes, { ...why, hasOthers: grants.isFromOthers(name) })
-      return !grants.isFromOthers(name) && await isTaken(name, changes) ? grants.giveWith(name, before, { waits: true }, [...(before ? [before] : []), ...store.keptOf(name)], save) : save()
+      return !grants.isFromOthers(name) && await isTaken(name, changes) ? grants.giveWith(name, before, { waits: true }, await store.idsOf(name), save) : save()
+    },
+    /** The page of a version has the rights of that version again, also those of one that was only ours. */
+    goBack: async (name, base, to, why) => {
+      const [rights, save] = [typeof to === 'string' ? grants.rightsAt(name, to) : null, () => store.goBack(name, base, to, why)]
+      return rights ? grants.giveWith(name, typeof base === 'string' ? base : null, rights, await store.idsOf(name), save) : save()
     },
   }
 }
