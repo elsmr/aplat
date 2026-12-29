@@ -5,7 +5,7 @@
  *
  * It needs the packages of `server/`, and the app built with `bun run build` in `app/`.
  */
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { startAplat } from '../../e2e/aplat.ts'
 import { openAgent } from '../../e2e/agent.ts'
 import { openBrowser } from '../../e2e/browser.ts'
@@ -15,6 +15,11 @@ import { TOKEN, pretendHome } from '../../server/test/pretend-home.ts'
 /** Numbers of a home that nobody lives in. */
 const [APLAT, HOME] = ['192.168.1.10:4180', '192.168.1.20:8123']
 const WIDE = 1200
+const WISH = 'Say below it how many days until our holiday'
+/** What an agent could make of that. */
+const withHoliday = readFileSync(new URL('../../kit/examples/month/index.html', import.meta.url), 'utf8')
+  .replace('auto minmax(0, 1fr) / minmax(0, 1fr)', 'auto minmax(0, 1fr) auto / minmax(0, 1fr)')
+  .replace("hasWeeks: choices.weeks === 'Yes' })}`", "hasWeeks: choices.weeks === 'Yes' })}\n    <h1>14 days until our holiday</h1>`")
 
 const home = await pretendHome()
 await using aplat = await startAplat({ isNew: true })
@@ -105,7 +110,7 @@ await take('home')
 await takeScreen('screen')
 
 await open('dashboards/month?on=kitchen')
-await fill('What should change?', 'Put the name of the month on top, and the numbers of the weeks')
+await fill('What should change?', WISH)
 await press('Send')
 await sees('Give this to your coding agent')
 await take('ask', 860)
@@ -118,8 +123,8 @@ const agent = await openAgent(aplat, 'Claude Code')
 await agent.use('start')
 const [{ version }] = await aplat.ask('dashboards/month/versions')
 await agent.use('write_dashboard', {
-  dashboard: 'month', version, files: { 'choices.json': JSON.stringify({ top: 'Its name', weeks: 'Yes' }) },
-  asked: 'Put the name of the month on top, and the numbers of the weeks', reply: 'The name of the month stands on top now, with the number of each week at the left.',
+  dashboard: 'month', version, files: { 'index.html': withHoliday },
+  asked: WISH, reply: 'Below the month it now says how many days are left. The month became a little smaller for it.',
 })
 await open('dashboards/month?on=kitchen')
 await sees('Show on Kitchen')

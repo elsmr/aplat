@@ -18,34 +18,12 @@ Which computer is always on in your home?
 | A small computer or a Raspberry Pi | With 64 bits. Linux starts Docker by itself after a power cut |
 | A Mac or a Windows computer | Only when it never sleeps. Docker Desktop starts only after someone signs in |
 
-We tried Aplat in Docker on a Mac with an Apple chip. Nobody told us yet how it goes on a NAS, a Raspberry Pi or an Intel computer.
+We tried Aplat in Docker on a Mac with an Apple chip, with Colima. Docker Desktop, a NAS, a Raspberry Pi and an Intel computer were not tried yet.
 
-<!-- FILL IN (INK-130, hc/small): the public image. Then this part is: save compose.yml and docker/seccomp.json, `docker compose up -d`. Git, pnpm, Bun and the building go. -->
-**There is no ready image yet, so for now you build it.** Do this in a terminal on that computer. It also needs [Git](https://git-scm.com/downloads), [pnpm](https://pnpm.io/installation) and [Bun](https://bun.sh).
+Open a terminal on that computer. On a NAS or a small computer without a monitor you do that from your own: switch on SSH in its settings, then type `ssh your-name@192.168.1.10` in the terminal of your own computer, with its number.
 
-Get Aplat:
-
-```sh
-git clone https://github.com/elsmr/aplat.git
-cd aplat
-```
-
-Make a file with the name `.env` in that folder, with your own time zone in it. Otherwise the clocks are wrong:
-
-```
-TZ=Europe/Paris
-```
-
-[This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has all time zones, in the column "TZ identifier".
-
-Build and start it. The first time takes some minutes:
-
-```sh
-pnpm install
-(cd app && bun run build)
-(cd installer && bun run build)
-docker compose up -d --build
-```
+<!-- FILL IN (INK-130): with the public image this is: save compose.yml and docker/seccomp.json, write .env, `docker compose up -d`. Then "Before the first release" goes. -->
+**There is no ready image yet.** Do what stands under [Before the first release](#before-the-first-release), and come back.
 
 **You see** `Started` at the end. After half a minute `docker compose ps` says `healthy`.
 
@@ -59,7 +37,7 @@ Go to the computer in front of you.
 
 ![A page that says: This Aplat is new. It is yours when you start it here. Below it is a button, Start](pictures/new.png)
 
-Do this right away. The first browser that opens a new Aplat gets it, and every later one needs a code.
+**Do this right away.** The first browser that opens a new Aplat gets it, and every later one needs a code. On a Mac or Windows, Docker Desktop hides from Aplat who comes from outside. So press Start before anybody can reach it from the internet.
 
 **You see** "Add your first screen".
 
@@ -81,15 +59,15 @@ Aplat takes the place of the software that is on the screen now. You can [put th
 4. **Press "Open the installer"** and follow it there. It asks you to choose the screen in a small list of your browser. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
 
    <!-- FILL IN (INK-44, hc/setup-page): the public address of the installer, and its pictures: 05-networks, 10-it-works. -->
-   **The installer has no address of its own yet.** Until then it opens only in a browser on the computer that Aplat runs on, at `http://localhost:4180`, with the screen on that computer. It also needs the software for the screen, which you [build yourself](../../installer/README.md#trying-it) for now.
+   **The installer has no address of its own yet**, see [Before the first release](#before-the-first-release).
 
-**You see** "Hello" on the screen, and "It is connected" in Aplat. You can take the cable out of the computer.
+**You see** "Hello" on the screen itself, and "It is connected" at the top of its page in Aplat. You can take the cable out of the computer.
 
-Give the screen power where it hangs. We say nothing about how long it works on its battery, because nobody measured it.
+Give the screen power where it hangs.
 
 ## 4. Choose your first dashboard
 
-Back in Aplat, the page of your screen asks "What should Kitchen show?" and has examples below. **Time**, **Month** and **Photo** work at once. The others show made-up data until you [connect your own](connect.md).
+Back in Aplat, the page of your screen asks "What should Kitchen show?" and has examples below. **Time**, **Month** and **Photo** work at once. The others need [your data](connect.md) first, and show something made up until then. The small pictures are only examples, also the time on them.
 
 1. **Press "Month".** You see it as it will be on your screen.
 2. **Press "Show on Kitchen"**, with the name that you gave.
@@ -105,7 +83,7 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 ## On the screen itself
 
 - **Touch** a button to press it.
-- **The left and right button** on top go to the next dashboard, when the screen has more than one. Two fingers to the side do the same.
+- **The right button** on top goes to the next dashboard, and **the left button** to the one before, when the screen has [more than one](dashboards.md#more-than-one-on-a-screen). Two fingers to the side do the same. Dots at the bottom show where you are.
 - **The green button** cleans the screen when you see traces of an older picture.
 - **Three fingers up** go back to the first dashboard.
 - When Aplat is away, the screen goes on with what it had. Small signs at the top right say so.
@@ -114,7 +92,7 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 
 Someone else opens the same address on their own phone or computer. They press "Show me a code" and type what your screens then show for a minute. After that their browser can do all that yours can.
 
-You see who may come in, and can take someone out, at **Dashboards**, "Use your own coding agent", at the bottom of that page.
+You see who may come in, and can take someone out, at **Dashboards**, "Use your own coding agent", at the bottom of that page. Two browsers can have the same name there. The time says when each came in.
 
 **Do not make Aplat reachable from the internet.** From outside, use the VPN of your router.
 
@@ -123,3 +101,33 @@ You see who may come in, and can take someone out, at **Dashboards**, "Use your 
 - [Connect your calendar or Home Assistant](connect.md)
 - [Change a dashboard, or make your own](dashboards.md)
 - [Make a copy](update.md), now that it works
+
+## Before the first release
+
+This part goes away when Aplat is released. Until then three things are missing.
+
+**1. The image.** You build it, on the computer that Aplat will run on. That needs [Git](https://git-scm.com/downloads), [pnpm](https://pnpm.io/installation) and [Bun](https://bun.sh). We do not know of a NAS on which all three run, so take a computer for it.
+
+```sh
+git clone https://github.com/elsmr/aplat.git
+cd aplat
+```
+
+Make a file with the name `.env` in that folder, with your own time zone in it. Otherwise the clocks are wrong. [This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has them all, in the column "TZ identifier".
+
+```
+TZ=Europe/Paris
+```
+
+Then build and start it. The first time takes some minutes:
+
+```sh
+pnpm install
+(cd app && bun run build)
+(cd installer && bun run build)
+docker compose up -d --build
+```
+
+**2. The software for the screen.** We do not give it out yet. Who builds firmware can [make it](../../installer/README.md#trying-it). For all others the guide stops here at step 3. Without a screen you can still open Aplat, connect your data and look at dashboards.
+
+**3. The address of the installer.** For now it only opens in a browser on the computer that Aplat runs on, at `http://localhost:4180`, with the screen on that computer.

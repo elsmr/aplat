@@ -14,15 +14,20 @@ docker compose exec -T aplat tar -C /data -cf - . > aplat-copy.tar
 
 ## Put a copy back
 
-This also moves Aplat to another computer: [start it](start.md#1-give-aplat-a-place) there first, and stop it here, so that a screen never has two.
-
 ```sh
 docker compose stop
 docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat-copy.tar
 docker compose start
 ```
 
-**You see** your screens and dashboards again. Give the new computer the same number as the old one, in your router. A screen looks for Aplat at that number. <!-- FILL IN (INK-131): the screen finds Aplat again by itself. -->With another number the screen has to go on the cable once more, see [Put Aplat on the screen](start.md#3-put-aplat-on-the-screen).
+**You see** your screens and dashboards again.
+
+## Move to another computer
+
+1. On the old one: make a copy, as above. Then `docker compose down`, so that a screen never has two.
+2. Bring the file `aplat-copy.tar` to the new one.
+3. On the new one: [start Aplat](start.md#1-give-aplat-a-place), but do not open it yet. Put the file in its folder `aplat`, and put it back as above.
+4. Give the new computer the same number as the old one, in your router. A screen looks for Aplat at that number. <!-- FILL IN (INK-131): the screen finds Aplat again by itself. -->With another number the screen has to go on the cable once more, see [Put Aplat on the screen](start.md#3-put-aplat-on-the-screen).
 
 ## Update Aplat
 

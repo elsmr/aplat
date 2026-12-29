@@ -7,10 +7,10 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | You see | Do |
 |---|---|
 | The page does not open | Type `http://`, not `https://`, and `:4180` at the end. Is the number still right? Your router shows it. Is this computer in the same network, and not in the one for guests? |
-| "Is this your Aplat?" and it wants a code | Press "Show me a code". It is on your screens for a minute. Without a screen it is in the log. It works once, for ten minutes |
+| "Is this your Aplat?" and it wants a code | You do not have to remember one: ask for a new one each time. Press "Show me a code". It is on your screens for a minute. Without a screen it is in the log. It works once, for ten minutes |
 | It is new to you, but wants a code already | Another browser was first. The log says which one. Come in with a code, and take that browser out at **Dashboards**, "Use your own coding agent" |
 | `docker compose ps` does not say `healthy` | Wait a minute. Then look in the log. `failed to load seccomp profile`: the folder `docker` has to be next to `compose.yml` |
-| The clocks are wrong | Write your time zone in the file `.env`, see [Start](start.md#1-give-aplat-a-place), then `docker compose up -d` |
+| The clocks are wrong | Write your time zone in the file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, then `docker compose up -d` |
 
 ## Installing the screen
 
@@ -23,7 +23,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | "This browser cannot talk to a screen" | Use Chrome or Edge on a computer. Safari, an iPhone and an iPad cannot do it |
 | "Another program is using the screen" | Close other pages and programs that talk to it |
 | The connection broke off | Leave the cable in and start again. Nothing is lost |
-| "This works only on the computer that runs Aplat" | The public one is not there yet, see [Start](start.md#3-put-aplat-on-the-screen) |
+| "This works only on the computer that runs Aplat" | The public installer is not there yet, see [Before the first release](start.md#before-the-first-release) |
 
 <!-- FILL IN (hc/setup-page): what the screen itself says, with the words of protocol/src/notice.rs: Wrong Wi-Fi password, I can't find your Wi-Fi, and so on. -->
 
@@ -49,7 +49,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 
 ## I want the software of Seeed back
 
-You can do that at any time, over the cable, on [their page](https://sensecraft.seeed.cc/hmi/tools/firmware). Choose "Full Flash" there.
+You can do that at any time, over the cable, on [their page](https://sensecraft.seeed.cc/hmi/tools/firmware), in Chrome or Edge on a computer. Switch the screen on and press the green button first, as when you put Aplat on it. Choose the reTerminal E1003 there, and "Full Flash".
 
 Take the screen out of Aplat too: **Screens**, "Set up", "Remove this screen". Its dashboards stay.
 

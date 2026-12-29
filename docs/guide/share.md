@@ -3,7 +3,7 @@
 You can give a dashboard to someone else, and take one from others.
 
 <!-- FILL IN (INK-128): share with a link to a repository. In place of the next paragraph: how to make the folder, where to put it, and how to paste the address of one. -->
-**This is changing now.** Soon you share a dashboard with a link. Until this page says how, leave it.
+**This is changing now.** Soon you share a dashboard with a link. The app still has the old way, with a file: "Open the file" at the bottom of **Dashboards**. Better wait for the new one.
 
 ## What goes along
 

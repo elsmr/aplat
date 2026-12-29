@@ -6,8 +6,8 @@
 
 - **It runs in your own home.** There is no account. What your screens show and the keys of your apps stay on your own computer.
 - **Start from an example**, and choose what fits: the time, a month, your calendar, dinner, all of your home.
-- **Or say what you want.** Your own coding agent, like Claude Code, makes the dashboard and looks at it. You decide what goes on the screen.
-- **It works with what you have:** Home Assistant, calendars of Google, Apple and Outlook, Norish, Todoist, Immich and more.
+- **Or say what you want.** A coding agent that you have, like Claude Code, makes the dashboard and looks at it. You decide what goes on the screen.
+- **It works with what you have:** Home Assistant, calendars of Google, Apple and Outlook, recipes from Norish, tasks from Todoist, photos from Immich and more.
 
 ## What you need
 
@@ -21,7 +21,7 @@
 2. [Put Aplat on the screen](docs/guide/start.md#3-put-aplat-on-the-screen), over the cable.
 3. [Choose your first dashboard](docs/guide/start.md#4-choose-your-first-dashboard).
 
-**Aplat is not released yet.** Today you build it yourself, and that takes a terminal. The guide says where that is so.
+**Aplat is not released yet, so wait with buying a screen for it.** Today you have to build all of it yourself. The guide says [what is not ready](docs/guide/start.md#before-the-first-release).
 
 ## The guide
 

@@ -21,7 +21,9 @@ For lamps, heating, sensors, music, energy and more.
 
 **You see** Home Assistant under "Connected".
 
-Now try the example **Home**. It finds your rooms, lamps, heating, music and calendars by itself. What it cannot know, like which scene is for watching TV, you choose under "It can show more".
+Now open the example **Home** and press **Show on Kitchen**, or **Keep it** to only look at it here. An example always shows made-up data. As soon as it is yours, it has your own rooms, lamps, heating, music and calendars, by itself.
+
+What it cannot know, like which scene is for watching TV, you choose under "It can show more" on its page. It also asks to show the messages of its screen. Those are for later, when Home Assistant [sends some](../../server/README.md#messages), like "Someone is at the door". You can leave it: the rest works without.
 
 ![The example Home, with made-up data](pictures/home.png)
 
@@ -44,14 +46,14 @@ Do you have Home Assistant with calendars in it? The example Home takes those. T
 
 ## Other apps
 
-Type a name in the field at the top of **Data**. Aplat knows, among others, Norish, Todoist, Immich, GitHub, Linear, n8n, Jellyfin, Mealie, Grocy, Paperless-ngx, Miniflux, Grafana and Notion, and says for each where you find its key. Weather comes from Open-Meteo and needs no key.
+Type a name in the field at the top of **Data**. Aplat knows, among others, Norish (recipes and groceries), Todoist, Immich, GitHub, Linear, n8n, Jellyfin, Mealie, Grocy, Paperless-ngx, Miniflux, Grafana and Notion, and says for each where you find its key. For the weather press **Connect** at Open-Meteo. It needs no key.
 
 We tried Home Assistant and Norish for real. The others are made from what their makers write about them.
 
 **Some apps want you to sign in**, like Notion. The app then opens in a new tab and asks if Aplat may use it. After you allow it, that tab shows a page that does not open. That is how it should be. Copy its whole address, from the bar at the top, and paste it in Aplat.
 
-**Is your app not in the list?** Paste its address in the same field, when it has an API or an MCP server. Aplat looks what it is and asks for a key when it needs one. A dashboard for it is something for [your own agent](dashboards.md#say-what-you-want).
+**Is your app not in the list?** Paste its address in the same field, when it has an API or an MCP server: a door for other programs. The app's own help says if it has one. Aplat looks what it is and asks for a key when it needs one. A dashboard for it is something for [your own agent](dashboards.md#say-what-you-want).
 
 ## Disconnect
 
-Press **Disconnect** behind the app. Aplat deletes its key. Dashboards that use it show made-up data again.
+Point at the app under "Connected" in **Data**, and press **Disconnect**. Aplat deletes its key. Dashboards that use it show made-up data again.
