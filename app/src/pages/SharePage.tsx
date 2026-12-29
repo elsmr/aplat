@@ -4,16 +4,16 @@ import { Alert, Button, Page, Section, State } from 'aplat-design'
 import { useParams } from 'wouter'
 import { ask, useDashboards } from '../api.ts'
 import { foundOnce, listOf } from '../words.ts'
-import type { Found } from '../words.ts'
+import type { Share } from '../words.ts'
 
-type Held = { folder: null, found: Found[], missing: string[], left: string[], unchecked: string[] }
-type Made = { folder: string, left: string[], unchecked: string[], goes: string[], texts: string[], words: string[], seen: { screen: string, picture: string }[] }
+type Held = Extract<Share, { folder: null }>
+type Made = Extract<Share, { folder: string }>
 /** Other words for what is private, and what may go all the same. */
-type Answers = { replace: Record<string, string>, keep: string[] }
+type Chosen = { replace: Record<string, string>, keep: string[] }
 const calm = 'gap-8 md:pt-4.5 [&>*]:max-w-3xl'
 
 /** What is still of this home. Each gets another word in the folder, or may go. */
-function Private({ held: { found, missing }, answers, onAnswer }: { held: Held, answers: Answers, onAnswer: (answers: Answers) => void }) {
+function Private({ held: { found, missing }, answers, onAnswer }: { held: Held, answers: Chosen, onAnswer: (answers: Chosen) => void }) {
   const [next, change] = useState(answers)
   const all = foundOnce(found)
   const [open, never] = [all.filter(({ canStay }) => canStay), all.filter(({ canStay }) => !canStay)]
@@ -64,8 +64,8 @@ function Ready({ id, made: { goes, left, texts, unchecked, words, seen } }: { id
 export function SharePage() {
   const { id } = useParams<{ id: string }>()
   const name = useDashboards().data?.find((one) => one.id === id)?.name ?? id
-  const [answers, setAnswers] = useState<Answers>({ replace: {}, keep: [] })
-  const looked = useQuery({ queryKey: ['share', id, answers], queryFn: () => ask<Held | Made>(`share/${id}`, answers), retry: false, networkMode: 'always', staleTime: Infinity, gcTime: 0 })
+  const [answers, setAnswers] = useState<Chosen>({ replace: {}, keep: [] })
+  const looked = useQuery({ queryKey: ['share', id, answers], queryFn: () => ask<Share>(`share/${id}`, answers), retry: false, networkMode: 'always', staleTime: Infinity, gcTime: 0 })
   return (
     <Page title={`Share ${name}`} body="Aplat makes a clean folder of it with made-up data, and looks for what is only of your home. Nothing is sent." back={{ label: name, href: `/dashboards/${id}` }} className={calm}>
       <State query={looked} what="dashboard">{(all) => (all.folder === null ? <Private key={looked.dataUpdatedAt} held={all} answers={answers} onAnswer={(next) => { if (JSON.stringify(next) === JSON.stringify(answers)) void looked.refetch(); else setAnswers(next) }} /> : <Ready id={id} made={all} />)}</State>

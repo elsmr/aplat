@@ -17,7 +17,7 @@ import type { Files, Package } from './package.ts'
 import { findPrivate, swap, swapChosen, textsIn } from './private.ts'
 import type { Found, Known } from './private.ts'
 import { fromRepository, zipOf } from './repository.ts'
-import type { Origin } from './repository.ts'
+import type { Origin } from '../api.ts'
 import { say } from './words.ts'
 import type { Count } from './words.ts'
 

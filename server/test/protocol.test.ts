@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
 import { panels } from '../src/panels/panel.ts'
-import { areaMessage, challenge, clickMessage, hangsMessage, isGenuine, macOf, newNonce, offerMessage, partMessage, read as readFor, readBackMessage, showMessage, soundMessage, welcome } from '../src/protocol.ts'
+import { areaMessage, challenge, clickMessage, deafMessage, hangsMessage, isGenuine, keepMessage, listenMessage, macOf, newNonce, offerMessage, oldTimeMessage, pagePartMessage, partMessage, read as readFor, readBackMessage, runsMessage, showMessage, soundMessage, ticksMessage, timeMessage, welcome } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']
 const read = (data: Buffer) => readFor(data, PANEL)
@@ -118,4 +119,59 @@ test('broken messages are refused', () => {
   for (let length = 0; length < whole.length; length++) assert.equal(read(whole.subarray(0, length)), null)
   const broken = [[], [5, 1, 0, 0], [6], [6, 0, 0], [6, 1, 0, 0, 0, 0, 0], [6, 2, 0, 0, 0, 0, 0, 0], [6, 1, 0, 0x50, 7, 0, 0, 0], [6, 1, 0, 0, 0, 0x7c, 5, 0], [6, 6, ...Array(36).fill(0)], [7, 3], [7], [8, 0]]
   for (const bytes of [...broken.map((list) => Buffer.from(list)), Buffer.concat([whole, Buffer.of(0)]), Buffer.concat([Buffer.of(2, 2), whole.subarray(2)])]) assert.equal(read(bytes), null)
+})
+
+/** Each by its name, see `protocol/tests/messages.txt`. */
+const examples = new Map(readFileSync(new URL('../../protocol/tests/messages.txt', import.meta.url), 'utf8').split('\n').filter((line) => line && !line.startsWith('#')).map((line) => {
+  const [name, ...bytes] = line.split(' ')
+  return [name, Buffer.from(bytes.join(''), 'hex')]
+}))
+
+test('the server reads and writes the examples that the screen writes and reads', () => {
+  const [shared, server, screen] = [1, 2, 3].map((byte) => Buffer.alloc(32, byte))
+  const [name, area] = [Buffer.of(1, 2, 3, 4, 5, 6, 7, 8), { x: 16, y: 3, width: 32, height: 1 }]
+  const zone = { minutes: 60, changesAt: 1_806_195_600, minutesAfter: 120 }
+  const read: Record<string, object> = {
+    hello: { kind: 'hello', speaks: 8, session: 7, id: 'hall', firmware: '0.1', nonce: screen, mac: macOf('screen', shared, server, screen) },
+    done: { kind: 'done', number: 258 },
+    touch: { kind: 'touch', fingers: [{ id: 3, x: 258, y: 1286, size: 40 }, { id: 1, x: 772, y: 1286, size: 40 }] },
+    button: { kind: 'button', which: 'green' },
+    status: { kind: 'status', uptime: 1, free: 2, lowestFree: 3, wifi: -60 },
+    read: { kind: 'read', ...area, pixels: Buffer.of(9, 8, 7, 6) },
+    battery: { kind: 'battery', power: 'charging', volts: 4.012 },
+    wants: { kind: 'wants', at: 4096 },
+    update: { kind: 'update', verdict: 'not written' },
+    glass: { kind: 'glass', canStore: true, below: 'page', name, drew: [area] },
+    'wants-page': { kind: 'wantsPage', at: 4048, count: 9 },
+    clock: { kind: 'clock', shows: 1500, setFor: 3600, celsius: -1.5 },
+    air: { kind: 'air', celsius: -1.5, humidity: 45.5 },
+    wifi: { kind: 'wifi', name: 'Home' },
+    microphone: { kind: 'ears' },
+    charger: { kind: 'charger', outcome: 'written', limit: 3.856, found: '010203040506', now: '0708090a0b0c' },
+  }
+  const written: Record<string, Buffer> = {
+    challenge: challenge(server),
+    welcome: welcome(7, shared, server, screen),
+    area: areaMessage({ kind: 'area', number: 9, ...area, waits: true, pixels: Buffer.of(1, 2, 3, 4) }),
+    'packed-area': areaMessage({ kind: 'area', number: 9, ...area, height: 128, waits: false, pixels: Buffer.alloc(512, 255) }),
+    grays: areaMessage({ kind: 'greys', number: 9, ...area, waits: true, pixels: Buffer.of(1, 2, 3, 4, 5, 6, 7, 8) }),
+    show: showMessage({ kind: 'show', number: 9, ...area, look: 'flash' }),
+    'read-back': readBackMessage(area),
+    offer: offerMessage(Buffer.alloc(136, 5)),
+    part: partMessage(4096, Buffer.of(7, 8)),
+    keep: keepMessage(2, name, 258),
+    'page-part': pagePartMessage(4096, Buffer.of(7, 8)),
+    time: timeMessage(new Date(1_798_379_126_250), zone),
+    'old-time': oldTimeMessage(new Date(1_798_379_126_250), zone),
+    runs: runsMessage(name),
+    click: clickMessage(3),
+    sound: soundMessage('timer'),
+    hangs: hangsMessage(270),
+    ticks: ticksMessage([[20, 2, 14], [12, 2, 2]]),
+    listen: listenMessage(shared, 5, 6),
+    enough: deafMessage(5),
+  }
+  for (const [one, expected] of Object.entries(read)) assert.deepEqual(readFor(examples.get(one)!, PANEL), expected, one)
+  for (const [one, expected] of Object.entries(written)) assert.equal(examples.get(one)?.toString('hex'), expected.toString('hex'), one)
+  assert.deepEqual([...examples.keys()].toSorted(), Object.keys({ ...read, ...written }).toSorted(), 'every example is tested')
 })

@@ -2,15 +2,12 @@ import { spawn } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import type { Origin, Several } from '../api.ts'
 import { CHOSEN, MOST_BYTES, MOST_FILES, PREVIEW, isForPages, readFolder } from './package.ts'
 import type { Files, Package } from './package.ts'
 
-/** Where something came from. It stays at this commit. `folder` is "" for the repository itself. */
-export type Origin = { address: string, folder: string, commit: string }
 /** `left` is what no page can have. */
 export type Taken = Package & { origin: Origin, left: readonly string[] }
-/** Several dashboards, to choose one from. */
-export type Several = { address: string, folders: readonly string[] }
 type Limits = { ms: number, bytes: number }
 type Entry = { mode: string, oid: string, path: string }
 

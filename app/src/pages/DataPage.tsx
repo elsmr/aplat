@@ -5,23 +5,22 @@ import { Connect, Connected } from '../parts/Connect.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { SignIn } from '../parts/SignIn.tsx'
 import { isAddress, withStart } from '../words.ts'
-import type { App, Connection } from '../words.ts'
+import type { Answers, App } from '../words.ts'
 
 const FEW = 6
 const rows = 'grid [&>li>div:only-child]:h-full gap-x-11 gap-y-1 sm:grid-cols-2 lg:grid-cols-3'
 
-type Found = Partial<Connection> & { signIn?: string }
 /** For anything that is not in the catalog. Most say by themselves what they are, some want a key first. */
 function ByAddress({ text, onDone }: { text: string, onDone: () => void }) {
   const change = useChange()
   const [signIn, setSignIn] = useState<string>()
   const [needsKey, setNeedsKey] = useState(false)
   const connect = async ({ key }: { key?: string }) => {
-    const found = await change<Found>('connections', { address: withStart(text), ...(key && { key }) }).catch((error: Error) => {
+    const found = await change<Answers['POST connections']>('connections', { address: withStart(text), ...(key && { key }) }).catch((error: Error) => {
       if (!key && /key/i.test(error.message)) setNeedsKey(true)
       throw error
     })
-    if (found.signIn) return setSignIn(found.signIn)
+    if ('signIn' in found) return setSignIn(found.signIn)
     void notify(`${found.title} is connected`)
     onDone()
   }

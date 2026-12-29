@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Uses } from '../actions/visit.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { ManyKind } from '../things/kinds.ts'
-import type { Origin } from './repository.ts'
+import type { Origin } from '../api.ts'
 
 /** `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken, and `ours` are versions from before there was something from others in it. */
 type Grant = { uses: Uses, starts: Uses, every?: Every, from?: Origin | null, ours: readonly string[] }

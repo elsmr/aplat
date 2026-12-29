@@ -1,0 +1,108 @@
+/**
+ * What `/api` answers, for the server and for the app. Only types: the server checks with `satisfies` that it gives this, and the app
+ * reads nothing else, so what changes on one side stops the other from building.
+ */
+import type { Chosen } from '../../devices/devices.ts'
+
+/** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */
+export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? { [K in keyof T]: Sent<T[K]> } : T
+
+/** Of a panel what the app draws. */
+export type Shape = { width: number, height: number, dpi: number, shades: number, touch: boolean, isLive: boolean }
+export type Turns = { every: number } | { from: Readonly<Record<string, string>> }
+export type Update = { version: string, step: 'sending' | 'starting' | 'trial' | 'done' | 'failed', percent: number, problem: string | null }
+export type Screen = Chosen & {
+  id: string, name: string, model: string, panel: Shape, turn: 0 | 90 | 180 | 270
+  dashboard: string | null, dashboards: readonly string[], turns: Turns | null, hasUrl: boolean
+  /** The older version of its dashboard that it still shows, null for the newest. */
+  olderVersion: string | null
+  /** What is wrong with its dashboards, by their id. It shows a version before that works. */
+  troubles: Readonly<Record<string, string>>
+  isOnline: boolean, lastSeen: string | null, firmware: string | null, update: Update | null
+  battery: { power: 'battery' | 'charging' | 'full' | 'usb' | 'none', percent: number | null } | null
+  /** What its thermometer says, `isRoom` when that is corrected for the warmth of the device. */
+  air: { celsius: number, humidity: number, isRoom: boolean } | null
+}
+/** Apps by their id, each with the actions that a page asks. */
+export type Uses = Readonly<Record<string, readonly string[]>>
+/** Something that the home has, as an app of it knows it. */
+export type Offer = { id: string, from: string, label: string }
+/** `ask` says what it is, and `now` is what someone chose for it. */
+export type Need = { name: string, ask?: string, kind: string, can: readonly string[], optional: boolean, many?: boolean, now: Offer | null, problem: string | null }
+export type Dashboard = {
+  id: string, name: string, about: string, uses: Uses, /** What it is whole without. */ optional: readonly string[], version: string | null, way: string
+  choices: Readonly<Record<string, unknown>>, needs: readonly Need[], messages: { can: readonly string[], problem: string | null }, problem: string | null
+  /** Why a screen stays with the version before, that works. */
+  trouble: string | null
+  /** It is from someone else and uses more than the person said yes to. */
+  wantsMore: boolean
+  /** Null for one of our own. */
+  from: Origin | null
+}
+/** A public repository of someone else, and the commit that was taken. `folder` is "" for the repository itself. */
+export type Origin = { address: string, folder: string, commit: string }
+export type Example = { id: string, name: string, about: string, uses: Uses, optional: readonly string[], ask: string }
+export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
+export type Deleted = { id: string, name: string, at: string }
+/** `said` is null while an agent works that nobody asked here, and `handOver` is what the person gives to their own agent. */
+export type Job = { id: string, said: string | null, dashboard: string | null, screen: string | null, handOver: string | null, by: string | null, steps: readonly string[], startedAt: number, lastAt: number, isOver: boolean }
+export type App = {
+  id: string, name: string, what: string, isPopular: boolean, connect: string, address: string, docs: string
+  key: { label: string, help: string } | null, connection: string | null
+  where?: readonly { name: string, steps: readonly string[], help: string }[]
+}
+export type Connection = {
+  name: string, id: string, title: string, kind: string, state: 'works' | 'away' | 'starting' | 'unused' | 'signed-out'
+  awaySince: string | null, problem: string | null, fields: Readonly<Record<string, unknown>>
+}
+/** `signIn` is where the person has to say yes first. */
+export type Connecting = Connection | { signIn: string }
+export type Choice = { ask: string, of?: readonly string[], files?: 'image', from?: unknown, many?: boolean, example?: unknown, none?: string }
+export type Picked = { id: string, name: string }
+export type Choices = { choices: Readonly<Record<string, Choice>>, chosen: Readonly<Record<string, unknown>>, offers: Readonly<Record<string, readonly Picked[] | null>> }
+/** Something from someone else that waits for a yes to its `words`, which have this `mark`. */
+export type Asked = { id: string, name: string, about: string, words: readonly string[], mark: string, isNew: boolean, isPart: boolean, from: Origin | null, /** What was not taken, because no page can have it. */ left: readonly string[], seen: readonly Seen[] }
+export type Seen = { screen: string, picture: string }
+/** A repository with several dashboards. One of its `folders` has to be chosen. */
+export type Several = { address: string, folders: readonly string[] }
+/** Something in a dashboard that may be only of this home. A key or an address never `canStay`. */
+export type Found = { path: string, line: number, text: string, why: string, canStay: boolean }
+/** The `folder` that was made for others, or null with what is in the way. `left` stays here, and nobody could compare the examples of `unchecked` with real data. */
+export type Share = { left: readonly string[], unchecked: readonly string[] } & (
+  | { folder: null, found: readonly Found[], missing: readonly string[] }
+  | { folder: string, goes: readonly string[], texts: readonly string[], words: readonly string[], seen: readonly Seen[] })
+export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
+
+/** Where a screen reaches Aplat. It speaks plain http to a number and a port, and asks the router for a name. */
+export type Reach = { /** Null when nobody knows, and then the person has to say it. */ address: string | null, /** Aplat found itself there. */ isProven: boolean, /** More where it did: a computer can have several, and some only count in itself or in a VPN. */ others: readonly string[] }
+
+/** By command. Those that are not here answer something that the app does not read. */
+export type Answers = {
+  'GET screens': readonly Screen[]
+  'POST screens': Screen
+  'POST screens/id/invite': { path: string }
+  'POST screens/id/installer': { installer: string | null, given: { id: string, key: string, version: string } }
+  'GET near': { strangers: readonly string[], firmware: string | null }
+  'GET reach': Reach
+  'GET dashboards': readonly Dashboard[]
+  'POST dashboards': { id: string, version: string }
+  'GET dashboards/id/versions': readonly Version[]
+  'GET dashboards/id/choices': Choices
+  'GET dashboards/id/offers': Readonly<Record<string, readonly Offer[]>>
+  'GET deleted': readonly Deleted[]
+  'GET examples': readonly Example[]
+  'GET catalog': readonly App[]
+  'GET connections': { connections: readonly Connection[] }
+  'POST connections': Connecting
+  'POST signed-in': { title: string }
+  'GET work': { agent: { name: string, at: number } | null, jobs: readonly Job[] }
+  'POST work': Job
+  'POST previews': { id: string }
+  'GET previews/id': { pretended: readonly string[] }
+  'POST shared': { id: string } | Several
+  'GET shared/id': Asked
+  'POST shared/id': { dashboard: string }
+  'POST share/id': Share
+  'GET devices': readonly Device[]
+  'POST devices': Device & { key: string }
+}

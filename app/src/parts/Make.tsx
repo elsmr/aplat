@@ -1,12 +1,12 @@
 import { Ask, Section } from 'aplat-design'
 import { useChange } from '../api.ts'
 import { go } from '../moving.ts'
-import type { Job } from '../words.ts'
+import type { Answers } from '../words.ts'
 
 /** Hands over what someone wants to who makes it. */
 export const useAskFor = () => {
   const change = useChange()
-  return (said: string, about: { dashboard?: string, screen?: string } = {}) => change<Job>('work', { said, ...about })
+  return (said: string, about: { dashboard?: string, screen?: string } = {}) => change<Answers['POST work']>('work', { said, ...about })
 }
 
 /** Where a dashboard begins: your own words. */

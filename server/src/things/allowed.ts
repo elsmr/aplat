@@ -2,7 +2,8 @@ import { ACTIONS, QUESTIONS, isMany, nameOfMany, rightsOf } from './kinds.ts'
 import type { Kind, ManyKind, Need, News, Offered, Source, Value } from './kinds.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: a source often cannot limit what we may do. */
-export type Allowed = ReadonlyMap<string, { from: string, id: string, kind: Kind, can: readonly string[] }>
+export type Allowed = ReadonlyMap<string, One>
+type One = { from: string, id: string, kind: Kind, can: readonly string[] }
 export type Wish = { from: string, id: string, action: string, value: Value, canSkip: boolean }
 
 const need = (ok: unknown, message: string) => {
@@ -35,6 +36,8 @@ export const manyIn = (needs: Readonly<Record<string, Need>>): readonly ManyKind
 
 /** What the owner chose for one need of a dashboard: the thing, and what the dashboard may do with it. */
 export type Right = { thing: string, can: readonly string[] }
+/** A need with what it got, and why it is not more. */
+type Met = { name: string, ask?: string, kind: Kind, can: readonly string[], optional: boolean, many?: true, thing: string | null, problem: string | null, given: One | null }
 
 /**
  * What a dashboard gets for its needs, by its own names. It never gets more than it asks for, than the owner gave it, or than the thing allows.
@@ -42,7 +45,7 @@ export type Right = { thing: string, can: readonly string[] }
  * under a name like "lights/house/light.counter", except what has a name of its own already.
  */
 export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyMap<string, Right>, allowed: Allowed, found: readonly Found[] = []) => {
-  const all = Object.entries(needs).map(([name, { kind, can, optional, ask, many = false }]) => {
+  const all = Object.entries(needs).map(([name, { kind, can, optional, ask, many = false }]): Met => {
     const said = { name, ...(ask && { ask }) }
     if (many) return { ...said, kind, can, optional, many, thing: null, problem: null, given: null }
     const right = rights.get(name)

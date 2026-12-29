@@ -5,13 +5,15 @@ import type { WebContents } from 'electron'
 
 type Wish = { id: number, open?: string, run?: string, press?: { x: number, y: number }, type?: string }
 
+/** What a page rejects with arrives without being an error. */
+const wordsOf = (error: unknown) => String(Object(error).message ?? error) || 'It failed without a word.'
 /** What Electron says when the page went away before it answered. */
 const GONE = /frame was disposed/
 /** Begins again in the next page when this one goes away meanwhile. */
 const run = async (page: WebContents, code: string): Promise<unknown> => {
   const another = new AbortController()
   const moved = once(page, 'dom-ready', { signal: another.signal }).then(() => null, () => null)
-  const found = await Promise.race([page.mainFrame.executeJavaScript(code).then((value) => ({ value }), async (error) => (GONE.test(error.message) ? moved : Promise.reject(error))), moved])
+  const found = await Promise.race([page.mainFrame.executeJavaScript(code).then((value) => ({ value }), async (error) => (GONE.test(wordsOf(error)) ? moved : Promise.reject(error))), moved])
   another.abort()
   return found ? found.value : run(page, code)
 }
@@ -26,7 +28,7 @@ const start = () => {
       if (type) await page.insertText(type)
       process.send!({ id, value: code && await run(page, code) })
     } catch (error) {
-      process.send!({ id, problem: (error as Error).message })
+      process.send!({ id, problem: wordsOf(error) })
     }
   })
   process.send!({ isReady: true })

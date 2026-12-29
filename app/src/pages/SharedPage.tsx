@@ -6,10 +6,8 @@ import { ask, useChange, useDashboards } from '../api.ts'
 import { drawn, hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { listOf, placeOf } from '../words.ts'
-import type { Origin } from '../words.ts'
+import type { Answers, Asked, Several } from '../words.ts'
 
-type Asked = { id: string, name: string, about: string, words: string[], mark: string, isNew: boolean, isPart: boolean, from: Origin | null, left: string[], seen: { screen: string, picture: string }[] }
-type Several = { address: string, folders: string[] }
 const calm = 'gap-8 md:pt-4.5 [&>*]:max-w-3xl'
 const idFrom = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '') || 'shared'
 
@@ -18,7 +16,7 @@ export function SharedPage() {
   const change = useChange()
   const [several, setSeveral] = useState<Several>()
   const open = async (address: string, folder?: string) => {
-    const found = await change<{ id: string } | Several>('shared', { address, folder })
+    const found = await change<Answers['POST shared']>('shared', { address, folder })
     if ('folders' in found) return setSeveral(found)
     await go(`/dashboards/shared/${found.id}`)
   }
@@ -37,7 +35,7 @@ function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, name 
   const free = [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))
   const device = hardware.find(({ model }) => model === seen[0]?.screen)
   const agree = async () => {
-    const { dashboard } = await change<{ dashboard: string }>(`shared/${id}`, { ...(isNew && !isPart && { name: free }), mark })
+    const { dashboard } = await change<Answers['POST shared/id']>(`shared/${id}`, { ...(isNew && !isPart && { name: free }), mark })
     go(`/dashboards/${dashboard}`, true)
   }
   return (
@@ -64,7 +62,7 @@ export function MovedPage() {
 /** What something from someone else may do here. Only a person can say yes to it. */
 export function AskedPage() {
   const { id } = useParams<{ id: string }>()
-  const asked = useQuery({ queryKey: ['shared', id], queryFn: () => ask<Asked>(`shared/${id}`), retry: false, networkMode: 'always' })
+  const asked = useQuery({ queryKey: ['shared', id], queryFn: () => ask<Answers['GET shared/id']>(`shared/${id}`), retry: false, networkMode: 'always' })
   return (
     <Page title={asked.data?.name ?? 'Something from someone else'} body={asked.data?.about} back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
       <State query={asked} what="dashboard">{(all) => <Asks key={all.mark} asked={all} />}</State>
