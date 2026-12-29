@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Actions } from '../actions/actions.ts'
+import type { Live } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
 import type { Dashboard as Told, Origin, Release, Share, Updated } from '../api.ts'
 import * as v from 'valibot'
@@ -35,7 +35,7 @@ type Parts = {
   store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'idsOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'originOf' | 'begunBy' | 'list'>
   repositories?: Repositories
   look: Look
-  actions: Pick<Actions, 'list'>
+  actions: Pick<Live, 'list' | 'ids'>
   /** Keys and addresses of the apps. */
   secrets: () => readonly string[]
   grants: Grants
@@ -108,9 +108,9 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
 
   const markOf = (words: readonly string[]) => createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 16)
   /** An app that nobody here knows gets no yes in advance: later it could be any app with that name. */
-  const knownIn = async (uses: Uses): Promise<Uses> => {
-    const all = await actions.list()
-    return Object.fromEntries(Object.entries(uses).filter(([app]) => all.some(({ id }) => id === app)))
+  const knownIn = (uses: Uses): Uses => {
+    const all = actions.ids()
+    return Object.fromEntries(Object.entries(uses).filter(([app]) => all.includes(app)))
   }
   /** Only asks when it matters. */
   const countFor = async (needs: Dashboard['needs']) => (Object.keys(everyIn(needs)).length ? count() : {})
@@ -148,12 +148,12 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     return told(id)
   }
 
-  /** What it wants more than it may. */
-  const moreFor = async (id: string, dashboard: Dashboard, chosenText: string | null) => {
+  /** What it wants more than it may. The list of dashboards needs it, so it never waits for an app. */
+  const moreFor = (id: string, dashboard: Dashboard, chosenText: string | null) => {
     const every = grants.waitingEvery(id, dashboard.needs)
     const chosen = startsIn(dashboard, chosenText)
     const starts = Object.fromEntries(Object.entries(grants.waitingStarts(id, idsOf(chosen))).map(([app, ids]) => [app, chosen[app].filter((one) => ids.includes(one.id))]))
-    const uses = await knownIn(grants.waiting(id, dashboard.uses))
+    const uses = knownIn(grants.waiting(id, dashboard.uses))
     return { uses, starts, every, chosen, isMore: grants.waits(id) || [uses, starts, every].some((one) => Object.keys(one).length) }
   }
   /** What still waits for a yes: a dashboard that came in, or one that uses more than it may. */
@@ -161,7 +161,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     if (waiting.has(id)) return { ...await told(id), isNew: true }
     const dashboard = await store.read(id)
     const { name, about, author, release, uses, needs, messages } = dashboard
-    const more = await moreFor(id, dashboard, (await store.file(id, CHOSEN))?.bytes.toString() ?? null)
+    const more = moreFor(id, dashboard, (await store.file(id, CHOSEN))?.bytes.toString() ?? null)
     need(more.isMore, `"${name}" does not wait for anything.`)
     const wanted = Object.fromEntries(Object.entries(needs).filter(([, { many, kind }]) => many && Object.hasOwn(more.every, kind)))
     // Nobody said yes to this one yet, so all of it is said, also what it gets of what it was given before.
@@ -176,7 +176,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     const isNew = waiting.has(id)
     const asked = await asking(id)
     need(asked.mark === mark, 'It asks for something else than you saw. Load this page again.')
-    const given = await knownIn(asked.uses)
+    const given = knownIn(asked.uses)
     if (!isNew) {
       const [, ...before] = await store.idsOf(id)
       await grants.give(id, { uses: given, starts: asked.starts, every: asked.every }, before)
@@ -223,7 +223,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     const next: Origin | null = found.origin && { ...found.origin, ...(origin.branch && { branch: origin.branch }) }
     return inTurn(async (): Promise<Updated> => {
       const chosen = (await store.file(id, CHOSEN))?.bytes.toString() ?? null
-      if ((await moreFor(id, found.dashboard, chosen)).isMore) return { asks: (await hold({ ...found, origin: next, updates: { name: id, base: version } })).id }
+      if (moreFor(id, found.dashboard, chosen).isMore) return { asks: (await hold({ ...found, origin: next, updates: { name: id, base: version } })).id }
       const saved = await grants.giveWith(id, version as string, grants.keepFor(id, next), await store.idsOf(id), async () => store.save(id, version, await store.changesTo(id, found.files), { by: OTHERS, from: next }))
       tellGiven(id)
       return { version: saved }
@@ -250,7 +250,14 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   }
 
   /** Whether a dashboard of this home waits for another yes. */
-  const wantsMore = async (id: string) => grants.isFromOthers(id) && asking(id).then(() => true, () => false)
+  const wantsMore = async (id: string) => {
+    if (!grants.isFromOthers(id)) return false
+    try {
+      return moreFor(id, await store.read(id), (await store.file(id, CHOSEN))?.bytes.toString() ?? null).isMore
+    } catch {
+      return false
+    }
+  }
 
   /** Only where it is from, that the list asks all the time. */
   const cameFrom = async (id: string, version?: string | null) => (grants.isFromOthers(id) ? await store.originOf(id, version) ?? grants.fromOf(id) : null)

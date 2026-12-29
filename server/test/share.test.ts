@@ -55,7 +55,7 @@ const home = (all: readonly Listed[] = [HA]) => {
   const file = `${root}/granted`
   const grants = openGrants(file, async (granted) => writeFileSync(file, JSON.stringify(granted)))
   const parts: Parameters<typeof openSharing>[0] = {
-    store, grants, repositories, actions: { list: async () => [...all] }, secrets: () => [TOKEN], hasRights: (name) => name === 'known', count: async () => ({ light: 60 }), shownOn: () => ['hall'], given: (name) => { reloads.push(name) },
+    store, grants, repositories, actions: { list: async () => [...all], ids: () => all.map(({ id }) => id) }, secrets: () => [TOKEN], hasRights: (name) => name === 'known', count: async () => ({ light: 60 }), shownOn: () => ['hall'], given: (name) => { reloads.push(name) },
     look: async (id, _, wish) => { looks.push([id.startsWith('shared-'), wish]); return { picture: Buffer.from('png'), problems: [], pretended: [], madeUp: [] } },
   }
   const sharing = openSharing(parts)
@@ -144,6 +144,18 @@ test('a folder from a stranger is refused when anything in it is not as it shoul
   assert.equal(read({ ...SENT, 'package.json': about('Built', {}, { scripts: { preinstall: `touch ${touched}`, postinstall: `touch ${touched}` }, dependencies: { nope: 'https://bad.example/x.tgz' } }) }).dashboard.name, 'Built')
   assert.ok(!existsSync(touched), 'no script of a package runs')
   assert.ok(read({ ...SENT, 'a.svg': '<svg xmlns="http://www.w3.org/2000/svg">', 'README.md': 'https://example.org' }))
+})
+
+test('an app that does not answer never holds up the list, which still says who waits for a yes', async () => {
+  const { store, grants, parts } = home()
+  const asked: string[] = []
+  const sharing = openSharing({ ...parts, actions: { ...parts.actions, list: () => { asked.push('actions'); return new Promise(() => {}) } }, count: () => { asked.push('things'); return new Promise(() => {}) } })
+  await store.save('board', null, bytesOf(FILES))
+  const waits = async () => (await sharing.whence('board', null)).wantsMore
+  await grants.give('board', { uses: { ha: ['calendar'] } })
+  assert.equal(await waits(), true)
+  await grants.give('board', { uses: { ha: ['calendar', 'call_service'] }, starts: {} })
+  assert.deepEqual([await waits(), asked], [false, []])
 })
 
 test('a dashboard of a stranger gets what the person said yes to, and later nothing more by itself', async () => {
