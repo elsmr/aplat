@@ -65,7 +65,7 @@ test('a copy of one Aplat makes a new one the same, and the browser that brought
   assert.equal(asked.status, 200, 'and the agent still comes in')
   using screen = openScreen(second, given)
   await screen.shows('what it showed', hasBox(2))
-  await browser.open('aplat')
+  await browser.press('Copies and updates')
   await browser.sees('Everything from before you put back a copy')
   assert.deepEqual(browser.errors(), [])
 })

@@ -39,7 +39,10 @@ Restart the server after you change the file yourself. The commands below need n
 
 `"form"` in `screens.json` is one number for the settings and for every `screens.json.*` beside it. Without it they have the first form. When a newer Aplat writes them in another way, it goes through all forms in between, so nobody has to install every version. The files from before stay in `before-<form>` beside the settings, with the keys in them, and only the newest of those folders. The new number is written last: when the power goes in between, it begins again from the old files.
 
-An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page that says what to do.
+An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page: update Aplat. To stay with the older one there are two ways:
+
+- When there is a folder `before-<form>` with the number of the older one: stop Aplat, copy the files in it over those beside it, and start the older one. What you set since the update is gone, the dashboards stay.
+- Without that folder: start the older one with an empty folder, press Start, and put back a copy that you saved before the update. A copy from after it is refused.
 
 To change a form, add one function to `STEPS` in `src/form.ts`. That is only needed when Aplat would read an old file wrongly. A new field that may be missing needs nothing.
 

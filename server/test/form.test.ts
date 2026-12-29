@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -71,6 +71,16 @@ test('who skipped versions gets all steps, and the files from before stay beside
   assert.deepEqual(foldersIn(folder), ['before-4'], 'only the newest of them stays')
 })
 
+test('the files from before, put over the new ones, are right for the older Aplat again', (t) => {
+  const { folder, file } = folderWith(t, OLD)
+  bringUp(file, STEPS)
+  assert.equal(bringUp(file), 'newer')
+  cpSync(join(folder, 'before-1'), folder, { recursive: true })
+  assert.equal(bringUp(file), 'ready')
+  const now = read(folder)
+  for (const [name, text] of Object.entries(OLD)) assert.equal(now[name], text)
+})
+
 test('the power can go at any moment, also more than once', (t) => {
   /** Does `most` things to the disk, and of the last one only half. */
   const cutAfter = (most: number): Disk => {
@@ -120,11 +130,19 @@ test('files of a newer Aplat are not touched, and one page says what to do', asy
   t.after(() => server.close())
   await once(server, 'listening')
   for (const path of ['', 'api/screens', 'screens/kitchen']) {
-    const answer = await fetch(`http://127.0.0.1:${port}/${path}`)
+    const answer = await fetch(`http://127.0.0.1:${port}/${path}`, { headers: { connection: 'close' } })
     assert.equal(answer.status, 503)
-    assert.match(await answer.text(), /These settings are from a newer Aplat.*Nothing was changed\. Update Aplat.*put back a copy/s)
+    assert.match(await answer.text(), /These settings are from a newer Aplat.*Nothing was changed\. Update Aplat, and all is as it was\.<\/p>/s)
   }
   assert.deepEqual([read(folder), foldersIn(folder)], [newer, []])
+  server.close()
+  await once(server, 'close')
+
+  mkdirSync(join(folder, `before-${FORM}`))
+  const other = showNewer(file)
+  t.after(() => other.close())
+  await once(other, 'listening')
+  assert.match(await (await fetch(`http://127.0.0.1:${port}/`)).text(), new RegExp(`The folder "before-${FORM}" beside the settings has the files from before`))
 })
 
 test('the settings of all steps are in one place', () => {

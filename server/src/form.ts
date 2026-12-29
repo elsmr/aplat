@@ -121,7 +121,7 @@ export const bringUp = (file: string, steps: readonly Step[] = STEPS, by: Disk =
 /** One page for everybody, in the place of Aplat. It says no more than what to do. */
 export const showNewer = (file: string) => {
   const before = existsSync(join(dirname(file), beforeForm(FORM)))
-  const said = `Nothing was changed. Update Aplat, and all is as it was.${before ? ` Or go back: the folder "${beforeForm(FORM)}" beside the settings has your files from before the update.` : ' Or put back a copy from before the update.'}`
+  const said = `Nothing was changed. Update Aplat, and all is as it was.${before ? ` The folder "${beforeForm(FORM)}" beside the settings has the files from before the update.` : ''}`
   const page = plainPage('These settings are from a newer Aplat', said)
   const port = portOf(readFileSync(file, 'utf8'))
   return createServer((_, response) => { response.writeHead(503, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...POLICY }).end(page) }).listen(port)
