@@ -3,8 +3,9 @@ import { once } from 'node:events'
 import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { isDashboard, readDashboard } from './dashboard.ts'
+import { ABOUT, OLD_ABOUT, fromOld, isDashboard, isPackage, readPackage } from './dashboard.ts'
 import type { Changes, Dashboard } from './dashboard.ts'
+import type { Origin } from '../api.ts'
 import type { Lost } from '../screens/round.ts'
 
 export const TYPES: Readonly<Record<string, string>> = {
@@ -21,9 +22,21 @@ const OWN_WAY = Object.entries({
 /** `asked` is what someone wanted, in their words, `by` is the agent that did it, and `reply` what that says about it. */
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 /** The screens in `keepFor` go on with the version before, until `reveal`. All others show the newest. */
-export type Why = { asked?: string | null, by?: string | null, reply?: string | null, keepFor?: readonly string[] }
+export type Why = { asked?: string | null, by?: string | null, reply?: string | null, keepFor?: readonly string[], /** It is exactly what this repository has. */ from?: Origin | null }
+/** Where the files of a version came from: a repository, or the older version that somebody went back to. */
+type Whence = { from?: Origin, back?: string }
 /** `version` is null while it was never saved. `problem` says why it cannot be shown. */
 export type Listed = { id: string, version: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
+
+/** The text of its package.json, or what that would be for one from before. */
+export const aboutOf = async (name: string, file: (name: string, path: string) => Promise<Buffer | null>): Promise<string> => {
+  const text = (await file(name, ABOUT))?.toString()
+  if (text !== undefined && isPackage(text)) return text
+  const old = (await file(name, OLD_ABOUT))?.toString()
+  if (old !== undefined) return fromOld(name, old)
+  if (text !== undefined) return text
+  throw new Error(`There is no dashboard "${name}" with a package.json.`)
+}
 
 /** Someone else was first. */
 export class Outdated extends Error {}
@@ -50,10 +63,10 @@ const runRaw = async (args: readonly string[], env: NodeJS.ProcessEnv = withoutG
 const run = async (args: readonly string[], env?: NodeJS.ProcessEnv) => (await runRaw(args, env)).toString().trim()
 
 /** The second line of a commit, null for one without. */
-const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> => {
+const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> & Whence => {
   try {
-    const { asked = null, by = null, reply = null } = JSON.parse(line)
-    return { asked, by, reply }
+    const { asked = null, by = null, reply = null, from, back } = JSON.parse(line)
+    return { asked, by, reply, ...(from && { from }), ...(back && { back }) }
   } catch {
     return { asked: null, by: null, reply: null }
   }
@@ -97,6 +110,7 @@ export const openStore = (root: string) => {
   let worked: ReadonlyMap<string, string> = new Map()
   /** Where the version that should be shown does not work, with the one that is shown instead, null without one. */
   let failing: ReadonlyMap<string, string | null> = new Map()
+  let begun: ReadonlyMap<string, string | null> = new Map()
   const versionOn = (key: string) => failing.get(key) ?? kept.get(key)
 
   const make = async () => {
@@ -138,14 +152,13 @@ export const openStore = (root: string) => {
     file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await file(name, path)) : null),
   })
   const readWith = async (name: string, file: typeof newestFile): Promise<Dashboard> => {
-    const text = await file(name, 'dashboard.json')
-    if (!text) throw new Error(`There is no dashboard "${name}" with a dashboard.json.`)
+    const text = await aboutOf(name, file)
     if (!await file(name, 'index.html')) throw new Error(`The dashboard "${name}" has no index.html.`)
-    return readDashboard(text.toString())
+    return readPackage(text)
   }
   const read = (name: string) => readWith(name, newestFile)
 
-  const versions = async (name: string, ...most: string[]): Promise<Version[]> =>
+  const versions = async (name: string, ...most: string[]): Promise<(Version & Whence)[]> =>
     (await git('log', '--format=%x1e%H%x09%cI%x09%s%n%b', ...most, '--', name)).split('\x1e').slice(1).map((one) => {
       const [first, why = ''] = one.split('\n')
       const [version, at, ...text] = first.split('\t')
@@ -189,7 +202,7 @@ export const openStore = (root: string) => {
   }
 
   /** All or nothing: a dashboard that cannot be shown is never saved. */
-  const change = (name: string, base: unknown, text: string, { asked = null, by = null, reply = null, keepFor = [] }: Why, work: () => Promise<unknown>) => inTurn(async () => {
+  const change = (name: string, base: unknown, text: string, { asked = null, by = null, reply = null, keepFor = [], from = null, back = null }: Why & { back?: string | null }, work: () => Promise<unknown>) => inTurn(async () => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
@@ -201,7 +214,7 @@ export const openStore = (root: string) => {
       for (const key of first) await keep(key, before!)
       await work()
       await read(name)
-      if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by ? ['-m', JSON.stringify({ asked, by, ...(reply && { reply }) })] : []), '--', name)
+      if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by || from || back ? ['-m', JSON.stringify({ asked, by, ...(reply && { reply }), ...(from && { from }), ...(back && { back }) })] : []), '--', name)
       for (const key of kept.keys()) if (key.startsWith(keptBy('', name)) && (!keepFor.length || failing.has(key))) await letGo(key)
     } catch (error) {
       for (const key of first) await letGo(key)
@@ -306,7 +319,7 @@ export const openStore = (root: string) => {
     /** Those that can be put back, the last one first. */
     deleted: () => inTurn(async () => {
       await ready
-      const all = (await git('log', '--diff-filter=D', '--format=%x1e%cI%x09%s%n%b', '--name-only', '--', '*/dashboard.json')).split('\x1e').slice(1).flatMap((one) => {
+      const all = (await git('log', '--diff-filter=D', '--format=%x1e%cI%x09%s%n%b', '--name-only', '--', `:(glob)*/${ABOUT}`, `:(glob)*/${OLD_ABOUT}`)).split('\x1e').slice(1).flatMap((one) => {
         const [first, ...more] = one.split('\n').filter(Boolean)
         const [paths, [on]] = [more.filter((line) => !line.startsWith('{')), more.filter((line) => line.startsWith('{'))]
         const [at, text] = first.split('\t')
@@ -319,11 +332,35 @@ export const openStore = (root: string) => {
     versions: (name: string) => inTurn(async () => {
       await known(name)
       await keepChanges(name)
-      return versions(name)
+      return (await versions(name)).map(({ from, back, ...one }) => one)
+    }),
+    /**
+     * The repository whose files this dashboard has, and whether somebody changed them since. `usual` is for one that was taken before versions said
+     * where they came from: that is its first one. Files that are only of this home, like choices, do not count.
+     */
+    takenFrom: (name: string, usual: Origin | null, own: readonly string[]) => inTurn(async () => {
+      await known(name)
+      await keepChanges(name)
+      const all = await versions(name)
+      let at = 0
+      while (all[at] && !all[at].from) at = all[at].back ? all.findIndex(({ version }) => version === all[at].back) : at + 1
+      const origin = all[at]?.from ?? usual
+      const version = all[at]?.version ?? all.at(-1)?.version
+      if (!origin || !version) return null
+      const changed = await git('diff', '--name-only', version, 'HEAD', '--', name, ...own.map((path) => `:(exclude,literal)${name}/${path}`))
+      return { origin, isChanged: changed !== '' }
+    }),
+    /** Who made its first version, as they called themselves. Null for a person. */
+    begunBy: (name: string) => inTurn(async () => {
+      await known(name)
+      if (!begun.has(name)) begun = new Map([...begun, [name, (await versions(name)).at(-1)?.by ?? null]])
+      return begun.get(name)!
     }),
     /** `base` is the version that the changes were made on, null for a new dashboard. Resolves with the new version. */
     save: (name: string, base: unknown, changes: Changes, why: Why = {}) => change(name, base, `Saved ${name}`, why, async () => {
       await refuseLinks(name)
+      const isNew = isPackage(String(changes.get(ABOUT) ?? await newestFile(name, ABOUT)))
+      if (isNew && changes.get(OLD_ABOUT)) throw new Error(`"${name}" has a ${ABOUT}, so write that and no ${OLD_ABOUT}.`)
       for (const [path, bytes] of changes) {
         const file = join(root, name, path)
         if (!bytes && !await find(name, path)) throw new Error(`There is no file "${path}" to delete.`)
@@ -333,9 +370,11 @@ export const openStore = (root: string) => {
         await writeFile(file, bytes, { flag: 'wx' })
       }
       await git('add', '-A', '-f', '--', ...[...changes.keys()].map((path) => `${name}/${path}`))
+      // Both would be two truths. The versions before keep it.
+      if (isNew) await git('rm', '-qf', '--ignore-unmatch', '--', `${name}/${OLD_ABOUT}`)
     }),
     /** Saves an old version again, so that this can be undone too. */
-    goBack: async (name: string, base: unknown, to: unknown, why: Why = {}) => change(name, base, `Back to an older version of ${name}`, why, async () => {
+    goBack: async (name: string, base: unknown, to: unknown, why: Why = {}) => change(name, base, `Back to an older version of ${name}`, { ...why, back: String(to) }, async () => {
       if (!(await versions(name)).some(({ version }) => version === to)) throw new Error(`"${name}" does not have this version.`)
       await git('restore', `--source=${to}`, '--staged', '--worktree', '--', name)
     }),

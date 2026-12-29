@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { readDashboard } from '../../../server/src/dashboards/dashboard.ts'
+import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 import { connect, viewOf } from '../../../server/src/things/allowed.ts'
 import { nameOfMany } from '../../../server/src/things/kinds.ts'
 import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from '../things.js'
 
-const { needs } = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
+const { needs } = readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
 const local = (text) => new Date(text).toISOString()
 const CAN = { light: ['dim'], list: ['tick'], scene: ['start'] }
@@ -323,7 +323,7 @@ test('the first weather and list get their place, and only the calendars that so
 })
 
 test('what the server makes of the needs of this page is what the page draws', () => {
-  const { needs } = readDashboard(readFileSync(new URL('../dashboard.json', import.meta.url), 'utf8'))
+  const { needs } = readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const made = { 'light.a': light(40, { label: 'Kitchen counter', area: 'Kitchen' }), 'climate.a': zone('Radiator', { area: 'Kitchen' }), 'weather.a': weather() }
   const found = Object.entries(made).map(([id, { kind }]) => ({ from: 'house', id, kind }))
   const { things } = viewOf(connect(needs, new Map(), new Map(), found).allowed, new Map([['house', { isAway: false, at: now, things: made }]]), true)

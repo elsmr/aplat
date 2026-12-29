@@ -1,5 +1,4 @@
-/** The kitchen of the home in `demo.js`: what Norish would answer. Made up. */
-const dayOf = (later) => { const now = new Date(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() + later).toLocaleDateString('sv') }
+/** The kitchen of the home in `house.js`: what Norish would answer. */
 const part = (ingredientName, amount = null, unit = null) => ({ ingredientName, amount, amountMax: null, unit })
 
 /** `[id, name, minutes, servings, tags, ingredients, steps]`. A step is a text, or `[text, ...uses]` with the places of its ingredients, or `[place, share]`. */
@@ -27,25 +26,35 @@ const RECIPES = [
   ['noodles', 'Noodles with peanut sauce', null, 2, ['asian'], [part('noodles', 200, 'gram'), part('peanut butter', 3, 'tablespoon'), part('soy sauce', 2, 'tablespoon')], ['Boil the noodles.', 'Stir the sauce through them.']],
 ].map(([id, name, totalMinutes, servings, tags, recipeIngredients, steps]) => ({
   id, name, totalMinutes, prepMinutes: null, cookMinutes: null, servings, tags: tags.map((tag) => ({ name: tag })), image: `/recipes/${id}.svg`, recipeIngredients: recipeIngredients.map((one, order) => ({ ...one, order })),
-  steps: steps.map((one) => { const [step, ...uses] = [one].flat(); return { step, stepIngredients: uses.map((use, order) => { const [ingredientOrder, share = 1] = [use].flat(); return { ingredientOrder, share, order } }) } }),
+  steps: steps.map((one, i) => { const [step, ...uses] = [one].flat(); return { order: i, step, stepIngredients: uses.map((use, order) => { const [ingredientOrder, share = 1] = [use].flat(); return { ingredientOrder, share, order } }) } }),
   images: [{ image: `/recipes/${id}.svg` }],
 }))
-const known = (id) => { const one = RECIPES.find((recipe) => recipe.id === id); if (!one) throw new Error('Norish does not know this recipe.'); return one }
+const recipe = (id) => { const one = RECIPES.find((other) => other.id === id); if (!one) throw new Error('Norish does not know this recipe.'); return one }
 
 /** A plate, different for each recipe. */
-const picture = (path) => {
+const plate = (path) => {
   const seed = [...path].reduce((sum, letter) => sum + letter.charCodeAt(0), 0)
   const bits = Array.from({ length: 40 }, (_, i) => { const [turn, far] = [i * 2.4 + seed, 14 * Math.sqrt(i)]; return `<circle cx="${200 + far * Math.cos(turn)}" cy="${200 + far * Math.sin(turn)}" r="${9 + (i * seed) % 12}" fill="hsl(0 0% ${15 + (i * seed) % 60}%)"/>` })
   return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#777"/><circle cx="200" cy="200" r="170" fill="#eee"/><circle cx="200" cy="200" r="125" fill="#ccc"/>${bits.join('')}</svg>`)}`
 }
 
-/** `house` has the things: `get(name)` and `change(name, fields)`. */
-export const foodActions = (house) => {
+const lineOf = ({ ingredientName, amount, unit }) => [amount, unit, ingredientName].filter((one) => one !== null).join(' ')
+/** A recipe as a thing of the home answers it. */
+export const recipeFor = (id) => {
+  const { name, totalMinutes, image, recipeIngredients, steps } = recipe(id)
+  return { title: name, ingredients: recipeIngredients.map(lineOf), steps: steps.map(({ step }) => step), minutes: totalMinutes, picture: image }
+}
+export const plateFor = plate
+
+/** `house` has the things `meals` and `groceries`: `get(name)` and `change(name, fields)`. */
+export const foodActions = (house, clock = () => new Date()) => {
+  const dayOf = (later) => { const now = clock(); return new Date(now.getFullYear(), now.getMonth(), now.getDate() + later).toLocaleDateString('sv') }
   const note = (title, later) => ({ id: `plan-${title}`, version: 1, date: dayOf(later), slot: 'Dinner', itemType: 'note', recipeId: null, title, recipeName: null, recipeImage: null, servings: null })
-  const planned = (id, later, slot = 'Dinner') => ({ id: `plan-${id}-${later}`, version: 1, date: dayOf(later), slot, itemType: 'recipe', recipeId: id, title: null, recipeName: known(id).name, recipeImage: known(id).image, servings: known(id).servings })
-  let plan = [planned('risotto', 0), planned('soup', 2), planned('curry', 4), planned('frittata', 4, 'Lunch'), planned('pancakes', 4, 'Snack'), note('Pizza at Nora\'s', 5)]
+  const planned = (id, later, slot = 'Dinner') => ({ id: `plan-${id}-${later}`, version: 1, date: dayOf(later), slot, itemType: 'recipe', recipeId: id, title: null, recipeName: recipe(id).name, recipeImage: recipe(id).image, servings: recipe(id).servings })
+  let count = 0
+  let plan = [planned('risotto', 0), planned('soup', 2), planned('curry', 4), planned('carbonara', 6), planned('frittata', 4, 'Lunch'), planned('pancakes', 4, 'Snack'), note('Pizza at Nora\'s', 5)]
   /** The thing `meals` comes from the same plan. */
-  const tell = () => house.change('meals', { meals: plan.map(({ date, slot, title, recipeName, recipeId, servings }) => ({ day: date, moment: slot.toLowerCase(), title: recipeName ?? title, people: servings, recipe: recipeId, picture: null })) })
+  const tell = () => house.change('meals', { meals: plan.map(({ date, slot, title, recipeName, recipeId, servings }) => ({ day: date, moment: slot.toLowerCase(), title: recipeName ?? title, people: servings, recipe: recipeId, picture: recipeId && recipe(recipeId).image })) })
   tell()
   return {
     search_recipes: ({ search = '', limit = 20, cursor = 0, tags = [], maxCookingTime = Infinity }) => {
@@ -55,11 +64,11 @@ export const foodActions = (house) => {
       const next = Number(cursor) + limit
       return { recipes: all.slice(Number(cursor), next).map(({ id, name, image, servings, totalMinutes, tags: own }) => ({ id, name, image, servings, totalMinutes, tags: own })), total: all.length, nextCursor: next < all.length ? next : null }
     },
-    get_recipe: ({ id }) => known(id),
-    get_picture: ({ path }) => picture(path),
-    get_planned_recipes: ({ from, to }) => plan.filter(({ date }) => date >= from && date <= to).toSorted((a, b) => a.date.localeCompare(b.date)),
+    get_recipe: ({ id }) => recipe(id),
+    get_picture: ({ path }) => plate(String(path)),
+    get_planned_recipes: ({ from = dayOf(0), to = dayOf(6) }) => plan.filter(({ date }) => date >= from && date <= to).toSorted((a, b) => a.date.localeCompare(b.date)),
     plan_recipe: ({ recipeId, date, slot = 'Dinner' }) => {
-      const one = { ...planned(recipeId, 0, slot), id: `plan-${Date.now()}`, date }
+      const one = { ...planned(recipeId, 0, slot), id: `plan-${recipeId}-${++count}`, date }
       plan = [...plan, one]
       tell()
       return { id: one.id }
@@ -72,7 +81,13 @@ export const foodActions = (house) => {
     add_grocery: ({ name, amount = null, unit = null }) => {
       const { items } = house.get('groceries')
       const text = [amount, unit, name].filter((one) => one !== null).join(' ')
-      house.change('groceries', { items: [...items, { id: `new-${items.length}`, text, group: null, done: false }] })
+      house.change('groceries', { items: [...items, { id: `new-${items.length}`, text, name, amount, unit, group: null, done: false }] })
+      return {}
+    },
+    list_groceries: () => house.get('groceries').items.map(({ id, text, name = text, amount = null, unit = null, done }, sortOrder) => ({ id, name, unit, amount, isDone: done, storeId: null, sortOrder, version: 1 })),
+    list_stores: () => [],
+    set_grocery_done: ({ id, done }) => {
+      house.change('groceries', { items: house.get('groceries').items.map((one) => (one.id === id ? { ...one, done } : one)) })
       return {}
     },
   }

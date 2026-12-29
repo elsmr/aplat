@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-today",
+  "version": "1.0.0",
+  "description": "What is still to come today and tomorrow, with the month next to it.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/today" },
+  "aplat": {
+    "title": "Today",
+    "ask": "The time, our appointments of today and tomorrow, and the month next to it.",
+    "connections": {
+      "calendar": { "actions": ["list_events"] }
+    },
+    "choices": {
+      "start": { "ask": "A week starts on", "of": ["Monday", "Sunday"] }
+    }
+  }
+}

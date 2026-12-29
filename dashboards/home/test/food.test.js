@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { textOf } from '../parts.js'
-import { foodActions } from '../demo-food.js'
+import { foodActions } from '../../../kit/demo/food.js'
 import { amountOf, boughtLast, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.js'
 
 const [today, tomorrow, thirdDay, , fifthDay] = weekFrom(new Date()).map(({ day }) => day)

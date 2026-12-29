@@ -1,23 +1,24 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { names as ICONS } from '../../../kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
-import type { Samples } from '../actions/visit.ts'
-import { readChanges } from '../dashboards/dashboard.ts'
+import { ABOUT, readChanges } from '../dashboards/dashboard.ts'
+import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
 import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
 import { STATES, WAYS, readState, readWay } from '../rehearse/ways.ts'
+import type { Tried } from '../rehearse/ways.ts'
 import type { FetchingScreen } from '../screens/picture.ts'
 import { smallestText } from './look.ts'
 import type { Look, SafeWay } from './look.ts'
 import type { Content, Input, Tool } from './mcp.ts'
 
 type Parts = {
-  store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack' | 'isBehind'>
+  store: Pick<Store, 'list' | 'open' | 'read' | 'versions' | 'save' | 'goBack' | 'isBehind'>
   screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, dashboards: readonly string[], isOnline: boolean, troubles?: Readonly<Record<string, string>> } })[]
   actions: Pick<Actions, 'list'>
-  rehearse: (how: Omit<How, 'way'> & { way: SafeWay }) => Trial
+  rehearse: (how: How) => Trial
   look: Look
   /** Shows the newest version of a dashboard on this screen. */
   show: (screen: string, dashboard: string) => Promise<unknown>
@@ -35,16 +36,8 @@ const cut = (text: string) => (text.length > MOST_LETTERS ? `${text.slice(0, MOS
 const json = (value: unknown) => cut(JSON.stringify(value) ?? 'nothing')
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const parse = (bytes: Buffer | null | undefined): Record<string, unknown> => {
-  try {
-    return Object(JSON.parse(String(bytes)))
-  } catch {
-    return {}
-  }
-}
-
 const KIT = new URL('../../../kit/', import.meta.url)
-const EXAMPLE = ['dashboard.json', 'index.html', 'sample.json']
+const EXAMPLE = [ABOUT, 'index.html']
 /** What a file of the kit says about itself, and of each export its comment and first line. The code behind it is much longer. */
 const DOCS = /(?:\/\*\*(?:(?!\*\/)[^])*\*\/\n)?export const [^\n]*|\/\*\*(?:(?!\*\/)[^])*\*\/\n(?=import)/g
 
@@ -53,12 +46,9 @@ const examples = async () => (await readdir(new URL('examples/', KIT), { withFil
 const pictureOf = async (example: string, model: string): Promise<Content> =>
   ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, KIT))).toString('base64'), mimeType: 'image/png' })
 
-/** The examples with other answers in their place. */
-export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...Object(one) }])) })
-
-const readAnswers = (answers: Record<string, unknown>): Samples => {
-  if (!Object.values(answers).every(isObject)) throw new Error('"answers" must look like sample.json: { "<connection>": { "<action>": <answer> } }.')
-  return answers as Samples
+const readAnswers = (answers: Record<string, unknown>) => {
+  if (!Object.values(answers).every(isObject)) throw new Error('"answers" must be like { "<connection>": { "<action>": <answer> } }.')
+  return answers as Tried['answers']
 }
 
 const SAFE = WAYS.filter(({ id }) => id !== 'live')
@@ -98,25 +88,15 @@ const sizeOf = (panel: Panel) => ({
   shades: panel.shades, touch: panel.touch !== 'none', smallestText: `${smallestText(panel)} px`,
 })
 
-/** What `uses` names that is not there, and which examples are missing. */
-const missingIn = async (uses: Record<string, unknown>, samples: Record<string, unknown>, actions: Parts['actions']) => {
+/** What a dashboard names that is not there. */
+const missingIn = async (uses: Dashboard['uses'], actions: Parts['actions']) => {
   const wanted = Object.entries(uses)
   if (!wanted.length) return []
   const all = await actions.list()
   return wanted.flatMap(([id, names]) => {
     const connection = all.find((one) => one.id === id)
-    if (!Array.isArray(names)) return [`"uses" in dashboard.json must have a list of actions for "${id}".`]
-    return [
-      ...(connection ? [] : [`"${id}" in "uses" is not a connection here. That is fine for a page with examples: tell the person.`]),
-      ...names.flatMap((name) => {
-        const action = connection?.actions.find((one) => one.name === name)
-        const isThere = Object.keys(Object(samples[id])).some((key) => key === name || key.startsWith(`${name} `))
-        return [
-          ...(connection?.actions.length && !action ? [`"${id}" has no action "${name}".`] : []),
-          ...(action?.changes || isThere ? [] : [`sample.json has no example answer for "${name}" of "${id}".`]),
-        ]
-      }),
-    ]
+    if (!connection) return [`"${id}" in "connections" is not an app that this Aplat knows. The page is only seen with data in "answers": tell the person.`]
+    return names.filter((name) => connection.actions.length && !connection.actions.some((one) => one.name === name)).map((name) => `"${id}" has no action "${name}".`)
   })
 }
 
@@ -145,7 +125,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
         const all = await examples()
         if (example === undefined) {
           const [rules, style, ...code] = await Promise.all(['rules.md', 'kit.css', 'blocks.js', 'page.js'].map(inKit))
-          const asked = await Promise.all(all.map(async (id) => json({ example: id, asked: JSON.parse(await inKit(`examples/${id}/dashboard.json`)).ask })))
+          const asked = await Promise.all(all.map(async (id) => json({ example: id, asked: JSON.parse(await inKit(`examples/${id}/${ABOUT}`)).aplat.ask })))
           return [
             ...say(rules), ...say('=== /kit/blocks.js: each comment and the first line behind it', ...code.flatMap((one) => one.match(DOCS) ?? [])),
             ...say(`=== /kit/kit.css\n${style}`), ...say(`Icons: ${ICONS.join(', ')}`), ...say('Examples:', ...asked),
@@ -173,23 +153,22 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
         const one = all.find(({ id }) => id === connection)
         if (connection !== undefined && !one) throw new Error(`There is no connection "${connection}", only: ${all.map(({ id }) => id).join(', ') || 'none'}.`)
         if (one) return say(json(one))
-        if (!all.length) return say('Nothing is connected yet. Make the page with examples in sample.json, and tell the person what to connect.')
+        if (!all.length) return say('Nothing is connected yet. Make the page and look at it in Demo, and tell the person what to connect.')
         return say(...all.map(({ actions, ...rest }) => json({ ...rest, actions: actions.map(({ name, what, changes }) => ({ name, what: what.slice(0, 200), ...(changes && { changes }) })) })))
       },
     },
     {
       name: 'try_action', isReadOnly: true, required: ['connection', 'action'],
-      description: 'Asks a connection for real, to see what an answer looks like. An action that may change something is only pretended. Without the app the answer is made up from the form of earlier ones.',
+      description: 'Asks a connection for real, to see what an answer looks like. An action that may change something is only pretended. Without the app the answer is that of Demo, or made up from the form of earlier ones.',
       fields: {
         connection: { type: 'string', description: 'The id of the connection.' },
         action: { type: 'string', description: 'The name of the action.' },
         input: { type: 'object', description: 'What the action needs, see connections.' },
-        way: WAY,
       },
-      run: async ({ connection, action, input = {}, way }) => {
+      run: async ({ connection, action, input = {} }) => {
         const one = (await actions.list()).find(({ id }) => id === connection)
         if (!one?.actions.some(({ name }) => name === action)) throw new Error(`There is no action "${action}" of "${connection}". See the tool connections.`)
-        const trial = rehearse({ way: readSafe(way) ?? 'look' })
+        const trial = rehearse({ way: 'look' })
         const answer = await trial.call(connection, action, input)
         return say(...sayPretended(trial.pretended()), ...(trial.madeUp().length ? ['This answer is made up, only its form is right:'] : []), json(answer))
       },
@@ -216,7 +195,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
       description: 'Makes a dashboard or changes its files. Every write is a version that you can go back to. No screen changes until show.',
       fields: {
         dashboard: DASHBOARD,
-        files: { type: 'object', description: 'The files to write, each with its whole text: { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null }. null deletes. What you leave out stays. A new dashboard needs index.html, dashboard.json and sample.json.' },
+        files: { type: 'object', description: 'The files to write, each with its whole text: { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null }. null deletes. What you leave out stays. A new dashboard needs index.html and package.json.' },
         version: VERSION,
         asked: ASKED,
         reply: { type: 'string', description: 'What you made or changed, for the person: one or two short sentences without words about code. They read it next to the page.' },
@@ -243,26 +222,25 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
         inches: { type: 'number', description: 'From corner to corner. Needed for other sizes than those three.' },
         shades: { type: 'number', description: '2 for only black and white, else 4 or 16 shades of grey.' },
         touch: { type: 'boolean', description: 'Whether that screen can be touched.' },
-        answers: { type: 'object', description: 'Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out comes from sample.json, or is made up.' },
+        answers: { type: 'object', description: 'Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out is that of Demo.' },
         way: WAY,
         state: { type: 'string', description: `Another state of made-up data. ${STATES.map(({ id, what }) => `"${id}": ${what}`).join(' ')}` },
-        seed: { type: 'string', description: 'Any word, for other made-up data. The same word gives the same data.' },
       },
-      run: async ({ dashboard, answers, way, state, seed, ...size }) => {
+      run: async ({ dashboard, answers, way, state, ...size }) => {
         const asked = readSafe(way)
         const isMadeUp = answers !== undefined || state !== undefined
-        if (isMadeUp && asked === 'look') throw new Error('"answers" and "state" are only for made-up data, so leave out "way" or make it "made-up".')
+        if (isMadeUp && asked === 'look') throw new Error('"answers" and "state" are only for Demo, so leave out "way" or make it "made-up".')
         const { panel, name } = panelFor(screens, size)
-        const { version, files } = await store.open(dashboard)
-        const samples = parse(files.get('sample.json')) as Samples
-        const missing = await missingIn(Object(parse(files.get('dashboard.json')).uses), samples, actions)
+        const { version } = await store.open(dashboard)
+        const missing = await missingIn((await store.read(dashboard)).uses, actions)
+        const isDemo = isMadeUp || asked === 'made-up'
         const { picture, problems, pretended, madeUp } = await look(dashboard, panel, {
-          way: isMadeUp ? 'made-up' : asked, seed, ...(state !== undefined && { state: readState(state) }), ...(answers && { answers: mix(samples, readAnswers(answers)) }),
+          way: isMadeUp ? 'made-up' : asked, ...(state !== undefined && { state: readState(state) }), ...(answers && { answers: readAnswers(answers) }),
         })
         const all = [...missing, ...problems]
         return [
           { type: 'image', data: picture.toString('base64'), mimeType: 'image/png' },
-          ...say(`${name}: ${json(sizeOf(panel))}`, `Version ${version}`, ...(madeUp.length ? [`Not real, from sample.json or made up: ${madeUp.join(', ')}`] : []), ...sayPretended(pretended), ...(all.length ? ['What is wrong:', ...all.map((one) => `- ${one}`)] : ['No mistakes found. Now judge the picture yourself: is the most important thing the largest, and is every part right and in its place? Then the other states, and another size.'])),
+          ...say(`${name}: ${json(sizeOf(panel))}`, `Version ${version}`, ...(isDemo ? ['In Demo: nothing on it is real.'] : madeUp.length ? [`Not real, because it is not connected: ${madeUp.join(', ')}`] : []), ...sayPretended(pretended), ...(all.length ? ['What is wrong:', ...all.map((one) => `- ${one}`)] : ['No mistakes found. Now judge the picture yourself: is the most important thing the largest, and is every part right and in its place? Then the other states, and another size.'])),
         ]
       },
     },

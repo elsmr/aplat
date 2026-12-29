@@ -91,5 +91,3 @@ export const phrase = (around: string, letters: { least: number, most: number },
   const more = Array.from({ length: Math.ceil(Math.min(letters.least, 600) / 45) }, (_, i) => from[(turn + i) % from.length])
   return more.length > 1 ? more.join(' ') : from[turn % from.length]
 }
-/** The same text, as someone writes it who does not think of the page. With a word that cannot be broken. */
-export const lengthen = (text: string) => `${text} with everything that belongs to it, Donaudampfschifffahrtsgesellschaft and the other half of ${text}`

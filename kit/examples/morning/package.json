@@ -1,0 +1,28 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-morning",
+  "version": "1.0.0",
+  "description": "Everyone's morning, counting down to the bus. After nine it shows the house.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/morning" },
+  "aplat": {
+    "title": "Out the door",
+    "ask": "Before school: who has to be where, what to wear for the rain, and how long until we leave. After nine, show the house instead.",
+    "connections": {
+      "calendar": { "actions": ["list_events"] },
+      "ha": { "actions": ["states"] },
+      "bvg": { "actions": ["request"] },
+      "open-meteo": { "actions": ["request"] }
+    },
+    "choices": {
+      "people": { "ask": "Whose calendars", "example": "Noor, Sam, Robin" },
+      "stop": { "ask": "The number of your bus stop", "example": "900012103" },
+      "line": { "ask": "The bus", "example": "12" },
+      "place": { "ask": "Where you live, as latitude and longitude", "example": "52.52, 13.41" },
+      "inside": { "ask": "The warmth inside", "from": ["ha", "states", { "kind": "sensor" }] },
+      "outside": { "ask": "The warmth outside", "from": ["ha", "states", { "kind": "sensor" }] }
+    }
+  }
+}

@@ -6,7 +6,7 @@ import { lightsOf } from './lights.js'
 import { newestLetter } from './screen.js'
 import './cat/cat.js'
 
-const { home: given = window.home, aplat = window.aplat } = new URLSearchParams(location.search).has('demo') ? await import('./demo.js') : {}
+const { home: given, aplat } = window
 /** What the groceries and the like are called at home, when that is another name than here. */
 let names = {}
 const atHome = (name) => names[name] ?? name

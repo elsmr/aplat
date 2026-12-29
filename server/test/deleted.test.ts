@@ -114,8 +114,8 @@ test('an example becomes a dashboard, and going back leaves the screens alone', 
   const { id, version } = body as { id: string, version: string }
   const [first] = await store.versions('photo')
   assert.deepEqual([id, first.by, first.asked?.slice(0, 9)], ['photo', 'Aplat', 'One photo'])
-  await manage('POST', '/api/dashboards', '{ "example": "film" }')
-  assert.equal((await store.file('film', 'art/severance.svg'))?.type, 'image/svg+xml')
+  await manage('POST', '/api/dashboards', '{ "example": "home" }')
+  assert.equal((await store.file('home', 'fonts/clock-slab.woff2'))?.type, 'font/woff2')
   assert.equal(Object((await manage('POST', '/api/dashboards', '{ "example": "photo" }')).body).id, 'photo-2')
   const second = await store.save('photo', version, new Map([['index.html', Buffer.from('two')]]), { keepFor: ['hall'] })
   assert.equal((await manage('POST', '/api/dashboards/photo/back', JSON.stringify({ version: second, to: version, keep: true }))).code, 200)

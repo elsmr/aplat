@@ -42,7 +42,8 @@ page({
   },
   does: {
     play: async (link, { choices }) => {
-      await call('ha', 'call_service', { domain: 'scene', service: 'turn_on', target: { entity_id: choices.scene.id } })
+      if (!choices.tv) throw new Error('Choose your television first, in Aplat')
+      if (choices.scene) await call('ha', 'call_service', { domain: 'scene', service: 'turn_on', target: { entity_id: choices.scene.id } })
       await call('ha', 'call_service', { domain: 'remote', service: 'turn_on', target: { entity_id: choices.tv.id }, data: { activity: `skoop://play/${link}` } })
     },
   },

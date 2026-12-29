@@ -5,8 +5,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { MayChange, openActions } from '../src/actions/actions.ts'
 import type { Live, News, Offer } from '../src/actions/actions.ts'
 import { catalog, search, withIds } from '../src/actions/catalog.ts'
-import { openVisit, readSamples, sampleFor } from '../src/actions/visit.ts'
-import type { Samples, Told } from '../src/actions/visit.ts'
+import { openVisit } from '../src/actions/visit.ts'
+import type { Told } from '../src/actions/visit.ts'
 import { addressIn, openApi } from '../src/connections/app/api.ts'
 import { openMcp } from '../src/connections/app/mcp.ts'
 import { USUAL_SEND, doorOf } from '../src/connections/app/web.ts'
@@ -30,7 +30,7 @@ const until = async (isTrue: () => unknown, most = 8000) => {
 }
 const door = (url: string, key = MCP_KEY, send = USUAL_SEND) => doorOf({ url, key, send })
 const only = (id: string, offer: Offer | null) => openActions({ connected: () => [{ id, name: id, offer, problem: null }] })
-const live = (actions: Live, samples: Samples) => rehearse(actions, () => null, { way: 'live', samples })
+const live = (actions: Live) => rehearse(actions, () => null, { way: 'live' })
 const washing = async (t: TestContext, ...how: Parameters<typeof pretendMcp>) => {
   const server = await pretendMcp(...how)
   t.after(server.stop)
@@ -126,10 +126,10 @@ test('what changes something is not followed, and not done by who may only look'
   assert.equal(await actions.call('washing', 'get_note', {}), 'a note')
 })
 
-test('a page uses only what it lists, and gets examples while the app is not there', async (t) => {
+test('a page uses only what it lists, and hears of an app that is not there', async (t) => {
   const { server, actions } = await washing(t)
   const told: [number, Told][] = []
-  const page = openVisit({ uses: { washing: ['get_washing', 'start_washing', 'get_note'], norish: ['list_groceries'] }, actions: live(actions, { washing: { get_washing: { left: 1 } } }) }, (...what) => told.push(what))
+  const page = openVisit({ uses: { washing: ['get_washing', 'start_washing', 'get_note'], norish: ['list_groceries'] }, actions: live(actions) }, (...what) => told.push(what))
   t.after(page.close)
   page.follow(1, 'washing', 'get_washing', {}, 5)
   for (const [i, wrong] of [['washing', 'get_photo'], ['toString', 'x'], ['ha', 'states'], ['washing', null]].entries()) {
@@ -141,33 +141,26 @@ test('a page uses only what it lists, and gets examples while the app is not the
   await until(page.isWhole)
   const of = (number: number) => told.find(([one]) => one === number)![1]
   assert.deepEqual([of(1).answer, of(1).isSample], [{ left: 40 }, false])
-  for (const number of [2, 3, 4, 5]) assert.match(of(number).problem!, /may not use .* in "uses" in dashboard.json/)
+  for (const number of [2, 3, 4, 5]) assert.match(of(number).problem!, /may not use .* in "connections" in package.json/)
   assert.deepEqual(of(9), { answer: null, problem: '"norish" is not connected.', at: null, isSample: false })
   assert.equal(server.calls('get_photo'), 0)
 })
 
-test('an app that is connected later takes the place of the examples', async (t) => {
+test('an app that is connected later is there without opening the page again', async (t) => {
   const { server } = await washing(t)
   let offer: Offer | null = null
   const actions = openActions({ connected: () => (offer ? [{ id: 'washing', name: 'Washing', offer, problem: null }] : []), others: () => [{ id: 'washing', name: 'Washing', actions: [] }] })
   assert.deepEqual(await actions.list(), [{ id: 'washing', name: 'Washing', isConnected: false, actions: [], problem: null }])
   const told: Told[] = []
-  const page = openVisit({ uses: { washing: ['get_washing'] }, actions: live(actions, { washing: { get_washing: { left: 1 } } }) }, (_, one) => told.push(one))
+  const page = openVisit({ uses: { washing: ['get_washing'] }, actions: live(actions) }, (_, one) => told.push(one))
   t.after(page.close)
   page.follow(1, 'washing', 'get_washing', {}, 300)
   await until(() => told.length)
-  assert.deepEqual([told[0].isSample, told[0].answer, await page.call('washing', 'get_washing', {})], [true, { left: 1 }, { left: 1 }])
+  assert.deepEqual([told[0].answer, told[0].problem], [null, '"Washing" is not connected.'])
   offer = openMcp(door(server.url))
   actions.refresh()
   await until(() => told.length === 2)
-  assert.deepEqual([told[1].isSample, told[1].answer], [false, { left: 40 }])
-})
-
-test('an example can be for one input', () => {
-  const samples = readSamples('{ "at": "x", "immich": { "request /api/memories": [1], "request": "rest" } }')
-  assert.equal(sampleFor({ ha: { 'states a': 1, 'states abc': 2 } }, 'ha', 'states', { ids: ['abc'] }), 2)
-  assert.deepEqual([sampleFor(samples, 'immich', 'request', { path: '/api/memories' }), sampleFor(samples, 'immich', 'request', { path: '/x' }), sampleFor(samples, 'immich', 'other', {}), sampleFor(samples, 'constructor', 'name', {})], [[1], 'rest', undefined, undefined])
-  for (const wrong of ['', '[]', 'null', '{']) assert.throws(() => readSamples(wrong), /sample.json must be/)
+  assert.deepEqual([told[1].problem, told[1].answer], [null, { left: 40 }])
 })
 
 test('a path never leaves the app that is connected', () => {

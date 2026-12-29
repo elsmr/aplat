@@ -1,4 +1,4 @@
-import type { Connection, Dashboard, Example, Found, Job, Need, Offer, Origin, Screen, Uses, Version } from '../../server/src/api.ts'
+import type { Connection, Dashboard, Example, Job, Need, Offer, Origin, Screen, Uses, Version } from '../../server/src/api.ts'
 
 export type * from '../../server/src/api.ts'
 
@@ -76,13 +76,7 @@ export const byReady = (examples: readonly Example[], connections: readonly Pick
   examples.toSorted((a, b) => missingIn(a, connections).length - missingIn(b, connections).length)
 
 /** As people say it: "github.com/ada/walls, folder kitchen, as it was at 1a2b3c4". */
-export const placeOf = ({ address, folder, commit }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, as it was at ${commit.slice(0, 7)}` })
-
-/** Each text once, with all places where it stands. */
-export const foundOnce = (all: readonly Found[]) => [...new Set(all.map(({ text }) => text))].map((text) => {
-  const some = all.filter((one) => one.text === text)
-  return { text, why: some[0].why, canStay: some.every(({ canStay }) => canStay), where: some.map(({ path, line }) => `${path}${line ? `, line ${line}` : ''}`) }
-})
+export const placeOf = ({ address, folder, commit, version }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, ${version ?? `as it was at ${commit.slice(0, 7)}`}` })
 
 const NOTHING = 'nothing'
 const keyOf = ({ from, id }: Pick<Offer, 'from' | 'id'>) => `${from} ${id}`

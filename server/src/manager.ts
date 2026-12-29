@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
-import type { Answers, Origin, Sent } from './api.ts'
+import type { Answers, Sent } from './api.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
 import type { Scenes } from './actions/scenes.ts'
@@ -18,6 +18,8 @@ import { Refused, doorOf } from './connections/app/web.ts'
 import { choicesFor, readChanges } from './dashboards/dashboard.ts'
 import type { Picked } from './dashboards/dashboard.ts'
 import { CHOSEN } from './share/package.ts'
+import { APLAT } from './share/share.ts'
+import type { Sharing } from './share/share.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { FORM } from './form.ts'
@@ -67,10 +69,9 @@ type Parts = {
   work: ReturnType<typeof openWork>
   rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose' | 'open'>
   previews: ReturnType<typeof openPreviews>
-  /** Whether a dashboard from someone else waits for another yes. */
-  wantsMore: (id: string) => Promise<boolean>
-  /** The repository that it was taken from, null for one of our own. */
-  fromOf?: (id: string) => Origin | null
+  /** Who made it, where it is from and whether there is a newer one. */
+  whence: Sharing['whence']
+  lookForUpdates: Sharing['lookForUpdates']
 }
 
 /** What a connection that sends messages has to remember. Secret. */
@@ -180,7 +181,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, wantsMore, fromOf = () => null }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, whence, lookForUpdates }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -307,7 +308,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (!known) throw new Error(`There is no example "${example}".`)
     const taken = [...await store.list(), ...await store.deleted()].map(({ id }) => id)
     const id = [example, ...taken.map((_, i) => `${example}-${i + 2}`)].find((one) => !taken.includes(one))!
-    const version = await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about })
+    const version = await store.save(id, null, await filesOf(example), { asked: known.ask, by: APLAT, reply: known.about })
     const { needs } = await store.read(id)
     /** Whoever switched it off by hand keeps it so. */
     if (Object.values(needs).some(({ many, can }) => many && can.length)) await changeOwned(({ mayChange = true }) => ({ mayChange }))
@@ -590,7 +591,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id), from: fromOf(id) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
@@ -631,6 +632,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
     if (route === 'POST screens/id/update') return startUpdate(id)
     if (route === 'POST screens/id/sounds') return playSounds(id, parse(body))
+    if (route === 'GET dashboards') void lookForUpdates().catch(() => {})
     if (route === 'GET dashboards') return list() satisfies Promise<Answers['GET dashboards']>
     if (route === 'GET dashboards/id/versions') return store.versions(id) satisfies Promise<Answers['GET dashboards/id/versions']>
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))

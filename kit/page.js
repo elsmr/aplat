@@ -2,7 +2,7 @@
 import { icon as drawIcon } from './icons.js'
 import { paint } from './picture.js'
 
-const aplat = globalThis.aplat ?? (await import('./example.js')).aplat
+const { aplat } = globalThis
 
 const AT_FIRST = 900
 const FAILED_STAYS = 10_000
@@ -39,13 +39,6 @@ const ageOf = (at, now) => {
   return then >= midnight(now, -1) ? 'from yesterday' : `from ${then.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
 }
 
-/** Example answers belong to a moment of their own, else a page of examples would be empty tomorrow. */
-const nowOf = (answers) => {
-  const all = Object.values(answers)
-  const [first] = all
-  return aplat.now ?? (first?.at && all.every(({ isSample }) => isSample) ? momentOf(first.at) : new Date())
-}
-
 /** Of a question that has no answer yet, or that nobody asked. */
 const NONE = { answer: null, problem: null, at: null, isSample: false, age: null, source: null }
 
@@ -60,7 +53,7 @@ const busyKey = (name, value) => `${name} ${value ?? ''}`
  * Runs the page. Call it once.
  * - `asks` says what to follow, each with a name of your own: `{ plan: ['norish', 'get_planned_recipes', { from, to }, 300] }`, the last is every how many seconds at least.
  *   It is a function that gets `now` and the answers so far, so that a day changes at midnight and one question can use the answer of another. Leave out with `false`.
- * - `draw` gets the same names, each `{ answer, problem, at, isSample, age, source }`, and `now`. Both also get `choices`: what someone chose, by the names in `choices` of dashboard.json. It gives `html` for `<main>`. `answer` is null until there is one. `age` says since when it is old, null when it is right.
+ * - `draw` gets the same names, each `{ answer, problem, at, isSample, age, source }`, and `now`. Both also get `choices`: what someone chose, by the names in `choices` of package.json, null for a thing that nobody chose yet. It gives `html` for `<main>`. `answer` is null until there is one. `age` says since when it is old, null when it is right.
  *   It runs when an answer changes and at every new minute, so it can not count seconds.
  * - `does` has what the buttons do, by name: `{ play: async (id, answers) => call(...) }`. When it fails, the reason stands at the bottom for ten seconds.
  *
@@ -110,7 +103,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
     }
   }
   const given = () => {
-    const now = nowOf(answers)
+    const now = aplat.now ?? new Date()
     const known = Object.entries(answers).map(([name, one]) => [name, { ...NONE, ...one, answer: one.answer ?? null, age: one.problem && one.answer != null ? ageOf(one.at, now) : null }])
     return new Proxy({ ...Object.fromEntries(known), choices, now }, { get: (all, name) => all[name] ?? NONE })
   }

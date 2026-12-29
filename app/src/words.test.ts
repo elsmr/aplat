@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, partsOf, shapeOf, turnsOn } from './hardware.ts'
-import { batteryOf, byReady, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, isWrong, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
+import { batteryOf, byReady, canUpdate, changedIn, choosableIn, dataOf, extraIn, isAddress, isWrong, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
 import type { Example, Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
@@ -61,8 +61,6 @@ test('what a page can do without is chosen from what the home has, and can be le
 
 test('what comes from a repository says which, and what is private is said once', () => {
   assert.deepEqual([placeOf({ address: 'https://github.com/ada/walls', folder: 'kitchen', commit: '1a2b3c4d5e' }), placeOf({ address: 'https://git.example/a/b.git', folder: '', commit: '1a2b3c4d5e' })], [{ name: 'github.com/ada/walls', rest: ', folder kitchen, as it was at 1a2b3c4' }, { name: 'git.example/a/b', rest: ', as it was at 1a2b3c4' }])
-  const noor = { text: 'Noor', why: 'is a name', canStay: true }
-  assert.deepEqual(foundOnce([{ ...noor, path: 'index.html', line: 3 }, { ...noor, path: 'Noor.png', line: 0 }]), [{ ...noor, where: ['index.html, line 3', 'Noor.png'] }])
 })
 
 test('an address is told from a search, and gets the start that it most likely has', () => {

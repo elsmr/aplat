@@ -5,14 +5,15 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { openActions } from '../src/actions/actions.ts'
 import type { Live, Offer } from '../src/actions/actions.ts'
 import { openVisit } from '../src/actions/visit.ts'
-import type { Samples, Told } from '../src/actions/visit.ts'
+import type { Told } from '../src/actions/visit.ts'
 import { openApi } from '../src/connections/app/api.ts'
 import { openMcp } from '../src/connections/app/mcp.ts'
 import { USUAL_SEND, doorOf } from '../src/connections/app/web.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import { OFFERS } from '../src/connections/norish/actions.ts'
 import { norish } from '../src/connections/norish/source.ts'
 import { openTools } from '../src/mcp/tools.ts'
-import { make, vary } from '../src/rehearse/make.ts'
+import { make } from '../src/rehearse/make.ts'
 import type { Making } from '../src/rehearse/make.ts'
 import { openRehearsals } from '../src/rehearse/rehearsals.ts'
 import { rehearse } from '../src/rehearse/rehearse.ts'
@@ -29,7 +30,7 @@ const until = async (isTrue: () => unknown) => {
   assert.fail(`waited too long for ${isTrue}`)
 }
 const door = (url: string, key: string, send = USUAL_SEND) => doorOf({ url, key, send })
-const making = (more: Partial<Making> = {}): Making => ({ input: {}, now: NOW, seed: '1', topic: 'norish list_groceries', state: 'usual', ...more })
+const making = (more: Partial<Making> = {}): Making => ({ input: {}, now: NOW, seed: '1', topic: 'norish list_groceries', ...more })
 const memory = (live: () => Live, kept: unknown = null) => {
   const saved: unknown[] = []
   return { saved, ...openRehearsals({ live, kept, keep: async (one) => { saved.push(one) }, nameOf: (id) => `my-${id}` }) }
@@ -65,8 +66,8 @@ const CHANGES: readonly (readonly [string, string, object])[] = [
 ]
 const USES = { washing: ['get_washing', 'start_washing', 'get_note'], app: ['request'], ha: ['states', 'call_service'], norish: ['list_groceries', 'set_grocery_done', 'add_grocery'] }
 
-test('in the two safe ways no change reaches an app, whoever asks', async (t) => {
-  const { actions, open, choose, wayOf, changes, asked } = await house(t)
+test('who looks changes nothing, whoever asks, and for Demo no app is asked at all', async (t) => {
+  const { actions, open, formsFor, changes, asked } = await house(t)
   const page = async (how: How) => {
     const trial = open(how)
     const told: Told[] = []
@@ -81,22 +82,17 @@ test('in the two safe ways no change reaches an app, whoever asks', async (t) =>
     assert.ok(told.length >= CHANGES.length)
   }
   const tools = openTools({ store: null as never, screens: [], actions, rehearse: open, look: null as never, show: null as never })
-  const agent = async (way?: string) => {
+  const agent = async () => {
     for (const [connection, action, input] of CHANGES) {
-      const [content] = await tools.find(({ name }) => name === 'try_action')!.run({ connection, action, input, way }, null)
+      const [content] = await tools.find(({ name }) => name === 'try_action')!.run({ connection, action, input }, null)
       assert.match(Object(content).text, /^Only pretended/)
     }
-    await assert.rejects(tools.find(({ name }) => name === 'try_action')!.run({ connection: 'washing', action: 'start_washing', way: 'live' }, null), /Only the person/)
   }
   const before = asked()
-  await page({ way: 'made-up' })
-  await agent('made-up')
-  choose('kitchen', 'made-up')
-  await page({ way: wayOf('kitchen') })
-  assert.equal(asked(), before, 'made-up data asks nothing')
+  await formsFor(USES)
+  assert.equal(asked(), before)
   await page({ way: 'look' })
   await agent()
-  await page({ way: wayOf('never-chosen') })
   for (const [connection, action, input] of CHANGES) await assert.rejects(actions.looking.call(connection, action, input), /may change something/)
   assert.deepEqual(changes(), [])
   assert.deepEqual(await open({ way: 'live' }).call('washing', 'start_washing', { left: 5 }), { left: 5 })
@@ -171,21 +167,7 @@ test('made-up data has the form of what was seen, and is the same for the same s
   assert.deepEqual([lamp.entity_id, lamp.state], ['light.desk', 'on'])
 })
 
-test('other states: empty, a lot, long texts and what is sometimes missing', () => {
-  const answer = { total: 2, rows: [{ id: 'a1', name: 'Oat milk', slot: 'Dinner', note: 'cold' }, { id: 'a2', name: 'Bread', slot: 'Lunch' }] }
-  const shape = learn(answer, {}, NOW)
-  const as = (state: Making['state'], from = answer, known: typeof shape | null = shape) => vary(from, making({ state }), known) as typeof answer
-  assert.deepEqual(as('empty'), { total: 0, rows: [] })
-  const many = as('many')
-  assert.deepEqual([many.total, many.rows.length, new Set(many.rows.map(({ id }) => id)).size], [30, 30, 30])
-  assert.ok(as('long').rows.every(({ id, name, slot }) => id.length === 2 && name.length > 60 && slot.length < 7))
-  assert.deepEqual(as('missing').rows.map((row) => Object.keys(row)), [['id', 'name', 'slot'], ['id', 'name', 'slot']])
-  assert.ok(as('missing', answer, null).rows.every(({ id }) => id))
-  assert.deepEqual((make(shape, making({ state: 'empty' })) as typeof answer).rows, [])
-  assert.ok((make(shape, making({ state: 'many' })) as typeof answer).rows.length >= 30)
-})
-
-test('an action that nobody asked is made from its schema, or says what to do', async () => {
+test('an action that Demo does not know is made from its schema or from what was seen', async () => {
   const output = {
     type: 'object', required: ['items'], $defs: { item: { type: 'object', required: ['uid', 'status', 'due'], properties: { uid: { type: 'string' }, status: { enum: ['open', 'done'] }, due: { type: ['string', 'null'], format: 'date' }, next: { $ref: '#/$defs/item' } } } },
     properties: { items: { type: 'array', minItems: 2, maxItems: 3, items: { $ref: '#/$defs/item' } } },
@@ -194,56 +176,47 @@ test('an action that nobody asked is made from its schema, or says what to do', 
   assert.ok(items.length >= 2 && items.length <= 3 && items.every(({ uid, status, due }) => uid && ['open', 'done'].includes(status) && (due === null || /^\d{4}-\d\d-\d\d$/.test(due))), JSON.stringify(items))
 
   const what = { what: '', input: {} }
-  const { actions, open, heard } = one('tasks', { actions: async () => [{ ...what, name: 'list', changes: false, output }, { ...what, name: 'other', changes: false }, { ...what, name: 'add', changes: true }], call: async () => assert.fail('it was asked') })
-  const trial = open({ way: 'made-up' })
-  assert.equal(Object(await trial.call('tasks', 'list', {})).items.length >= 2, true)
-  await assert.rejects(trial.call('tasks', 'other', {}), /Put an example in sample\.json, or connect the app and ask it once/)
-  assert.equal(await trial.call('tasks', 'add', {}), null)
-  assert.deepEqual(trial.madeUp(), ['tasks list'])
+  let asked = 0
+  const { actions, formsFor, heard } = one('tasks', { actions: async () => { asked++; return [{ ...what, name: 'list', changes: false, output }, { ...what, name: 'other', changes: false }, { ...what, name: 'add', changes: true }] }, call: async () => assert.fail('it was asked') })
+  const forms = await formsFor({ tasks: ['list', 'other', 'add'], norish: ['list_groceries'] })
+  assert.deepEqual([forms, asked], [{ tasks: {}, norish: {} }, 0], 'nobody asked the app what it can do, and Demo knows Norish itself')
+  await actions.list()
+  assert.ok(Object((await formsFor({ tasks: ['list'] })).tasks).list.items.length >= 2)
   heard('tasks', { ...what, name: 'other', changes: false }, {}, ['a word or two'])
-  assert.equal((await open({ way: 'made-up' }).call('tasks', 'other', {}) as string[]).length, 1)
-  await assert.rejects(open({ way: 'made-up', state: 'away' }).call('tasks', 'list', {}), /does not answer/)
-
-  const samples: Samples = { at: '2026-12-26T09:00', tasks: { list: { items: [] } }, gone: { read: 1 } }
-  assert.deepEqual(await open({ way: 'made-up', samples }).call('tasks', 'list', {}), { items: [] })
-  assert.equal(await open({ way: 'look', samples }).call('gone', 'read', {}), 1)
-  await assert.rejects(rehearse(actions, () => learn(1), { way: 'live' }).call('gone', 'read', {}), /is not connected/)
+  assert.equal(Object((await formsFor({ tasks: ['other'] })).tasks).other.length, 1)
 })
 
-test('a page knows which apps are made up for it, also live, and not any more once they are there', async () => {
-  const offer: Offer = { actions: async () => [{ name: 'list', what: '', input: {}, changes: false }], call: async () => ['real'] }
-  const samples: Samples = { tasks: { list: ['made up'] } }
-  for (const way of ['look', 'live'] as const) {
-    let isThere = false
-    const actions: Live = openActions({ connected: () => (isThere ? [{ id: 'tasks', name: 'tasks', offer, problem: null }] : []) })
-    const trial = rehearse(actions, () => null, { way, samples })
-    const heard: unknown[] = []
-    const end = trial.follow('tasks', 'list', {}, {}, ({ answer }) => { heard.push(answer) })
-    assert.deepEqual([trial.madeUp(), await trial.call('tasks', 'list', { more: 1 })], [[], ['made up']])
-    await until(() => heard.length)
-    assert.deepEqual([heard, trial.madeUp()], [[['made up']], ['tasks list']], way)
-    isThere = true
-    actions.refresh()
-    await until(() => heard.length > 1)
-    assert.deepEqual([heard[1], trial.madeUp(), await trial.call('tasks', 'list', { more: 1 }), trial.madeUp()], [['real'], ['tasks list'], ['real'], []], way)
-    end()
-  }
+test('an app that is not connected answers as in Demo for who looks, and is away on a screen', async () => {
+  const offer: Offer = { actions: async () => [{ name: 'list_groceries', what: '', input: {}, changes: false }], call: async () => ['real'] }
+  let isThere = false
+  const actions: Live = openActions({ connected: () => (isThere ? [{ id: 'norish', name: 'Norish', offer, problem: null }] : []), others: () => [{ id: 'norish', name: 'Norish', actions: OFFERS }] })
+  await assert.rejects(rehearse(actions, () => null, { way: 'live' }).call('norish', 'list_groceries', {}), /is not connected/)
+  const trial = rehearse(actions, () => null, { way: 'look' })
+  await assert.rejects(trial.call('gone', 'read', {}).then(() => { throw new Error('It was asked.') }), /It was asked/, 'what nobody knows is only pretended')
+  const heard: any[] = []
+  const end = trial.follow('norish', 'list_groceries', {}, {}, ({ answer }) => { heard.push(answer) })
+  await until(() => heard.length)
+  await trial.call('norish', 'add_grocery', { name: 'Leek' })
+  await until(() => heard.length > 1)
+  assert.deepEqual([heard[1].at(-1).name, trial.madeUp(), trial.pretended().map(({ action }) => action)], ['Leek', ['norish list_groceries'], ['read', 'add_grocery']])
+  isThere = true
+  actions.refresh()
+  await until(() => heard.at(-1)[0] === 'real')
+  assert.deepEqual(trial.madeUp(), [])
+  end()
 })
 
 test('what answers look like is learned from real ones, kept, and gone with the connection', async (t) => {
-  const { open, saved, heard, forget, choose, wayOf } = await house(t)
+  const { open, saved, heard, forget, choose, wayOf, formsFor } = await house(t)
   await open({ way: 'look' }).call('norish', 'list_groceries', {})
   await open({ way: 'live' }).call('app', 'request', { path: '/echo' })
   assert.deepEqual([wayOf('kitchen'), choose('kitchen', 'made-up'), wayOf('kitchen'), choose('hall', 'live'), wayOf('hall'), wayOf('toString')], ['look', 'made-up', 'made-up', 'live', 'look', 'look'])
   assert.throws(() => choose('kitchen', 'odd'), /"way" must be one of: look, made-up, live/)
   heard('ha', { name: 'x', what: '', input: {}, changes: false, sort: () => '/users/robin' }, {}, { a: 1 })
-  const groceries = await open({ way: 'made-up' }).call('norish', 'list_groceries', {}) as object[]
-  assert.deepEqual([groceries.length, Object.keys(groceries[0]).includes('isDone')], [3, true])
-  await assert.rejects(open({ way: 'made-up' }).call('app', 'request', { path: '/words' }), /Nobody saw an answer/)
-  assert.equal(Object(await open({ way: 'made-up' }).call('app', 'request', { path: '/echo' })).method, 'GET')
+  await open({ way: 'live' }).call('washing', 'get_washing', {})
+  assert.equal(typeof Object((await formsFor({ washing: ['get_washing'] })).washing).get_washing.left, 'number')
 
   forget((name) => name === 'my-norish')
-  await assert.rejects(open({ way: 'made-up' }).call('norish', 'list_groceries', {}), /Nobody saw an answer/)
   const text = JSON.stringify(saved.at(-1))
   assert.deepEqual([text.includes('my-app'), text.includes('my-norish'), text.includes('robin'), text.includes('echo')], [true, false, false, false])
   const later = memory(() => assert.fail(), JSON.parse(text))

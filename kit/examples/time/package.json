@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-time",
+  "version": "1.0.0",
+  "description": "The time, as large as the screen. One that shows a new picture only now and then has the day instead.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/time" },
+  "aplat": {
+    "title": "Time",
+    "ask": "Only the time, as large as possible, with the date below it.",
+    "choices": {
+      "below": { "ask": "Below the time", "of": ["Day and date", "Only the day", "Nothing"] },
+      "colours": { "ask": "Colours", "of": ["Black on white", "White on black"] }
+    }
+  }
+}

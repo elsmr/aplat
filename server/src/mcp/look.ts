@@ -1,19 +1,17 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import type { WebContents } from 'electron'
-import type { Samples } from '../actions/visit.ts'
 import { oneAtATime } from '../dashboards/store.ts'
 import { pixels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
-import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
-import type { Way } from '../rehearse/ways.ts'
+import type { Pretended, Trial } from '../rehearse/rehearse.ts'
+import type { Tried, Way } from '../rehearse/ways.ts'
 import { png } from '../png.ts'
 import { EMPTY, inShades, isEmpty } from '../screens/picture.ts'
 import { measure } from './measure.js'
 
 /** Never live: whoever only looks changes nothing. */
 export type SafeWay = Exclude<Way, 'live'>
-/** `answers` stand in for sample.json. */
-export type Wish = Omit<How, 'way' | 'samples'> & { way?: SafeWay, answers?: Samples }
+export type Wish = Tried & { way?: SafeWay }
 export type Look = (dashboard: string, panel: Panel, wish: Wish) => Promise<{ picture: Buffer, problems: readonly string[], pretended: readonly Pretended[], madeUp: readonly string[] }>
 export type Found = { missing: string[], small: { text: string, size: number }[], cut: string[], over: [string, string][], scrolls: string[], tooWide: number, tooHigh: number }
 type Page = { contents: () => WebContents | null, isWaiting: () => boolean, trial: () => Trial | null, close: () => void }

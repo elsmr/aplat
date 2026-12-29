@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto'
-import { isObject, momentIn, sortOfItem, startIn } from './shape.ts'
+import { momentIn, startIn } from './shape.ts'
 import type { Range, Shape } from './shape.ts'
-import type { State } from './ways.ts'
-import { isIdField, isMomentField, isWord, lengthen, phrase, sortOfText } from './words.ts'
+import { phrase } from './words.ts'
 
 type Json = Readonly<Record<string, unknown>>
 /** `topic` is where the answer comes from. The same seed gives the same answer. */
-export type Making = { input: unknown, now: number, seed: string, topic: string, state: State }
+export type Making = { input: unknown, now: number, seed: string, topic: string }
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -15,7 +14,6 @@ const MANY = 30
 const LINE = 9
 const ASLEEP = 8
 const ORDER = /(order|position|index|rank|sequence)$/i
-const TOTAL = /^(total|count)(_?count)?$/i
 
 const hash = (...parts: readonly unknown[]) => createHash('sha1').update(parts.join('\n')).digest()
 /** From 0 to 1, always the same for the same parts. */
@@ -53,7 +51,7 @@ const picture = (turn: number) => {
 type At = { path: string, field: string, around: string, index: number, place: number, line: number, start: number | null }
 
 export const make = (shape: Shape, how: Making): unknown => {
-  const { input, now, seed, topic, state } = how
+  const { input, now, seed, topic } = how
   const asked = Object(input) as Json
   const by = (at: At, what: string) => chance(seed, topic, at.path, what)
 
@@ -98,8 +96,6 @@ export const make = (shape: Shape, how: Making): unknown => {
     const step = at.line >= LINE && (to - from) / at.line > 45 * MINUTE ? 60 * MINUTE : 5 * MINUTE
     return written(Math.floor(awake / step) * step, form.replace('+', ''))
   }
-  const countOf = ({ usual, most }: { usual: number, most: number }) => (state === 'empty' ? 0 : state === 'many' ? Math.max(MANY, most) : usual)
-
   const list = ({ of, by: sorts, falls, ...size }: NonNullable<Shape['list']>, at: At) => {
     /** `given` is a field that the input decides. */
     const inside = (shape: Shape, i: number, count: number, given?: readonly [string, unknown]) =>
@@ -112,16 +108,16 @@ export const make = (shape: Shape, how: Making): unknown => {
         return domain.find((sort) => sort.split(' ')[1] && id.includes(sort.split(' ')[1])) ?? domain.find((sort) => sort.endsWith(' ')) ?? domain[0]
       }
       const ids = [asked.ids ?? []].flat().map(String)
-      const wanted = ids.length ? ids.flatMap((id) => (like(id) ? [[like(id), id]] : [])) : Array.from({ length: Math.min(countOf(size), Math.max(MANY, names.length)) }, (_, i) => [names[i % names.length]])
-      return state === 'empty' || !names.length ? [] : wanted.map(([sort, id], i) => named(inside(sorts[sort], i, wanted.length, id ? ['entity_id', id] : undefined)))
+      const wanted = ids.length ? ids.flatMap((id) => (like(id) ? [[like(id), id]] : [])) : Array.from({ length: Math.min(size.usual, Math.max(MANY, names.length)) }, (_, i) => [names[i % names.length]])
+      return !names.length ? [] : wanted.map(([sort, id], i) => named(inside(sorts[sort], i, wanted.length, id ? ['entity_id', id] : undefined)))
     }
     if (!of) return []
     const [name, field] = Object.entries(of.fields?.all ?? {}).find(([, field]) => field.echo && Array.isArray(asked[field.echo])) ?? []
     const echo = field?.echo ?? of.echo
     const echoed = echo === undefined ? null : asked[echo]
     const ids: readonly unknown[] | null = Array.isArray(echoed) ? echoed : null
-    if (ids && !name) return state === 'empty' ? [] : ids
-    const count = ids && state !== 'empty' ? ids.length : countOf(size)
+    if (ids && !name) return ids
+    const count = ids ? ids.length : size.usual
     return Array.from({ length: count }, (_, i) => inside(of, i, count, ids ? [name!, ids[i]] : undefined))
   }
   const map = ({ key, of, ...size }: NonNullable<Shape['map']>, at: At) => {
@@ -135,14 +131,14 @@ export const make = (shape: Shape, how: Making): unknown => {
   }
   const object = ({ seen, all }: NonNullable<Shape['fields']>, at: At) => Object.entries(all).reduce<Json>((done, [name, field]) => {
     const here = { ...at, path: `${at.path}/${name}`, field: name, around: `${at.around} ${at.field}` }
-    if (field.seen < seen && (state === 'missing' || by(here, 'there') > field.seen / seen)) return done
+    if (field.seen < seen && by(here, 'there') > field.seen / seen) return done
     return { ...done, [name]: one(field, { ...here, start: at.start ?? momentIn(startIn(name, done)) }) }
   }, {})
 
   const one = (shape: Shape, at: At): unknown => {
     const { none = 0, seen, echo } = shape
     if (echo && ['string', 'number'].includes(typeof asked[echo])) return asked[echo]
-    if (none && (none >= seen || state === 'missing' || by(at, 'none') < none / seen)) return null
+    if (none && (none >= seen || by(at, 'none') < none / seen)) return null
     const ways: (() => unknown)[] = [
       ...(shape.fields ? [() => object(shape.fields!, at)] : []), ...(shape.map ? [() => map(shape.map!, at)] : []), ...(shape.list ? [() => list(shape.list!, at)] : []),
       ...(shape.dates ? [() => date(shape.dates!, at)] : []), ...(shape.words?.length ? [() => pick(shape.words!, by(at, 'word'))] : []),
@@ -152,41 +148,4 @@ export const make = (shape: Shape, how: Making): unknown => {
     return ways.length ? pick(ways, ways.length > 1 ? by(at, 'way') : 0)() : null
   }
   return one(shape, { path: '', field: '', around: '', index: 0, place: 0.5, line: 1, start: null })
-}
-
-/** Pages look for things by these, so `who` an appointment is for stays as it is. */
-const isKey = (field: string) => field === 'who' || isIdField(field)
-
-/**
- * The same answer in another state. It works on any answer, also an example of the agent, because a page can need the very names that are in it.
- * With a shape only what is sometimes missing goes away, without one about a third of all that is no id and no date.
- */
-export const vary = (answer: unknown, { input, seed, state }: Pick<Making, 'input' | 'seed' | 'state'>, shape: Shape | null): unknown => {
-  const asked = new Set(Object.values(Object(input)).flat())
-  const isAsked = (item: unknown) => asked.has(item) || Object.values(Object(item)).some((one) => asked.has(one))
-  const again = (item: unknown, round: number): unknown => (round === 0 || !isObject(item) ? item
-    : Object.fromEntries(Object.entries(item).map(([name, value]) => [name, name === 'id' || name === 'uid' ? (typeof value === 'number' ? value + round * 1000 : `${value}-${round}`) : value])))
-  const isKept = (name: string, value: unknown, all: Shape['fields'], path: string) => {
-    if (all) return !all.all[name] || all.all[name].seen >= all.seen
-    return isKey(name) || isMomentField(name) || momentIn(value) !== null || typeof value === 'object' || chance(seed, path, name) > 1 / 3
-  }
-  const walk = (value: unknown, shape: Shape | undefined, field: string, path: string, isInList: boolean): unknown => {
-    if (typeof value === 'string') {
-      const isText = !isKey(field) && sortOfText(field, value) === 'words' && !isWord(field, value) && !shape?.words?.includes(value) && momentIn(value) === null && Number.isNaN(Number(value))
-      return state === 'long' && isText ? lengthen(value) : value
-    }
-    if (Array.isArray(value)) {
-      if (state === 'empty') return []
-      const isFull = state !== 'many' || isInList || !value.length || value.length >= MANY || value.every(isAsked)
-      const all = isFull ? value : Array.from({ length: MANY }, (_, i) => again(value[i % value.length], Math.floor(i / value.length)))
-      const sorts = shape?.list?.by ?? {}
-      return all.map((item, i) => walk(item, sorts[sortOfItem(item) ?? ''] ?? shape?.list?.of ?? undefined, field, `${path}/${i}`, true))
-    }
-    if (!isObject(value)) return value
-    const kept = Object.entries(value).filter(([name, one]) => state !== 'missing' || (!path && !shape) || isKept(name, one, shape?.fields, path))
-    const next = Object.fromEntries(kept.map(([name, one]) => [name, walk(one, shape?.fields?.all[name] ?? shape?.map?.of, name, `${path}/${name}`, isInList)]))
-    const lists = Object.values(next).filter(Array.isArray)
-    return lists.length === 1 ? Object.fromEntries(Object.entries(next).map(([name, one]) => [name, TOTAL.test(name) && typeof one === 'number' ? lists[0].length : one])) : next
-  }
-  return walk(answer, shape ?? undefined, '', '', false)
 }

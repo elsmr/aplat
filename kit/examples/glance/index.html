@@ -20,9 +20,9 @@ const isNight = (now) => now.getHours() >= 22 || now.getHours() < 6
 const needs = (states, bins, choices, now) => {
   const of = (id) => states?.find(({ entity_id }) => entity_id === id)
   const nameOf = ({ attributes }) => attributes.friendly_name
-  const [washer, door] = [of(choices.washer.id), of(choices.washerDoor.id)]
+  const [washer, door] = [of(choices.washer?.id), of(choices.washerDoor?.id)]
   const open = isNight(now) ? choices.doors.map(({ id }) => of(id)).filter((one) => one?.state === 'on') : []
-  const tomorrow = now.getHours() >= 17 ? bins?.[choices.bins.id]?.filter(({ start }) => start.slice(0, 10) === dayOf(now, 1)) ?? [] : []
+  const tomorrow = now.getHours() >= 17 ? bins?.[choices.bins?.id]?.filter(({ start }) => start.slice(0, 10) === dayOf(now, 1)) ?? [] : []
   return [
     ...open.map((one) => ({ sign: 'door-open', title: `${nameOf(one)} is open`, text: `Since ${clockOf(one.last_changed)}` })),
     ...tomorrow.map(({ summary }) => ({ sign: 'trash-2', title: `${summary} out tonight`, text: 'They come early in the morning' })),
@@ -31,10 +31,10 @@ const needs = (states, bins, choices, now) => {
 }
 
 page({
-  asks: ({ choices }) => ({
-    states: ['ha', 'states', { ids: [choices.washer, choices.washerDoor, ...choices.doors].map(({ id }) => id) }, 60],
-    bins: ['ha', 'calendar', { ids: [choices.bins.id] }, 3600],
-  }),
+  asks: ({ choices }) => {
+    const ids = [choices.washer, choices.washerDoor, ...choices.doors].filter(Boolean).map(({ id }) => id)
+    return { states: ids.length > 0 && ['ha', 'states', { ids }, 60], bins: choices.bins && ['ha', 'calendar', { ids: [choices.bins.id] }, 3600] }
+  },
   draw: ({ states, bins, choices, now }) => {
     const [day, ...date] = dateOf(now).split(' ')
     const [first, ...others] = needs(states.answer, bins.answer, choices, now)
