@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -58,7 +58,7 @@ export const startAplat = async (settings: object = {}) => {
   const explain = () => `\n${said.slice(-LAST_LINES).join('\n')}`
   const until = <T>(what: string, look: () => T | Promise<T>, most?: number) => news.until(what, look, most, explain)
 
-  const start = async () => {
+  const start = async (ready = /Ready on port/) => {
     const { child, gone } = startElectron(folder, [SERVER, file])
     const from = said.length
     for (const stream of [child.stdout!, child.stderr!]) createInterface(stream).on('line', (line) => {
@@ -66,7 +66,7 @@ export const startAplat = async (settings: object = {}) => {
       news.tell()
     })
     const isGone = gone.then(() => { throw new Error(`Aplat stopped.${explain()}`) })
-    await Promise.race([isGone, until('Aplat is ready', () => said.slice(from).some((line) => line.includes('Ready on port')))])
+    await Promise.race([isGone, until('Aplat is ready', () => said.slice(from).some((line) => ready.test(line)))])
     isGone.catch(() => {})
     return { child, gone }
   }
@@ -102,11 +102,12 @@ export const startAplat = async (settings: object = {}) => {
     return JSON.parse(text)
   }
   return {
-    port, folder, file, news, until, says, lines, codeAfter, at, get, ask,
-    /** Without a goodbye, as when the power is gone. */
-    startAgain: async () => {
+    port, folder, file, news, until, says, lines, codeAfter, at, get, ask, stop,
+    read: (name: string) => readFileSync(`${folder}/${name}`, 'utf8'),
+    /** Without a goodbye, as when the power is gone. `ready` is what it says when it is there. */
+    startAgain: async (ready?: RegExp) => {
       await stop()
-      program = await start()
+      program = await start(ready)
     },
     [Symbol.asyncDispose]: async () => {
       await stop()

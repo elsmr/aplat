@@ -67,7 +67,7 @@ export const App = ({ pages, nav, aside = [] }: Props) => (
         {Object.entries(pages).map(([path, Component]) => <Route key={path} path={path} component={Component} />)}
         <Route><Page title="Page not found" back={nav[0]}><p className="text-base text-muted-foreground">This address does not exist. It may have moved.</p></Page></Route>
       </Switch>
-      <footer className="mx-auto flex h-11 w-full max-w-(--kit-max-width) items-start justify-between px-4 md:px-(--pad)"><Nav label="More" items={aside} others={nav} look="min-h-6 font-normal text-muted-foreground hover:text-foreground" current="text-foreground" /><ModeSwitch /></footer>
+      <footer className="mx-auto flex min-h-11 w-full max-w-(--kit-max-width) items-start justify-between px-4 pb-3 md:px-(--pad)"><Nav label="More" items={aside} others={nav} look="min-h-6 font-normal text-muted-foreground hover:text-foreground" current="text-foreground" /><ModeSwitch /></footer>
     </div>
     <Messages />
   </>

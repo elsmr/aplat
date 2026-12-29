@@ -15,7 +15,7 @@ const HOME = [
 const TRACES = /noor|sam\b|jo\b|smith|meire|mywifi|dentist|birthday|harbour|bedside|front_door|10\.77|fe80|84:f7|ourhouse|ical\/|private-|eyJ|0123456789|abcd|efgh|52\.52|kitchen of|phone|hall/i
 
 const facts = (more: Partial<Facts> = {}): Facts => ({
-  now: new Date('2026-12-29T12:00:00Z'), startedAt: new Date('2026-12-29T09:00:00Z'), aplat: null, isContainer: true, memory: 187_000_000, mayChange: true, screens: [], dashboards: [], connections: [], lines: [], sentences: [], examples: ['home', 'month'], apps: ['ha', 'norish'], ...more,
+  now: new Date('2026-12-29T12:00:00Z'), startedAt: new Date('2026-12-29T09:00:00Z'), aplat: null, isContainer: true, form: 1, memory: 187_000_000, mayChange: true, screens: [], dashboards: [], connections: [], lines: [], sentences: [], examples: ['home', 'month'], apps: ['ha', 'norish'], ...more,
 })
 
 test('the sentences of our own source are found, and enough of them', async () => {

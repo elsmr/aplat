@@ -11,7 +11,7 @@ export type Facts = {
   now: Date, startedAt: Date
   /** Null for one that somebody built. */
   aplat: string | null
-  isContainer: boolean, memory: number, mayChange: boolean
+  isContainer: boolean, form: number, memory: number, mayChange: boolean
   screens: readonly {
     id: string, model: string, turn: number, panel: { width: number, height: number, shades: number }, isOnline: boolean, since: Moment, lastSeen: Moment, firmware: string | null
     battery: { power: string, percent: number | null } | null, wifi: number | null, dashboard: string | null, dashboards: readonly string[], troubles: Readonly<Record<string, string>>
@@ -46,7 +46,7 @@ const beforeOf = (now: Date) => (moment: Moment | number) => {
 }
 const part = (title: string, rows: readonly string[]) => [title, ...rows.length ? rows.map((row) => `  ${row}`) : ['  none'], '']
 
-export const reportOf = ({ now, startedAt, aplat, isContainer, memory, mayChange, screens, dashboards, connections, lines, sentences, examples, apps }: Facts): string => {
+export const reportOf = ({ now, startedAt, aplat, isContainer, form, memory, mayChange, screens, dashboards, connections, lines, sentences, examples, apps }: Facts): string => {
   const [ago, say] = [beforeOf(now), inOwnWords(sentences)]
   const numberIn = (all: readonly string[], what: string, one: string) => { const at = all.indexOf(one); return at < 0 ? NOT : `${what} ${at + 1}` }
   const dashboardOf = (id: string) => numberIn(dashboards.map((one) => one.id), 'dashboard', id)
@@ -57,7 +57,7 @@ export const reportOf = ({ now, startedAt, aplat, isContainer, memory, mayChange
     'A report of Aplat. Names, addresses, keys and data of the home are not in it: "…" stands for what was left out.', '',
     ...part('Aplat', [
       `${aplat === null ? 'built by themselves' : `version ${versionOf(aplat)}`}, started ${ago(startedAt)}`, `on ${systemOf(process.platform)} ${chipOf(process.arch)}${isContainer ? ', in a container' : ''}, Electron ${versionOf(process.versions.electron ?? null)}, Node ${versionOf(process.versions.node)}`,
-      `${numberOf(memory / 1_000_000)} MB of memory`, `things may ${mayChange ? '' : 'not '}change`,
+      `${numberOf(memory / 1_000_000)} MB of memory`, `settings of form ${numberOf(form)}, things may ${mayChange ? '' : 'not '}change`,
     ]),
     ...part('Screens', screens.map((one, i) => [
       `${i + 1}: ${modelOf(one.model)}, ${numberOf(one.panel.width)} by ${numberOf(one.panel.height)}, ${numberOf(one.panel.shades)} shades, turned ${numberOf(one.turn)}`,
