@@ -3,16 +3,13 @@ import { useParams } from 'wouter'
 import { useChange, useDashboards, useGlass, useScreens } from '../api.ts'
 import { drawingOf, factsOf } from '../hardware.ts'
 import { go } from '../moving.ts'
-import { Examples } from '../parts/Examples.tsx'
 import { FirstStep } from '../parts/FirstStep.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
-import { Make } from '../parts/Make.tsx'
 import { Order } from '../parts/Order.tsx'
 import { HardwareList } from '../parts/HardwareList.tsx'
 import { UpdateNote } from '../parts/UpdateNote.tsx'
 import { awayOf, batteryOf, isWaiting } from '../words.ts'
 import type { Dashboard, Screen } from '../words.ts'
-import { movesOf } from './ScreensPage.tsx'
 
 const FEW = 4
 
@@ -29,7 +26,7 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
   const show = (dashboard: string) => change(`screens/${id}`, { dashboard })
   return (
     <Frame
-      title={isEmpty ? `What should ${name} show?` : name} screen={drawingOf(screen)} picture={picture} moves={movesOf(screen)}
+      title={isEmpty ? `What should ${name} show?` : name} screen={drawingOf(screen)} picture={picture} moves={`screen-${id}`}
       about={<>
         <p className="text-muted-foreground">{factsOf(screen)}</p>
         {batteryOf(screen) && <p className="text-muted-foreground">{batteryOf(screen)}</p>}
@@ -48,7 +45,6 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
     >
       {isWaiting(screen) && !isPretend && <FirstStep screen={screen} />}
       {screen.dashboards.length > 0 && <Order screen={screen} dashboards={dashboards} />}
-      {isEmpty && <><Make title={others.length ? 'Or make something new' : 'Say it, or start from an example'} screen={id} /><Examples title="Examples" screen={screen} /></>}
       <HardwareList screen={screen} />
       {!isPretend && <Button label="Remove this screen" intent="quiet" confirm="It keeps its last picture. Its dashboards stay here." done={`${name} is removed`} onClick={() => change(`screens/${id}`, {}, 'DELETE').then(() => go('/', true))} className="self-start" />}
     </Frame>

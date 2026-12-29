@@ -57,7 +57,7 @@ test('a copy of one Aplat makes a new one the same, and the browser that brought
   await browser.sees('Aplat starts again with the backup')
   await second.until('it ended by itself', () => fetch(second.at('')).then(() => false, () => true))
   await second.startAgain()
-  await browser.sees('Set up Kitchen')
+  await browser.sees('Kitchen')
 
   assert.deepEqual(await allOf(second), before)
   const devices = await second.ask('devices')

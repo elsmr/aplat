@@ -1,85 +1,95 @@
 import { useState } from 'react'
-import { columns, Field, FieldRow, Form, Orientation, PageTitle, Screen, Segmented, Stage } from 'aplat-design'
-import { cn } from 'cn'
+import { Button, Field, Form, List, Page, Screen, Tag } from 'aplat-design'
 import { useChange, useDrawing, useNear, useScreens } from '../api.ts'
 import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 import type { Answers } from '../words.ts'
 
-const OTHER = 'Another one'
-const list = 'w-[calc(100%+1.75rem)] max-w-none -mx-3.5 flex-col bg-transparent ring-0 [&>label]:justify-between [&>label]:text-foreground [&>label]:hover:bg-subtle [&>label]:has-checked:bg-surface [&>label]:has-checked:text-foreground [&>label]:has-focus-visible:outline-ring! [&_span]:text-base [&_span]:text-muted-foreground'
-const optionsOf = (all: readonly Hardware[]) => all.map((one) => ({ value: one.name, label: one.name, hint: hintOf(one) }))
-const NEAR = 'near'
-const FEW = 4
-
-const input = 'h-(--control-h) rounded-lg border bg-surface px-3 text-base outline-ring placeholder:text-muted-foreground placeholder:opacity-100'
+const [NEAR, OTHER, FEW] = ['near', 'other', 3]
 const ROOMS = ['Kitchen', 'Hallway', 'Living room', 'Bedroom', 'Office']
 
-type Filled = { across: number, down: number, inches: number, shades: string }
+type Filled = { name: string, across: number, down: number, inches: number, shades: string }
 const usual = { across: 1200, down: 824, inches: 9.7, shades: '16' }
+/** While someone types, a number can be anything. */
+const between = (least: number, most: number, value: number | undefined, instead: number) => Math.min(most, Math.max(least, value || instead))
+
+function Kind({ value, title, hint, isTried, chosen, onChoose }: { value: string, title: string, hint: string, isTried: boolean, chosen: string, onChoose: (value: string) => void }) {
+  return (
+    <li className="border-b"><label className="flex min-h-19 cursor-pointer items-center gap-3 py-2.5 leading-snug">
+      <input type="radio" name="kind" checked={value === chosen} onChange={() => onChoose(value)} className="mx-1.25 size-4.5 shrink-0 accent-foreground" />
+      <span className="min-w-0 flex-1"><span className="block font-medium">{title}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+      {!isTried && <Tag look="line">Untested</Tag>}
+    </label></li>
+  )
+}
+
+/** What stands on a screen that nobody drew anything for. It follows each letter that someone types, which a real picture cannot. */
+const StandIn = () => {
+  const [now] = useState(() => new Date())
+  return (
+    <span className="@container-[size] block size-full"><span className="flex size-full flex-col items-center justify-center gap-[calc(var(--u)*0.12)] overflow-hidden leading-none [--u:min(25cqw,33.3cqh)]">
+      <b className="text-[length:calc(var(--u)*1.1)] font-medium tracking-tight">{now.toLocaleTimeString('en-GB', { timeStyle: 'short' })}</b>
+      <span className="text-[length:calc(var(--u)*0.17)] font-medium">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+    </span></span>
+  )
+}
+/** As large as it is next to the others, but never more than there is room for. */
+function Drawing({ model }: { model: Hardware }) {
+  const isOwn = model.model === 'other'
+  const picture = useDrawing(isOwn ? null : `_example.${shapeOf(model, false).touch ? 'month' : 'time'}`, shapeOf(model, false))
+  const [screen, largest] = [drawn(model, model.name, model), drawn(hardware[0], '', hardware[0])]
+  return (
+    <div className="@container min-w-0">
+      <Screen screen={screen} nextTo={largest} picture={isOwn ? <StandIn /> : picture} alt="" within={['100cqw', '35rem']} />
+      {isOwn && <p className="mt-2.5 text-xs text-muted-foreground">{model.width} × {model.height}, {model.dpi} dots per inch</p>}
+    </div>
+  )
+}
 
 /** One name, and which screen it is. How it gets its page is on the page of the screen itself. */
 export function AddScreenPage() {
   const change = useChange()
   const strangers = useNear().data?.strangers ?? []
-  const taken = useScreens().data?.map((screen) => screen.name) ?? []
+  const taken = useScreens().data?.map(({ name }) => name) ?? []
   const room = ROOMS.find((one) => !taken.includes(one)) ?? 'New screen'
-  const [name, setName] = useState('')
-  const [search, setSearch] = useState('')
-  const [chosen, choose] = useState(location.search === '?near' ? NEAR : hardware[0].name)
-  const [size, setSize] = useState<Partial<Filled>>(usual)
-  const [isTurned, turn] = useState(false)
-  const words = search.trim().toLowerCase()
-  const found = words ? hardware.filter(({ name }) => name.toLowerCase().includes(words)) : hardware.slice(0, FEW)
+  const [chosen, choose] = useState(location.search === '?near' ? NEAR : hardware[0].model)
+  const [isAll, showAll] = useState(false)
+  const [filled, fill] = useState<Partial<Filled>>(usual)
   const trmnl = hardware.find(({ joins }) => joins === 'trmnl')!
-  const [width, height, inches] = [Math.max(200, size.across || 0), Math.max(200, size.down || 0), Math.max(2, size.inches || 0)]
-  const own = anyScreen({ width, height, dpi: Math.round(Math.hypot(width, height) / inches), shades: Number(size.shades ?? 16) as Hardware['shades'] })
-  const model = chosen === NEAR ? trmnl : hardware.find(({ name }) => name === chosen) ?? own
-  const shape = shapeOf(model, isTurned)
-  const picture = useDrawing(`_example.${shape.touch ? 'month' : 'time'}`, shape)
-  const way = shape.width > shape.height ? 'landscape' : 'portrait'
-  const pick = (name: string) => { choose(name); turn(false) }
+  const size = { width: between(200, 4000, filled.across, usual.across), height: between(200, 4000, filled.down, usual.down), inches: between(2, 60, filled.inches, usual.inches) }
+  const own = anyScreen({ width: size.width, height: size.height, dpi: Math.round(Math.hypot(size.width, size.height) / size.inches), shades: Number(filled.shades ?? usual.shades) as Hardware['shades'] })
+  const model = chosen === NEAR ? trmnl : hardware.find((one) => one.model === chosen) ?? own
+  const kinds = { chosen, onChoose: choose }
 
-  const add = async () => {
-    const { id } = await change<Answers['POST screens']>('screens', {
-      name: name.trim() || room, model: model.model, ...(isTurned && { turn: 90 }), ...(model.model === 'other' && { size: { width, height, inches, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }),
-    })
+  const add = async ({ name }: Filled) => {
+    const { id } = await change<Answers['POST screens']>('screens', { name: name || room, model: model.model, ...(model.model === 'other' && { size: { ...size, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }) })
     void go(`/screens/${id}`, true)
   }
+  const number = '[&_label]:sr-only w-26'
   return (
-    <Stage title="Which screen?">
-      <Form<Filled>
-        submit="Add screen" values={usual} onChange={setSize} onSubmit={add}
-        className={cn(columns, 'max-w-none md:grid-cols-[clamp(20rem,30vw,27rem)_minmax(0,1fr)_auto] md:grid-rows-[auto_1fr]')}
-      >
-        <div className="flex min-h-0 flex-col gap-4 md:row-span-2">
-          <PageTitle />
-          <input
-            type="search" aria-label="Search screens" placeholder="Search screens" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }}
-            className={cn(input, 'w-full shrink-0')}
-          />
-          <div className="-mx-3.5 min-h-0 overflow-x-hidden overflow-y-auto px-3.5 md:flex-1">
-            {!words && strangers.length > 0 && <><h2 className="mb-1 text-base font-medium">On your network</h2><Segmented label="On your network" options={[{ value: NEAR, label: 'TRMNL', hint: hintOf(trmnl) }]} value={chosen} onChange={pick} className={list} /></>}
-            {!words && strangers.length > 0 && <h2 className="mt-5 mb-1 text-base font-medium">Popular</h2>}
-            <Segmented label="Screens" options={[...optionsOf(found), { value: OTHER, label: words && !found.length ? 'Not in the list? Add its size' : OTHER, hint: 'any size, untested' }]} value={chosen} onChange={pick} className={list} />
-            {chosen === OTHER && (
-              <div className="mt-3 flex flex-col gap-3.5 pb-1">
-                <FieldRow className="grid-flow-col auto-cols-fr gap-x-3"><Field name="across" label="Pixels wide" type="number" min={200} max={4000} /><Field name="down" label="Pixels high" type="number" min={200} max={4000} /><Field name="inches" label="Inches" type="number" min={2} max={60} step={0.1} /></FieldRow>
-                <Field name="shades" label="Shades of grey" type="segmented" options={['2', '4', '16']} />
-              </div>
-            )}
+    <Page title="Add a screen" back={{ label: 'Screens', href: '/' }}>
+      <div className="grid items-start gap-x-14 gap-y-7.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+        <Form<Filled> submit="Add" values={usual} onChange={fill} onSubmit={add} className="max-w-none flex-row flex-wrap items-start gap-3 [&>:not(:nth-last-child(-n+2))]:basis-full">
+          <div>
+            <List label="Which screen">
+              {strangers.length > 0 && <Kind value={NEAR} title="TRMNL on your network" hint={hintOf(trmnl)} isTried={trmnl.isTried} {...kinds} />}
+              {(isAll ? hardware : hardware.slice(0, FEW)).map((one) => <Kind key={one.model} value={one.model} title={one.name} hint={hintOf(one)} isTried={one.isTried} {...kinds} />)}
+              <Kind value={OTHER} title="Another screen" hint="Any size" isTried={false} {...kinds} />
+            </List>
+            {!isAll && chosen !== OTHER && <Button label="Show more screens" intent="quiet" onClick={() => showAll(true)} className="mt-2 -ml-2.5" />}
           </div>
-        </div>
-        <div className="@container md:col-span-2"><Screen screen={drawn(model, model.name, isTurned ? { ...model, width: model.height, height: model.width } : model)} picture={picture} moves="new" within={['100cqw', 'calc(var(--high) - 3rem)']} className="max-md:mx-auto" /></div>
-        <div className="flex flex-col gap-3 self-start">
-          <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-            <label className="flex flex-col gap-1 text-xs text-muted-foreground">Name<input value={name} onChange={(event) => setName(event.target.value)} placeholder={room} maxLength={60} autoComplete="off" className={cn(input, 'w-52 text-foreground')} /></label>
-            <Orientation value={way} onChange={(next) => turn(next === (model.width > model.height ? 'portrait' : 'landscape'))} />
-          </div>
-          <p className="max-w-[52ch] text-pretty text-muted-foreground">{shape.touch ? 'You can press things on it.' : 'To look at: Aplat does not hear a touch on it.'}{!model.isTried && ' Untested.'}</p>
-        </div>
-      </Form>
-    </Stage>
+          {chosen === OTHER && (
+            <div className="flex flex-col gap-3.5 pb-2">
+              <div className="flex items-start justify-between gap-4"><span className="pt-2">Pixels</span><span className="flex items-start gap-2"><Field name="across" label="Pixels wide" type="number" min={200} max={4000} className={number} /><span className="pt-2">×</span><Field name="down" label="Pixels high" type="number" min={200} max={4000} className={number} /></span></div>
+              <div className="flex items-start justify-between gap-4"><span className="pt-2">Inches</span><Field name="inches" label="Inches" type="number" min={2} max={60} className={number} /></div>
+              <div className="flex items-start justify-between gap-4"><span className="pt-2">Greys</span><Field name="shades" label="Greys" type="segmented" options={['2', '4', '16']} className="[&>span]:sr-only" /></div>
+            </div>
+          )}
+          <Field name="name" label="Name" placeholder={room} optional maxLength={60} className="min-w-0 flex-1 [&_label]:sr-only" />
+        </Form>
+        <Drawing model={model} />
+      </div>
+    </Page>
   )
 }

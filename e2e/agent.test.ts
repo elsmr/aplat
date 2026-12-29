@@ -56,7 +56,7 @@ test('the person sees at once that an agent is done, what they can choose, and w
   const agent = await openAgent(aplat)
   await using browser = await openBrowser(aplat)
   await browser.comesIn()
-  await browser.sees('Add your first screen')
+  await browser.sees('No screens yet')
 
   const more = { uses: { ha: ['states'], norish: ['list_groceries'] }, choices: { stop: { ask: 'Your bus stop', example: 'Harbour' } } }
   await agent.use('write_dashboard', { dashboard: 'dinner', asked: 'What we eat', files: { ...files('Dinner', DINNER, more), 'sample.json': JSON.stringify({ norish: { list_groceries: [] } }) } })

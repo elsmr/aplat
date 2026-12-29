@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, partsOf, shapeOf, turnsOn } from './hardware.ts'
-import { batteryOf, byReady, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, isWrong, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
-import type { Example, Job, Need, Screen, Version } from './words.ts'
+import { batteryOf, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, isWrong, madeBy, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
+import type { Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
   id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, keyboard: 'QWERTY', click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, isOnline: true, lastSeen: null, update: null, battery: null,
@@ -39,15 +39,17 @@ test('a new version is only offered when it is newer and the screen can get it',
   assert.deepEqual([canUpdate({ ...screen, update }, newer), canUpdate({ ...screen, update: { ...update, step: 'failed' } }, newer)], [false, true])
 })
 
-test('examples that work at once come first', () => {
-  const example = (id: string, ...apps: string[]): Example => ({ id, name: id, about: '', ask: '', optional: [], uses: Object.fromEntries(apps.map((app) => [app, []])) })
-  const all = [example('cook', 'norish'), example('desk', 'github', 'linear'), example('time')]
-  assert.deepEqual(byReady(all, []).map(({ id }) => id), ['time', 'cook', 'desk'])
-  assert.deepEqual(byReady(all, [{ id: 'github' }, { id: 'linear' }]).map(({ id }) => id), ['desk', 'time', 'cook'])
-  assert.deepEqual(missingIn(all[1], [{ id: 'github' }]), ['linear'])
-  const home = { ...example('home', 'ha', 'norish'), optional: ['ha', 'norish'] }
-  assert.deepEqual(byReady([home, ...all], []).map(({ id }) => id), ['home', 'time', 'cook', 'desk'])
+test('a page needs some apps and can do more with others', () => {
+  const takes = (optional: string[], ...apps: string[]) => ({ optional, uses: Object.fromEntries(apps.map((app) => [app, []])) })
+  assert.deepEqual(missingIn(takes([], 'github', 'linear'), [{ id: 'github' }]), ['linear'])
+  const home = takes(['ha', 'norish'], 'ha', 'norish')
   assert.deepEqual([missingIn(home, []), extraIn(home, [{ id: 'ha' }])], [[], ['norish']])
+})
+
+test('a dashboard says who made it', () => {
+  const from = { address: 'https://github.com/ada/walls', folder: 'week', commit: '1a2b3c4d5e' }
+  const who = (id: string, origin: typeof from | null = null) => madeBy({ id, from: origin }, [{ id: 'month' }]).name
+  assert.deepEqual([who('month'), who('month-2'), who('month-of-ours'), who('month', from)], ['Built in', 'Built in', 'Made by you', 'ada'])
 })
 
 test('what a page can do without is chosen from what the home has, and can be let go of', () => {

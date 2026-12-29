@@ -26,12 +26,12 @@ export function About() {
   const choose = async (asks: boolean) => know(await ask<Versions>('newest', { asks }))
   return (
     <State query={versions} what="version">
-      {({ own, newest, asks }) => (
+      {({ own, newest, isNewest, asks }) => (
         <div className="flex flex-col gap-8.5">
           {newest && <Update newest={newest} />}
           <Section title="About">
             <Facts items={[
-              { label: 'Version', value: own ? <>{own}{!newest && asks && <Tag>Newest</Tag>}</> : 'Built by yourself' },
+              { label: 'Version', value: own ? <>{own}{isNewest && <Tag>Newest</Tag>}</> : 'Built by yourself' },
               ...(own ? [{ label: 'Updates', value: (
                 <>
                   <label className="flex items-center gap-2.5"><input type="checkbox" checked={asks} onChange={({ target }) => choose(target.checked)} className="size-4.5 accent-foreground" />Look once a day</label>

@@ -11,7 +11,7 @@ export const anyScreen = (size: Pick<Device, 'width' | 'height' | 'dpi' | 'shade
 export const deviceOf = ({ model, panel }: Pick<Screen, 'model' | 'panel'>): Hardware => hardware.find((one) => one.model === model) ?? anyScreen({ ...panel, shades: panel.shades as Device['shades'] })
 
 const E1003 = devices['reterminal-e1003']
-/** For who has no screen yet. */
+/** For who has no screen yet. A dashboard is drawn for the kind of screen that somebody has, or else for this one. */
 export const noScreen = { panel: { width: E1003.width, height: E1003.height, dpi: E1003.dpi, shades: E1003.shades, touch: true, isLive: true }, model: 'reterminal-e1003', name: 'a 10 inch screen' }
 
 export const inchesOf = ({ width, height, dpi }: Pick<Shape, 'width' | 'height' | 'dpi'>) => Math.round(Math.hypot(width, height) / dpi * 10) / 10
@@ -20,14 +20,12 @@ export const drawn = ({ housing, hasChin }: Device, name: string, { width, heigh
   ({ name, pixels: [width, height], inches: inchesOf({ width, height, dpi }), housing, chin: hasChin && height > width })
 export const drawingOf = (screen: Pick<Screen, 'model' | 'panel' | 'name'>) => drawn(deviceOf(screen), screen.name, screen.panel)
 
-/** The mark for what nobody saw working yet, wherever someone chooses or sees a device. */
-const MARK = 'untested'
 export const factsOf = (screen: Pick<Screen, 'model' | 'panel'>) => {
-  const { model, name, isTried } = deviceOf(screen)
-  return [model === 'other' ? null : name, `${inchesOf(screen.panel)} inch`, screen.panel.touch ? 'touch' : null, isTried ? null : MARK].filter(Boolean).join(', ')
+  const { model, name } = deviceOf(screen)
+  return [model === 'other' ? null : name, `${inchesOf(screen.panel)} inch`, screen.panel.touch ? 'touch' : null].filter(Boolean).join(', ')
 }
 const hasTouch = ({ parts }: Device) => parts.some(({ kind }) => kind === 'touch')
-export const hintOf = (device: Device) => [`${inchesOf(device)} inch`, hasTouch(device) ? 'touch' : null, device.isTried ? null : MARK].filter(Boolean).join(', ')
+export const hintOf = (device: Device) => [`${inchesOf(device)} inch`, hasTouch(device) ? 'touch' : null].filter(Boolean).join(', ')
 
 const whole = (side: number) => side - side % 8
 /** What pages see on this hardware, before the server has it. */

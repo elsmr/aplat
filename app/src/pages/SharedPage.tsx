@@ -1,32 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Field, Form, Page, Screen, Section, State } from 'aplat-design'
+import { Button, Page, Screen, Section, State } from 'aplat-design'
 import { useParams } from 'wouter'
 import { ask, useChange, useDashboards } from '../api.ts'
 import { drawn, hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { listOf, placeOf } from '../words.ts'
-import type { Answers, Asked, Several } from '../words.ts'
+import type { Answers, Asked } from '../words.ts'
 
 const calm = 'gap-8 md:pt-4.5 [&>*]:max-w-3xl'
 const idFrom = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '') || 'shared'
-
-/** Where someone pastes the address of a repository. Nothing is saved by that, and no app is asked. */
-export function SharedPage() {
-  const change = useChange()
-  const [several, setSeveral] = useState<Several>()
-  const open = async (address: string, folder?: string) => {
-    const found = await change<Answers['POST shared']>('shared', { address, folder })
-    if ('folders' in found) return setSeveral(found)
-    await go(`/dashboards/shared/${found.id}`)
-  }
-  return (
-    <Page title="From someone else" body="Paste the address of a public repository with a dashboard in it, at GitHub or anywhere else. You see it with made-up data first, and nothing at home is asked." back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
-      <Form<{ address: string }> values={{}} submit="Look at it" onSubmit={({ address }) => { setSeveral(undefined); return open(address) }}><Field name="address" label="Its address" hint="Such as https://github.com/ada/walls, or that of a folder in it" maxLength={500} /></Form>
-      {several && <Section title="There are several in it"><ul className="flex flex-col gap-2">{several.folders.map((folder) => <li key={folder}><Button label={folder || 'The one at the start'} onClick={() => open(several.address, folder)} /></li>)}</ul></Section>}
-    </Page>
-  )
-}
 
 function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, name } }: { asked: Asked }) {
   const change = useChange()

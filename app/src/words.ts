@@ -34,11 +34,11 @@ export const updateOf = ({ update }: Pick<Screen, 'update'>) => (update ? {
 /** Whether it was ever seen since the server started. A new one waits for that. */
 export const isWaiting = ({ isOnline, lastSeen }: Pick<Screen, 'isOnline' | 'lastSeen'>) => !isOnline && !lastSeen
 export const awayOf = (screen: Pick<Screen, 'isOnline' | 'lastSeen'>, now?: Date) =>
-  (screen.isOnline ? null : screen.lastSeen ? `Away since ${when(screen.lastSeen, now)}` : 'Not connected yet')
+  (screen.isOnline ? null : screen.lastSeen ? `Offline since ${when(screen.lastSeen, now)}` : 'Not connected yet')
 /** One that never came is only new. */
 export const isWrong = ({ isOnline, lastSeen, troubles }: Pick<Screen, 'isOnline' | 'lastSeen' | 'troubles'>) => (!isOnline && lastSeen !== null) || Object.keys(troubles).length > 0
 export const showsOf = (screen: Screen, dashboards: readonly Pick<Dashboard, 'id' | 'name'>[]) =>
-  (screen.dashboard ? `Shows ${dashboards.find(({ id }) => id === screen.dashboard)?.name ?? screen.dashboard}` : screen.hasUrl ? 'Shows a page of your own' : 'Nothing on it yet')
+  (screen.dashboard ? `${dashboards.find(({ id }) => id === screen.dashboard)?.name ?? screen.dashboard}${screen.dashboards.length > 1 ? ` and ${screen.dashboards.length - 1} more` : ''}` : screen.hasUrl ? 'Shows a page of your own' : 'Nothing on it yet')
 
 /** The names of the screens that show this version now. `newest` is the newest there is. */
 export const shownOn = (screens: readonly Screen[], dashboard: string, version: string | null, newest: string | null) =>
@@ -71,9 +71,6 @@ const notThere = (ids: readonly string[], connections: readonly Pick<Connection,
 export const missingIn = ({ uses, optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(Object.keys(uses).filter((id) => !optional.includes(id)), connections)
 /** Those that it can do without, but could do more with. */
 export const extraIn = ({ optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(optional, connections)
-/** What works at once comes first. */
-export const byReady = (examples: readonly Example[], connections: readonly Pick<Connection, 'id'>[]) =>
-  examples.toSorted((a, b) => missingIn(a, connections).length - missingIn(b, connections).length)
 
 /** As people say it: "github.com/ada/walls, folder kitchen, as it was at 1a2b3c4". */
 export const placeOf = ({ address, folder, commit }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, as it was at ${commit.slice(0, 7)}` })
@@ -120,3 +117,10 @@ export const pretendedOf = (all: readonly string[], nameOf: (app: string) => str
 /** Whether what a preview shows is real, for the apps whose data on it is made up. */
 export const dataOf = (madeUp: readonly string[], isAll: boolean) =>
   (madeUp.length ? `The data of ${listOf(madeUp)} is made up${isAll ? '' : ', the rest is real'}.` : 'Real data.')
+
+/** Who made it: Aplat, somebody else, or the people of this home. One that starts from a built-in one is called like that, with a number when there are more. */
+export const madeBy = ({ id, from }: Pick<Dashboard, 'id' | 'from'>, examples: readonly Pick<Example, 'id'>[]): { who: 'aplat' | 'you' | 'others', name: string } => {
+  if (from) return { who: 'others', name: from.address.match(/^https:\/\/[^/]+\/([^/]+)/)?.[1] ?? placeOf(from).name }
+  return examples.some((one) => id.replace(/-\d+$/, '') === one.id) ? { who: 'aplat', name: 'Built in' } : { who: 'you', name: 'Made by you' }
+}
+export const onScreens = (count: number) => (count ? `On ${count} ${count === 1 ? 'screen' : 'screens'}` : 'Not on a screen')

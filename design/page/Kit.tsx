@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Appearance, AppLogo, Ask, Button, columns, Connection, ExampleCard, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Orientation, Page, PageTitle, Popover, ready, Row, Screen, ScreenPage, Section, Segmented, Stage, State, Status, Tabs, Tag, Talk, Wall } from '../components/index.ts'
+import { Alert, Appearance, AppLogo, Ask, Button, Card, Cards, columns, Connection, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Orientation, Page, PageTitle, Popover, ready, Row, Screen, ScreenPage, Section, Segmented, Shelf, Stage, State, Status, Tabs, Tag, Talk } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import homeAssistant from '../logos/home-assistant.svg'
 import spotify from '../logos/spotify.svg'
@@ -12,7 +12,7 @@ import tokens from '../tokens.css?raw'
 const kitchen: ScreenModel = { name: 'Kitchen', pixels: [1872, 1404], inches: 10.3 }
 const hallway: ScreenModel = { name: 'Hallway', pixels: [800, 480], inches: 7.5, housing: 'dark' }
 const bedroom: ScreenModel = { name: 'Bedroom', pixels: [1072, 1448], inches: 6, housing: 'dark', chin: true }
-const wall = [
+const all = [
   { screen: kitchen, picture: month, says: 'Month', href: '/screens/kitchen' }, { screen: hallway, picture: glance, says: 'Only when it matters', href: '/screens/hallway' },
   { screen: bedroom, picture: week, says: 'Our week', href: '/screens/bedroom' },
 ]
@@ -106,10 +106,10 @@ export const Kit = () => (
     <Choosing />
     <Part name="Tabs" use="Parts of one page of which one shows."><Tabs label="Preview on" className="w-full" items={[{ label: 'Kitchen', icon: 'screen', content: 'What Kitchen shows' }, { label: 'Hallway', content: 'What Hallway shows' }]} /></Part>
     <Part name="Screen" use="One screen with what it shows, drawn to scale. Bare where only the dashboard counts.">
-      <div className="flex flex-wrap items-end gap-8">{wall.map(({ screen, picture }) => <Screen key={screen.name} screen={screen} picture={picture} within={['18rem', '14rem']} />)}<Screen bare screen={kitchen} picture={month} within={['18rem', '14rem']} /></div>
+      <div className="flex flex-wrap items-end gap-8">{all.map(({ screen, picture }) => <Screen key={screen.name} screen={screen} picture={picture} within={['18rem', '14rem']} />)}<Screen bare screen={kitchen} picture={month} within={['18rem', '14rem']} /></div>
     </Part>
-    <Part name="Wall" use="All screens of a home, each leading to what it shows."><Wall screens={wall} add={{ label: 'Add a screen', href: '/screens/add' }} className="w-full" /></Part>
-    <Part name="ExampleCard" use="A dashboard to start from."><ExampleCard title="Only when it matters" body="Be a quiet clock. Only when the washing is done, say so, big." picture={glance} needs={[{ name: 'Home Assistant', logo: homeAssistant }]} onClick={say('Your agent starts')} className="max-w-80" /></Part>
+    <Part name="Shelf" use="All screens of a home, each leading to its page. Many of them scroll sideways."><Shelf screens={all} className="w-screen" /></Part>
+    <Part name="Card and Cards" use="Dashboards side by side."><div className="w-full"><Cards><li><Card title="Month" picture={month} href="/"><Tag>Built in</Tag>On 1 screen</Card></li><li><Card title="Only when it matters" picture={glance} action={<Button label="Install" onClick={say('It is there')} />} /></li></Cards></div></Part>
     <Part name="Talk" use="What someone asked an agent for, where each turn is a version to look at."><Talking /></Part>
     <Part name="Connection and AppLogo" use="An app that brings data, to connect or to end that.">
       <Connection name="Spotify" logo={spotify} what="What is playing, playlists" action={{ label: 'Connect', onClick: say('Spotify is connected') }} />

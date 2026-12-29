@@ -4,7 +4,7 @@ import { useCatalog, useChange, useConnections, useOffers } from '../api.ts'
 import { changedIn, choosableIn, extraIn, listOf } from '../words.ts'
 import type { Dashboard, Takes } from '../words.ts'
 import { Connect } from './Connect.tsx'
-import { useAppNames } from './Examples.tsx'
+import { useAppNames } from './Maker.tsx'
 
 /** What the home has for it, one choice for each, saved at once. */
 function Choose({ dashboard: { id, needs } }: { dashboard: Dashboard }) {

@@ -110,8 +110,8 @@ export type Answers = {
   'GET shared/id': Asked
   'POST shared/id': { dashboard: string }
   'POST share/id': Share
-  /** `newest` is null when there is none newer than this one, or when nobody asked. `own` is null for an Aplat that somebody built. */
-  'GET newest': { own: string | null, newest: string | null, asks: boolean }
+  /** `newest` is null when there is none newer than this one, or when nobody asked. `own` is null for an Aplat that somebody built, and `isNewest` is only true when somebody said so. */
+  'GET newest': { own: string | null, newest: string | null, isNewest: boolean, asks: boolean }
   /** `before` are the folders beside the settings with the files from before an update or a copy. */
   'GET aplat': { startedAt: string, isContainer: boolean, before: readonly { folder: string, at: string }[] }
   /** The names of what is in it. What is `broken` came along and cannot be shown. It counts from the next start, and with `restarts` that comes by itself. */

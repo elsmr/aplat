@@ -22,18 +22,19 @@ test('one version is newer by its numbers', () => {
 
 test('it asks when somebody looks, at most once a day, and sooner again when nobody answered', async () => {
   const { world, newest } = open({ found: [null, '1.4.0', '1.5.0', null] })
-  assert.equal((await newest.tell()).newest, null)
+  assert.deepEqual(await newest.tell(), { own: '1.4.0', asks: true, newest: null, isNewest: false }, 'nobody said that this is the newest')
   world.now = HOUR - 1
   await newest.tell()
   assert.equal(world.asked, 1)
   world.now = HOUR
   await Promise.all([newest.tell(), newest.tell()])
   assert.equal(world.asked, 2, 'two pages at once are one question')
+  assert.equal((await newest.tell()).isNewest, true)
   world.now = 24 * HOUR
   await newest.tell()
   assert.equal(world.asked, 2)
   world.now = 25 * HOUR
-  assert.deepEqual(await newest.tell(), { own: '1.4.0', asks: true, newest: '1.5.0' })
+  assert.deepEqual(await newest.tell(), { own: '1.4.0', asks: true, newest: '1.5.0', isNewest: false })
   world.now = 50 * HOUR
   assert.equal((await newest.tell()).newest, '1.5.0', 'what it knew stays without internet')
   const before = world.asked
@@ -52,7 +53,7 @@ test('it asks nobody when it is switched off, was built by somebody, or belongs 
   world.isOwned = true
   assert.equal((await newest.tell()).newest, '1.5.0')
   newest.choose(false)
-  assert.deepEqual(await newest.tell(), { own: '1.4.0', asks: false, newest: null })
+  assert.deepEqual(await newest.tell(), { own: '1.4.0', asks: false, newest: null, isNewest: false })
 })
 
 test('the switch is in the settings', () => {

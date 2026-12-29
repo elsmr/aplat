@@ -1,0 +1,51 @@
+import { useState } from 'react'
+import { Button, Card, Cards, Field, Form, List, Page, Row, Section, State } from 'aplat-design'
+import { useChange, useDeleted, useDrawing, useExamples, useScreens } from '../api.ts'
+import { noScreen } from '../hardware.ts'
+import { go } from '../moving.ts'
+import type { Answers, Example, Several, Shape } from '../words.ts'
+
+function BuiltIn({ example: { id, name }, shape }: { example: Example, shape: Shape }) {
+  const change = useChange()
+  const install = async () => { void go(`/dashboards/${(await change<Answers['POST dashboards']>('dashboards', { example: id })).id}`) }
+  return <Card title={name} picture={useDrawing(`_example.${id}`, shape)} action={<Button label="Install" name={name} onClick={install} className="h-8.5 self-center" />} />
+}
+
+/** Nothing is saved by looking at one, and no app is asked. */
+function FromAddress() {
+  const change = useChange()
+  const [several, setSeveral] = useState<Several>()
+  const open = async (address: string, folder?: string) => {
+    const found = await change<Answers['POST shared']>('shared', { address, folder })
+    if ('folders' in found) return setSeveral(found)
+    await go(`/dashboards/shared/${found.id}`)
+  }
+  return (
+    <Section title="From GitHub" className="max-w-170">
+      <Form<{ address: string }> values={{}} submit="Look" onSubmit={({ address }) => { setSeveral(undefined); return open(address) }} className="max-w-none flex-row flex-wrap items-start gap-x-3 gap-y-2 [&_label]:sr-only"><Field name="address" label="Address of a repository" placeholder="github.com/ada/walls" maxLength={500} className="min-w-0 flex-1" /></Form>
+      {several && <List label="There are several in it">{several.folders.map((folder) => <Row key={folder} title={folder || 'The one at the start'}><Button label="Look" name={folder} onClick={() => open(several.address, folder)} /></Row>)}</List>}
+    </Section>
+  )
+}
+
+/** What someone deleted is only out of sight. */
+function Deleted() {
+  const change = useChange()
+  const { data } = useDeleted()
+  if (!data?.length) return null
+  return <Section title="Deleted" className="max-w-170"><List>{data.map(({ id, name }) => <Row key={id} title={name}><Button label="Put it back" name={name} done={`${name} is back`} onClick={() => change(`dashboards/${id}/put-back`)} /></Row>)}</List></Section>
+}
+
+/** Every way to get a dashboard that is ready. */
+export function InstallPage() {
+  const [examples, screens] = [useExamples(), useScreens().data]
+  return (
+    <Page title="Install a dashboard" back={{ label: 'Dashboards', href: '/dashboards' }} className="gap-y-9">
+      <FromAddress />
+      <Section title="Built in">
+        <State query={examples} what="dashboards">{(all) => screens && <Cards label="Built in">{all.map((one) => <li key={one.id}><BuiltIn example={one} shape={(screens[0] ?? noScreen).panel} /></li>)}</Cards>}</State>
+      </Section>
+      <Deleted />
+    </Page>
+  )
+}

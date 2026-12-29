@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
 import { cn } from 'cn'
 
 export type ScreenModel = {
@@ -21,11 +21,14 @@ export const sizeOf = ({ pixels: [across, down], inches, chin }: ScreenModel) =>
 
 type Props = {
   screen: ScreenModel
-  picture: string
+  /** An image, or something drawn here for a screen that nobody has yet. */
+  picture: string | ReactElement
   /** What the picture says to someone who cannot see it. Empty where that is written beside it. */
   alt?: string
   /** The most room it may take, across and down, such as ['100cqw', '40svh']. Without it `--inch` says how large an inch is, as in a Wall. */
   within?: [across: string, down: string]
+  /** Then it is never larger than next to this one, with the same room. */
+  nextTo?: ScreenModel
   /** Only the glass. */
   bare?: boolean
   /** The same on two pages, and it moves from one to the other. */
@@ -33,19 +36,19 @@ type Props = {
   className?: string
 }
 /** A screen with its real picture, drawn to scale. */
-export const Screen = ({ screen, picture, alt = `What ${screen.name} shows`, within, bare = false, moves, className }: Props) => {
+export const Screen = ({ screen, picture, alt = `What ${screen.name} shows`, within, nextTo, bare = false, moves, className }: Props) => {
   const { glass, whole } = sizeOf(screen)
   const [across, down] = bare ? glass : whole
+  const widest = Math.max(across, nextTo ? sizeOf(nextTo).whole[0] : 0)
   const inch = (inches: number) => `calc(var(--inch) * ${inches})`
   return (
     <span
-      style={{ ...(within && { '--inch': `min(${within[0]} / ${across}, ${within[1]} / ${down})` }), ...(!bare && { padding: inch(EDGE), paddingBottom: inch(screen.chin ? CHIN : EDGE), borderRadius: inch(0.1) }), viewTransitionName: moves && `frame-${moves}` } as CSSProperties}
+      style={{ ...(within && { '--inch': `min(${within[0]} / ${widest}, ${within[1]} / ${down})` }), ...(!bare && { padding: inch(EDGE), paddingBottom: inch(screen.chin ? CHIN : EDGE), borderRadius: inch(0.1) }), viewTransitionName: moves && `frame-${moves}` } as CSSProperties}
       className={cn('block w-fit shrink-0 ring-1', bare ? 'bg-(--kit-paper) ring-border' : screen.housing === 'dark' ? 'bg-(--kit-housing) ring-(--kit-housing)' : 'bg-(--kit-house) ring-(--kit-house-line)', bare && 'overflow-hidden rounded-sm', className)}
     >
-      <img
-        src={picture} alt={alt} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }}
-        className="block max-w-none bg-(--kit-paper) object-cover"
-      />
+      {typeof picture === 'string'
+        ? <img src={picture} alt={alt} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block max-w-none bg-(--kit-paper) object-cover" />
+        : <span style={{ width: inch(glass[0]), height: inch(glass[1]) }} className="block overflow-hidden bg-(--kit-paper) text-(--kit-ink)">{picture}</span>}
     </span>
   )
 }
