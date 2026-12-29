@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import * as v from 'valibot'
-import { LOOSELY } from '../../contract.ts'
+import { LOOSELY, readOr } from '../../contract.ts'
 import type { Sensed, SignIn } from '../../things/kinds.ts'
 import { reasonOf } from './follow.ts'
 import { phoneOf } from './phones.ts'
@@ -54,7 +54,7 @@ export const tellSensors = (phones: Phones, screens: SignIn['screens'], read: (i
     const hook = await phones.hookOf(phone)
     const told = hook === before.hook ? before.states : new Map<Sensor, State>()
     const states = statesOf(sensed)
-    const send = async (type: string, data: unknown) => (await phones.say(phone.id, type, data)).json().catch(() => null)
+    const send = async (type: string, data: unknown) => (await phones.say(phone.id, type, data)).text().then((text) => readOr(v.unknown(), text, null))
     /** Without `icon: null` each of them would look like a phone. */
     const bodyOf = ([{ type, unique_id }, state]: [Sensor, State]) => ({ type, unique_id, state, icon: null })
     for (const one of [...states].filter(([sensor]) => !told.has(sensor))) {

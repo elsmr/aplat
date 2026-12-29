@@ -12,7 +12,7 @@ import * as v from 'valibot'
 import type { Answers } from './api.ts'
 import { oneAtATime, openBundle, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { LOOSELY, read, readJson } from './contract.ts'
+import { LOOSELY, read, readJson, readOr } from './contract.ts'
 import { devicesIn } from './door.ts'
 import type { Known } from './door.ts'
 import { FORM, OTHERS, PRIVATE, disk, formOf, isBefore, namedIn, readIn, renewed, textsOf } from './form.ts'
@@ -80,25 +80,14 @@ const divide = async (from: AsyncIterable<Buffer>, rest: WriteStream) => {
 
 /** The files of a copy in the form of this Aplat, when all of them can be read. */
 const readLine = (line: string | null, own: string): ReadonlyMap<string, string> => {
-  const head = (() => {
-    try {
-      return readIn(line ?? '')
-    } catch {
-      return {}
-    }
-  })()
-  const { settings, files } = read(HEAD, head)
+  const { settings, files } = read(HEAD, readOr(LOOSELY, line ?? '', {}))
   const texts = Object.entries(files).map(([name, one]) => [name, read(v.string(DAMAGED), one)] as const)
   const text = read(v.string(DAMAGED), files[settings])
   need(formOf(text) <= FORM, 'This copy is from a newer Aplat. Update this one first.')
   const named = namedIn(text)
   for (const [name] of texts) need(name === basename(name) && !TAKEN.test(name) && !OTHERS.test(name) && (name === settings || name.startsWith(`${settings}.`) || named.includes(name)), DAMAGED)
   for (const [name, one] of texts) {
-    try {
-      need(typeof JSON.parse(one) === 'object', '')
-    } catch {
-      throw new Error(`${DAMAGED} "${name}" in it cannot be read.`)
-    }
+    readJson(v.union([v.null(), v.looseObject({}), v.array(v.unknown())]), one, `${DAMAGED} "${name}" in it cannot be read.`)
   }
   need(settings === own, `The settings in this copy are called "${settings}", and here they are "${own}".`)
   return renewed(new Map(texts), own)

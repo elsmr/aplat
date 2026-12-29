@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import * as oauth from 'oauth4webapi'
 import * as v from 'valibot'
-import { LOOSELY, maybe, readJson } from '../../contract.ts'
+import { LOOSELY, maybe, readOr } from '../../contract.ts'
 import { bytesOf } from '../../things/kinds.ts'
 import type { SecretFile } from '../../things/kinds.ts'
 
@@ -69,20 +69,13 @@ const isPartOf = (url: string, resource: unknown): resource is string => {
 
 const LIST = maybe(v.array(v.string()))
 const RESOURCE = v.object({ resource: v.optional(v.unknown()), authorization_servers: LIST, scopes_supported: LIST })
-const aboutIn = (text: string) => {
-  try {
-    return readJson(RESOURCE, text)
-  } catch {
-    return null
-  }
-}
 /** What the app says about itself. Null when it says nothing, as older ones do. */
 const readResource = async ({ url, challenge }: Wants) => {
   const { origin, pathname } = new URL(url)
   const usual = `${origin}/.well-known/oauth-protected-resource`
   for (const place of new Set([said(challenge, 'resource_metadata') ?? usual, `${usual}${pathname.replace(/\/+$/, '')}`, usual])) {
     const answer = await fetchFrom(origin)(place)
-    const found = answer.ok ? aboutIn(await answer.text()) : null
+    const found = answer.ok ? readOr(RESOURCE, await answer.text(), null) : null
     if (found?.resource === undefined) continue
     if (!isPartOf(url, found.resource)) throw new Error('The app says that it is another app, so Aplat does not sign in.')
     return { ...found, resource: found.resource }

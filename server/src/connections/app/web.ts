@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { LOOSELY, read, readJson } from '../../contract.ts'
+import { LOOSELY, read, readOr } from '../../contract.ts'
 import { signInOf, tokenFrom } from './sign-in.ts'
 import type { Wants } from './sign-in.ts'
 import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
@@ -69,13 +69,7 @@ export const ask = async (door: Door, address: URL, how: { method?: string, body
 
 export const pictureText = (type: string, bytes: Buffer) => `data:${type};base64,${bytes.toString('base64')}`
 
-const parsed = (text: string): unknown => {
-  try {
-    return readJson(v.unknown(), text)
-  } catch {
-    return text
-  }
-}
+const parsed = (text: string): unknown => readOr(v.unknown(), text, text)
 
 /** What is in an answer: JSON, a picture as the address for an `img`, or else text. Null when there is nothing. */
 export const contentOf = async (door: Door, answer: Response): Promise<unknown> => {

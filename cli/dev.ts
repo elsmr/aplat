@@ -5,12 +5,13 @@ import { existsSync, readFileSync, watch } from 'node:fs'
 import { readFile, realpath } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import { json } from 'node:stream/consumers'
+import { text as textFrom } from 'node:stream/consumers'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { known as devices } from '../devices/devices.ts'
 import { demoChoices } from '../kit/demo/demo.js'
 import { demoCode } from '../kit/demo/script.js'
+import { NAMED, readJson, readOr, v } from '../server/src/contract.ts'
 import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
 import type { Dashboard } from '../server/src/dashboards/dashboard.ts'
 import { TYPES } from '../server/src/dashboards/store.ts'
@@ -60,7 +61,13 @@ const wantsOf = ({ uses, needs }: Dashboard) => [
   ...Object.entries(uses).filter(([, actions]) => actions.length).map(([app, actions]) => `${app}: ${actions.join(', ')}`),
   ...Object.values(needs).filter(({ many }) => many).map(({ kind, can }) => `Every ${kind}${can.length ? `: ${can.join(', ')}` : ', only to see'}`),
 ].join('\n')
-const parsed = (text: string | null) => { try { return JSON.parse(text ?? '{}') } catch { return {} } }
+const parsed = (text: string | null) => readOr(NAMED, text ?? '{}', {})
+
+/** What the page of the emulator tells. `found` is what our own `measure` gives there. */
+const SAID = v.object({
+  screen: v.picklist(Object.keys(panels) as (keyof typeof panels)[]), state: v.string(), problems: v.optional(v.array(v.string())), isRestless: v.optional(v.boolean()),
+  found: v.nullish(v.custom<Found>((one) => typeof one === 'object')),
+})
 
 type Answer = { type: string, body: string | Buffer, more?: Record<string, string> }
 /** Null for what is not there, or not in this folder. */
@@ -96,7 +103,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
   let watching: readonly ServerResponse[] = []
   const live = openLive(() => readFile(join(folder, 'package.json'), 'utf8'))
   const told = async (request: IncomingMessage) => {
-    const { screen, state, problems = [], found, isRestless } = await json(request) as { screen: keyof typeof panels, state: string, problems?: string[], found?: Found | null, isRestless?: boolean }
+    const { screen, state, problems = [], found, isRestless } = readJson(SAID, await textFrom(request))
     const all = [
       ...problems, ...(found ? wordsFor(panels[screen], found) : []),
       ...(isRestless ? ['The page never comes to rest. No movement and no seconds: change something only when it is different.'] : []),

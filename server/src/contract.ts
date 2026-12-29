@@ -1,6 +1,9 @@
 import { toJsonSchema } from '@valibot/to-json-schema'
 import * as v from 'valibot'
 
+/** For the command, that has no packages of its own. */
+export * as v from 'valibot'
+
 /** What comes from outside is described by a schema, and read here, once, at the border. */
 type Any = v.GenericSchema
 type ObjectSchema = Any & { entries: Readonly<Record<string, Any>> }
@@ -80,4 +83,14 @@ export const readJson = <const S extends Any>(schema: S, text: string, says?: st
     }
   })()
   return read(schema, value, says)
+}
+/** The same, and `other` for a text that cannot be read. */
+export function readOr<const S extends Any>(schema: S, text: string, other: v.InferOutput<S>): v.InferOutput<S>
+export function readOr<const S extends Any, T>(schema: S, text: string, other: T): v.InferOutput<S> | T
+export function readOr(schema: Any, text: string, other: unknown) {
+  try {
+    return readJson(schema, text)
+  } catch {
+    return other
+  }
 }

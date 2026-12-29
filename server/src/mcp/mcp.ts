@@ -1,8 +1,8 @@
 import type { IncomingHttpHeaders } from 'node:http'
-import type * as v from 'valibot'
+import * as v from 'valibot'
 import { TOOLS } from '../commands.ts'
 import type { CONTENT, ToolInput, ToolName, ToolOutput } from '../commands.ts'
-import { jsonSchemaOf, read } from '../contract.ts'
+import { LOOSELY, jsonSchemaOf, read, readOr } from '../contract.ts'
 import { isNameOfAplat } from '../names.ts'
 
 export type Content = v.InferOutput<typeof CONTENT>
@@ -28,6 +28,12 @@ const META = 'io.modelcontextprotocol/'
 const SERVER = { name: 'aplat', title: 'Aplat', version: '1.0.0' }
 const LONGEST_NAME = 60
 
+const REQUEST = v.object({
+  id: v.optional(v.unknown()), method: v.string(),
+  params: v.optional(v.pipe(LOOSELY, v.object({
+    _meta: v.optional(LOOSELY, {}), name: v.optional(v.unknown()), arguments: v.optional(LOOSELY, {}), protocolVersion: v.optional(v.unknown()), clientInfo: v.optional(v.unknown()),
+  })), { _meta: {} }),
+})
 const nameOf = (info: unknown) => {
   const { title, name } = Object(info)
   const text = [title, name].find((one) => typeof one === 'string' && one.trim())
@@ -36,13 +42,7 @@ const nameOf = (info: unknown) => {
 }
 /** The session is only the name of the client, so there is nothing to remember, also after a restart. */
 const sessionOf = (client: string | null) => Buffer.from(JSON.stringify(client)).toString('base64url')
-const clientIn = (session: unknown) => {
-  try {
-    return nameOf({ name: JSON.parse(Buffer.from(String(session), 'base64url').toString()) })
-  } catch {
-    return null
-  }
-}
+const clientIn = (session: unknown) => nameOf({ name: readOr(v.string(), Buffer.from(String(session), 'base64url').toString(), null) })
 const plain = (header: unknown) => {
   const coded = String(header).match(/^=\?base64\?(.*)\?=$/)?.[1]
   return coded === undefined ? header : Buffer.from(coded, 'base64').toString()
@@ -56,18 +56,12 @@ const describe = ({ name }: Tool) => {
 /** Answers one message of an agent, in the way of MCP over Streamable HTTP. `met` hears the name of each agent that says hello or uses a tool. */
 export const openMcp = (tools: readonly Tool[], instructions: string, met: (client: string | null) => void = () => {}) => async (headers: IncomingHttpHeaders, body: string): Promise<Answer> => {
   const failed = (code: number, id: unknown, error: { code: number, message: string, data?: object }): Answer => ({ code, body: { jsonrpc: '2.0', id: id ?? null, error } })
-  const message = (() => {
-    try {
-      return JSON.parse(body)
-    } catch {
-      return null
-    }
-  })()
-  const { id, method, params } = Object(message)
-  if (Array.isArray(message) || typeof method !== 'string') return failed(400, id, { code: -32600, message: 'This is not a request.' })
+  const message = readOr(REQUEST, body, null)
+  if (!message) return failed(400, readOr(LOOSELY, body, {}).id, { code: -32600, message: 'This is not a request.' })
+  const { id, method, params } = message
   if (id === undefined) return { code: 202, body: null }
 
-  const version = Object(params?._meta)[`${META}protocolVersion`]
+  const version = params._meta[`${META}protocolVersion`]
   const isNew = version !== undefined || headers['mcp-protocol-version'] === NEWEST
   if (isNew) {
     if (headers['mcp-protocol-version'] !== version || headers['mcp-method'] !== method || (method === 'tools/call' && plain(headers['mcp-name']) !== params.name)) {
@@ -81,20 +75,20 @@ export const openMcp = (tools: readonly Tool[], instructions: string, met: (clie
 
   if (method === 'server/discover') return done({ supportedVersions: [NEWEST, ...OLDER], ...about, ...canKeep })
   if (method === 'initialize' && !isNew) {
-    const wanted = Object(params).protocolVersion
-    met(nameOf(Object(params).clientInfo))
-    return done({ protocolVersion: OLDER.includes(wanted) ? wanted : OLDER[0], serverInfo: SERVER, ...about }, { 'mcp-session-id': sessionOf(nameOf(Object(params).clientInfo)) })
+    const wanted = OLDER.find((one) => one === params.protocolVersion) ?? OLDER[0]
+    met(nameOf(params.clientInfo))
+    return done({ protocolVersion: wanted, serverInfo: SERVER, ...about }, { 'mcp-session-id': sessionOf(nameOf(params.clientInfo)) })
   }
   if (method === 'ping' && !isNew) return done({})
   if (method === 'tools/list') return done({ tools: tools.map(describe), ...canKeep })
   if (method !== 'tools/call') return failed(isNew ? 404 : 200, id, { code: -32601, message: 'Method not found' })
 
-  const tool = tools.find(({ name }) => name === Object(params).name)
+  const tool = tools.find(({ name }) => name === params.name)
   if (!tool) return failed(isNew ? 400 : 200, id, { code: -32602, message: `There is no tool with this name, only: ${tools.map(({ name }) => name).join(', ')}.` })
   const client = isNew ? nameOf(params._meta[`${META}clientInfo`]) : clientIn(headers['mcp-session-id'])
   met(client)
   try {
-    const { content } = await tool.run(Object(params.arguments), client)
+    const { content } = await tool.run(params.arguments, client)
     return done({ content, isError: false })
   } catch (error) {
     return done({ content: [{ type: 'text', text: (error as Error).message }], isError: true })

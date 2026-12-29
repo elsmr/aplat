@@ -1,7 +1,7 @@
 /** Several dashboards on one screen: which comes next and when, which are open, and which a screen keeps. */
+import * as v from 'valibot'
 import type { Picture } from '../areas.ts'
-import { after } from './schedule.ts'
-import type { Turns } from './schedule.ts'
+import { PLAN, after } from './schedule.ts'
 
 export type Direction = 1 | -1
 /** What a page says about pages of its own. `at` counts from 0 and is null while it keeps the buttons and swipes for itself. */
@@ -23,7 +23,11 @@ export const turnFrom = ({ count, at }: Pages, dashboards: number, by: Direction
  * What a screen lost when one of its dashboards was deleted. `order` is how they stood, with those that were deleted before it and
  * can still come back. `left` is what stayed, and `next` the one of them that the settings went on with. `times` is when it came by itself, `from` the same from before December 2026.
  */
-export type Lost = { screen: string, order: readonly string[], left: readonly string[], next: string | null, wasShown: boolean, times?: Extract<Turns, { plans: unknown }>['plans'], from?: string }
+export const LOST = v.object({
+  screen: v.string(), order: v.pipe(v.array(v.string()), v.readonly()), left: v.pipe(v.array(v.string()), v.readonly()), next: v.nullable(v.string()), wasShown: v.boolean(),
+  times: v.optional(v.array(PLAN)), from: v.optional(v.string()),
+})
+export type Lost = v.InferOutput<typeof LOST>
 type Listed = { dashboard: string | null, dashboards: readonly string[] }
 /** The dashboards of this screen with that one in its place again. Null when someone chose something else for the screen since. */
 export const withBack = (id: string, { order, left, next }: Lost, { dashboard, dashboards }: Listed): readonly string[] | null => {

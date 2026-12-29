@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
+import * as v from 'valibot'
+import { readJson } from '../contract.ts'
 import { foundIn, questionFor, viewOf, wishFor } from './allowed.ts'
 import type { Allowed, View, Wish } from './allowed.ts'
 import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
@@ -76,7 +78,7 @@ class Unreadable extends Error {}
 /** The error of JSON.parse shows a part of the text, and that is a secret. */
 export const secretIn = (file: string): unknown => {
   try {
-    return JSON.parse(readFileSync(file, 'utf8'))
+    return readJson(v.unknown(), readFileSync(file, 'utf8'))
   } catch {
     throw new Unreadable(`${file} is not there or is not valid JSON.`)
   }

@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { PUBLISHED } from '../server/src/commands.ts'
 import type { Publish, TypedOutput } from '../server/src/commands.ts'
-import { read } from '../server/src/contract.ts'
+import { read, readOr, v } from '../server/src/contract.ts'
 import { ABOUT, isDashboard } from '../server/src/dashboards/dashboard.ts'
 import { filesIn, nameIn } from './folder.ts'
 import { askAplat } from './login.ts'
@@ -24,13 +24,8 @@ export const remember = (folder: string, known: Known) => {
   ownFolder(folder)
   writeFileSync(fileOf(folder), `${JSON.stringify(known)}\n`)
 }
-const known = (folder: string): Partial<{ address: string, id: string, version: string, from: string }> => {
-  try {
-    return Object(JSON.parse(readFileSync(fileOf(folder), 'utf8')))
-  } catch {
-    return {}
-  }
-}
+const TEXT = v.optional(v.string())
+const known = (folder: string) => readOr(v.object({ address: TEXT, id: TEXT, version: TEXT, from: TEXT }), existsSync(fileOf(folder)) ? readFileSync(fileOf(folder), 'utf8') : '{}', {})
 
 /** Puts the folder in the own Aplat. What somebody changed there since is only replaced when `isOver`. */
 export const publish = async (given: string, { as, isOver }: { as?: string, isOver: boolean }): Promise<TypedOutput<'dashboard publish'>> => {

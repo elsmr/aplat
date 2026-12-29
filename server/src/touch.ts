@@ -1,3 +1,5 @@
+import * as v from 'valibot'
+import { readJson } from './contract.ts'
 import { pixels } from './panels/panel.ts'
 import type { Panel, Size } from './panels/panel.ts'
 
@@ -269,11 +271,7 @@ export const cut = (hand: Hand, at: number): Next =>
 
 /** Reads a list like [{"fingers": [{"id": 0, "x": 10, "y": 20, "size": 20}], "ms": 0}]. `ms` is the pause before each one. */
 export const readTouches = ({ width, height }: Size, json: string): { fingers: Finger[], ms: number }[] => {
-  const isBelow = (value: unknown, most: number) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < most
-  const isFinger = (one: Partial<Finger> | null) => isBelow(one?.id, 256) && isBelow(one?.x, width) && isBelow(one?.y, height) && isBelow(one?.size, 256)
-  const list = JSON.parse(json)
-  const isGood = Array.isArray(list) && list.every((one) =>
-    Array.isArray(one?.fingers) && one.fingers.length <= 5 && one.fingers.every(isFinger) && isBelow(one.ms, 60_000))
-  if (!isGood) throw new Error('Every touch needs ms and fingers: at most 5, each with id, x, y and size.')
-  return list.map(({ fingers, ms }) => ({ fingers: fingers.map(({ id, x, y, size }: Finger) => ({ id, x, y, size })), ms }))
+  const below = (most: number) => v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(most - 1))
+  const finger = v.object({ id: below(256), x: below(width), y: below(height), size: below(256) })
+  return readJson(v.array(v.object({ fingers: v.pipe(v.array(finger), v.maxLength(5)), ms: below(60_000) })), json, 'Every touch needs ms and fingers: at most 5, each with id, x, y and size.')
 }

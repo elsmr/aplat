@@ -1,8 +1,10 @@
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import { text } from 'node:stream/consumers'
+import * as v from 'valibot'
 import { inShades } from '../../../emulator/glass.js'
 import type { Meter } from '../battery.ts'
+import { readOr } from '../contract.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 
@@ -47,13 +49,10 @@ export const holds = (key: Buffer, said: unknown) =>
   typeof said === 'string' && /^[0-9a-f]{64}$/i.test(said) && timingSafeEqual(Buffer.from(said, 'hex'), key)
 
 /** What a device writes about itself, safe to show: without keys, on one line each. */
+const LOGS = v.object({ logs: v.array(v.object({ message: v.optional(v.unknown()) })) })
 const readLog = (body: string) => {
-  try {
-    const { logs } = JSON.parse(body)
-    return (logs as { message?: unknown }[]).slice(0, 20).map(({ message }) => JSON.stringify(String(message).replace(/[0-9a-f]{64}/gi, '...').slice(0, 300)))
-  } catch {
-    return ['something that is not a log']
-  }
+  const told = readOr(LOGS, body, null)
+  return told?.logs.slice(0, 20).map(({ message }) => JSON.stringify(String(message).replace(/[0-9a-f]{64}/gi, '...').slice(0, 300))) ?? ['something that is not a log']
 }
 
 const openPicture = (screen: FetchingScreen) => {

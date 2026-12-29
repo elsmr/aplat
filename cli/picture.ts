@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { known as devices } from '../devices/devices.ts'
 import type { TypedInput } from '../server/src/commands.ts'
+import { read, readJson, v } from '../server/src/contract.ts'
 import { startDev } from './dev.ts'
 import { ownFolder } from './publish.ts'
 
@@ -30,6 +31,8 @@ const inTime = <T>(work: Promise<T>, most: number, problem: string) => {
   return Promise.race([work, late.promise]).finally(() => clearTimeout(timer))
 }
 
+const PAGES = v.array(v.object({ type: v.string(), webSocketDebuggerUrl: v.string() }))
+const TOLD = v.object({ id: v.optional(v.number(), 0), result: v.optional(v.any()), error: v.optional(v.object({ message: v.string() })) })
 /** A browser that nobody sees, with a folder of its own. `ask` speaks to its first page, in the words of the DevTools protocol. */
 const openBrowser = async (path: string) => {
   const folder = mkdtempSync(join(tmpdir(), 'aplat-browser-'))
@@ -46,7 +49,7 @@ const openBrowser = async (path: string) => {
       void gone.then(() => fail(new Error(`The browser at ${path} does not start.`)))
     }), MOST_FOR_START, `The browser at ${path} does not answer.`)
     const pageAt = async (): Promise<string> => {
-      const all = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as { type: string, webSocketDebuggerUrl: string }[]
+      const all = read(PAGES, await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
       const page = all.find(({ type }) => type === 'page')
       return page ? page.webSocketDebuggerUrl : new Promise((done) => { setTimeout(done, 50) }).then(pageAt)
     }
@@ -54,7 +57,7 @@ const openBrowser = async (path: string) => {
     await new Promise((done, fail) => { Object.assign(socket, { onopen: done, onerror: fail }) })
     const waiting = new Map<number, PromiseWithResolvers<any>>()
     socket.onmessage = ({ data }) => {
-      const { id, result, error } = JSON.parse(data)
+      const { id, result, error } = readJson(TOLD, data)
       if (error) waiting.get(id)?.reject(new Error(error.message))
       else waiting.get(id)?.resolve(result)
     }

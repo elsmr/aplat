@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { json } from 'node:stream/consumers'
+import { text } from 'node:stream/consumers'
+import { readJson, v } from '../server/src/contract.ts'
 import { readLogin } from './login.ts'
 
 const REMOVED = 4001
@@ -59,7 +60,7 @@ export const openLive = (about: () => Promise<string>) => {
     pass: async (request: IncomingMessage, response: ServerResponse) => {
       const socket = open.get(new URL(request.url!, 'http://aplat').searchParams.get('id') ?? '')
       if (!socket || !(Number(request.headers['content-length']) <= MOST)) return void response.writeHead(404).end()
-      socket.send(JSON.stringify(await json(request)))
+      socket.send(JSON.stringify(readJson(v.unknown(), await text(request))))
       response.writeHead(204).end()
     },
     close: () => { for (const socket of open.values()) socket.close() },

@@ -5,7 +5,10 @@ import { lstat, mkdir, readFile, readdir, readlink, realpath, rename, rm, rmdir,
 import { setTimeout as wait } from 'node:timers/promises'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { ABOUT, CHOSEN, OLD_ABOUT, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, readPackage } from './dashboard.ts'
+import * as v from 'valibot'
+import { maybe, readOr, whatFits } from '../contract.ts'
+import { LOST } from '../screens/round.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, ORIGIN, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, readPackage } from './dashboard.ts'
 import type { Changes, Dashboard } from './dashboard.ts'
 import type { Origin } from '../api.ts'
 import type { Lost } from '../screens/round.ts'
@@ -113,23 +116,17 @@ type Kept = { mode: string, oid: string }
 type Wanted = ReadonlyMap<string, Buffer | Kept | null>
 
 /** The second line of a commit, null for one without. */
+const TEXT = maybe(v.string())
+const WHY = v.object({ asked: TEXT, by: TEXT, reply: TEXT, from: maybe(ORIGIN), back: TEXT, hasOthers: maybe(v.boolean()) })
 const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> & Whence => {
-  try {
-    const { asked = null, by = null, reply = null, from, back, hasOthers } = JSON.parse(line)
-    return { asked, by, reply, ...(from && { from }), ...(back && { back }), ...(hasOthers && { hasOthers }) }
-  } catch {
-    return { asked: null, by: null, reply: null }
-  }
+  const { from, back, hasOthers, ...why } = readOr(WHY, line, { asked: null, by: null, reply: null, from: null, back: null, hasOthers: null })
+  return { ...why, ...(from && { from }), ...(back && { back }), ...(hasOthers && { hasOthers }) }
 }
+/** What a save writes down before it changes the folder. */
+const SAVE = v.object({ from: maybe(v.string()), to: maybe(v.string()) })
 /** The start of the commit that takes one away, with its name behind it. The second line says which screens had it. */
 const DELETED = 'Deleted '
-const lostIn = (line = ''): readonly Lost[] => {
-  try {
-    return JSON.parse(line).on ?? []
-  } catch {
-    return []
-  }
-}
+const lostIn = (line = ''): readonly Lost[] => readOr(v.object({ on: whatFits(LOST) }), line, { on: [] }).on
 const KEPT = 'refs/shown/'
 const WORKED = 'refs/worked/'
 /** A version that is being made. */
@@ -225,7 +222,7 @@ export const openStore = (root: string) => {
   const goOn = async (name: string) => {
     const text = await readFile(savingOf(name), 'utf8').catch(() => null)
     if (text === null) return
-    const { from = null, to } = (() => { try { return Object(JSON.parse(text)) } catch { return {} } })()
+    const { from, to } = readOr(SAVE, text, { from: null, to: null })
     if (await newest(name) !== to) return rm(savingOf(name), { force: true })
     try {
       await follow(name, await bring({ name, from, to }))

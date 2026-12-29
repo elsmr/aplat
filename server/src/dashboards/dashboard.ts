@@ -1,8 +1,12 @@
 import * as v from 'valibot'
-import { read } from '../contract.ts'
+import { LOOSELY, NAMED, read, readJson, readOr } from '../contract.ts'
 import { MAIL } from '../messages/messages.ts'
 import { ACTIONS, MANY, isMany, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'
+
+const MAYBE = v.optional(v.nullable(v.string()))
+/** Where a package was taken from, see `Origin` in api.ts. */
+export const ORIGIN = v.looseObject({ address: v.string(), folder: v.string(), commit: v.string(), version: MAYBE, branch: MAYBE, tree: v.optional(v.string()) })
 
 /** The file that says what a dashboard is: that of a package, with a field "aplat". See docs/15-packages.md. */
 export const ABOUT = 'package.json'
@@ -144,12 +148,7 @@ export const readChosen = (choices: Dashboard['choices'], given: unknown): Chose
 
 /** The text of a choices.json. One that is not right counts as empty: a page is never away for it. */
 export const chosenIn = (text: string | null | undefined): Readonly<Record<string, unknown>> => {
-  try {
-    const given: unknown = JSON.parse(text ?? '{}')
-    return v.is(v.record(v.string(), v.unknown()), given) ? given : {}
-  } catch {
-    return {}
-  }
+  return readOr(NAMED, text ?? '{}', {})
 }
 /** Of what was chosen, all that this version still has and takes. */
 export const choicesFitting = (choices: Dashboard['choices'], chosen: Readonly<Record<string, unknown>>): Chosen =>
@@ -163,13 +162,7 @@ export const choicesFor = (choices: Dashboard['choices'], text: string | null): 
   return Object.fromEntries(Object.entries(choices).map(([name, choice]) => [name, Object.hasOwn(fitting, name) ? fitting[name] : usualOf(choice)]))
 }
 
-const jsonIn = (text: string, file: string): Record<string, unknown> => {
-  try {
-    return Object(JSON.parse(text))
-  } catch {
-    throw new Error(`${file} is not valid JSON.`)
-  }
-}
+const jsonIn = (text: string, file: string) => readJson(LOOSELY, text, `${file} is not valid JSON.`)
 
 /** Without what counts for nothing beside the rest, that is wrong in some that people have. An editor marks it, a page is never away for it. */
 const onlyWhatCounts = (choice: unknown): unknown => {
@@ -200,17 +193,11 @@ export const readPackage = (text: string): Dashboard => {
 const each = <T, U>(all: Readonly<Record<string, T>>, change: (one: T, name: string) => U): Record<string, U> => Object.fromEntries(Object.entries(all).map(([name, one]) => [name, change(one, name)]))
 
 /** Whether this package.json is that of a dashboard. A folder from before can have one for something else. */
-export const isPackage = (text: string): boolean => {
-  try {
-    return isObject(Object(JSON.parse(text)).aplat)
-  } catch {
-    return false
-  }
-}
+export const isPackage = (text: string): boolean => isObject(readOr(v.object({ aplat: v.unknown() }), text, null)?.aplat)
 
 /** The same package under a name of its own, and of whoever makes it now. */
 export const renamed = (about: string, id: string, title: string): string => {
-  const { author: _, repository: _from, aplat, ...others } = JSON.parse(about)
+  const { author: _, repository: _from, aplat, ...others } = readJson(v.looseObject({ aplat: v.looseObject({}) }), about)
   return `${JSON.stringify({ ...others, name: `aplat-${id}`, version: '0.1.0', aplat: { ...aplat, title } }, null, 2)}\n`
 }
 

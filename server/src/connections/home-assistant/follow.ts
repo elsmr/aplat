@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import * as v from 'valibot'
 import { Connection, ERR_INVALID_AUTH, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
 import type { ConnectionOptions } from 'home-assistant-js-websocket'
-import { LOOSELY, maybe, read, readJson } from '../../contract.ts'
+import { LOOSELY, maybe, read, readOr } from '../../contract.ts'
 import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './data.ts'
 import type { HomeData } from './data.ts'
 import { placesIn } from './list.ts'
@@ -58,13 +58,6 @@ type Socket = Awaited<ReturnType<ConnectionOptions['createSocket']>>
 
 /** The first messages of a connection. */
 const HELLO = v.pipe(LOOSELY, v.object({ type: maybe(v.string()), ha_version: maybe(v.string()) }))
-const helloIn = (text: unknown) => {
-  try {
-    return readJson(HELLO, String(text))
-  } catch {
-    return null
-  }
-}
 
 /** Signs in. The same thing in the library waits for ever when Home Assistant takes the connection and then says nothing. */
 const createSocket = ({ auth }: ConnectionOptions) => new Promise<Socket>((resolve, reject) => {
@@ -77,7 +70,7 @@ const createSocket = ({ auth }: ConnectionOptions) => new Promise<Socket>((resol
   }
   const tooLate = setTimeout(stop, MOST_FOR_ANSWER, new Error('no answer'))
   const hear = ({ data }: MessageEvent) => {
-    const { type = null, ha_version: haVersion = null } = helloIn(data) ?? {}
+    const { type, ha_version: haVersion } = readOr(HELLO, String(data), { type: null, ha_version: null })
     if (type === 'auth_required') socket.send(JSON.stringify({ type: 'auth', access_token: auth.accessToken }))
     if (type === 'auth_invalid') stop(ERR_INVALID_AUTH)
     if (type !== 'auth_ok') return
