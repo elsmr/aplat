@@ -21,7 +21,7 @@ A sheet of paper lying on a flat area of ink: you see the paper only because the
 ## On pages where people work
 
 - Start with the thing itself. A title only where it says something the page does not show already.
-- Say what is true now in plain words: "On Kitchen now", "This needs Skoop".
+- Say what is true now in plain words: "On Kitchen now", "This needs Norish".
 - Where people say what they want is one wide white field. Its button turns black when there is something to send.
 - What the agent needs is asked where the person is, not on another page.
 

@@ -217,7 +217,7 @@ test('an app is connected by its address, and its key and address never come bac
   const add = async (body: object) => call('POST', 'connections', body)
   for (const [wrong, problem] of [
     [{ address: washing.origin }, /wants you to sign in/], [{ address: washing.url, key: 'wrong-key' }, /does not accept the key/], [{ address: 'http://127.0.0.1:1' }, /no connection/], [{ address: 'washing.local' }, /must start with http/],
-    [{ address: 'http://me:hidden@127.0.0.1/' }, /without a password/], [{}, /must start with http/], [{ app: 'nope' }, /no app "nope"/], [{ app: 'skoop', address: washing.url }, /wants you to sign in/], [{ app: 'todoist' }, /Give the "key" too/],
+    [{ address: 'http://me:hidden@127.0.0.1/' }, /without a password/], [{}, /must start with http/], [{ app: 'nope' }, /no app "nope"/], [{ app: 'todoist' }, /Give the "key" too/],
     [{ address: plain.url, key: 'a-key', send: 'nonsense' }, /"send" says/], [{ app: 'immich', address: plain.url, key: 'a-key' }, /answered 404/],
   ] as const) assert.match((await add(wrong)).body.problem ?? 'none', problem, JSON.stringify(wrong))
   assert.deepEqual(readdirSync(folder).toSorted(), ['dashboards', 'screens.json'])
