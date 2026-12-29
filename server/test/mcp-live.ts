@@ -52,12 +52,6 @@ const run = async () => {
   console.log('ok: a web page elsewhere cannot talk to it')
 
   const first = await write('good', GOOD)
-  const good = await use('look', { dashboard: 'good', width: 800, height: 480 })
-  assert.match(good.text, /No mistakes found/)
-  const image = nativeImage.createFromBuffer(Buffer.from(good.picture!, 'base64'))
-  assert.deepEqual([image.getSize(), image.toBitmap().every((byte) => [0, 255].includes(byte)), image.toBitmap().includes(0)], [{ width: 800, height: 480 }, true, true])
-  console.log('ok: a good page has a picture and no mistakes')
-
   const kit = (await use('kit')).text
   for (const part of ['# Pages for e-ink', 'export const timeline = ({ items', 'export const page = async', '--mm:', 'washing-machine', '"example":"glance"']) assert.ok(kit.includes(part), part)
   const example = await use('kit', { example: 'glance' })

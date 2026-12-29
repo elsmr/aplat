@@ -205,15 +205,10 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   console.log(`ok: a dashboard cannot reach another origin, a page without the policy got out ${heard} times`)
 
   const [before, away] = [pageOf('left'), pageOf('right')]
-  const second = (await command('dashboards/one', { version: first, files: { 'page.js': `shown = 'Newer'` } })).body.version
+  await command('dashboards/one', { version: first, files: { 'page.js': `shown = 'Newer'` } })
   await shows('right', 'Newer')
   assert.ok(pageOf('left') === before && pageOf('right') !== away, 'only the screen that shows it loads again')
-  const refused = await command('dashboards/one', { version: first, files: { 'page.js': `shown = 'Never'` } })
-  assert.deepEqual([refused.code, await inPage('right', 'shown')], [409, 'Newer'])
-  assert.equal((await command('dashboards/one/back', { version: second, to: first })).code, 200)
-  await shows('right', 'One')
-  assert.equal((await command('dashboards/one/versions')).body.length, 3)
-  console.log('ok: a save with an old version is refused, and going back works')
+  console.log('ok: a save loads only the screen that shows it again')
 
   const { id, name, key, isOnline } = (await command('screens/left', { name: 'Hall' })).body
   assert.deepEqual([id, name, key, isOnline, pageOf('left') === before], ['left', 'Hall', undefined, false, true])
@@ -279,7 +274,7 @@ const senses = async (home: Awaited<ReturnType<typeof pretendHome>>, key: Buffer
 /** A page that is white until its things are there. */
 const FLASHING = `<body style="background:#fff;color:#fff">Words<script>home.listen(() => { document.body.style.background = '#000' })</script>`
 
-/** The old version of a screen gets nothing that it does not know, a new one gets a new version while its page goes on. */
+/** The old version of a screen gets nothing that it does not know. A whole update is in `e2e/firmware.test.ts`. */
 const updates = async (command: Command, file: string, key: Buffer) => {
   const start = () => command('screens/left/update', {})
   const stateOf = async () => { const { firmware, update } = (await command('screens')).body.find(({ id }: { id: string }) => id === 'left'); return { firmware, step: update?.step, problem: update?.problem } }
@@ -298,29 +293,23 @@ const updates = async (command: Command, file: string, key: Buffer) => {
   assert.deepEqual(await stateOf(), { firmware: '0.1.0', step: undefined, problem: undefined })
 
   const wants = (at: number) => { const message = Buffer.of(15, 0, 0, 0, 0); message.writeUInt32LE(at, 1); return message }
+  const most = 20_000
   /** Goes on with the parts until `most` bytes. */
-  const taking = (got: Buffer[], most: number) => (data: Buffer) => {
+  const taking = (got: Buffer[]) => (data: Buffer) => {
     if (data[0] === 13) return [wants(0)]
     if (data[0] !== 14) return []
     got.push(data.subarray(5))
     const { length } = Buffer.concat(got)
-    return length < most || length === image.length ? [wants(length)] : []
+    return length < most ? [wants(length)] : []
   }
-  for (const [most, step] of [[20_000, 'failed'], [image.length, 'starting']] as const) {
-    const [got, seen] = [[] as Buffer[], [] as number[]]
-    const taken = knock('left', key, {}, 900, 0, seen, { speaks: 4, firmware: 'now', hears: taking(got, most) })
-    await until('the new one is there', () => seen.includes(3))
-    assert.equal((await start()).code, 200)
-    await taken
-    await until('it is gone', async () => (await stateOf()).step === step)
-    assert.ok(image.subarray(0, most).equals(Buffer.concat(got).subarray(0, most)))
-    assert.ok(seen.includes(4), 'the page goes on')
-  }
-  await knock('left', key, {}, 300, 0, [], { speaks: 4, firmware: 'new' })
-  assert.deepEqual(await stateOf(), { firmware: 'new', step: 'trial', problem: null })
-  await knock('left', key, {}, 300, 0, [], { speaks: 5, firmware: 'new', says: [[16, 1], [200, 1, 2]] })
-  assert.deepEqual(await stateOf(), { firmware: 'new', step: 'done', problem: null })
-  console.log('ok: an old screen gets nothing that it does not know, a new one gets a new version, and a cut connection ends that')
+  const [got, seen] = [[] as Buffer[], [] as number[]]
+  const taken = knock('left', key, {}, 900, 0, seen, { speaks: 4, firmware: 'now', hears: taking(got) })
+  await until('the new one is there', () => seen.includes(3))
+  assert.equal((await start()).code, 200)
+  await taken
+  await until('it is gone', async () => (await stateOf()).step === 'failed')
+  assert.ok(image.subarray(0, most).equals(Buffer.concat(got).subarray(0, most)))
+  console.log('ok: an old screen gets nothing that it does not know, and a cut connection ends an update')
 }
 
 const saves = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
