@@ -70,8 +70,6 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
       await fill('Code', await codeAfter(from))
       await press('Open')
     },
-    /** In the only place of the page for a file. */
-    choose: (file: string) => wish({ file }),
     sees: (words: string) => wish({ run: inPage(`the words "${words}"`, `() => document.body.innerText.includes(${JSON.stringify(words)})`) }),
     /** What went wrong in its pages and nobody caught. */
     errors: () => errors.filter((error) => error.startsWith('Uncaught')),

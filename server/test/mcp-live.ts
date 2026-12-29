@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -10,6 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { app, nativeImage } from 'electron'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
+import { pretendGit } from './pretend-git.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 
@@ -31,7 +32,8 @@ const freePort = async () => {
 }
 
 const run = async () => {
-  const port = await freePort()
+  const [port, host] = [await freePort(), await pretendGit()]
+  process.env.GIT_SSL_CAINFO = host.ca
   const file = `${mkdtempSync(`${tmpdir()}/mcp-live-`)}/screens.json`
   writeFileSync(file, JSON.stringify({ port, screens: ['hall', 'bed'].map((id) => ({ id, name: id, key: randomBytes(32).toString('hex'), url: `http://127.0.0.1:${port}/nope` })), messages: { from: ['house'] } }))
   const { screens } = await serve(readSettings(readFileSync(file, 'utf8')), file)
@@ -116,7 +118,9 @@ const run = async () => {
   const shared = await use('share', { dashboard: 'washing' })
   const asks = () => machine.heard.filter(({ method }) => method === 'tools/call').length
   const before = asks()
-  const taken = await use('take_over', { file: shared.text.match(/is in (.*\.aplat)/)![1] })
+  const [, out] = shared.text.match(/ is in (\S+\/shared\/washing)/)!
+  host.commit('ada/washing', Object.fromEntries(readdirSync(out).map((name) => [name, readFileSync(`${out}/${name}`)])))
+  const taken = await use('take_over', { address: `${host.url}/ada/washing` })
   assert.ok(!isBlack(taken) && taken.text.includes('Can change in'), taken.text)
   assert.deepEqual([asks(), (await api('shared/washing')).status], [before, 400])
   const waits = taken.text.match(/shared-[0-9a-f]+/)![0]
@@ -152,7 +156,8 @@ const run = async () => {
       document.body.textContent = 'said ' + said.join(' ')
     </script>`,
   }
-  const { id: stranger } = await (await api('shared', { aplat: 1, files })).json()
+  host.commit('ada/film', files)
+  const { id: stranger } = await (await api('shared', { address: `${host.url}/ada/film` })).json()
   const { words } = await (await api(`shared/${stranger}`)).json()
   assert.ok(words.join().includes('Never locks or alarms') && !words.join().includes('scene.other'), words.join())
   assert.match((await use('take_over', { id: stranger, choices: { mood: film } })).text, /Can start scene\.film/)
@@ -176,7 +181,7 @@ const run = async () => {
   assert.equal(phones(), false)
   console.log('ok: Home Assistant knows a new screen without a restart')
   await house.stop()
-  console.log('ok: a file from someone else asks nothing before a yes, and after it only what the yes was for, and never a lock')
+  console.log('ok: a dashboard from someone else asks nothing before a yes, and after it only what the yes was for, and never a lock')
   console.log('ok: a real screen is live')
 
   for (const screen of ['hall', 'bed']) await use('show', { dashboard: 'good', screen })

@@ -165,7 +165,7 @@ export const fromRepository = async (given: string, chosen?: string, limits = LI
     return { ...readFolder(new Map(wanted.map(({ path, oid }) => [path, contents.get(oid)!]))), origin: { address: url, folder, commit }, left: own.filter((one) => !isWanted(one) && one.path !== PREVIEW).map(({ path }) => path) }
   }).catch((error) => {
     if (!(error instanceof GitFailed)) throw error
-    throw new Error(error.isClosed ? `There is no public repository at this address. One that wants a password cannot be taken from.` : 'This address does not answer as a repository.')
+    throw new Error(error.isClosed ? 'There is no public repository at this address. One that wants a password does not work here.' : 'This address does not answer as a repository.')
   })
 }
 

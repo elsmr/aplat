@@ -16,7 +16,7 @@ import { Preview } from '../parts/Preview.tsx'
 import type { Shown, Tried } from '../parts/Preview.tsx'
 import { Try } from '../parts/Try.tsx'
 import { Waits } from '../parts/Waits.tsx'
-import { isAddress, listOf, missingIn, shownOn, turnsOf, when } from '../words.ts'
+import { isAddress, listOf, missingIn, placeOf, shownOn, turnsOf, when } from '../words.ts'
 import type { Dashboard, Example, Job, Screen, Takes, Turn, Uses } from '../words.ts'
 
 const nameOfAgent = (by: string) => by.replace(/^claude-code$/, 'Claude Code')
@@ -143,7 +143,7 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
   <Page title="Dashboard"><State query={{ ...query, data: undefined, ...(query.data ? { error: new Error(`There is no such ${what}.`), isPending: false } : {}) }} what={what}>{() => null}</State></Page>
 
 function Known({ dashboard }: { dashboard: Dashboard }) {
-  const { id, name, uses, problem, trouble, wantsMore, way } = dashboard
+  const { id, name, uses, problem, trouble, wantsMore, way, from } = dashboard
   const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
   const [openChoice, setOpenChoice] = useState<string | null>(null)
   const [change, refresh, askFor] = [useChange(), useRefresh(), useAskFor()]
@@ -186,6 +186,8 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         <Waits dashboard={dashboard} />
         {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} open={openChoice} onOpen={setOpenChoice} />}
         <More takes={dashboard} dashboard={dashboard} />
+        {from && <p className="text-muted-foreground">From <a href={from.address} target="_blank" rel="noreferrer" className="link">{placeOf(from).name}</a>{placeOf(from).rest}</p>}
+        {!problem && <Button label="Share it" intent="quiet" href={`/dashboards/${id}/share`} />}
         <Button label={`Delete ${name}`} intent="quiet" confirm={`${on.length ? `It goes off ${listOf(on)}. ` : ''}Its versions stay, so you can put it back.`} onClick={remove} />
       </OneDashboard>
     </>

@@ -27,7 +27,10 @@ export type Dashboard = {
   trouble?: string | null
   /** It is from someone else and uses more than the person said yes to. */
   wantsMore: boolean
+  from: Origin | null
 }
+/** A repository of someone else, and the commit that was taken. */
+export type Origin = { address: string, folder: string, commit: string }
 export type Example = { id: string, name: string, about: string, uses: Uses, optional: string[], ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 export type Deleted = { id: string, name: string, at: string }
@@ -112,6 +115,17 @@ export const extraIn = ({ optional }: Takes, connections: readonly Pick<Connecti
 /** What works at once comes first. */
 export const byReady = (examples: readonly Example[], connections: readonly Pick<Connection, 'id'>[]) =>
   examples.toSorted((a, b) => missingIn(a, connections).length - missingIn(b, connections).length)
+
+/** As people say it: "github.com/ada/walls, folder kitchen, as it was at 1a2b3c4". */
+export const placeOf = ({ address, folder, commit }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, as it was at ${commit.slice(0, 7)}` })
+
+/** What was found of this home in a dashboard that is to be shared. */
+export type Found = { path: string, line: number, text: string, why: string, canStay: boolean }
+/** Each text once, with all places where it stands. */
+export const foundOnce = (all: readonly Found[]) => [...new Set(all.map(({ text }) => text))].map((text) => {
+  const some = all.filter((one) => one.text === text)
+  return { text, why: some[0].why, canStay: some.every(({ canStay }) => canStay), where: some.map(({ path, line }) => `${path}${line ? `, line ${line}` : ''}`) }
+})
 
 const NOTHING = 'nothing'
 const keyOf = ({ from, id }: Pick<Offer, 'from' | 'id'>) => `${from} ${id}`

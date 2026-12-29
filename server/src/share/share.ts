@@ -77,7 +77,7 @@ ${about}
 
 ![With made-up data](${PREVIEW})
 
-A dashboard for Aplat${Object.keys(uses).length ? `, with data from: ${APPS.format(Object.keys(uses))}` : ''}. To take it, copy the address of this folder from your browser and paste it in your Aplat, under Dashboards, "From someone else". You see it with made-up data and what it wants before you say yes.
+A dashboard for Aplat${Object.keys(uses).length ? `, with data from: ${APPS.format(Object.keys(uses))}` : ''}. To take it, copy the address of this folder from your browser and paste it in your Aplat: Dashboards, "Paste its address". You see it with made-up data and what it wants before you say yes.
 `
 
 /** Dashboards that go to others and come from others. */

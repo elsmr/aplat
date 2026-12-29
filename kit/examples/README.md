@@ -4,6 +4,30 @@ Each is a whole dashboard: copy its folder. `ask` in `dashboard.json` is what so
 
 Names of things in a home are `choices`, with made-up ones until someone chose.
 
+## A repository of your own
+
+A repository with dashboards for others is made of the same folders, one for each:
+
+```
+walls/
+  README.md
+  LICENSE
+  kitchen/
+    dashboard.json   its name, what it uses and what one can choose
+    index.html       the page, with its own css, js and pictures next to it
+    sample.json      made-up answers, so that everybody can see it
+  week/
+    ...
+```
+
+1. Start from one of your own dashboards: "Share it" on its page makes such a folder, without what is only of your home, and adds a `README.md` and a picture. Or copy a folder from here.
+2. Put the folders in a public repository, at GitHub or any other place with git over https. A `LICENSE` says what others may do with them.
+3. Send the address of the repository or of one folder. Others paste it in their Aplat, under Dashboards. They take it as it is at that moment, and see it with made-up data and what it wants before they say yes.
+
+A folder has at most 100 files and 10 MB, no links, and no address of somewhere else in its code. What no page can have is left out when someone takes it. `dashboard.json` and `sample.json` are explained in [`server/src/mcp/start.md`](../../server/src/mcp/start.md).
+
+## What they use
+
 **time**, **month** and **frame** (Photo) use nothing, so they are right as soon as a screen is there.
 
 | Example | Uses | How sure |

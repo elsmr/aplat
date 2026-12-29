@@ -1,33 +1,36 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Page, Screen, Section, State } from 'aplat-design'
+import { Button, Field, Form, Page, Screen, Section, State } from 'aplat-design'
 import { useParams } from 'wouter'
 import { ask, useChange, useDashboards } from '../api.ts'
 import { drawn, hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
+import { listOf, placeOf } from '../words.ts'
+import type { Origin } from '../words.ts'
 
-type Asked = { id: string, name: string, about: string, words: string[], mark: string, isNew: boolean, isPart: boolean, seen: { screen: string, picture: string }[] }
+type Asked = { id: string, name: string, about: string, words: string[], mark: string, isNew: boolean, isPart: boolean, from: Origin | null, left: string[], seen: { screen: string, picture: string }[] }
+type Several = { address: string, folders: string[] }
 const calm = 'gap-8 md:pt-4.5 [&>*]:max-w-3xl'
 const idFrom = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '') || 'shared'
 
-/** Where someone opens a file that they got. Nothing is saved by that, and no app is asked. */
+/** Where someone pastes the address of a repository. Nothing is saved by that, and no app is asked. */
 export function SharedPage() {
-  const [file, choose] = useState<File>()
-  const open = async () => {
-    const answer = await fetch('/api/shared', { method: 'POST', body: file })
-    const said = await answer.json()
-    if (!answer.ok) throw new Error(said.problem)
-    go(`/dashboards/shared/${said.id}`)
+  const change = useChange()
+  const [several, setSeveral] = useState<Several>()
+  const open = async (address: string, folder?: string) => {
+    const found = await change<{ id: string } | Several>('shared', { address, folder })
+    if ('folders' in found) return setSeveral(found)
+    await go(`/dashboards/shared/${found.id}`)
   }
   return (
-    <Page title="Something from someone else" body="Choose the file that you got. You see it with made-up data first, and nothing at home is asked." back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">A file that ends in .aplat<input type="file" accept=".aplat" onChange={({ target }) => choose(target.files?.[0])} className="text-base text-foreground file:mr-3 file:rounded-lg file:border file:bg-surface file:px-3.5 file:py-2.5 file:font-medium" /></label>
-      {file && <Button label="Open it" intent="primary" onClick={open} className="self-start" />}
+    <Page title="From someone else" body="Paste the address of a public repository with a dashboard in it, at GitHub or anywhere else. You see it with made-up data first, and nothing at home is asked." back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
+      <Form<{ address: string }> submit="Look at it" onSubmit={({ address }) => { setSeveral(undefined); return open(address) }}><Field name="address" label="Its address" hint="Such as https://github.com/ada/walls, or that of a folder in it" maxLength={500} /></Form>
+      {several && <Section title="There are several in it"><ul className="flex flex-col gap-2">{several.folders.map((folder) => <li key={folder}><Button label={folder || 'The one at the start'} onClick={() => open(several.address, folder)} /></li>)}</ul></Section>}
     </Page>
   )
 }
 
-function Asks({ asked: { id, words, mark, isNew, isPart, seen, name } }: { asked: Asked }) {
+function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, name } }: { asked: Asked }) {
   const change = useChange()
   const taken = useDashboards().data?.map((one) => one.id) ?? []
   const start = idFrom(name)
@@ -40,6 +43,7 @@ function Asks({ asked: { id, words, mark, isNew, isPart, seen, name } }: { asked
   return (
     <>
       {device && <div className="@container"><Screen screen={drawn(device, device.name, device)} picture={`data:image/png;base64,${seen[0].picture}`} alt="" within={['100cqw', '50svh']} /><p className="mt-2 text-muted-foreground">With made-up data</p></div>}
+      {from && <p>From <a href={from.address} target="_blank" rel="noreferrer" className="link">{placeOf(from).name}</a>{placeOf(from).rest}. It stays like that until you take it again.{left.length > 0 && ` Not taken, because no page can have it: ${listOf(left)}.`}</p>}
       <Section title={isNew ? 'If you say yes' : 'It asks for more than before'}>
         <ul className="ml-5 max-w-[62ch] list-disc space-y-1.5">{words.map((one) => <li key={one}>{one}</li>)}</ul>
         <p className="text-muted-foreground">If it ever wants more than this, you are asked again.</p>
@@ -63,7 +67,7 @@ export function AskedPage() {
   const asked = useQuery({ queryKey: ['shared', id], queryFn: () => ask<Asked>(`shared/${id}`), retry: false, networkMode: 'always' })
   return (
     <Page title={asked.data?.name ?? 'Something from someone else'} body={asked.data?.about} back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
-      <State query={asked} what="file">{(all) => <Asks key={all.mark} asked={all} />}</State>
+      <State query={asked} what="dashboard">{(all) => <Asks key={all.mark} asked={all} />}</State>
     </Page>
   )
 }
