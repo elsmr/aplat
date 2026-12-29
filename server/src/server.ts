@@ -1328,9 +1328,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
           store: written, changesFor: sharing.changesFor, zip: sharing.zip, isFromOthers: (id) => grants.isFromOthers(id), tools,
           save: async (id, base, changes, by) => {
             // Each version waits, whatever the one before had: what hangs on the wall goes on until somebody said yes and shows this one.
-            const before = grants.isFromOthers(id) ? [] : [...(base ? [base] : []), ...store.keptOf(id)]
             const keepFor = all.filter((one) => one.state().dashboards.includes(id)).map((one) => one.id)
-            return { version: await grants.giveWith(id, base, {}, before, () => written.save(id, base, changes, { by, keepFor })), isWaiting: true }
+            return { version: await grants.giveWith(id, base, { waits: true }, [...(base ? [base] : []), ...store.keptOf(id)], () => written.save(id, base, changes, { by, keepFor })), isWaiting: true }
           },
         }, request.method!, request.url!, async () => {
           const given = await textWithin(request, MOST_FOR_PUBLISH)
