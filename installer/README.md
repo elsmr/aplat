@@ -4,7 +4,7 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 
 - `src/install.ts`: the steps, for any page: `ways`, `choose`, `look`, `install`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
-- `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `node one-file.ts` makes one file of it, for another computer.
+- `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `bun one-file.ts` makes one file of it, for another computer.
 
 ## What it does
 
@@ -50,13 +50,13 @@ Build the image, then open `http://127.0.0.1:5173/test/aplat.html` and press the
 ```sh
 mkdir -p public/firmware
 IMAGE=../installer/public/firmware/dev.bin ../firmware/run screen
-npm ci && npm run dev
+pnpm install && bun run dev
 ```
 
-Without a screen: `QEMU=... npm run dev` and `/test/aplat.html?pretend`. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
+Without a screen: `QEMU=... bun run dev` and `/test/aplat.html?pretend`. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
 
 ```sh
-QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin npm test
+QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin bun run test
 ```
 
 One test gives the settings to the Rust code that the firmware uses.

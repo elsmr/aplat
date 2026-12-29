@@ -1,5 +1,5 @@
-import { Button, Field, Form, Orientation, Page, State, Status, useParams } from 'aplat-design'
-import { ScreenPage as Frame } from 'aplat-design/designs/parts/pages'
+import { Button, Field, Form, Orientation, Page, ScreenPage as Frame, State, Status } from 'aplat-design'
+import { useParams } from 'wouter'
 import { useChange, useDashboards, useGlass, useScreens } from '../api.ts'
 import { drawingOf, factsOf } from '../hardware.ts'
 import { go } from '../moving.ts'
@@ -41,7 +41,7 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
           <Button label="Turn it around" onClick={() => change(`screens/${id}`, { turn: (turn + 180) % 360 })} className="self-end" />
         </div>
         {panel.isLive && (
-          <Form autosave values={{ touch: panel.touch }} onSubmit={(all: { touch: boolean }) => change(`screens/${id}`, all)} className="mt-2 w-full max-w-72"><Field name="touch" label="You can press things on it" type="switch" optional /></Form>
+          <Form autosave values={{ touch: panel.touch }} onSubmit={(all: { touch: boolean }) => change(`screens/${id}`, all)} className="mt-2 w-full max-w-72"><Field name="touch" label="You can press things on it" type="switch" /></Form>
         )}
         {panel.isLive && panel.touch && (
           <Form autosave values={{ keyboard: screen.keyboard }} onSubmit={(all: Pick<Screen, 'keyboard'>) => change(`screens/${id}`, all)} className="mt-2 w-full max-w-72"><Field name="keyboard" label="Keyboard" type="segmented" options={['QWERTY', 'AZERTY']} /></Form>

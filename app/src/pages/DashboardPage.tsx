@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Ask, Button, notify, Page, Screen as Drawn, State, Tabs, Talk, useParams } from 'aplat-design'
-import { columns, Stage, title } from 'aplat-design/designs/parts/pages'
-import { PageTitle } from 'etikit/behaviour'
+import { Alert, Ask, Button, columns, notify, Page, PageTitle, Screen as Drawn, Stage, State, Tabs, Talk } from 'aplat-design'
+import { useParams } from 'wouter'
 import { ask, PAPER, useCatalog, useChange, useConnections, useDashboards, useExamples, useRefresh, useScreens, useVersions, useWork } from '../api.ts'
 import { drawingOf, noScreen } from '../hardware.ts'
 import { go } from '../moving.ts'
@@ -105,7 +104,7 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
     <Stage title={name}>
       <div className={columns}>
         <div className="contents min-h-0 md:flex md:flex-col md:gap-5">
-          <PageTitle className={title} />
+          <PageTitle />
           <Talk
             open={turn.id} onOpen={open} className="max-md:order-3 md:flex-1"
             turns={turns.map((one) => ({
@@ -117,13 +116,13 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
           <Ask label="What should change?" send="Send" onSend={send} onStop={onStop} className="max-md:order-2" />
         </div>
         <Tabs
-          label="Preview on" className="relative min-w-0 data-horizontal:flex-col-reverse md:self-start"
+          label="Preview on" className="relative min-w-0 flex-col-reverse md:self-start"
           items={all.map((screen) => ({
             label: screen.name,
             content: (
               <div className="@container">
                 {shown ? <Preview key={screen.id} shown={shown} screen={screen} tried={isExample ? { way: 'made-up' } : tried} moves={moves} nameOf={nameOf} />
-                  : <div className="relative max-md:mx-auto w-fit"><Drawn screen={drawingOf(screen)} picture={PAPER} alt="" moves={moves} within={['100cqw', 'var(--high)']} /><p className="absolute inset-0 grid place-items-center p-[15%] text-center text-(--kit-inverse)">It appears here as soon as your agent has something to show.</p></div>}
+                  : <div className="relative max-md:mx-auto w-fit"><Drawn screen={drawingOf(screen)} picture={PAPER} alt="" moves={moves} within={['100cqw', 'var(--high)']} /><p className="absolute inset-0 grid place-items-center p-[15%] text-center text-(--kit-housing)">It appears here as soon as your agent has something to show.</p></div>}
                 <div className="flex min-h-11 items-center justify-end gap-x-6 max-lg:mt-3 lg:absolute lg:right-0 lg:bottom-0">
                   <div className="hidden items-center gap-x-6 xl:flex">{more(screen)}</div>
                   {!shown || !onShow || hasNothingNew || !isLast ? null : !screens.length ? <Button label="Add a screen" intent="primary" href="/screens/add" />

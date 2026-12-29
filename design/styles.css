@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./fonts/special-gothic.css";
+@import "./tokens.css";
+@source "./components";
+
+/* Only our colours exist, so bg-purple-500 or text-gray-400 does nothing. */
+@theme { --color-*: initial; --color-black: #000; --color-white: #fff; }
+
+/* The names of Tailwind on the left, the values of tokens.css on the right. Text sizes keep Tailwind's names, because cn() reads an unknown text-* as a colour. */
+@theme inline {
+  --color-background: var(--kit-bg);
+  --color-foreground: var(--kit-text);
+  --color-surface: var(--kit-surface);
+  --color-popover: var(--kit-surface);
+  --color-popover-foreground: var(--kit-text);
+  --color-subtle: var(--kit-subtle);
+  --color-muted: var(--kit-soft-hover);
+  --color-muted-foreground: var(--kit-muted);
+  --color-primary: var(--kit-primary);
+  --color-primary-foreground: var(--kit-on-primary);
+  --color-poster: var(--kit-ink);
+  --color-poster-foreground: var(--kit-paper);
+  --color-border: var(--kit-line);
+  --color-input: var(--kit-control);
+  --color-ring: var(--kit-focus);
+  --color-success: var(--kit-success);
+  --color-warning: var(--kit-warning);
+  --color-danger: var(--kit-danger);
+
+  --font-sans: var(--kit-font);
+  --font-heading: var(--kit-font);
+  --font-mono: var(--kit-font-mono);
+  --font-weight-normal: var(--kit-regular);
+  --font-weight-medium: var(--kit-bold);
+
+  --text-xs: var(--small);
+  --text-xs--line-height: var(--copy-line);
+  --text-xs--letter-spacing: 0em;
+  --text-sm: var(--label);
+  --text-sm--line-height: var(--label-line);
+  --text-sm--letter-spacing: 0em;
+  --text-base: var(--copy);
+  --text-base--line-height: var(--copy-line);
+  --text-base--letter-spacing: 0em;
+  --text-lg: var(--kit-heading);
+  --text-lg--line-height: var(--kit-heading-line);
+  --text-lg--letter-spacing: var(--kit-heading-tracking);
+  --text-lg--font-weight: var(--kit-bold);
+  --text-xl: var(--kit-title);
+  --text-xl--line-height: var(--kit-title-line);
+  --text-xl--letter-spacing: var(--kit-title-tracking);
+  --text-xl--font-weight: var(--kit-bold);
+  --text-2xl: var(--kit-title);
+  --text-2xl--line-height: var(--kit-title-line);
+  --text-2xl--letter-spacing: var(--kit-title-tracking);
+  --text-2xl--font-weight: var(--kit-bold);
+
+  --radius-md: var(--kit-corner);
+  --radius-lg: var(--kit-corner);
+  --radius-xl: var(--kit-corner-card);
+  --radius-2xl: var(--kit-corner-card);
+  --shadow-md: var(--kit-shadow);
+  --shadow-lg: var(--kit-shadow);
+  --default-transition-duration: var(--kit-fast);
+  --default-transition-timing-function: var(--kit-ease);
+}
+
+@layer base {
+  * { @apply border-border; }
+  body { @apply bg-background font-sans text-base font-normal text-foreground; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+  button, [role='combobox'] { cursor: pointer; }
+}
+
+@utility link {
+  text-decoration: underline 1px color-mix(in oklab, currentcolor 40%, transparent);
+  text-underline-offset: 0.25em;
+  color: var(--kit-text);
+  &:hover { text-decoration-color: currentcolor; }
+}
+
+/* Outside any layer, so that nothing takes the sign of the focus away. A `data-group` has it for the control in it. */
+:focus-visible, [data-group]:has(:focus-visible) { outline: 2px solid var(--kit-focus); outline-offset: 2px; }
+[data-inner]:focus-visible, :is(h1, h2, h3, h4, h5, h6):focus-visible { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}

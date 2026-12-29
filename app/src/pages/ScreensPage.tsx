@@ -1,5 +1,4 @@
-import { Button, Page, State, Status, Wall } from 'aplat-design'
-import { ScreenPage } from 'aplat-design/designs/parts/pages'
+import { Button, Page, ScreenPage, State, Status, Wall } from 'aplat-design'
 import { useDashboards, useDrawing, useGlass, useNear, useScreens } from '../api.ts'
 import { drawingOf, factsOf, hardware, shapeOf } from '../hardware.ts'
 import { Examples } from '../parts/Examples.tsx'

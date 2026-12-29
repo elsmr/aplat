@@ -4,6 +4,9 @@
 !docker
 !emulator
 !kit
+!*/package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
 !app/dist
 !installer/dist
 !protocol/src/alone

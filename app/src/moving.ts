@@ -1,4 +1,4 @@
-import { navigate } from 'etikit'
+import { navigate } from 'wouter/use-browser-location'
 import { flushSync } from 'react-dom'
 
 /** Where each page was scrolled to, by its place in the history of the browser. */

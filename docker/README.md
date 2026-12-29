@@ -6,11 +6,12 @@ Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has sta
 
 ## Start
 
-There is no published image yet, so you build it from this folder's parent:
+There is no published image yet, so you build it from this folder's parent. That needs [pnpm](https://pnpm.io/installation) and [Bun](https://bun.sh):
 
 ```sh
-(cd app && npm install && npm run build)
-(cd installer && npm install && npm run build)
+pnpm install
+(cd app && bun run build)
+(cd installer && bun run build)
 docker compose up -d --build
 ```
 
@@ -25,7 +26,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 | | |
 |---|---|
 | Another address | When Aplat tells screens a wrong address, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
-| Update | `git pull`, build the app again, `docker compose up -d --build`. The volume stays |
+| Update | `git pull`, then all that is under Start again. The volume stays |
 | Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
 | Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |
 | Is it well? | `docker compose ps` says `healthy`. Docker starts it again after a crash, but not when it is only `unhealthy` |
