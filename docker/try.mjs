@@ -3,7 +3,7 @@
  *
  * node try.mjs begin     as someone who starts: opens the app, adds a screen and a dashboard, and saves a copy in /copy
  * node try.mjs same      all of that is still there, and the screen gets its picture
- * node try.mjs back      puts the copy back in a new Aplat, and waits until it started again
+ * node try.mjs back      puts the copy back in a new Aplat, which then starts again. Its network goes with that, so nobody in here can wait for it
  */
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -52,12 +52,10 @@ const DO = {
     await picture(before.screens[0].id)
   },
   back: async () => {
-    const { startedAt } = await ask('aplat')
     const answer = await fetch(at('/api/copy'), { method: 'POST', body: readFileSync(`${COPY}/aplat.copy`) })
-    assert.equal(answer.status, 200, await answer.text())
-    const isAgain = async () => (await ask('aplat').catch(() => ({ startedAt }))).startedAt !== startedAt
-    await inTime('it starts again with the copy', (async () => { while (!await isAgain()) await wait(300) })())
-    console.log('✔ the copy is back')
+    const told = await answer.text()
+    assert.equal(answer.status, 200, told)
+    assert.equal(JSON.parse(told).restarts, true, 'it says that it starts again')
   },
 }
 const [, , what] = process.argv
