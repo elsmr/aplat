@@ -45,6 +45,13 @@ export const jsonSchemaOf = (schema: Any) => {
 /** Names with anything, as people have them in files: what is no such list has no names, and nothing is taken out. */
 export const LOOSELY = v.pipe(v.unknown(), v.transform((value): Readonly<Record<string, unknown>> => Object(value)))
 
+/** For the files that Aplat writes itself: of all that is in one only what fits, as it is there. So one mistake never takes the rest along. */
+export const eachOf = <const S extends Any>(schema: S, value: unknown): Readonly<Record<string, v.InferInput<S>>> => Object.fromEntries(Object.entries(Object(value)).filter(([, one]) => v.is(schema, one))) as Record<string, v.InferInput<S>>
+/** The same one level deeper. */
+export const eachInEach = <const S extends Any>(schema: S, value: unknown) => Object.fromEntries(Object.entries(Object(value)).map(([name, one]) => [name, eachOf(schema, one)]))
+/** The same for a list. */
+export const listOf = <const S extends Any>(schema: S, value: unknown): readonly v.InferInput<S>[] => (Array.isArray(value) ? value.filter((one) => v.is(schema, one)) : [])
+
 /** Any JSON with names in it. */
 export const NAMED = v.record(v.string(), v.unknown())
 

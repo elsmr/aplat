@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import * as v from 'valibot'
 import type { Uses } from '../actions/visit.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { ManyKind } from '../things/kinds.ts'
@@ -19,12 +20,23 @@ type Granted = Readonly<Record<string, Grant>>
 const NOTHING: Grant = { uses: {}, starts: {}, ours: [] }
 const OURS: Yes = { uses: {}, starts: {}, isOurs: true }
 
-/** Without the file nothing was taken over yet. With a broken one it stops: else every dashboard of a stranger would count as our own. */
+const LISTS = v.record(v.string(), v.array(v.string()))
+const TEXT = v.optional(v.nullable(v.string()))
+const YES = v.looseObject({
+  uses: LISTS, starts: LISTS, every: v.optional(LISTS), waits: v.optional(v.boolean()), isOurs: v.optional(v.boolean()),
+  from: v.optional(v.nullable(v.looseObject({ address: v.string(), folder: v.string(), commit: v.string(), version: TEXT, branch: TEXT, tree: v.optional(v.string()) }))),
+})
+const GRANT = v.looseObject({
+  ...YES.entries, ours: v.array(v.string()), held: v.optional(v.array(v.looseObject({ versions: v.array(v.string()), yes: YES }))),
+  pending: v.optional(v.looseObject({ was: v.nullable(v.lazy((): v.GenericSchema => GRANT)), base: v.nullable(v.string()) })),
+})
+
+/** Without the file nothing was taken over yet. With a broken one it stops: else every dashboard of a stranger would count as our own. So one that cannot be read gets nothing until the next yes. */
 const read = (file: string): Granted => {
   try {
-    const granted = JSON.parse(readFileSync(file, 'utf8'))
+    const granted: unknown = JSON.parse(readFileSync(file, 'utf8'))
     if (typeof granted !== 'object' || granted === null) throw new Error('This is not a list.')
-    return granted
+    return Object.fromEntries(Object.entries(granted).map(([dashboard, one]) => [dashboard, v.is(GRANT, one) ? one as Grant : { ...NOTHING, waits: true }]))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
     throw new Error(`Please correct ${file}. It says what dashboards from others may do, and it is not valid JSON.`)

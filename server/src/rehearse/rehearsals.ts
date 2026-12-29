@@ -1,11 +1,13 @@
 import { createHmac, randomBytes } from 'node:crypto'
+import * as v from 'valibot'
 import type { Live } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
 import { knows } from '../../../kit/demo/demo.js'
+import { eachInEach, eachOf } from '../contract.ts'
 import type { KnownAction } from '../things/kinds.ts'
 import { formOf, rehearse } from './rehearse.ts'
 import type { How, ShapeFor } from './rehearse.ts'
-import { isObject, learn, merge } from './shape.ts'
+import { learn, merge } from './shape.ts'
 import type { Shape } from './shape.ts'
 import { WAYS, readWay } from './ways.ts'
 import type { Way } from './ways.ts'
@@ -28,9 +30,11 @@ const TOGETHER = 5000
 /** Of one connection. Those that were not seen for the longest time go first. */
 const MOST_SHAPES = 80
 
+/** Only its start: Aplat learned all of it, and with a wrong one only Demo is wrong. */
+const SHAPE = v.custom<Shape>((one) => v.is(v.looseObject({ seen: v.number() }), one))
 const read = (kept: unknown): Kept => {
   const { salt, ways, shapes } = Object(kept)
-  return { salt: typeof salt === 'string' ? salt : randomBytes(16).toString('hex'), ways: isObject(ways) ? ways as Kept['ways'] : {}, shapes: isObject(shapes) ? shapes as Kept['shapes'] : {} }
+  return { salt: typeof salt === 'string' ? salt : randomBytes(16).toString('hex'), ways: eachOf(v.picklist(WAYS.map(({ id }) => id)), ways), shapes: eachInEach(SHAPE, shapes) }
 }
 const without = <T>(all: Readonly<Record<string, T>>, isGone: (name: string) => boolean) => Object.fromEntries(Object.entries(all).filter(([name]) => !isGone(name)))
 

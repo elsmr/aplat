@@ -8,9 +8,12 @@ import { mkdir, open, readdir, rename, rm, stat, writeFile } from 'node:fs/promi
 import type { ServerResponse } from 'node:http'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import * as v from 'valibot'
 import type { Answers } from './api.ts'
 import { oneAtATime, openBundle, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import { LOOSELY, read, readJson } from './contract.ts'
+import { devicesIn } from './door.ts'
 import type { Known } from './door.ts'
 import { FORM, OTHERS, PRIVATE, disk, formOf, isBefore, namedIn, readIn, renewed, textsOf } from './form.ts'
 import type { Disk } from './form.ts'
@@ -34,6 +37,8 @@ const need = (ok: unknown, message: string) => {
 }
 const NONE = 'This is not a copy of an Aplat.'
 const DAMAGED = 'This copy is damaged. Take another one.'
+
+const HEAD = v.object({ aplat: v.literal('copy', NONE), settings: v.string(NONE), copy: v.literal(COPY, 'This copy is from a newer Aplat. Update this one first.'), files: v.optional(LOOSELY, {}) })
 
 const lineOf = (file: string) => `${JSON.stringify({ aplat: 'copy', copy: COPY, form: FORM, settings: basename(file), made: new Date().toISOString(), files: Object.fromEntries(textsOf(file)) })}\n`
 
@@ -82,24 +87,21 @@ const readLine = (line: string | null, own: string): ReadonlyMap<string, string>
       return {}
     }
   })()
-  const { aplat, copy, settings, files } = head
-  need(aplat === 'copy' && typeof settings === 'string', NONE)
-  need(copy === COPY, 'This copy is from a newer Aplat. Update this one first.')
-  const texts = Object.entries(Object(files))
-  const text = Object(files)[settings as string]
-  need(typeof text === 'string' && texts.every(([, one]) => typeof one === 'string'), DAMAGED)
+  const { settings, files } = read(HEAD, head)
+  const texts = Object.entries(files).map(([name, one]) => [name, read(v.string(DAMAGED), one)] as const)
+  const text = read(v.string(DAMAGED), files[settings])
   need(formOf(text) <= FORM, 'This copy is from a newer Aplat. Update this one first.')
   const named = namedIn(text)
   for (const [name] of texts) need(name === basename(name) && !TAKEN.test(name) && !OTHERS.test(name) && (name === settings || name.startsWith(`${settings}.`) || named.includes(name)), DAMAGED)
   for (const [name, one] of texts) {
     try {
-      need(typeof JSON.parse(one as string) === 'object', '')
+      need(typeof JSON.parse(one) === 'object', '')
     } catch {
       throw new Error(`${DAMAGED} "${name}" in it cannot be read.`)
     }
   }
   need(settings === own, `The settings in this copy are called "${settings}", and here they are "${own}".`)
-  return renewed(new Map(texts as [string, string][]), own)
+  return renewed(new Map(texts), own)
 }
 
 type Told = Omit<Answers['POST copy'], 'restarts'>
@@ -121,8 +123,7 @@ export const takeCopy = (file: string, from: AsyncIterable<Buffer>, { port, me }
     const settings = `${JSON.stringify({ ...all, port }, null, 2)}\n`
     const { screens } = readSettings(settings, at(COMING))
     const devices = `${name}.devices`
-    const kept = JSON.parse(texts.get(devices) ?? '[]')
-    const known: readonly Known[] = Array.isArray(kept) ? kept : []
+    const known = devicesIn(readJson(v.unknown(), texts.get(devices) ?? '[]'))
     const files = new Map([...texts, [name, settings], [devices, JSON.stringify([...known.filter(({ id }) => id !== me?.id), ...(me ? [me] : [])])]])
     for (const [one, text] of files) await writeFile(at(COMING, one), text, { mode: PRIVATE.file, flush: true })
     await openBundle(bundle, at(COMING, DASHBOARDS)).catch(() => { throw new Error(DAMAGED) })

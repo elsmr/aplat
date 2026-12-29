@@ -1,4 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises'
+import { NAMED, eachInEach } from '../contract.ts'
 
 /** What a page keeps for itself, also when the server starts again. */
 export type Pocket = {
@@ -37,7 +38,7 @@ export const openTrial = (start: Kept = {}): Pocket => {
 
 /** One for each dashboard on each screen. It is not of a version: a dashboard that goes back, or is deleted and put back, still has it. */
 export const openPockets = (start: unknown, write: (all: All) => Promise<void>, every = EVERY) => {
-  let all: All = Object(start)
+  let all: All = eachInEach(NAMED, start)
   let written = all
   let next: Promise<void> | null = null
   let last = -Infinity

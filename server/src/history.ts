@@ -1,5 +1,8 @@
 /** What a person may want to look back at of a screen, on the disk: its battery, and when it was away from the server. */
+import * as v from 'valibot'
+import { POWERS } from './battery.ts'
 import type { Battery, Level } from './battery.ts'
+import { eachOf } from './contract.ts'
 import { barsOf } from './status.ts'
 
 /** What a page gets, the oldest first, with moments as ISO text. `since` is from when on anything is known, null when nothing is. */
@@ -14,15 +17,16 @@ export type History = {
 }
 export const noHistory = (): History => ({ since: null, battery: [], away: [], wifi: [] })
 
-type Away = { from: number, to: number | null, isServer: boolean }
+const AWAY = v.object({ from: v.number(), to: v.nullable(v.number()), isServer: v.boolean() })
+type Away = v.InferOutput<typeof AWAY>
+const all = <const S extends v.GenericSchema>(schema: S) => v.pipe(v.array(schema), v.readonly())
 /** `seen` is when the server last ran, null while the screen never connected: one that only fetches pictures is never away. */
-type Kept = {
-  since: number | null
-  seen: number | null
-  battery: readonly (Battery & { at: number })[]
-  away: readonly Away[]
-  wifi: readonly { at: number, bars: number }[]
-}
+const KEPT = v.object({
+  since: v.nullable(v.number()), seen: v.nullable(v.number()),
+  battery: all(v.object({ power: v.picklist(POWERS), percent: v.nullable(v.number()), at: v.number() })),
+  away: all(AWAY), wifi: all(v.object({ at: v.number(), bars: v.number() })),
+})
+type Kept = v.InferOutput<typeof KEPT>
 type All = Readonly<Record<string, Kept>>
 const NOTHING: Kept = { since: null, seen: null, battery: [], away: [], wifi: [] }
 
@@ -105,7 +109,7 @@ export type Diary = ReturnType<ReturnType<typeof openHistories>['of']>
 
 /** `start` is what was on the disk when the server started, at `now`. */
 export const openHistories = (start: unknown, write: (all: All) => Promise<void>, now = Date.now()) => {
-  const first: All = Object(start)
+  const first: All = eachOf(KEPT, start)
   let all = new Map(Object.entries(first).map(([id, one]) => [id, wasOff(one, now)]))
   let written = ''
   let writtenAt = -Infinity

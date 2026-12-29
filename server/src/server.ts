@@ -15,6 +15,7 @@ import { Gone, openScenes } from './actions/scenes.ts'
 import type { Scene } from './actions/scenes.ts'
 import { openSniffer } from './air.ts'
 import type { Sniffer } from './air.ts'
+import { listOf } from './contract.ts'
 import { marksOf, openDrawer, touchesOf } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
@@ -1095,7 +1096,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const used = keptIn(usedFileOf(file))
   const knocker = openKnocker()
   const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, isContainer, numbersOf, knock: knocker.knock })
-  const pictures = openPictures([], log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
+  const pictures = openPictures([], log, { all: listOf(v.string(), used), keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: Opened) => {
     const seen = pictures.seen(id)
