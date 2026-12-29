@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { SKIPS_UNKNOWN, offerMessage, partMessage } from './protocol.ts'
 import type { FromScreen, Verdict } from './protocol.ts'
 
@@ -28,6 +29,19 @@ export const readRelease = (file: Buffer): Release => {
   if (!isWhole) throw new Error('The file with the new version is not whole. Make it again, see docs/08.')
   return { version: sealed.toString('utf8', 104).replace(/\0+$/, ''), sealed, image }
 }
+
+/** The version that came with this Aplat. It is made elsewhere, with the key of the owner, so only a finished Aplat has one. */
+const SHIPPED = new URL('../../firmware/aplat.firmware', import.meta.url)
+/** All that is in the flash before the firmware: what starts it, and the table of what is where. `firmware/run` makes it. */
+const START = new URL('../../firmware/start.bin', import.meta.url)
+
+/** The newest version that a screen can get. A file of the owner next to the settings goes first, also when it is older. */
+export const newestRelease = async (settings: string, shipped = SHIPPED): Promise<Release> => {
+  const file = await readFile(`${settings}.firmware`).catch(() => readFile(shipped)).catch(() => { throw new Error('There is no new version. Make one first, see docs/08.') })
+  return readRelease(file)
+}
+/** The same version for the installer: one piece, from the first byte of the flash on. */
+export const forCable = async ({ image }: Release) => Buffer.concat([await readFile(START), image])
 
 /** The versions of one screen: the one that runs, and the one that it gets. Sends only what the screen asks for, so the page goes on. */
 export const openUpdates = (say: (text: string) => void) => {

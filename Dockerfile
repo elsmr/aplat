@@ -18,6 +18,12 @@ RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
   && find -L server/node_modules/onnxruntime-web/dist -type f ! -name ort.node.min.mjs ! -name 'ort-wasm-simd-threaded.mjs' ! -name 'ort-wasm-simd-threaded.wasm' -delete \
   && find node_modules/.pnpm -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
 
+# The firmware is made elsewhere, with the key that the screens know: `SIGN=aplat.firmware ./run screen` in `firmware/`. A release says FIRMWARE=needed.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS firmware
+ARG FIRMWARE=wanted
+COPY firmware/start.bin firmware/aplat.firmwar[e] /firmware/
+RUN [ -s /firmware/aplat.firmware ] || { echo "firmware/aplat.firmware is not there, so this image has no version for screens. See docs/08."; [ $FIRMWARE != needed ]; }
+
 FROM debian:trixie-slim AS system
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core fonts-dejavu-mono fonts-inter git libasound2t64 libgbm1 libgtk-3-0t64 libnss3 tini tzdata \
@@ -33,6 +39,7 @@ COPY --from=system /out /
 WORKDIR /app
 COPY --from=parts /app/node_modules node_modules
 COPY --from=parts /app/server/node_modules server/node_modules
+COPY --from=firmware /firmware firmware
 COPY protocol/src/alone protocol/src/alone
 COPY dashboards dashboards
 COPY devices devices

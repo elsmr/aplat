@@ -34,7 +34,7 @@ import type { Field, Need, Source } from './things/kinds.ts'
 import { replace, secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
 import type { openReach } from './reach.ts'
-import { readRelease } from './update.ts'
+import { newestRelease } from './update.ts'
 
 type Parts = {
   /** The settings, which also hold the keys. */
@@ -78,8 +78,6 @@ export const devicesFileOf = (file: string) => `${file}.devices`
 export const pocketsFileOf = (file: string) => `${file}.pockets`
 /** What pages can look back at of each screen. */
 export const historyFileOf = (file: string) => `${file}.history`
-/** The newest firmware that the owner signed. `firmware/run` puts it there. */
-const releaseFileOf = (file: string) => `${file}.firmware`
 
 export const parse = (body: string): Record<string, unknown> => {
   try {
@@ -249,8 +247,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const startUpdate = async (id: string) => {
     const screen = screens.find((one) => one.id === id)
     if (!screen) throw new Error(`There is no screen "${id}".`)
-    const release = await readFile(releaseFileOf(file)).catch(() => { throw new Error('There is no new version. Make one first, see docs/08.') })
-    screen.update(readRelease(release))
+    screen.update(await newestRelease(file))
     return screen.state()
   }
 
@@ -274,14 +271,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** The newest version that a person can give to a screen. */
-  const newestFirmware = async () => {
-    try {
-      const { version } = readRelease(await readFile(releaseFileOf(file)))
-      return version
-    } catch {
-      return null
-    }
-  }
+  const newestFirmware = () => newestRelease(file).then(({ version }) => version, () => null)
 
   /** Every screen that shows this dashboard keeps the version that it has. */
   const keepFor = (id: string) => screens.filter((one) => one.state().dashboards.includes(id)).map((one) => one.id)

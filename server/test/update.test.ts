@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, randomBytes, verify } from 'node:crypto'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { seal } from '../../firmware/sign.ts'
+import { partsOf } from '../../installer/src/parts.ts'
 import { openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import type { FromScreen, Verdict } from '../src/protocol.ts'
-import { openUpdates, readRelease } from '../src/update.ts'
+import { forCable, newestRelease, openUpdates, readRelease } from '../src/update.ts'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const body = randomBytes(9000)
@@ -111,4 +113,34 @@ test('one command starts it for one screen, with the file next to the settings',
   writeFileSync(`${folder}/screens.json.firmware`, file)
   assert.deepEqual([await command('nobody'), await command('hall')], [[400, 'There is no screen "nobody".'], [200, undefined]])
   assert.deepEqual(offered, [`hall ${NEW}`])
+})
+
+test('a file next to the settings goes before the version that came with Aplat, and the installer gets the same one', async () => {
+  const folder = mkdtempSync(`${tmpdir()}/screens-`)
+  const [settings, shipped] = [`${folder}/screens.json`, pathToFileURL(`${folder}/aplat.firmware`)]
+  await assert.rejects(newestRelease(settings, shipped), /no new version/)
+
+  const program = Buffer.alloc(9000)
+  program.set([0xe9, 1, 2, 0x50])
+  program[12] = 9
+  program.write('e1003', 0x50)
+  const whole = Buffer.concat([program, createHash('sha256').update(program).digest()])
+  writeFileSync(shipped, seal(whole, 3000, 'shipped', privateKey))
+  const release = await newestRelease(settings, shipped)
+  assert.equal(release.version, 'shipped')
+  const parts = await partsOf(await forCable(release), { server: '192.168.1.10:4180', id: 'hall', key: '1'.repeat(64), wifi: { name: 'Home', password: 'under the tree' } })
+  assert.deepEqual(parts.map(({ address }) => address), [0x9000, 0x10000, 0xd000, 0, 0x8000])
+  assert.ok(whole.equals(parts[1].data))
+
+  writeFileSync(`${settings}.firmware`, file)
+  assert.equal((await newestRelease(settings, shipped)).version, NEW)
+})
+
+test('what goes in front of the firmware is made from the bootloader and the table that are here', () => {
+  const [start, bootloader, table] = ['start.bin', 'bootloader.bin', 'partitions.csv'].map((name) => readFileSync(new URL(`../../firmware/${name}`, import.meta.url)))
+  const code = (one: Buffer) => one.subarray(24, bootloader.length - 32)
+  assert.ok(code(start).equals(code(bootloader)))
+  const rows = table.toString().split('\n').filter((line) => /^\w/.test(line)).map((line) => line.split(/,\s*/))
+  const found = rows.map((_, i) => start.subarray(0x8000 + i * 32, 0x8020 + i * 32)).map((row) => [row.toString('latin1', 12, 28).replace(/\0+$/, ''), row.readUInt32LE(4), row.readUInt32LE(8)])
+  assert.deepEqual(found, rows.map(([name, , , address, bytes]) => [name, Number(address), Number(bytes)]))
 })

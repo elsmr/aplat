@@ -3,6 +3,8 @@
 !devices
 !docker
 !emulator
+!firmware/aplat.firmware
+!firmware/start.bin
 !kit
 !*/package.json
 !pnpm-lock.yaml

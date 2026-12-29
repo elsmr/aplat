@@ -3,6 +3,7 @@
 # BOOTLOADER=bootloader.bin ./run screen: with the bootloader that can go back, see docs/08.
 # IMAGE=../installer/public/firmware/1.2.0.bin ./run screen: installs nothing, but makes the one file that the installer writes by cable.
 # SIGN=../server/screens.json.firmware ./run screen: installs nothing, but signs it for an update over Wi-Fi.
+# SIGN=aplat.firmware ./run screen: the same, for the Docker image. start.bin is what the installer puts in front of it.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ~/export-esp.sh
@@ -49,6 +50,11 @@ if [ -n "${SIGN:-}" ]; then
   fi
   espflash save-image --chip esp32s3 --flash-size 32mb --partition-table partitions.csv "$elf" "target/$test.bin" >/dev/null
   printf '%s\n' "$APLAT_TIME" "$APLAT_VERSION" >"target/$test.version"
+  if [ "$test" = screen ]; then
+    espflash save-image --chip esp32s3 --flash-size 32mb --merge --skip-padding --bootloader bootloader.bin \
+      --partition-table partitions.csv "$elf" target/cable.bin >/dev/null
+    head -c $((0x10000)) target/cable.bin >start.bin
+  fi
   node sign.ts "target/$test.bin" "$APLAT_TIME" "$APLAT_VERSION" "$SIGN"
   echo "signed $test, version $APLAT_VERSION: $SIGN"
   exit
