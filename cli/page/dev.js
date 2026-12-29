@@ -25,8 +25,6 @@ const { [LIVE]: real, ...made } = STATES
 const states = home ? { [LIVE]: real, ...made } : made
 const state = Object.hasOwn(states, asked.get('state')) ? asked.get('state') : 'usual'
 const isLive = state === LIVE
-// `choices.json` is another one then, and the page asks for that without saying so.
-document.cookie = `aplat-data=${isLive ? LIVE : 'demo'}; path=/; SameSite=Strict`
 const device = devices[name]
 const { width, height, dpi, shades, parts, listens } = device
 const touch = parts.some(({ kind }) => kind === 'touch')
@@ -119,11 +117,14 @@ else filterPage(canvas, frame, device, { light: LIGHT, isPlain })
 forPage.clean = () => glass?.clean()
 frame.addEventListener('load', () => { globalThis.looked = lookAgain() })
 entitle(first)
-frame.src = '/'
 
-new EventSource('/aplat/changes').onmessage = async () => {
+forPage.saved = async () => {
   forget()
   forPage.measure = null
   entitle(await about())
   frame.contentWindow.location.reload()
 }
+/** In Live the page hears it on the connection that it has: a browser opens only a few. */
+forPage.watch = () => { new EventSource('/aplat/changes').onmessage = () => forPage.saved() }
+if (!isLive) forPage.watch()
+frame.src = '/'

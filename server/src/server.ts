@@ -1279,7 +1279,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       if (!isFromOtherPage && request.url?.startsWith('/door/computers')) {
         const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
-        const asked = door.askedBy(request.method!, request.url, request.headers, isTyped ? await text(request) : '', request.socket.remoteAddress ?? '')
+        const asked = door.askedBy(request.method!, request.url, request.headers, isTyped ? await text(request) : '')
         if (asked) return answer(asked.code, asked.type, asked.body)
       }
       if (!isFromOtherPage && /^\/computer(\/|$)/.test(request.url ?? '')) {
@@ -1291,14 +1291,23 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }
         if (Number(request.headers['content-length'] ?? 0) > MOST_FOR_PUBLISH) return answer(413, 'application/json', JSON.stringify({ problem: 'This is too large.' }))
         const told = await answerComputer({
-          store: written, changesFor: sharing.changesFor, zip: sharing.zip, isWaiting: (id) => grants.isFromOthers(id), mark: (id) => grants.give(id, {}),
-          save: async (id, base, changes, by) => {
-            const version = await written.save(id, base, changes, { by })
-            for (const one of all) if (one.state().dashboards.includes(id)) one.reload(id)
-            return version
+          store: written, changesFor: sharing.changesFor, zip: sharing.zip, isFromOthers: (id) => grants.isFromOthers(id), tools,
+          save: async (id, base, changes, next, by) => {
+            if (!grants.isFromOthers(id)) await grants.give(id, {}, [...(base ? [base] : []), ...store.keptOf(id)])
+            const chosen = idsOf(startsIn(next, base ? (await store.file(id, CHOSEN))?.bytes.toString() ?? null : null))
+            const isWaiting = [grants.waiting(id, next.uses), grants.waitingEvery(id, next.needs), grants.waitingStarts(id, chosen)].some((all) => Object.keys(all).length > 0)
+            const shown = all.filter((one) => one.state().dashboards.includes(id))
+            // What hangs on the wall goes on until somebody said yes and shows this one.
+            const version = await written.save(id, base, changes, { by, ...(isWaiting && { keepFor: shown.map((one) => one.id) }) })
+            if (!isWaiting) for (const one of shown) one.reload(id)
+            return { version, isWaiting }
           },
-          tools,
-        }, request.method!, request.url!, () => text(request), device.name)
+        }, request.method!, request.url!, async () => {
+          const given = await text(request)
+          // It can be removed while it still sends.
+          if (!door.deviceOf(request.headers)) throw new Error('This computer was removed in Aplat.')
+          return given
+        }, device.name)
         return told ? answer(told.code, told.type, told.body, told.more) : answer(404, 'application/json', JSON.stringify({ problem: 'There is no such command.' }))
       }
       const guest = isLocal(request, port) ? null : door.who(request.headers) ?? 'stranger'

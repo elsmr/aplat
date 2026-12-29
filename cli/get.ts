@@ -26,7 +26,8 @@ const fromAplat = async (id: string): Promise<Taken | null> => {
   if (!answer) return null
   const taken = fromZip(Buffer.from(await answer.arrayBuffer()))
   if ('folders' in taken) return null
-  return { files: taken.files, origin: { address: login.address, id, version: answer.headers.get('x-version')! } }
+  const origin = { address: login.address, id, version: answer.headers.get('x-version')! }
+  return { files: taken.files, origin: answer.headers.has('x-from-others') ? { ...origin, from: login.address } : origin }
 }
 /** One of the own Aplat, one that comes with it, or one of somebody else. */
 export const take = async (from: string, chosen?: string): Promise<Taken | Several> => {

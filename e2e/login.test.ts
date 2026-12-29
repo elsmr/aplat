@@ -90,7 +90,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   await until(`${page}.includes('never gets locks or alarms')`)
   assert.ok(!home.heard.some(({ service }) => service === 'unlock'))
 
-  assert.match(await command.run('dashboard', 'publish', 'lamps'), /lamps is in your Aplat/)
+  assert.match(await command.run('dashboard', 'publish', 'lamps'), /lamps is in your Aplat[^]*waits for your yes: .*\/shared\/lamps/)
   assert.match(await command.run('dashboard', 'list'), /^lamps +Lamps$/m)
   assert.match(await command.run('screen', 'show', 'kitchen', 'lamps'), /kitchen shows it now/)
   assert.match(await command.run('screen', 'list'), /^kitchen +Kitchen  shows lamps$/m)
@@ -98,7 +98,9 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   await aplat.ask('dashboards/lamps', { version, files: { 'index.html': `${PAGE}<p>Changed in Aplat</p>` } })
   assert.match(await command.fails('dashboard', 'publish', 'lamps'), /was changed in Aplat since/)
   assert.ok((await aplat.ask('dashboards/lamps/versions')).length === 2)
-  await command.run('dashboard', 'publish', 'lamps', '--over')
+  const asked = await aplat.ask('shared/lamps')
+  await aplat.ask('shared/lamps', { mark: asked.mark })
+  assert.doesNotMatch(await command.run('dashboard', 'publish', 'lamps', '--over'), /waits for your yes/, 'the yes stays')
   assert.match(await command.run('dashboard', 'create', 'more-lamps', '--from', 'lamps'), /more-lamps is ready/)
   assert.deepEqual(JSON.parse(readFileSync(`${aplat.folder}/more-lamps/package.json`, 'utf8')).aplat.title, 'More lamps')
 
