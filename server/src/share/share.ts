@@ -7,7 +7,7 @@ import type { Dashboard } from '../dashboards/dashboard.ts'
 import { typed } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
 import type { Look } from '../mcp/look.ts'
-import { panels } from '../panels/panel.ts'
+import { known as devices } from '../panels/panel.ts'
 import { idsOf, startsIn } from './guard.ts'
 import { join } from './grants.ts'
 import type { Grants } from './grants.ts'
@@ -71,7 +71,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const put = (seen: readonly Seen[]) => { waiting = new Map([...[...waiting].filter(([other]) => other !== id).slice(1 - MOST_WAITING), [id, { ...one, seen, into, isOurs }]]) }
     put([])
     let seen: readonly Seen[] = []
-    for (const [screen, panel] of Object.entries(panels)) {
+    for (const [screen, panel] of Object.entries(devices)) {
       const { picture, problems } = await look(id, panel, { way: 'made-up' })
       seen = [...seen, { screen, picture, problems }]
     }

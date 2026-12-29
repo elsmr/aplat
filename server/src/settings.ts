@@ -7,10 +7,8 @@ import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { MAIL } from './messages/messages.ts'
-import { LAYOUTS } from '../../kit/keyboard.cjs'
-import { panels } from './panels/panel.ts'
-import type { Panel } from './panels/panel.ts'
-import { CLICKS } from './protocol.ts'
+import { chosenFor, known, panels, whole } from './panels/panel.ts'
+import type { Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
 import type { Turns } from './screens/round.ts'
 import { readAllowed } from './things/allowed.ts'
@@ -19,14 +17,8 @@ import type { Source } from './things/kinds.ts'
 import type { ThingsSettings } from './things/things.ts'
 
 /** Shows its `dashboards` in turn, first `dashboard`, or the page at `url` when that is null. With neither there is nothing on it yet. `home` is only about that page. */
-export type Screen = {
+export type Screen = Omit<Chosen, 'touch'> & {
   id: string, name: string, key: Buffer, dashboard: string | null, url: string | null, home: boolean, model: string
-  /** Only for live screens: may the whole page flash once a night, against traces? */
-  deepClean: boolean
-  /** Only for live screens: the number of the click for a tap, 0 for none, and by how many °C the device warms its own sensor, null while nobody compared it. */
-  click: number, tooWarm: number | null
-  /** The letters of its keyboard, one of `LAYOUTS`. */
-  keyboard: string
   /** Several fingers that come together go Home. A trial. */
   pinch: boolean
   dashboards: readonly string[]
@@ -52,7 +44,6 @@ export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo, cal
 /** Any app at an address. They have actions, but no things. */
 export const APPS: readonly Source[] = [mcp, api]
 const PRETEND = 'pretend'
-const MOST_TOO_WARM = 10
 const USUAL = 'reterminal-e1003'
 /** Any screen with a browser. Its settings say the `size`. */
 const OTHER = 'other'
@@ -72,8 +63,6 @@ const parse = (text: string) => {
 export const isWebPage = (url: unknown) =>
   typeof url === 'string' && URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol)
 
-/** Rows of pixels are whole bytes, also when it is turned. */
-const whole = (side: number) => side - side % 8
 const readSize = (size: unknown): Panel => {
   const { width, height, inches, shades = 16 } = Object(size)
   need([width, height].every((side) => Number.isInteger(side) && side >= 200 && side <= 4000), 'The "size" of a screen needs a "width" and a "height" in pixels, each from 200 to 4000.')
@@ -88,9 +77,8 @@ const panelOf = (model: unknown, size: unknown): Panel => {
   return panels[model as keyof typeof panels]
 }
 
-const readKind = (who: string, panel: Panel, { every, turn, mac, touch }: Record<string, unknown>) => {
+const readKind = (who: string, panel: Panel, { every, turn, mac }: Record<string, unknown>) => {
   need(panel.listens === 'sometimes' || [every, mac].every((one) => one === undefined), `Leave out "every" and "mac" of ${who}, because it shows changes at once.`)
-  need(touch === undefined || (typeof touch === 'boolean' && panel.touch !== 'none'), `"touch" of ${who} must be true or false, and only for a screen that hears a touch.`)
   need(every === undefined || (Number.isInteger(every) && Number(every) >= 1 && Number(every) <= 1440), `"every" of ${who} must be a number of minutes, from 1 to 1440.`)
   need([undefined, 0, 90, 180, 270].includes(turn as number | undefined), `"turn" of ${who} must be 0, 90, 180 or 270.`)
   need(mac === undefined || (typeof mac === 'string' && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac)), `"mac" of ${who} must look like 94:A9:90:00:00:01.`)
@@ -98,7 +86,7 @@ const readKind = (who: string, panel: Panel, { every, turn, mac, touch }: Record
     every: (every ?? 15) as number,
     turn: (turn ?? 0) as Turn,
     mac: (mac as string | undefined)?.toUpperCase() ?? null,
-    panel: { ...panel, ...(turn === 90 || turn === 270 ? { width: whole(panel.height), height: panel.width } : {}), ...(touch === false ? { touch: 'none' as const } : {}) },
+    panel: { ...panel, ...(turn === 90 || turn === 270 ? { width: whole(panel.height), height: panel.width } : {}) },
   }
 }
 
@@ -122,20 +110,17 @@ const readTurns = (who: string, { every, from, ...more }: Record<string, unknown
   return { from: Object.fromEntries(times) as Record<string, string> }
 }
 
-const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, deepClean = true, model = USUAL, size, click = 0, tooWarm = null, keyboard = 'QWERTY', pinch = false, ...more }: Record<string, unknown>) => {
+const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, model = USUAL, size, pinch = false, ...more }: Record<string, unknown>) => {
   const isEmpty = dashboard === null && url === undefined
   const round = readRound(who, isEmpty ? {} : { dashboard, dashboards, turns })
   need(isEmpty || round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
   need(url === undefined || isWebPage(url), `"url" of ${who} must start with http:// or https://.`)
   need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
-  need(typeof deepClean === 'boolean', `"deepClean" of ${who} must be true or false.`)
-  const panel = panelOf(model, size)
-  need(typeof pinch === 'boolean' && (!pinch || panel.touch === 'many'), `"pinch" of ${who} must be true or false, and only for a screen that hears several fingers.`)
-  need(panel.listens === 'always' || (!click && tooWarm === null), `Leave out "click" and "tooWarm" of ${who}, because it has no buzzer or thermometer that we know.`)
-  need(Number.isInteger(click) && Number(click) >= 0 && Number(click) <= CLICKS, `"click" of ${who} must be a number from 1 to ${CLICKS}, or 0 for none.`)
-  need(tooWarm === null || (typeof tooWarm === 'number' && Math.abs(tooWarm) <= MOST_TOO_WARM), `"tooWarm" of ${who} must be a number of degrees, like 1.5.`)
-  need(typeof keyboard === 'string' && Object.hasOwn(LAYOUTS, keyboard), `"keyboard" of ${who} must be ${Object.keys(LAYOUTS).join(' or ')}.`)
-  return { ...round, url: (url ?? null) as string | null, home: home as boolean, deepClean: deepClean as boolean, model: model as string, click: click as number, tooWarm: tooWarm as number | null, keyboard: keyboard as string, pinch: pinch as boolean, ...readKind(who, panel, more) }
+  const device = panelOf(model, size)
+  const { touch, ...chosen } = chosenFor(who, device, more)
+  const panel: Panel = touch ? device : { ...device, touch: 'none' }
+  need(typeof pinch === 'boolean' && (!pinch || device.touch === 'many'), `"pinch" of ${who} must be true or false, and only for a screen that hears several fingers.`)
+  return { ...round, url: (url ?? null) as string | null, home: home as boolean, model: model as string, ...chosen, pinch: pinch as boolean, ...readKind(who, panel, more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
@@ -159,14 +144,16 @@ const readConnection = (name: string, settings: Record<string, unknown>, folder:
 
 const readThings = ({ connections = {}, things = {}, mayChange = false }: Record<string, unknown>, folder: string): ThingsSettings => {
   need(typeof mayChange === 'boolean', '"mayChange" must be true or false.')
-  const known = new Map(Object.entries(Object(connections)).map(([name, one]) => [name, readConnection(name, Object(one), folder)]))
-  return { connections: known, allowed: readAllowed(things, known), mayChange: mayChange as boolean }
+  const connected = new Map(Object.entries(Object(connections)).map(([name, one]) => [name, readConnection(name, Object(one), folder)]))
+  return { connections: connected, allowed: readAllowed(things, connected), mayChange: mayChange as boolean }
 }
 
 /** The pretend screen is only the url of its page, or { "dashboard": "clock", "model": "trmnl" }, or { "url": "...", "home": true }. */
 const readPretend = (pretend: unknown): Screen | null => {
   if (pretend === undefined) return null
-  return { id: PRETEND, name: 'Pretend screen', key: randomBytes(32), ...readPage('the pretend screen', typeof pretend === 'string' ? { url: pretend } : Object(pretend)) }
+  const page = readPage('the pretend screen', typeof pretend === 'string' ? { url: pretend } : Object(pretend))
+  need('glass' in page.panel, `The pretend screen can only be one of: ${[...Object.keys(known), OTHER].join(', ')}.`)
+  return { id: PRETEND, name: 'Pretend screen', key: randomBytes(32), ...page }
 }
 
 const readRights = (dashboards: unknown, allowed: Allowed): Rights => new Map(Object.entries(Object(dashboards)).map(([name, needs]) => {
@@ -234,18 +221,19 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
   return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
 }
 
-/** The text of screens.json with another name, other dashboards, another click, correction, keyboard, pinch or shape for one screen. Without a dashboard it shows its url again, or nothing. */
-export const changeScreen = (text: string, id: string, { name, click, tooWarm, keyboard, pinch, turn, touch, mac, ...round }: { name?: string, click?: unknown, tooWarm?: unknown, keyboard?: unknown, pinch?: unknown, turn?: unknown, touch?: unknown, mac?: unknown } & Round) => {
+/** The text of screens.json with another name, other dashboards, or anything else that is `more` for one screen. Without a dashboard it shows its url again, or nothing. */
+export const changeScreen = (text: string, id: string, { dashboard, dashboards, turns, ...more }: Round & Readonly<Record<string, unknown>>) => {
   const settings = parse(text)
+  const round = { dashboard, dashboards, turns }
   /** `null` takes one out. */
-  const plain = Object.fromEntries(Object.entries({ name, click, tooWarm, keyboard, pinch, turn, touch, mac }).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
+  const plain = Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
   /** One that has nothing left to show says so, or it would look like a mistake. */
   const orNothing = (one: { dashboard?: unknown, url?: unknown }) => (one.dashboard === undefined && one.url === undefined ? { ...one, dashboard: null } : one)
   const change = (one: object) => ({ ...one, ...plain, ...(Object.values(round).every((value) => value === undefined) ? {} : orNothing({ ...one, ...plain, ...changeRound(one, round) })) })
   const { screens, pretend } = settings
   const isPretend = id === PRETEND && pretend !== undefined
   need(isPretend || (Array.isArray(screens) && screens.some((one) => Object(one).id === id)), `There is no screen "${id}" in the settings.`)
-  need(!isPretend || name === undefined, 'The pretend screen keeps its name.')
+  need(!isPretend || more.name === undefined, 'The pretend screen keeps its name.')
   const next = isPretend
     ? { ...settings, pretend: change(typeof pretend === 'string' ? { url: pretend } : pretend) }
     : { ...settings, screens: screens.map((one: { id: string }) => (one.id === id ? change(one) : one)) }

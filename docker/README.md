@@ -57,7 +57,7 @@ Agents write the pages, so Chromium locks each one up. It needs three things tha
 
 A screen calls the server, so the published port is enough. The server does not call screens and does not announce itself.
 
-Apps that want you to sign in send your browser back to `127.0.0.1`. That only works on the computer of the server. From elsewhere, first run `ssh -L 4180:127.0.0.1:4180 <that computer>` and open `http://127.0.0.1:4180`.
+Apps that want you to sign in work from any computer. Aplat says what to do when the page after it does not open.
 
 ## Home Assistant
 

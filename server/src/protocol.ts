@@ -30,9 +30,6 @@ const SOUND_HEAD = 9
 /** Half a second. */
 const MOST_SAMPLES = 8000
 
-/** How many different clicks there are. */
-export const CLICKS = 6
-
 /** All fingers that are on the screen now. */
 export type Touch = { kind: 'touch', fingers: Finger[] }
 export type Button = { kind: 'button', which: 'left' | 'right' | 'green' }

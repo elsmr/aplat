@@ -3,7 +3,7 @@ import { readSamples } from '../actions/visit.ts'
 import { readChanges, readDashboard } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import { TYPES } from '../dashboards/store.ts'
-import { panels } from '../panels/panel.ts'
+import { known as devices } from '../panels/panel.ts'
 
 export type Files = ReadonlyMap<string, Buffer>
 /** What someone sends: a dashboard with made-up data. `looked` are the kinds of screens on which its maker saw nothing wrong. */
@@ -61,7 +61,7 @@ export const readPackage = (bytes: Buffer): Package => {
   const dashboard = readDashboard(about.toString())
   need(Object.entries(dashboard.uses).every(([app, names]) => /^[a-z0-9-]{1,32}$/.test(app) && names.every((name) => /^[\w.:/-]{1,64}$/.test(name))), 'It uses an app or an action with a name that no app has.')
   need(!dashboard.block || files.has(dashboard.block), `The file "${dashboard.block}" is missing.`)
-  return { dashboard, files, looked: Object.keys(panels).filter((one) => Array.isArray(looked) && looked.includes(one)) }
+  return { dashboard, files, looked: Object.keys(devices).filter((one) => Array.isArray(looked) && looked.includes(one)) }
 }
 
 /** The file to send. It is read again as a stranger would, so nothing goes out that nobody could take. */
