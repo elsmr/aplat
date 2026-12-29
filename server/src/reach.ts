@@ -4,9 +4,7 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP, isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
-
-/** Where a screen reaches Aplat. It speaks plain http to a number and a port, and asks the router for a name. */
-export type Reach = { /** Null when nobody knows, and then the person has to say it. */ address: string | null, /** Aplat found itself there. */ isProven: boolean, /** More where it did: a computer can have several, and some only count in itself or in a VPN. */ others: readonly string[] }
+import type { Reach } from './api.ts'
 
 const LIKE = 'like 192.168.0.5:4180'
 /** Of a name in the settings of a screen. */
