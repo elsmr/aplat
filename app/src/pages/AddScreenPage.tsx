@@ -45,7 +45,7 @@ export function AddScreenPage() {
     const { id } = await change<Answers['POST screens']>('screens', {
       name: name.trim() || room, model: model.model, ...(isTurned && { turn: 90 }), ...(model.model === 'other' && { size: { width, height, inches, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }),
     })
-    go(`/screens/${id}`, true)
+    void go(`/screens/${id}`, true)
   }
   return (
     <Stage title="Which screen?">

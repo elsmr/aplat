@@ -214,10 +214,10 @@ function FromExample({ example }: { example: Example }) {
     <OneDashboard
       name={name} moves={`example-${id}`} screens={screens} uses={uses} firstWay="made-up"
       turns={[{ id, version: null, said, at: null, by: null, reply: about, job: null }]} shownOf={() => ({ id, version: null })} isOn={() => false} whereIs={() => []}
-      onSay={async (words, screen) => { const { id: dashboard } = await keep(); await askFor(words, { dashboard, screen }); open(dashboard, screen) }}
-      onShow={async (screen) => { const { id: dashboard } = await keep(); await change(`screens/${screen.id}`, { dashboard }); open(dashboard, screen.id) }}
+      onSay={async (words, screen) => { const { id: dashboard } = await keep(); await askFor(words, { dashboard, screen }); void open(dashboard, screen) }}
+      onShow={async (screen) => { const { id: dashboard } = await keep(); await change(`screens/${screen.id}`, { dashboard }); void open(dashboard, screen.id) }}
     >
-      <Button label="Keep it" onClick={async () => { const { id: dashboard } = await keep(); open(dashboard, onNow() ?? undefined) }} />
+      <Button label="Keep it" onClick={async () => { const { id: dashboard } = await keep(); void open(dashboard, onNow() ?? undefined) }} />
       <Missing takes={example} />
       <More takes={example} />
     </OneDashboard>
@@ -239,17 +239,17 @@ export function NewDashboardPage() {
   const dashboards = useDashboards()
   const isThere = Boolean(job?.dashboard && dashboards.data?.some((one) => one.id === job.dashboard))
   useEffect(() => { if (job?.dashboard && !isThere) void dashboards.refetch() }, [job?.dashboard, job?.steps.length, isThere])
-  useEffect(() => { if (isThere) go(`/dashboards/${job!.dashboard}${job!.screen ? `?on=${job!.screen}` : ''}`, true) }, [isThere])
+  useEffect(() => { if (isThere) void go(`/dashboards/${job!.dashboard}${job!.screen ? `?on=${job!.screen}` : ''}`, true) }, [isThere])
   if (!job || !screens) return <Loading query={work} what="request" />
   const isWaiting = !job.isOver
   return (
     <OneDashboard
       name="Something new" moves="new" screens={screens} uses={{}} firstWay="look" isOn={() => false} whereIs={() => []} shownOf={() => null}
       turns={[{ id: job.id, version: null, said: job.said ?? '', at: job.startedAt, by: job.by, reply: isWaiting ? null : 'Nobody works on this any more. Nothing was made.', job: isWaiting ? job : null }]}
-      onSay={async (said, screen) => { const next = await askFor(said, { screen }); go(`/dashboards/new/${next.id}`, true) }}
+      onSay={async (said, screen) => { const next = await askFor(said, { screen }); void go(`/dashboards/new/${next.id}`, true) }}
       onStop={isWaiting ? () => change(`work/${job.id}`, {}, 'DELETE').then(() => go('/dashboards', true)) : undefined}
     >
-      <Button label="Ask for it again" intent="primary" onClick={async () => { const next = await askFor(job.said!, { screen: job.screen ?? undefined }); go(`/dashboards/new/${next.id}`, true) }} />
+      <Button label="Ask for it again" intent="primary" onClick={async () => { const next = await askFor(job.said!, { screen: job.screen ?? undefined }); void go(`/dashboards/new/${next.id}`, true) }} />
     </OneDashboard>
   )
 }

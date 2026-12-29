@@ -77,7 +77,7 @@ export function Form<T extends object = Record<string, any>>({ submit, autosave,
     return () => clearTimeout(timer)
   }, [autosave, values])
   // Leaving the page must not lose the last change.
-  useEffect(() => () => { if (autosave) saveNow.current() }, [autosave])
+  useEffect(() => () => { if (autosave) void saveNow.current() }, [autosave])
 
   const send = async (event: FormEvent) => {
     event.preventDefault()

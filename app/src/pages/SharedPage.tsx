@@ -36,7 +36,7 @@ function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, name 
   const device = hardware.find(({ model }) => model === seen[0]?.screen)
   const agree = async () => {
     const { dashboard } = await change<Answers['POST shared/id']>(`shared/${id}`, { ...(isNew && !isPart && { name: free }), mark })
-    go(`/dashboards/${dashboard}`, true)
+    void go(`/dashboards/${dashboard}`, true)
   }
   return (
     <>
