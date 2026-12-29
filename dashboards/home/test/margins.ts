@@ -11,6 +11,7 @@ import { extname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
+import '../../../server/test/temp.ts'
 import { withDemo } from '../../../kit/demo/script.js'
 import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 

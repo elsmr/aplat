@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, statSync, utimesSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
+import './temp.ts'
 import { openAlbum } from '../src/connections/norish/album.ts'
 import { openKept } from '../src/connections/norish/kept.ts'
 import { Old } from '../src/things/kinds.ts'

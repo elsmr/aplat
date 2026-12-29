@@ -8,6 +8,8 @@ const [BETWEEN, AFTER_NOTHING] = [24 * HOUR, HOUR]
 const MOST_FOR_ANSWER = 5000
 
 const numbersIn = (version: string | null | undefined) => version?.match(/^v?(\d{1,6})\.(\d{1,6})\.(\d{1,6})$/)?.slice(1).map(Number) ?? null
+/** The version of this Aplat, null for one that somebody built. */
+export const ownVersion = (given = process.env.APLAT_VERSION) => (numbersIn(given) ? given! : null)
 /** Only numbers like 1.4.0 count. A version that somebody built has none, and is never older. */
 export const isNewer = (one: string | null, than: string | null) => {
   const [a, b] = [numbersIn(one), numbersIn(than)]

@@ -13,7 +13,7 @@ node check.ts all                         # everything, as before a release: abo
 
 It prints only what is wrong, and ends with 1 then. Run it before each commit, and the flows after a change of what people see.
 
-- Many work here at the same time: a test takes a free port (`server/test/port.ts`) and a folder of its own.
+- Many work here at the same time: a test takes a free port (`server/test/port.ts`) and a folder of its own, that goes away by itself (`server/test/temp.ts`).
 - No test waits in real time: `hurry()` in `server/test/clock.ts` lets timers go faster.
 - A new file outside the known folders needs a line in the table of `check.ts`.
 - The firmware only builds with the tools of Espressif, see `firmware/run`. No check does that.

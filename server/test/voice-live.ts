@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { BrowserWindow, app } from 'electron'
+import './temp.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
 

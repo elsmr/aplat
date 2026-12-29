@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BrowserWindow, app } from 'electron'
+import './temp.ts'
 import { devices } from '../../devices/devices.ts'
 
 /** This part of the stems has to have the usual width. */

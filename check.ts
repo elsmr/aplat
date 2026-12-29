@@ -30,7 +30,7 @@ const LIVE = { 'live, first half': live('live.ts', 'first'), 'live, second half'
 export const TABLE: readonly (readonly [files: RegExp, checks: readonly string[]])[] = [
   [/^(docs|LICENSES|docker|home-assistant|\.github)\/|^[^/]*(\.md|repository\.yaml|LICENSE|\.gitignore|\.dockerignore|Dockerfile|compose\.yml)$|(README|brand)\.md$/, []],
   [/^server\/src\/api\.ts$|^devices\//, ['lint', 'server types', 'app types', 'app tests', 'app build', 'installer types']],
-  [/^(server|e2e|kit|emulator|dashboards|cli|skills)\//, ['lint', 'server types']],
+  [/^(server|e2e|kit|emulator|dashboards|cli|skills|release)\//, ['lint', 'server types']],
   [/^app\//, ['lint', 'app types', 'app tests', 'app build']],
   [/^design\//, ['lint', 'design types', 'app types', 'app build']],
   [/^installer\//, ['lint', 'installer types', 'installer tests']],

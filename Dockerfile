@@ -51,7 +51,9 @@ COPY app/dist app/dist
 COPY installer/dist installer/dist
 COPY server server
 USER aplat
-ENV HOME=/tmp APLAT_CONTAINER=yes
+# A number like 1.4.0 for a release. `dev` is no version: then Aplat says that you built it.
+ARG VERSION=dev
+ENV HOME=/tmp APLAT_CONTAINER=yes APLAT_VERSION=$VERSION
 VOLUME /data
 EXPOSE 4180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["healthy"]
@@ -63,7 +65,7 @@ ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server"
 FROM aplat AS home-assistant
 ARG VERSION=dev
 USER root
-ENV APLAT_VERSION=$VERSION APLAT_HOME_TOKEN=/tmp/home-token
+ENV APLAT_HOME_TOKEN=/tmp/home-token
 COPY docker/start /usr/local/bin/start
 LABEL io.hass.type=app io.hass.version=$VERSION io.hass.arch="aarch64|amd64"
 ENTRYPOINT ["start", "tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--enable-features=NetworkServiceInProcess2", "--log-level=3"]

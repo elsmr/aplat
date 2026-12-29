@@ -22,7 +22,8 @@ fi
 if [ "$test" = screen ] || [ "$test" = trial ] || [ "$test" = mic ]; then
   build+=(--features screen)
   export APLAT_TIME=$(date +%s)
-  export APLAT_VERSION="$(git describe --always --dirty=+ --exclude '*') $(date '+%F %H:%M')"
+  # RELEASE=1.4.0 is for `release/release.ts`. All others are a commit and a time.
+  export APLAT_VERSION="${RELEASE:-$(git describe --always --dirty=+ --exclude '*') $(date '+%F %H:%M')}"
 fi
 if [ "$test" = screen ]; then
   table=(--partition-table partitions.csv)

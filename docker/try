@@ -1,0 +1,25 @@
+#!/bin/bash
+# docker/try <image> <image of the release before>
+# What people do with a release: they have the one before, update, and go back with the copy that they saved.
+set -euo pipefail
+new=$1 old=$2
+here=$(cd "$(dirname "$0")/.." && pwd) tools=node:26-trixie-slim name=aplat-try
+end() { docker rm -f $name >/dev/null 2>&1 || true; docker volume rm $name $name-back $name-copy >/dev/null 2>&1 || true; }
+trap 'code=$?; [ $code = 0 ] || docker logs --tail 40 $name || true; end; exit $code' EXIT; end
+start() {
+  docker rm -f $name >/dev/null 2>&1 || true
+  "$here/docker/run" $name "$2" "$1"
+  for ((i = 0; i < 90; i++)); do
+    is=$(docker inspect $name --format '{{.State.Health.Status}}')
+    [ "$is" != healthy ] || { echo "✔ $1 is healthy after $i s"; return; }
+    sleep 1
+  done
+  echo "$1 does not become healthy, it is $is."; exit 1
+}
+# As a browser and a screen beside it, in its own network.
+use() { docker run --rm --network container:$name -v "$here:/aplat:ro" -v $name-copy:/copy $tools node /aplat/docker/try.mjs "$1"; }
+
+start "$old" $name; use begin
+start "$new" $name; use same
+# From here the new one has written the data, so the old one starts empty and gets the copy.
+start "$old" $name-back; use back; use same

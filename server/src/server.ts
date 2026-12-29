@@ -66,7 +66,7 @@ import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
-import { openNewest } from './newest.ts'
+import { openNewest, ownVersion } from './newest.ts'
 import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
 import { reportOf } from './report.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
@@ -1195,7 +1195,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const drawings = openDrawings({ look: openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)), folder: `${file}.pictures`, newest: (id) => store.versionOn(id, null) })
   const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed), drawings.become)
   const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
-  const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
+  const newest = openNewest({ own: ownVersion(), asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
     file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (...one) => sharing.whence(...one), waits: (id, version) => grants.waits(id, version), saveCopy: (from, to, save) => (grants.isFromOthers(from) ? grants.giveWith(to, null, grants.keepFor(from, null), [], save) : save()), lookForUpdates: () => sharing.lookForUpdates(),
     put: (screen) => { put(screen); tellHomes() },
@@ -1239,7 +1239,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const tools = toolsFrom({ ...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show, glassOf, app: asInApp }), ...shareTools(sharing, `http://127.0.0.1:${port}`, async (id) => (await store.open(id)).version) })
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
   const report = async () => reportOf({
-    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, memory: process.memoryUsage().rss, lines: lately(),
+    now: new Date(), startedAt, aplat: ownVersion(), isContainer, memory: process.memoryUsage().rss, lines: lately(),
     screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }), dashboards: await store.list(),
     connections: [...owned.things.connections].map(([name, { source }]) => ({ kind: source.kind, state: home.stateOf(name).state })),
   })
