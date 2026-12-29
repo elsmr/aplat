@@ -8,7 +8,7 @@ node check.ts server/src/door.ts          # as if this file changed. Also a fold
 node check.ts server/test/door.test.ts    # one test
 node check.ts e2e/home.test.ts            # one flow from the outside, with a server, a screen and a browser of its own
 node check.ts e2e                         # all flows
-node check.ts all                         # everything, as before a release: some minutes
+node check.ts all                         # everything, as before a release: about ten minutes
 ```
 
 It prints only what is wrong, and ends with 1 then. Run it before each commit, and the flows after a change of what people see.
