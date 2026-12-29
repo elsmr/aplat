@@ -46,5 +46,6 @@ ENV HOME=/tmp APLAT_CONTAINER=yes
 VOLUME /data
 EXPOSE 4180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["healthy"]
-# Without a size for the screen that is not there, windows are one pixel large.
-ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--log-level=3"]
+# Without a size for the screen that is not there, windows are one pixel large. The process of its own that Chromium has for the network is in no sandbox on Linux,
+# so it guards nothing here.
+ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--enable-features=NetworkServiceInProcess2", "--log-level=3"]
