@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Origin, Release, Several } from '../api.ts'
 import { ABOUT } from '../dashboards/dashboard.ts'
+import { contentsIn } from '../dashboards/store.ts'
 import { MOST_BYTES, MOST_FILES, NONE, folderOf, foldersIn, isWanted, readFolder } from './package.ts'
 import type { Package } from './package.ts'
 
@@ -119,14 +120,7 @@ const contentsOf = async (git: Git, url: string, oids: readonly string[]): Promi
   if (missing.length) await git(['fetch', '-q', '--no-tags', '--no-filter', '--stdin', url], missing.map((oid) => `${oid}\n`).join(''))
   const total = (await sizes()).reduce((sum, [, size]) => sum + Number(size), 0)
   need(total <= MOST_BYTES, `This is too large: at most ${MOST_BYTES / 1_000_000} MB.`)
-  const all = await git(['cat-file', '--batch'], lines)
-  let at = 0
-  return new Map(oids.map((oid) => {
-    const start = all.indexOf('\n', at) + 1
-    const size = Number(all.subarray(at, start).toString().split(' ')[2])
-    at = start + size + 1
-    return [oid, all.subarray(start, start + size)]
-  }))
+  return contentsIn(await git(['cat-file', '--batch'], lines), oids)
 }
 
 type Remote = { main: string | null, head: string | null, tags: readonly (Release & { version: string })[] }
@@ -152,8 +146,9 @@ const fetched = async (git: Git, url: string, ref: string) => {
 }
 /** What git calls the contents of a folder: the same as long as nothing in it changed. Null when it is not there. */
 const treeOf = async (git: Git, commit: string, folder: string) => {
-  const oid = await git(['rev-parse', '--verify', '-q', `${commit}:${folder}`]).then((oid) => oid.toString().trim(), () => null)
-  return oid && (await git(['cat-file', '-t', oid])).toString().trim() === 'tree' ? oid : null
+  if (!folder) return (await git(['rev-parse', `${commit}^{tree}`])).toString().trim()
+  const [one] = entriesIn(await git(['ls-tree', '-z', commit, '--', folder]))
+  return one?.mode === '040000' ? one.oid : null
 }
 const inWords = (error: unknown): never => {
   if (!(error instanceof GitFailed)) throw error
@@ -212,7 +207,9 @@ export const releasesOf = async ({ address }: Origin, limits = LIMITS): Promise<
 
 /** Whether what is here already has all of this version. For that it takes the history, without any files. */
 const isIn = (address: string, { version, commit }: Release, here: string, limits: Limits) => inEmpty(limits, async (git) => {
-  await git(['fetch', '-q', '--no-tags', '--filter=tree:0', address, `refs/tags/${version}`, here])
+  // After a history that somebody wrote anew, what is here is not there any more.
+  const isThere = await git(['fetch', '-q', '--no-tags', '--filter=tree:0', address, `refs/tags/${version}`, here]).then(() => true, () => false)
+  if (!isThere) return false
   const [common] = (await git(['merge-base', commit, here]).catch(() => Buffer.of())).toString().split('\n')
   return common === commit
 })

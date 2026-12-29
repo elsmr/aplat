@@ -20,7 +20,7 @@ const sentence = (schema: Any, issue: v.BaseIssue<unknown>): string => {
   if (issue.type === 'strict_object' && issue.expected === 'never') return `There is no "${path}" here, only: ${Object.keys(entries).join(', ') || 'nothing'}.`
   if (issue.expected && issue.received === 'undefined') return [`Give "${path}"`, Object.hasOwn(entries, path) && about(entries[path])].filter(Boolean).join(': ')
   // The words of valibot are for programmers, those of our schemas are not.
-  if (!issue.message.startsWith('Invalid ')) return issue.message
+  if (!issue.message.startsWith('Invalid ')) return path.includes('.') ? `${issue.message} That is at "${path}".` : issue.message
   if (issue.kind === 'schema' && ['picklist', 'literal', 'union'].includes(issue.type)) return `"${path}" must be one of: ${String(issue.expected).replace(/^\(|\)$/g, '').replaceAll(' | ', ', ').replaceAll('"', '')}.`
   const [first] = path.split(/[.[]/)
   const is = `"${path}" must be of the type ${String(issue.expected).toLowerCase()}.`

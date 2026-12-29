@@ -981,7 +981,13 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (waiting.length) say(`"${id}" has something from others in it, and waits for the yes of the person to use: ${waiting.join(', ')}. That is at http://127.0.0.1:${port}/shared/${id}`)
     return { uses: grants.of(id, uses), actions: guarded(actions, grants.startsOf(id, chosen)) }
   }
-  store.ready.then(() => grants.settle(store.newest)).catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
+  /** No page of a dashboard opens before it is sure which ones have something from others in them. */
+  const settled = (async () => {
+    await store.ready
+    await grants.settle(store.newest)
+    for (const { id } of await store.list()) if (!grants.isFromOthers(id) && await store.hasOthers(id)) await grants.mark(id)
+  })()
+  settled.catch(({ message }) => log('server', `Dashboards cannot be shown: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(grants.needsOf(dashboard, needs), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
   /** The things for its page. */
   const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => home.only(() => connected(dashboard, needs).allowed, manyIn(grants.needsOf(dashboard, needs)))
@@ -1011,6 +1017,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     const air = airs.get(screen.id)!
     if (!screen.dashboard) return screen.home ? { home, mail: noMail, battery, air, status: noStatus, aplat: null } : null
     try {
+      await settled
       const shown = store.on(screen.id)
       const { needs, messages, uses, choices } = await shown.read(screen.dashboard)
       const now = () => connected(screen.dashboard!, needs)
@@ -1034,6 +1041,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
+    await settled
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
     return { ...nothing, home: still(homeFor(screen.dashboard, needs)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look' }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
@@ -1104,6 +1112,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     let trial: Trial | null = null
     const page = openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
       try {
+        await settled
         const { needs, uses, choices } = await from.read(id)
         const aplat = await aplatFor(id, from, isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, { way }, hear)
         trial = aplat.actions

@@ -152,7 +152,7 @@ test('a scene that was never started is there, and one that is gone is not', () 
 
 test('a page can get all lamps of a home, but never all scenes or sensors, and nothing twice', () => {
   const asks = (kind: string) => readPackage(JSON.stringify({ aplat: { title: 'x', things: { all: { kind, many: true } } } })).needs
-  for (const kind of ['scene', 'sensor', 'lock']) assert.throws(() => asks(kind), /"all"/, kind)
+  for (const kind of ['scene', 'sensor', 'lock']) assert.throws(() => asks(kind), /things\.all/, kind)
   assert.deepEqual(asks('light'), { all: { kind: 'light', can: [], optional: true, many: true } })
   const { needs } = readPackage(JSON.stringify({ aplat: { title: 'x', things: { counter: { kind: 'light', can: ['dim'] }, lights: { kind: 'light', can: ['dim'], many: true } } } }))
   const found = [['light.lamp', 'light'], ['light.new', 'light'], ['cover.window', 'cover']].map(([id, kind]) => ({ from: 'home', id, kind: kind as 'light' }))

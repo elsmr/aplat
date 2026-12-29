@@ -110,6 +110,13 @@ test('a first tag on an older commit is not newer than what was taken after it',
   const next = commit('late', { ...CLOCK, 'index.html': 'newer still' })
   tag('v1.1.0', next)
   assert.deepEqual(await newerOf(here.origin), { version: 'v1.1.0', commit: next })
+  assert.deepEqual(await newerOf({ ...here.origin, commit: 'd'.repeat(40) }), { version: 'v1.1.0', commit: next }, 'also when what is here is not in its history any more')
+
+  commit('moved', under('x', CLOCK), { tag: 'v1.0.0' })
+  const moved = await fromRepository(`${url}/moved`)
+  commit('moved', { x: { mode: LINK, to: '/etc' }, ...under('y', CLOCK) }, { tag: 'v2.0.0' })
+  assert.ok('origin' in moved && moved.origin)
+  assert.equal(await newerOf(moved.origin), null, 'a folder that became a link has nothing newer')
 })
 
 test('the examples of Aplat are folders like those of others', async (t) => {
