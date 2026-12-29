@@ -20,6 +20,8 @@ export type Screen = Chosen & {
   troubles: Readonly<Record<string, string>>
   isOnline: boolean, lastSeen: string | null, firmware: string | null, update: Update | null
   battery: { power: 'battery' | 'charging' | 'full' | 'usb' | 'none', percent: number | null } | null
+  /** How strong it hears the Wi-Fi, 1 to 4. */
+  bars: number | null
   /** What each does, also when that is as usual. */
   buttons: Buttons
   /** What its thermometer says, `isRoom` when that is corrected for the warmth of the device. */

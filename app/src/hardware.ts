@@ -1,6 +1,6 @@
 import type { ScreenModel } from 'aplat-design'
 import { devices } from '../../devices/devices.ts'
-import type { Device, Does, Part } from '../../devices/devices.ts'
+import type { Device, Does } from '../../devices/devices.ts'
 import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
 
 /** `model` is that in the settings of the server. */
@@ -35,20 +35,6 @@ export const shapeOf = (device: Device, isTurned: boolean): Shape => {
   return { width: whole(width), height: isLive && !isTurned ? height : whole(height), dpi: device.dpi, shades: device.shades, touch: hasTouch(device), isLive }
 }
 
-/** What there is to know of a part now. */
-const saysOf = (part: Part, device: Device, { air }: Pick<Screen, 'air'>): string | null => {
-  switch (part.kind) {
-    case 'display': return `${inchesOf(device)} inch, ${device.width} by ${device.height}`
-    case 'button': return part.usual.does === 'clean' ? 'Closes a message first' : null
-    case 'microphone': return 'Only on after a tap at the screen'
-    case 'temperature': return air && `${air.celsius} °C${air.isRoom ? '' : ' inside the device'}`
-    case 'humidity': return air && `${air.humidity}%${air.isRoom ? '' : ' inside the device'}`
-    default: return null
-  }
-}
-/** Without the battery, which stands beside the name of a screen. */
-export const partsOf = (device: Device, screen: Pick<Screen, 'air'>) => device.parts.filter(({ kind }) => kind !== 'battery').map((part) => ({ ...part, says: saysOf(part, device, screen) }))
-
 const PLAIN = [['previous', 'Previous dashboard'], ['next', 'Next dashboard'], ['clean', 'Clean the display'], ['nothing', 'Nothing']] as const
 const keyOf = (does: Does) => [does.does, 'from' in does && does.from, 'id' in does && does.id].filter(Boolean).join(' ')
 /** What someone can choose for a button of this screen, what it does now, and what is wrong with that. What is chosen stays in the list, also when it is gone. */
@@ -64,12 +50,4 @@ export const choicesOf = (now: Does, { name: screen, dashboards: on }: Pick<Scre
   const isAway = now.does === 'scene' && (!scenes || scenes[now.from] === null)
   const problem = isThere || isAway ? null : now.does === 'dashboard' ? `${nameOf(now.id)} is not on ${screen}, so this does nothing` : now.does === 'scene' ? `${now.name} is gone, so this does nothing` : null
   return { value: keyOf(now), problem, options: (isThere ? there : [...there, now]).map((does) => ({ value: keyOf(does), label: labelOf(does), does })) }
-}
-/** What goes to the next dashboard by hand, in words. Null when nothing does. */
-export const turnsOn = (parts: readonly Part[], { buttons, touch }: Pick<Screen, 'buttons' | 'touch'>) => {
-  const names = parts.flatMap((part) => (part.kind === 'button' && ['previous', 'next'].includes(buttons[part.id]?.does) ? [part.name.toLowerCase().replace(/ button$/, '')] : []))
-  const own = names.length ? `Its ${names.join(' and ')} button` : null
-  const hand = touch && parts.some((part) => part.kind === 'touch' && part.fingers === 'many') ? 'two fingers' : null
-  if (!own) return hand && 'Two fingers go to the next one.'
-  return `${own}${hand ? `, or ${hand},` : ''} ${hand || names.length > 1 ? 'go' : 'goes'} to the next one.`
 }

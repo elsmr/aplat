@@ -69,7 +69,7 @@ const run = async () => {
     let listening = 0
     contents.ipc.removeHandler('keys:open')
     contents.ipc.removeAllListeners('voice:listen')
-    contents.ipc.handle('keys:open', () => ({ look: readFileSync('../kit/keyboard.css', 'utf8'), layout: 'QWERTY', mm: 8.9, hears: true }))
+    contents.ipc.handle('keys:open', () => ({ look: readFileSync('../kit/keyboard.css', 'utf8'), mm: 8.9, hears: true }))
     contents.ipc.on('voice:listen', (_, number) => { listening = number })
     await tap(field)
     await until('the key', () => inPage(`Boolean(${does('listen')})`))

@@ -18,12 +18,15 @@ export const when = (at: string | number, now = new Date()) => {
 const LOW = 20
 export const batteryOf = ({ battery }: Pick<Screen, 'battery'>) => {
   if (!battery || battery.power === 'none') return null
-  const share = battery.percent === null ? '' : ` ${battery.percent}%`
-  return { charging: `Battery${share}, charging`, full: 'Battery full', usb: `Battery${share}, on the cable`, battery: `Battery${share}${battery.percent !== null && battery.percent < LOW ? ', charge it soon' : ''}` }[battery.power]
+  const share = battery.percent === null ? [] : [`${battery.percent}%`]
+  const words = { charging: [...share, 'charging'], full: ['Full'], usb: [...share, 'on the cable'], battery: [...share, battery.percent !== null && battery.percent < LOW ? 'charge it soon' : 'not charging'] }[battery.power]
+  return words.join(', ').replace(/^./, (first) => first.toUpperCase())
 }
 
 /** The build time stands at the end of a version, and the screen refuses what is not newer. */
 const builtAt = (version: string) => version.match(/\d{4}-\d\d-\d\d \d\d:\d\d$/)?.[0] ?? ''
+/** The day that it was built, like "26 December", which says more than a commit. */
+export const versionOf = (version: string) => (builtAt(version) ? new Date(builtAt(version).replace(' ', 'T')).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(builtAt(version).startsWith(String(new Date().getFullYear())) ? {} : { year: 'numeric' }) }) : version)
 export const canUpdate = ({ firmware, isOnline, panel, update }: Screen, newest: string | null) =>
   Boolean(newest && firmware && isOnline && panel.isLive && builtAt(newest) > builtAt(firmware) && (!update || ['failed', 'done'].includes(update.step)))
 export const updateOf = ({ update }: Pick<Screen, 'update'>) => (update ? {

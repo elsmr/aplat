@@ -84,7 +84,7 @@ import type { Sharing } from './share/share.ts'
 import { shareTools } from './share/tools.ts'
 import { answerShared } from './share/web.ts'
 import { openAlarm, openSpeaker } from './speaker.ts'
-import { noStatus, openStatus } from './status.ts'
+import { barsOf, noStatus, openStatus } from './status.ts'
 import { connect, manyIn } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
@@ -673,9 +673,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     page: () => round.page().contents(),
     reload,
     /** Takes another name or other dashboards. What is shown stays, unless it is gone or `dashboard` `isChosen` now. */
-    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, deepClean, pinch: hasPinch, buttons }: Screen, isChosen: boolean) => {
+    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, deepClean, pinch: hasPinch, buttons }: Screen, isChosen: boolean) => {
       const before = screen
-      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, deepClean, pinch: hasPinch, buttons }
+      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, deepClean, pinch: hasPinch, buttons }
       speaker.become(click)
       alarm.look()
       air.correct(tooWarm)
@@ -692,7 +692,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard, deepClean: screen.deepClean, touch: screen.panel.touch !== 'none', pinch: screen.pinch, buttons: screen.buttons }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, bars: socket && lastStatus ? barsOf(null, lastStatus.wifi) : null, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, deepClean: screen.deepClean, touch: screen.panel.touch !== 'none', pinch: screen.pinch, buttons: screen.buttons }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -1008,7 +1008,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     all.find((one) => one.id === id)?.timers()
     return isKept
   }
-  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), keyboard: () => all.find(({ id }) => id === screen.id)?.state().keyboard ?? screen.keyboard, ear: () => all.find(({ id }) => id === screen.id)?.ear, did: (what) => all.find(({ id }) => id === screen.id)?.did(what) }, show, say, async () => {
+  const openLive = (screen: Screen, show: (picture: Picture) => void, say: (text: string) => void, isAgain: boolean, judge?: Judge) => openPage({ ...screen, url: addressOf(screen, port), ear: () => all.find(({ id }) => id === screen.id)?.ear, did: (what) => all.find(({ id }) => id === screen.id)?.did(what) }, show, say, async () => {
     const noMail = desk.of(screen.id, () => [])
     const battery = batteries.get(screen.id)!
     const air = airs.get(screen.id)!
@@ -1034,7 +1034,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   /** With an error that the page of the screen has too, a page is still worth keeping. */
   const isInTrouble = ({ id, dashboard }: Screen) => !!dashboard && !!all.find((one) => one.id === id)?.state().troubles[dashboard]
   /** What a screen would show, where nothing that the page does has an effect. Messages and the battery would soon be wrong there. */
-  const drawer = openDrawer((screen, address, changed, broke) => openPage({ ...screen, keyboard: undefined, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
+  const drawer = openDrawer((screen, address, changed, broke) => openPage({ ...screen, id: `${KEPT}${screen.id}`, url: new URL(address, addressOf(screen, port)).href }, changed, (text) => log(screen.id, `Page to keep: ${text}`), async () => {
     const nothing = { mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus }
     const still = (home: Home) => ({ ...home, act: async () => null })
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null

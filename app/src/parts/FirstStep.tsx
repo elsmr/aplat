@@ -32,7 +32,7 @@ function Reached({ name, children }: { name: string, children: (address: string 
   return (
     <>
       <div className="flex max-w-[62ch] flex-col gap-1">
-        <label className="flex flex-col gap-1 self-start text-xs text-muted-foreground">{name} looks for Aplat at<input value={shown} onChange={(event) => type(event.target.value)} placeholder="192.168.0.5:4180" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} className="h-(--control-h) w-58 rounded-lg border bg-surface px-3 text-base text-foreground outline-ring aria-invalid:border-danger" /></label>
+        <label className="flex flex-col gap-1 self-start text-xs text-muted-foreground">{name} looks for Aplat at<input value={shown} onChange={(event) => type(event.target.value)} placeholder="192.168.0.5:4180" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} className="h-(--control-h) w-58 rounded-lg border border-input bg-surface px-3 text-base text-foreground outline-ring aria-invalid:border-danger" /></label>
         <Status tone={error ? 'danger' : 'neutral'}>{!isSettled ? 'Looking' : error ? error.message
           : !address ? 'Aplat does not know its own number in your home. It is that of the computer that it runs on, and your router shows it in its list of devices. The port is usually 4180.'
           : isProven ? undefined : `Aplat did not find itself at ${address}. Look whether the number and the port are right. If they are, go on.`}</Status>

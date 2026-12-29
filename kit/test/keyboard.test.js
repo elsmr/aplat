@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { LAYOUTS, SIGNS, replacedBy, asTyped, lengthOfLast, pace, wordIn, wordsFor } from '../keyboard.cjs'
+import { LETTERS, SIGNS, replacedBy, asTyped, lengthOfLast, pace, wordIn, wordsFor } from '../keyboard.cjs'
 
-test('every sign of a password has a key on every layout, without holding', () => {
+test('every sign of a password has a key, without holding', () => {
   const all = Array.from({ length: 94 }, (_, i) => String.fromCharCode(33 + i))
-  for (const rows of Object.values(LAYOUTS)) {
-    const keys = [...rows, ...SIGNS.flat()].join('')
-    const there = new Set(keys + keys.toUpperCase())
-    assert.deepEqual(all.filter((sign) => !there.has(sign)), [])
-  }
+  const keys = [...LETTERS, ...SIGNS.flat()].join('')
+  const there = new Set(keys + keys.toUpperCase())
+  assert.deepEqual(all.filter((sign) => !there.has(sign)), [])
 })
 
 test('words that begin with what was typed come first, accents and capitals do not matter', () => {

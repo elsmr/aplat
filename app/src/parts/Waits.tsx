@@ -16,7 +16,7 @@ function One({ dashboard, need, offers }: { dashboard: string, need: Need, offer
       <span className="min-w-0 flex-1 font-medium">{nameOf(need.name)}{does && <span className="block text-[0.94em] font-normal text-muted-foreground">It may {does}</span>}</span>
       {offers.length ? (
         <>
-          <select aria-label={`What ${nameOf(need.name)} is at home`} value={chosen} onChange={({ target }) => choose(target.value)} className="h-(--control-h) max-w-52 rounded-lg border bg-surface px-2">
+          <select aria-label={`What ${nameOf(need.name)} is at home`} value={chosen} onChange={({ target }) => choose(target.value)} className="h-(--control-h) max-w-52 rounded-lg border border-input bg-surface px-2">
             <option value="">Choose</option>
             {offers.map(({ id, from, label }) => <option key={`${from} ${id}`} value={`${from} ${id}`}>{label}</option>)}
           </select>

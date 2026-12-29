@@ -14,14 +14,15 @@ type Props = { name: string; label: string; hint?: string; className?: string } 
   | ({ type?: 'text' | 'password'; maxLength?: number; placeholder?: string; /** It may stay empty. */ optional?: boolean } & Without<'options' | 'min' | 'max' | 'step' | 'unit'>)
   | ({ type: 'number'; min?: number; max?: number; /** Adds buttons that change the number by this much. */ step?: number; /** Behind the number, such as "°C". */ unit?: string; /** It may stay empty. */ optional?: boolean } & Without<'options' | 'maxLength' | 'placeholder'>)
   | ({ /** A select with more than 10 options can be searched. */ type: 'select' | 'segmented'; options: readonly Option[] } & Without<'optional' | 'min' | 'max' | 'maxLength' | 'placeholder' | 'step' | 'unit'>)
+  | ({ type: 'slider'; min: number; max: number; /** Said instead of the lowest number. */ none?: string } & Without<'optional' | 'options' | 'maxLength' | 'placeholder' | 'step' | 'unit'>)
   | ({ type: 'switch' } & Without<'optional' | 'options' | 'min' | 'max' | 'maxLength' | 'placeholder' | 'step' | 'unit'>)
 )
 
 /** The message for a value that cannot be saved, or undefined. */
 const problem = ({ type = 'text', label, min, max, maxLength = 200, optional }: Props, value: Value | undefined): string | undefined => {
   const text = String(value ?? '').trim()
-  // A switch has two valid positions.
-  if (type === 'switch') return undefined
+  // These have only valid positions.
+  if (type === 'switch' || type === 'slider') return undefined
   if (!text) return optional ? undefined : `${label} is required.`
   if (type === 'number' && !Number.isFinite(Number(text))) return 'Enter a number.'
   if (min !== undefined && Number(text) < min) return `Enter ${min} or more.`
@@ -29,7 +30,7 @@ const problem = ({ type = 'text', label, min, max, maxLength = 200, optional }: 
   if ((type === 'text' || type === 'password') && text.length > maxLength) return `Use at most ${maxLength} characters. This has ${text.length}.`
 }
 const read = ({ type }: Props, value: Value | undefined) =>
-  (type === 'switch' ? value === true : type === 'number' ? (value === undefined || value === '' ? undefined : Number(value)) : typeof value === 'string' ? value.trim() : value ?? '')
+  (type === 'switch' ? value === true : type === 'number' || type === 'slider' ? (value === undefined || value === '' ? undefined : Number(value)) : typeof value === 'string' ? value.trim() : value ?? '')
 
 /** What every box to fill in has, also those that open a list. */
 export const box = 'flex h-(--control-h) w-full min-w-0 items-center rounded-lg border border-input bg-surface text-base disabled:opacity-50 aria-invalid:border-danger'
@@ -51,7 +52,7 @@ export function Field(props: Props) {
   const set = (next: Value | null) => form.set(name, next ?? '')
   // Not before someone had a chance to fill it in.
   const wrong = form.isTried || (isLeft && text) ? problem(props, value) : undefined
-  const said = { 'aria-invalid': !!wrong, 'aria-required': type !== 'switch' && !props.optional, 'aria-describedby': [hint && `${id}-hint`, wrong && `${id}-error`].filter(Boolean).join(' ') || undefined }
+  const said = { 'aria-invalid': !!wrong, 'aria-required': type !== 'switch' && type !== 'slider' && !props.optional, 'aria-describedby': [hint && `${id}-hint`, wrong && `${id}-error`].filter(Boolean).join(' ') || undefined }
   const shared = { ...said, id, onBlur: () => setLeft(true) }
   const small = 'text-xs text-muted-foreground'
   const below = (
@@ -73,6 +74,7 @@ export function Field(props: Props) {
     <>
       {type === 'segmented' ? <Segmented {...said} aria-labelledby={`${id}-label`} firstId={id} options={props.options!} value={text} onChange={set} />
         : type === 'select' ? <Choose shared={shared} label={label} options={optionList(props.options!)} value={text} onChange={set} />
+        : type === 'slider' ? <input {...shared} type="range" min={props.min} max={props.max} value={text} aria-valuetext={Number(text) === props.min && 'none' in props ? props.none : undefined} onChange={(event) => set(Number(event.target.value))} className="h-(--control-h) w-32 cursor-pointer accent-foreground" />
         : type === 'number' ? <NumberInput shared={shared} min={props.min} max={props.max} step={props.step} unit={props.unit} value={value} onChange={set} />
         : <input {...shared} type={type} autoComplete={type === 'password' ? 'current-password' : undefined} placeholder={props.placeholder} value={text} onChange={(event) => set(event.target.value)} className={cn(box, 'px-2.5 py-1 placeholder:text-muted-foreground')} />}
     </>
@@ -83,7 +85,7 @@ export function Field(props: Props) {
     return (
       <div data-row className={cn('flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.75', className)}>
         {title}
-        <div className={cn('ml-auto flex max-w-full min-w-0 justify-end', type === 'select' ? '*:w-auto' : type !== 'segmented' && 'w-50')}>{control}</div>
+        <div className={cn('ml-auto flex max-w-full min-w-0 justify-end', type === 'select' ? '*:w-auto' : type !== 'segmented' && type !== 'slider' && 'w-50')}>{control}</div>
         {(hint || wrong) && <div className="flex basis-full flex-col gap-1">{below}</div>}
       </div>
     )

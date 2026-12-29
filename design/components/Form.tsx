@@ -102,7 +102,7 @@ export function Form<T extends object = Record<string, any>>({ submit, autosave,
   }
   const failed = outcome !== null && typeof outcome === 'object' ? outcome.failed : null
   const waiting = autosave && isTried ? invalid()?.[1] : undefined
-  const said = waiting ? `Not saved. Check "${waiting.label}".` : failed ? `Not saved. ${failed}` : outcome === 'saving' ? 'Saving' : outcome === 'saved' ? 'Saved' : ''
+  const said = waiting ? `Not saved. Check "${waiting.label}".` : failed ? `Not saved. ${failed}` : outcome === 'saving' || (autosave && saved.current !== values) ? 'Saving' : outcome === 'saved' ? 'Saved' : ''
   return (
     // A field may still tidy its value when it loses focus, so saving waits for that.
     <form noValidate onSubmit={send} onBlur={autosave && (() => { setTimeout(() => saveNow.current()) })} className={cn('@container flex w-full max-w-[34rem] flex-col', rows ? 'gap-0' : 'gap-5', className)}>

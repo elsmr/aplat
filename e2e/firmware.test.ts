@@ -50,7 +50,8 @@ test('a screen refuses a firmware with a wrong signature, and takes the right on
   await browser.comesIn()
   await browser.sees('Screens')
   await browser.open('screens/kitchen')
-  await browser.press('Install the new version')
+  await browser.press('Device')
+  await browser.press('Update')
   await browser.sees('It is not signed with the key that this screen knows')
   assert.equal(got.length, 0)
 

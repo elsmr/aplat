@@ -32,7 +32,7 @@ export type Change = {
 }
 
 /** What a person set for the parts of a screen, by the names in its settings. */
-export type Chosen = { touch: boolean, keyboard: string, click: number, tooWarm: number | null, deepClean: boolean }
+export type Chosen = { touch: boolean, click: number, tooWarm: number | null, deepClean: boolean }
 /** What a person can set. `name` is that in the settings of the screen, `usual` counts until someone sets it, and null is "nobody knows yet". */
 export type Setting = { name: keyof Chosen, label: string, hint?: string, /** Says nothing while this one is off. */ needs?: 'touch' } & (
   | { type: 'switch', usual: boolean }
@@ -118,10 +118,9 @@ const toWhite = [[0, 0], [15, 0.14], [30, 0.37], [45, 0.58], [60, 0.72], [75, 0.
 
 const settings = {
   touch: { name: 'touch', label: 'Touch', type: 'switch', usual: true },
-  keyboard: { name: 'keyboard', label: 'Keyboard', type: 'choice', options: ['QWERTY', 'AZERTY'], usual: 'QWERTY', needs: 'touch' },
   click: { name: 'click', label: 'Tap sound', hint: 'Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery.', type: 'choice', options: [0, 1, 2, 3, 4, 5, 6], usual: 0, needs: 'touch' },
   tooWarm: { name: 'tooWarm', label: 'Reads too warm by', hint: 'Compare it with another thermometer', type: 'number', unit: '°C', min: -10, max: 10, step: 0.5, usual: null },
-  deepClean: { name: 'deepClean', label: 'Clean it at night', hint: 'The whole page flashes once, against traces.', type: 'switch', usual: true },
+  deepClean: { name: 'deepClean', label: 'Clean it at night', type: 'switch', usual: true },
 } as const satisfies Record<string, Setting>
 
 const display = { kind: 'display', name: 'Display' } as const
@@ -154,7 +153,7 @@ const emulated = {
     width: 1872, height: 1404, dpi: 227, shades: 2, columns: { step: 32, from: 'right' }, rows: { step: 16 }, listens: 'always',
     parts: [
       { ...display, settings: [settings.deepClean] },
-      { kind: 'touch', name: 'Touch', fingers: 'many', settings: [settings.touch, settings.keyboard] },
+      { kind: 'touch', name: 'Touch', fingers: 'many', settings: [settings.touch] },
       { kind: 'button', id: 'left', name: 'Left button', usual: { does: 'previous' } }, { kind: 'button', id: 'right', name: 'Right button', usual: { does: 'next' } }, { kind: 'button', id: 'green', name: 'Green button', usual: { does: 'clean' } },
       { kind: 'buzzer', name: 'Buzzer', settings: [settings.click] },
       { kind: 'microphone', name: 'Microphone' },

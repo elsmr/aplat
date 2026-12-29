@@ -156,8 +156,8 @@ const refuseEverything = (own: Session) => {
  */
 const seal = (own: Session, url: string) => own.setProxy({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: `<-loopback>;${new URL(url).host}` })
 
-/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `keyboard` says which letters are on the keys, `ear` is the microphone of the screen, and `did` hears when a finger did something that only the page knows. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
-export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () => 'QWERTY', ear = () => undefined, did = () => {} }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, keyboard?: () => string, ear?: () => Ear | undefined, did?: (what: 'hold' | 'turn') => void }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
+/** Keeps a page open and calls `show` with every new picture. The last picture stays when the page is gone. `ear` is the microphone of the screen, and `did` hears when a finger did something that only the page knows. `getsOf` is asked at every start what the page gets. When it `isAgain`, the first picture waits until its things are in it, and with a `judge` until it is not empty. `hear` gets the errors of the page. */
+export const openPage = ({ id, name = id, url, panel, dashboard, ear = () => undefined, did = () => {} }: Pick<Screen, 'id' | 'panel' | 'dashboard'> & { name?: string, url: string, ear?: () => Ear | undefined, did?: (what: 'hold' | 'turn') => void }, show: (picture: Picture) => void, say: (text: string) => void, getsOf: () => Promise<Gets | null>, isAgain = false, hear: (error: string) => void = () => {}, judge?: Judge) => {
   const partition = dashboard ? `screen-${id}:${dashboard}` : `screen-${id}`
   const own = session.fromPartition(partition)
   const sealed = dashboard ? seal(own, url) : Promise.resolve()
@@ -358,7 +358,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     page.on('content-bounds-updated', (event) => event.preventDefault())
     page.on('will-prevent-unload', (event) => event.preventDefault())
 
-    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, layout: keyboard(), mm: panel.dpi / 25.4, hears: ear()?.isReady() ?? false }))
+    page.ipc.handle('keys:open', () => ({ look: LOOK_OF_KEYS, mm: panel.dpi / 25.4, hears: ear()?.isReady() ?? false }))
     page.ipc.on('voice:listen', async (_, number: number, words: string[]) => {
       const answer = (what: 'news' | 'over' | 'end', more?: News | string | null) => { if (!page.isDestroyed()) page.send(`voice:${what}`, number, more) }
       answer('end', await ear()?.listen(words, (news) => answer('news', news), () => answer('over')) ?? (ear() ? null : 'No microphone'))

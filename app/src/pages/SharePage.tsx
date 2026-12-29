@@ -28,7 +28,7 @@ function Private({ held: { found, missing }, answers, onAnswer }: { held: Held, 
             {open.map((one) => (
               <li key={one.text} className="flex flex-wrap items-center gap-x-5 gap-y-2 border-b py-3">
                 {row(one)}
-                <input aria-label={`Another word for ${one.text}`} placeholder="Another word" value={next.replace[one.text] ?? ''} disabled={next.keep.includes(one.text)} maxLength={100} onChange={({ target }) => change({ ...next, replace: { ...next.replace, [one.text]: target.value } })} className="h-(--control-h) w-44 rounded-lg border bg-surface px-2.5 disabled:opacity-50" />
+                <input aria-label={`Another word for ${one.text}`} placeholder="Another word" value={next.replace[one.text] ?? ''} disabled={next.keep.includes(one.text)} maxLength={100} onChange={({ target }) => change({ ...next, replace: { ...next.replace, [one.text]: target.value } })} className="h-(--control-h) w-44 rounded-lg border border-input bg-surface px-2.5 disabled:opacity-50" />
                 <label className="flex items-center gap-2"><input type="checkbox" checked={next.keep.includes(one.text)} onChange={({ target }) => change({ ...next, keep: target.checked ? [...next.keep, one.text] : next.keep.filter((other) => other !== one.text) })} className="size-4 accent-foreground" />This may go</label>
               </li>
             ))}

@@ -24,7 +24,6 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `buttons` of a screen | what its buttons do, like `{ "left": { "does": "scene", "from": "house", "id": "scene.film", "name": "Film" }, "green": { "does": "dashboard", "id": "food" } }`. Others are `previous`, `next`, `clean` and `nothing`. `from` is one of the `connections`. What is not in it is as usual: left and right turn, green cleans. Without the server it is always as usual |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
 | `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. Nobody knows the right number, so leave it out until you compared: then the values are called those of the device. `0` means compared, and right |
-| `keyboard` of a screen | `AZERTY` or `QWERTY`, which is usual |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |

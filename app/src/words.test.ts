@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
-import { choicesOf, partsOf, shapeOf, turnsOn } from './hardware.ts'
+import { choicesOf, shapeOf } from './hardware.ts'
 import { batteryOf, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, isWrong, madeBy, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
 import type { Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
-  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, keyboard: 'QWERTY', click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, isOnline: true, lastSeen: null, update: null, battery: null,
+  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, bars: null, isOnline: true, lastSeen: null, update: null, battery: null,
   firmware: 'abc1234 2026-12-26 10:00', panel: { width: 1872, height: 1404, dpi: 227, shades: 2, touch: true, isLive: true },
 }
 const version = (version: string, asked: string | null, more: Partial<Version> = {}): Version => ({ version, at: `2026-12-27T10:0${version}:00Z`, text: 'Saved today', asked, by: 'Claude Code', reply: null, ...more })
@@ -75,19 +75,11 @@ test('an address is told from a search, and gets the start that it most likely h
 test('moments and batteries are said as people do', () => {
   const now = new Date(2026, 11, 27, 11, 30)
   assert.deepEqual([[27, 9], [26, 23], [23, 9], [2, 9]].map(([day, hour]) => when(new Date(2026, 11, day, hour, 5).getTime(), now)), ['09:05', 'Yesterday', 'Wednesday', '2 December'])
-  assert.deepEqual([batteryOf(screen), batteryOf({ battery: { power: 'battery', percent: 15 } }), batteryOf({ battery: { power: 'charging', percent: 60 } }), batteryOf({ battery: { power: 'none', percent: null } })], [null, 'Battery 15%, charge it soon', 'Battery 60%, charging', null])
+  assert.deepEqual([batteryOf(screen), batteryOf({ battery: { power: 'battery', percent: 15 } }), batteryOf({ battery: { power: 'charging', percent: 60 } }), batteryOf({ battery: { power: 'none', percent: null } })], [null, '15%, charge it soon', '60%, charging', null])
 })
 
 test('a page has whole bytes in each row, also on a turned or odd screen', () => {
   assert.deepEqual([shapeOf(devices['reterminal-e1003'], true), shapeOf(devices['inkplate-10'], true)].map(({ width, height, dpi }) => [width, height, dpi]), [[1400, 1872, 227], [824, 1200, 150]])
-})
-
-test('a screen shows the parts that its device has, and no others', () => {
-  const air = { celsius: 21.5, humidity: 40, isRoom: false }
-  const less = { ...devices['reterminal-e1003'], parts: [{ kind: 'button', id: 'back', name: 'Back', usual: { does: 'nothing' } }, { kind: 'temperature', name: 'Thermometer' }] } as const
-  assert.deepEqual(partsOf(less, { ...screen, air }).map(({ name, says }) => [name, says]), [['Back', null], ['Thermometer', '21.5 °C inside the device']])
-  assert.deepEqual(partsOf(devices.trmnl, screen).map(({ name, says }) => [name, says]), [['Display', '7.5 inch, 800 by 480']])
-  assert.deepEqual(partsOf(devices['reterminal-e1003'], screen).flatMap(({ settings = [] }) => settings.map(({ name }) => name)), ['deepClean', 'touch', 'keyboard', 'click', 'tooWarm'])
 })
 
 test('a preview says of which apps the data is made up', () => {
@@ -106,13 +98,4 @@ test('a button can do what is on the screen and in the home, and says when that 
   assert.deepEqual([problemOf(film, { house: [] }), problemOf(film, { hut: house })], Array(2).fill('Film is gone, so this does nothing'))
   assert.equal(problemOf({ does: 'dashboard', id: 'food' }, {}), 'Food is not on Kitchen, so this does nothing')
   assert.equal(choicesOf(film, screen, [today], {}).options.at(-1)?.label, 'Start Film')
-})
-
-test('a screen says what turns its dashboards', () => {
-  const { parts } = devices['reterminal-e1003']
-  const says = (buttons: Partial<Screen['buttons']>, touch = true) => turnsOn(parts, { buttons: { ...screen.buttons, ...buttons } as Screen['buttons'], touch })
-  const nothing = { does: 'nothing' } as const
-  assert.deepEqual([says({}), says({ left: nothing }), says({ left: nothing, right: nothing }), says({}, false), says({ left: nothing, right: nothing }, false)], [
-    'Its left and right button, or two fingers, go to the next one.', 'Its right button, or two fingers, go to the next one.', 'Two fingers go to the next one.', 'Its left and right button go to the next one.', null,
-  ])
 })

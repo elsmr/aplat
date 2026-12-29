@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { LAYOUTS } from '../../kit/keyboard.cjs'
 import { devices } from '../../devices/devices.ts'
 import type { Part } from '../../devices/devices.ts'
 import { FORM } from '../src/form.ts'
@@ -15,7 +14,7 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ form: FORM, port:
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, keyboard: 'QWERTY', pinch: false, buttons: USUAL, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, pinch: false, buttons: USUAL, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)
@@ -42,11 +41,8 @@ test('a screen hears a pinch only when its settings say so', () => {
   for (const wrong of [{ pinch: 1 }, { pinch: true, model: 'trmnl' }]) assert.throws(() => readSettings(text([{ ...good, ...wrong }])), /"pinch" of screen "kitchen" must be true or false/)
 })
 
-test('a screen has letters for its keyboard, usually QWERTY', () => {
-  const next = changeScreen(text([good]), 'kitchen', { keyboard: 'AZERTY' })
-  assert.equal(readSettings(next).screens[0].keyboard, 'AZERTY')
-  assert.equal(readSettings(changeScreen(next, 'kitchen', { keyboard: null })).screens[0].keyboard, 'QWERTY')
-  for (const keyboard of ['azerty', 'toString', 1, null]) assert.throws(() => readSettings(text([{ ...good, keyboard }])), /"keyboard" of screen "kitchen" must be QWERTY or AZERTY/)
+test('a screen that once chose other letters for its keyboard is still a good screen', () => {
+  assert.deepEqual(readSettings(text([{ ...good, keyboard: 'AZERTY' }])), readSettings(text([good])))
 })
 
 test('a screen has a click and a correction of its thermometer, which can change without the rest', () => {
@@ -63,11 +59,10 @@ test('a device can be set only where it has a part for it', () => {
   const settingsOf = (parts: readonly Part[]) => parts.flatMap(({ settings = [] }) => settings)
   const [e1003, buzzer] = [devices['reterminal-e1003'], { kind: 'buzzer', name: 'Buzzer', settings: [{ name: 'click', label: 'Tap', type: 'choice', options: [0, 1], usual: 1 }] } as const satisfies Part]
   assert.deepEqual(Object.fromEntries(settingsOf(e1003.parts).map(({ name, usual }) => [name, usual])), chosenFor('it', e1003, {}))
-  assert.deepEqual(settingsOf(e1003.parts).flatMap((one) => (one.name === 'keyboard' && one.type === 'choice' ? one.options : [])), Object.keys(LAYOUTS))
   assert.deepEqual([{}, { click: 0 }].map((given) => chosenFor('it', { parts: [buzzer] }, given).click), [1, 0])
   assert.throws(() => chosenFor('it', { parts: [buzzer] }, { click: 5 }), /"click" of it must be 0 or 1/)
   assert.throws(() => chosenFor('it', { parts: [buzzer] }, { tooWarm: 1 }), /"tooWarm" of it, because it has no thermometer/)
-  for (const more of [{ keyboard: 'AZERTY' }, { deepClean: false }]) assert.ok(readSettings(text([{ ...good, model: 'trmnl', ...more }])), 'as before')
+  assert.ok(readSettings(text([{ ...good, model: 'trmnl', deepClean: false }])), 'as before')
   assert.throws(() => chosenFor('it', { parts: [] }, { touch: false }), /no touch/)
   assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model: 'kobo-clara' } })), /only be one of: reterminal-e1003, trmnl/)
   assert.deepEqual(Object.entries(devices).filter(([, { isTried }]) => isTried).map(([name]) => name), ['reterminal-e1003'])

@@ -32,7 +32,7 @@ const wrongWith = (setting: Setting, value: unknown): string | null => {
   return typeof value === 'number' && value >= setting.min && value <= setting.max ? null : `a number from ${setting.min} to ${setting.max}`
 }
 /** Every screen could have these in its settings before, without an effect where there is no such part. */
-const HARMLESS = ['keyboard', 'deepClean']
+const HARMLESS = ['deepClean']
 /** Checks what is set for the parts of a device. What is not said is as usual, and a setting of a part that it does not have is a mistake. */
 export const chosenFor = (who: string, { parts }: Pick<Device, 'parts'>, given: Readonly<Record<string, unknown>>): Chosen => {
   const own = settingsIn(parts)

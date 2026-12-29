@@ -4,7 +4,7 @@
  * The server puts this into every page before its own scripts, as it does with `preload.cjs`. A page that had to load it could forget to, and one at a
  * `url` has no `/kit/`. It runs apart from the scripts of the page: only so can it tell the server where the keys are, without giving a page a way to do that.
  */
-const LAYOUTS = { QWERTY: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'], AZERTY: ['azertyuiop', 'qsdfghjklm', 'wxcvbn'] }
+const LETTERS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
 /** Two pages, so that every sign of a password has a key. The lowest row is the same, and does not change on the glass. */
 const SIGNS = [['1234567890', '-/:;()€&@"', '.,?!\'+*='], ['[]{}#%^\\|~', '_<>$£`°§«»', '.,?!\'+*=']]
 /** What holding a key offers. */
@@ -75,12 +75,12 @@ const pad = (beside, go, gone) => `${above(null, gone)}<div class="pad">${[
 /** What stands above the keys: what may bring back or change what was just done, else words to choose from. */
 const above = (words, gone, heard) => (gone ? `<div class="words">${button('putBack', 'Put back')}</div>` : heard?.instead.length ? `<div class="words">${heard.instead.map((text) => `<button data-instead="${escape(text)}">${escape(text)}</button>`).join('')}</div>` : words ? `<div class="words">${words.map((word) => `<button data-word="${escape(word)}">${escape(word)}</button>`).join('')}</div>` : '')
 
-const letters = ({ words, layout, isUpper, signs, more, go, hears, voice, heard, gone }) => {
+const letters = ({ words, isUpper, signs, more, go, hears, voice, heard, gone }) => {
   const letter = (sign) => {
     const [shown, others = ''] = [sign, ACCENTS[sign]].map((text) => (isUpper ? text?.toUpperCase() : text))
     return `<button data-key="${escape(shown)}"${others && ` data-hold="${escape(others)}"`}>${escape(shown)}</button>`
   }
-  const rows = (SIGNS[signs] ?? LAYOUTS[layout]).map((row) => [...row].map(letter).join(''))
+  const rows = (SIGNS[signs] ?? LETTERS).map((row) => [...row].map(letter).join(''))
   return `${above(words, gone, heard)}
   <div class="keys">${rows[0]}</div><div class="keys inner">${rows[1]}</div>
   <div class="keys">${signs === null ? button('shift', icon('shift'), 'big', isUpper) : button('others', signs ? '123' : '#+=', 'big small')}${rows[2]}${heard ? back : rub}</div>
@@ -162,7 +162,7 @@ const start = (ipcRenderer) => {
   const isInPlaceOf = (now, before) => now !== before && !before.isConnected && isTyped(now) && Boolean(now.name || now.id) && now.name === before.name && now.id === before.id
   const open = async (wanted) => {
     if (typing?.field === wanted) return
-    const { look, layout, mm, hears } = await ipcRenderer.invoke('keys:open')
+    const { look, mm, hears } = await ipcRenderer.invoke('keys:open')
     const field = document.activeElement
     if (field !== wanted && !isInPlaceOf(field, wanted)) return
     hideList(field)
@@ -170,7 +170,7 @@ const start = (ipcRenderer) => {
     if (typing) holderOf(typing.field).style.translate = ''
     sheet.replaceSync(look)
     host.style.setProperty('--mm', `${mm}px`)
-    typing = { field, mm, layout, isUpper: false, signs: null, more: null, hears: hears && SPOKEN.includes(field.type) && !['email', 'url', 'tel'].includes(field.inputMode), voice: null, heard: null, gone: null }
+    typing = { field, mm, isUpper: false, signs: null, more: null, hears: hears && SPOKEN.includes(field.type) && !['email', 'url', 'tel'].includes(field.inputMode), voice: null, heard: null, gone: null }
     draw()
     place()
   }
@@ -400,5 +400,5 @@ const start = (ipcRenderer) => {
   }, true)
 }
 
-module.exports = { LAYOUTS, SIGNS, replacedBy, asTyped, lengthOfLast, pace, wordIn, wordsFor }
+module.exports = { LETTERS, SIGNS, replacedBy, asTyped, lengthOfLast, pace, wordIn, wordsFor }
 if (process.type === 'renderer') start(require('electron').ipcRenderer)

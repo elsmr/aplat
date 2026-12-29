@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Appearance, AppLogo, Ask, Button, Card, Cards, columns, Connection, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Orientation, Page, PageTitle, Popover, ready, Row, Screen, ScreenPage, Section, Segmented, Shelf, Stage, State, Status, Tabs, Tag, Talk } from '../components/index.ts'
+import { Alert, Appearance, AppLogo, Ask, Button, Card, Cards, columns, Connection, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, PageTitle, Popover, ready, Row, Screen, Section, Segmented, Shelf, Sortable, Stage, State, Status, Tabs, Tag, Talk } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import homeAssistant from '../logos/home-assistant.svg'
 import spotify from '../logos/spotify.svg'
@@ -27,12 +27,12 @@ const Part = ({ name, use, children }: { name: string; use: string; children: Re
 )
 
 function Choosing() {
-  const [way, turn] = useState<'landscape' | 'portrait'>('landscape')
+  const [order, sort] = useState(['Home', 'Month', 'Photo'])
   const [every, setEvery] = useState('10')
   return (
     <>
       <Part name="Segmented" use="One choice out of a few, all visible."><Segmented label="It turns" value={every} onChange={setEvery} options={[{ value: '0', label: 'By hand' }, { value: '10', label: 'Every 10 minutes', hint: 'as now' }, { value: '60', label: 'Every hour' }]} /></Part>
-      <Part name="Orientation" use="Which way up a screen hangs."><Orientation value={way} onChange={turn} /></Part>
+      <Part name="Sortable" use="A list that someone puts in order, by dragging or with the arrow keys."><div className="w-full max-w-lg"><Sortable label="Order" items={order.map((id) => ({ id, name: id }))} onSort={sort}>{(id) => id}</Sortable></div></Part>
     </>
   )
 }
@@ -127,17 +127,12 @@ export const Kit = () => (
         <State query={ready([])} what="apps" empty={{ title: 'Nothing yet', body: 'Time and date work without anything.' }}>{() => null}</State>
       </div>
     </Part>
-    <Part name="App, Page, ScreenPage and Stage" use="The frames. App is around this page, and this page is a Page. ScreenPage is about one screen, Stage is as high as the window.">
-      <div className="flex gap-5.5"><Button label="See a ScreenPage" href="/screens/kitchen" /><Button label="See a Stage" href="/screens/add" /></div>
+    <Part name="App, Page and Stage" use="The frames. App is around this page, and this page is a Page. Stage is as high as the window.">
+      <div className="flex gap-5.5"><Button label="See a Stage" href="/screens/add" /></div>
     </Part>
   </Page>
 )
 
-export const OneScreen = () => (
-  <ScreenPage title="Kitchen" screen={kitchen} picture={month} moves="kitchen" about={<><p>Shows Month</p><Status>It is connected</Status><Button label="Back to the kit" intent="primary" href="/" className="mt-3" /></>}>
-    <Section title="On Kitchen"><p>What else there is to know and to do.</p></Section>
-  </ScreenPage>
-)
 export const OneStage = () => (
   <Stage title="Month">
     <div className={columns}>
