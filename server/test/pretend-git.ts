@@ -1,10 +1,12 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 
 const AUTHOR = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.org', '-c', 'commit.gpgSign=false', '-c', 'init.defaultBranch=main']
 export const LINK = '120000'
@@ -12,6 +14,15 @@ export const SUBMODULE = '160000'
 /** A text is an ordinary file. */
 type Entry = string | Buffer | { mode: string, to: string }
 type Tree = Map<string, { mode: string, oid: string } | Tree>
+
+/** What `git hash-object -w` does, without a program for each file. */
+const keep = (repository: string, content: string | Buffer) => {
+  const whole = Buffer.concat([Buffer.from(`blob ${Buffer.byteLength(content)}\0`), Buffer.from(content)])
+  const oid = createHash('sha1').update(whole).digest('hex')
+  mkdirSync(join(repository, 'objects', oid.slice(0, 2)), { recursive: true })
+  writeFileSync(join(repository, 'objects', oid.slice(0, 2), oid.slice(2)), deflateSync(whole, { level: 1 }))
+  return oid
+}
 
 /** Places like GitHub, over https with a certificate of its own. `ca` is the file that knows it. */
 export const pretendGit = async () => {
@@ -66,7 +77,7 @@ export const pretendGit = async () => {
       const under = parts.slice(0, -1).reduce<Tree>((at, part) => { if (!at.has(part)) at.set(part, new Map()); return at.get(part) as Tree }, tree)
       const isFile = typeof entry === 'string' || Buffer.isBuffer(entry)
       const [mode, content] = isFile ? ['100644', entry] : [entry.mode, entry.to]
-      under.set(parts.at(-1)!, { mode, oid: mode === SUBMODULE ? String(content) : git(['hash-object', '-w', '--stdin'], content) })
+      under.set(parts.at(-1)!, { mode, oid: mode === SUBMODULE ? String(content) : keep(folder, content) })
     }
     const write = (one: Tree): string => git(['mktree', '--missing'], [...one].map(([path, entry]) => (entry instanceof Map ? `040000 tree ${write(entry)}\t${path}\n` : `${entry.mode} ${entry.mode === SUBMODULE ? 'commit' : 'blob'} ${entry.oid}\t${path}\n`)).join(''))
     const id = git(['commit-tree', write(tree), '-m', 'Dashboards'])

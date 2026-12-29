@@ -91,7 +91,7 @@ impl<L: Link> Controller<L> {
             height,
         } = area;
         [
-            (SIZE | 4 * engine, [width, height]),
+            (SIZE | (4 * engine), [width, height]),
             (POSITION + 4 * engine, [x, y]),
             (BUFFER + 4 * engine, [buffer as u16, (buffer >> 16) as u16]),
             (SCANS + 4 * engine, [(scans - 1) << 8, 0]),

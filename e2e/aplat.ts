@@ -7,14 +7,13 @@
  */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { freePort } from '../server/test/port.ts'
 import { openNews } from './news.ts'
 
 const SERVER = fileURLToPath(new URL('../server/', import.meta.url))
@@ -26,15 +25,6 @@ const LAST_LINES = 25
 export const ELSEWHERE = { 'x-forwarded-for': '192.0.2.1' }
 
 export type Aplat = Awaited<ReturnType<typeof startAplat>>
-
-/** Below the ports that a computer gives to its own connections, so nobody takes it between this look and the start. */
-const freePort = async (): Promise<number> => {
-  const port = 20_000 + randomInt(10_000)
-  const probe = createServer().listen(port)
-  const isFree = await once(probe, 'listening').then(() => true, () => false)
-  probe.close()
-  return isFree ? port : freePort()
-}
 
 const running = new Set<ReturnType<typeof spawn>>()
 process.on('exit', () => { for (const one of running) one.kill('SIGKILL') })

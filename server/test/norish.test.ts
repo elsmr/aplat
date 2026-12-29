@@ -179,6 +179,8 @@ const clocked = (t: TestContext, answer: (path: string) => unknown = () => [], f
       for (const { end } of due) end()
       await new Promise(setImmediate)
     }
+    // What the last second began can take some turns more.
+    for (let i = 0; i < 20; i++) await new Promise(setImmediate)
     return ['groceries', 'stores', 'planned-recipes'].map((path) => heard.filter((one) => one === path).length)
   }
   return { open, pass, heard, news, call: (connection: ReturnType<typeof open>, action: string, input = {}) => connection.offer!.call(action, input) }

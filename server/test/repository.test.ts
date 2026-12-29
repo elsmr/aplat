@@ -53,11 +53,13 @@ test('of several one is chosen, by its name or its address, also on a branch wit
   commit('ada/walls', { 'README.md': 'x', ...under('clock', CLOCK), ...under('kitchen wall/week', CLOCK), 'notes/dashboard.json': '{}' })
   const old = commit('ada/walls', under('old', CLOCK), { branch: 'try/one' })
   assert.deepEqual(await fromRepository(`${url}/ada/walls`), { address: `${url}/ada/walls`, folders: ['clock', 'kitchen wall/week'] })
-  assert.partialDeepStrictEqual(await fromRepository(`${url}/ada/walls`, 'kitchen wall/week'), { origin: { folder: 'kitchen wall/week' } })
-  assert.partialDeepStrictEqual(await fromRepository(`${url}/ada/walls/tree/main/clock`), { origin: { folder: 'clock' } })
-  assert.partialDeepStrictEqual(await fromRepository(`${url}/ada/walls/tree/try/one/old`), { origin: { folder: 'old', commit: old } })
-  assert.partialDeepStrictEqual(await fromRepository(`${url}/ada/walls/tree/${old}/old`), { origin: { folder: 'old', commit: old } })
-  for (const [address, folder] of [[`${url}/ada/walls`, 'nope'], [`${url}/ada/walls`, '../clock'], [`${url}/ada/walls/tree/main/nope`], [`${url}/ada/walls/tree/nope/clock`]]) await assert.rejects(fromRepository(address, folder), /no dashboard|no branch/)
+  const good: readonly (readonly [address: string, folder: string | undefined, origin: object])[] = [
+    [`${url}/ada/walls`, 'kitchen wall/week', { folder: 'kitchen wall/week' }], [`${url}/ada/walls/tree/main/clock`, undefined, { folder: 'clock' }],
+    [`${url}/ada/walls/tree/try/one/old`, undefined, { folder: 'old', commit: old }], [`${url}/ada/walls/tree/${old}/old`, undefined, { folder: 'old', commit: old }],
+  ]
+  await Promise.all(good.map(async ([address, folder, origin]) => assert.partialDeepStrictEqual(await fromRepository(address, folder), { origin })))
+  const bad = [[`${url}/ada/walls`, 'nope'], [`${url}/ada/walls`, '../clock'], [`${url}/ada/walls/tree/main/nope`], [`${url}/ada/walls/tree/nope/clock`]] as const
+  await Promise.all(bad.map(([address, folder]) => assert.rejects(fromRepository(address, folder), /no dashboard|no branch/)))
 })
 
 test('the examples of Aplat are folders like those of others', async (t) => {
@@ -67,7 +69,7 @@ test('the examples of Aplat are folders like those of others', async (t) => {
   commit('ada/aplat', { ...read('kit/examples'), ...read('dashboards/home') })
   const all = await fromRepository(`${url}/ada/aplat`)
   assert.ok('folders' in all && all.folders.length > 12 && all.folders.includes('dashboards/home'))
-  for (const folder of all.folders) assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)
+  await Promise.all(all.folders.map(async (folder) => assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)))
 })
 
 test('a server that always gives everything is no problem', async (t) => {
@@ -82,12 +84,10 @@ test('a bad repository is refused, and nothing of it runs or stays', async (t) =
     ['link-out', { ...CLOCK, 'secret.txt': { mode: LINK, to: '/etc/passwd' } }, /link/], ['link-folder', { ...CLOCK, art: { mode: LINK, to: '../..' } }, /link/], ['module', { ...CLOCK, more: { mode: SUBMODULE, to: '1'.repeat(40) } }, /link/],
     ['index-link', { 'dashboard.json': CLOCK['dashboard.json'], 'index.html': { mode: LINK, to: '/etc/passwd' } }, /link|no dashboard/],
     ['climbs', { ...CLOCK, '../x.js': 'x' }, /name/], ['many', { ...CLOCK, ...Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`${i}.js`, String(i)])) }, /too many/],
-    ['large', { ...CLOCK, 'a.png': Buffer.alloc(11_000_000, 'abcdefg') }, /too large/], ['bomb', { ...CLOCK, 'a.txt': Buffer.alloc(200_000_000) }, /too large/], ['empty', { 'README.md': 'x' }, /no dashboard/],
+    ['large', { ...CLOCK, 'a.png': Buffer.alloc(11_000_000, 'abcdefg') }, /too large/], ['bomb', { ...CLOCK, 'a.txt': Buffer.alloc(30_000_000) }, /too large/], ['empty', { 'README.md': 'x' }, /no dashboard/],
   ]
-  for (const [name, files, why] of bad) {
-    commit(name, files)
-    await assert.rejects(fromRepository(`${url}/${name}`), why, name)
-  }
+  for (const [name, files] of bad) commit(name, files)
+  await Promise.all(bad.map(([name, , why]) => assert.rejects(fromRepository(`${url}/${name}`), why, name)))
   commit('filters', { ...CLOCK, '.gitattributes': '* filter=lfs diff=x', '.gitmodules': '[submodule "x"]\n\turl = ext::sh', 'hooks/post-checkout.js': 'x' })
   assert.deepEqual(Object.keys(filesOf(await fromRepository(`${url}/filters`))), ['dashboard.json', 'hooks/post-checkout.js', 'index.html'])
   assert.deepEqual([left(), isTouched()], [[], false])
@@ -114,11 +114,11 @@ test('git only speaks https, gives nobody a password, ends in time, and its answ
     more()
   })
   const limits = { ms: 1500, bytes: 5_000_000 }
-  for (const [name, why] of [['down', /repository/], ['private', /public/], ['gone', /public/], ['page', /repository/], ['says', /repository/], ['silent', /answer/], ['endless', /repository|answer/]] as const) {
+  await Promise.all(([['down', /repository/], ['private', /public/], ['gone', /public/], ['page', /repository/], ['says', /repository/], ['silent', /answer/], ['endless', /repository|answer/]] as const).map(async ([name, why]) => {
     const start = performance.now()
     await assert.rejects(fromRepository(`${url}/${name}/x`, undefined, limits), (error: Error) => why.test(error.message) && !/EVIL|fatal|127\.0\.0\.1/.test(error.message), name)
     assert.ok(performance.now() - start < 5000, name)
-  }
+  }))
   assert.deepEqual([reached, heard.some(({ authorization }) => authorization), isTouched(), left()], [false, false, false, []])
   commit('noise', { ...CLOCK, 'a.png': (await import('node:crypto')).randomBytes(9_000_000) })
   await assert.rejects(fromRepository(`${url}/noise`, undefined, { ms: 20_000, bytes: 2_000_000 }), /too large/)

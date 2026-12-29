@@ -1,10 +1,7 @@
 /** Runs the server in Electron and lets a pretend agent make, look at and show a dashboard. */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { once } from 'node:events'
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { app, nativeImage } from 'electron'
@@ -12,6 +9,7 @@ import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
 import { pretendGit } from './pretend-git.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
+import { freePort } from './port.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 
 const GOOD = '<body style="margin:0;background:#fff;font:600 200px system-ui"><p style="margin:40px">12:30</p>'
@@ -22,14 +20,6 @@ const BAD = `<body style="margin:0;background:#fff;font:600 100px system-ui">
   <svg viewBox="0 0 100 100" width="1000" height="1000"><text y="50" font-size="10">large enough</text></svg>
   <script>fetch('http://127.0.0.1/').catch(() => {}); undefined.x</script>`
 const RESTLESS = `<body style="margin:0;font-size:100px"><script>setInterval(() => { document.body.textContent = Date.now() }, 500)</script>`
-
-const freePort = async () => {
-  const one = createServer().listen(0)
-  await once(one, 'listening')
-  const { port } = one.address() as AddressInfo
-  one.close()
-  return port
-}
 
 const run = async () => {
   const [port, host] = [await freePort(), await pretendGit()]

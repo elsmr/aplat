@@ -77,7 +77,9 @@ fn still(input: &str, size: Size) -> Result<Vec<u8>, Box<dyn Error>> {
 
 fn in_pairs(levels: &[u8]) -> Vec<u8> {
     levels
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| pair[0] << 4 | pair[1])
         .collect()
 }
@@ -95,7 +97,9 @@ fn video(input: &str, size: Size, fps: &str, clip: &[&str]) -> Result<Vec<u8>, B
         })
         .flat_map(|frame| {
             frame
-                .chunks_exact(8)
+                .as_chunks::<8>()
+                .0
+                .iter()
                 .map(|pixels| {
                     pixels
                         .iter()
@@ -132,7 +136,9 @@ fn changes(paths: &[Vec<u8>], update: usize) -> Vec<u8> {
         (path[update] != before).then_some(path[update])
     };
     let cells: Vec<Vec<Option<u8>>> = paths
-        .chunks_exact(CLIP.width)
+        .as_chunks::<{ CLIP.width }>()
+        .0
+        .iter()
         .flat_map(|row| row.rchunks_exact(8))
         .map(|cell| cell.iter().map(changed).collect())
         .collect();
@@ -148,13 +154,16 @@ fn changes(paths: &[Vec<u8>], update: usize) -> Vec<u8> {
     masks.chain(pairs).collect()
 }
 
+/// From how light a pixel has to be in each frame to its level after each update.
+type Follow = fn(&[f32]) -> Vec<u8>;
+
 /// Returns for every pixel its level after each update, white and cleaned at the end.
 fn plan(gray: &[u8], noise: &[f32], method: &str) -> Result<Vec<Vec<u8>>, Box<dyn Error>> {
     let gamma = match method {
         "plain" | "ahead" => dither::GAMMA,
         _ => dither::GRAYS_GAMMA,
     };
-    let (lights, plan_pixel): (&[f32], fn(&[f32]) -> Vec<u8>) = match method {
+    let (lights, plan_pixel): (&[f32], Follow) = match method {
         "plain" => (&[0.0, 1.0], steps::follow),
         "ahead" => (&[0.0, 1.0], steps::look_ahead),
         "grays" => (&steps::GRAY_LIGHT, |targets| {

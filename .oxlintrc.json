@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "react", "jsx-a11y"],
+  "categories": { "correctness": "error" },
+  "env": { "es2024": true },
+  "rules": {
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "eslint/no-unused-vars": ["error", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+
+    // Mostly right here: what comes from outside is unknown, and String() is how it is read.
+    "typescript/no-base-to-string": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-misused-spread": "off",
+    // Pretend homes in the tests answer at once, with a "then" of their own.
+    "unicorn/no-thenable": "off",
+    // Only another way to write the same.
+    "eslint/no-control-regex": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "typescript/no-meaningless-void-operator": "off",
+    "typescript/unbound-method": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/prefer-string-starts-ends-with": "off",
+
+    // Still to be repaired, see INK-138.
+    "jsx-a11y/anchor-has-content": "off",
+    "jsx-a11y/no-noninteractive-element-interactions": "off",
+    "react-hooks/exhaustive-deps": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/static-components": "off",
+    "typescript/await-thenable": "off",
+    "typescript/no-floating-promises": "off",
+    "typescript/no-implied-eval": "off",
+    "typescript/no-useless-default-assignment": "off",
+    "typescript/require-array-sort-compare": "off"
+  },
+  "overrides": [
+    // No compiler looks at the pages, so at least each name has to exist.
+    { "files": ["kit/**/*.{js,cjs}", "dashboards/**/*.js", "emulator/**/*.js"], "env": { "browser": true }, "globals": { "aplat": "readonly", "home": "readonly" }, "rules": { "eslint/no-undef": "error" } },
+    { "files": ["**/*.cjs"], "env": { "node": true } },
+    { "files": ["**/test/**/*.js"], "env": { "node": true } }
+  ]
+}

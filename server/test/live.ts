@@ -22,12 +22,12 @@ import { macOf, ticksMessage } from '../src/protocol.ts'
 import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
 import { isNight } from '../src/speaker.ts'
+import { freePort } from './port.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
 
-const PORT = 4189
-const PAGES = 4188
+const [PORT, PAGES, LATER, LATEST] = [await freePort(), await freePort(), await freePort(), await freePort()]
 const PANEL = panels['reterminal-e1003']
 const { width: WIDTH, height: HEIGHT } = PANEL
 const WHOLE = { x: 0, y: 0, width: WIDTH, height: HEIGHT }
@@ -1402,7 +1402,7 @@ const run = async () => {
   pages.close()
   pages.closeAllConnections()
   await fromNothing(PAGES)
-  await keeps(PORT - 2, PORT - 3)
+  await keeps(LATER, LATEST)
 }
 
 app.disableHardwareAcceleration()
