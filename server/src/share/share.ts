@@ -191,10 +191,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   })
 
   /** Where the files of a dashboard are from, and whether they are still those. Null for one of our own, also when only a part of it is from others. */
-  const takenFrom = async (id: string) => {
-    const usual = grants.fromOf(id)
-    return usual && store.takenFrom(id, usual)
-  }
+  const takenFrom = async (id: string) => (grants.isFromOthers(id) ? store.takenFrom(id, grants.fromOf(id)) : null)
   const originOf = async (id: string) => {
     const taken = await takenFrom(id)
     if (!taken) throw new Error(`"${id}" is not from a repository, so there are no versions of it elsewhere.`)

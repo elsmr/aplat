@@ -437,8 +437,9 @@ test('no version replaces, deletes or gives away what a person added, whatever i
 })
 
 test('one from others that has no mark any more gets nothing until a yes', async () => {
-  const { root, store, sharing } = home()
-  await yes({ sharing }, (await take({ sharing }, packed(SENT))).id, 'theirs')
+  const { root, store, sharing, parts } = home()
+  const address = packed(SENT)
+  await yes({ sharing }, (await take({ sharing }, address)).id, 'theirs')
   await store.save('own', null, bytesOf(SENT), { by: 'Claude Code' })
   const file = `${root}/before`
   const grants = openGrants(file, async (granted) => writeFileSync(file, JSON.stringify(granted)))
@@ -448,6 +449,7 @@ test('one from others that has no mark any more gets nothing until a yes', async
   await store.remove('theirs')
   await written.putBack('theirs')
   assert.deepEqual([grants.isFromOthers('theirs'), grants.of('theirs', { ha: ['calendar'] }), openGrants(file, async () => {}).isFromOthers('theirs'), grants.isFromOthers('own')], [true, {}, true, false])
+  assert.equal((await openSharing({ ...parts, grants }).whence('theirs', null)).from?.commit, places.get(address)!.release.commit, 'where it is from is in its versions too, for updates')
   await written.save('theirs', await store.newest('theirs'), bytesOf({ 'index.html': 'written anew' }))
   assert.equal(await store.hasOthers('theirs'), true)
 })
