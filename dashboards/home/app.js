@@ -261,7 +261,7 @@ const openPage = (address, below = state.stack) => {
 }
 /** The server rings when one is over, also while another page shows. Fails when it will not. */
 const setTimers = (timers) => {
-  keep('timers', timers.length ? timers : null)
+  void keep('timers', timers.length ? timers : null)
   set({ timers, asking: null })
   return aplat?.ring?.(timers.map(({ end }) => end))
 }

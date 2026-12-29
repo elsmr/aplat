@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { entriesOf } from '../server/src/share/zip.ts'
 import { pretendGit } from '../server/test/pretend-git.ts'
 import { openAgent } from './agent.ts'
 import { startAplat } from './aplat.ts'
@@ -9,7 +8,7 @@ import { openBrowser } from './browser.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen } from './screen.ts'
 
-test('a dashboard goes to someone else by a repository, without what is private and only after a yes', async (t) => {
+test('a dashboard goes to someone else by a repository, only after a yes, and later an update by a press', async (t) => {
   const host = await pretendGit()
   t.after(host.stop)
   process.env.GIT_SSL_CAINFO = host.ca
@@ -21,16 +20,15 @@ test('a dashboard goes to someone else by a repository, without what is private 
 
   const { version } = await save(null, `${box(2)}<!-- noor@home.test -->`)
   const agent = await openAgent(ours)
-  const refused = await agent.use('share', { dashboard: 'door' })
-  assert.match(refused.text, /There is no folder yet[^]*noor@home\.test/)
+  assert.match((await agent.use('share', { dashboard: 'door' })).text, /noor@home\.test \(a mail address\)/)
   await save(version, box(2))
   await ours.ask('screens/kitchen', { dashboard: 'door' })
   const glass = await ourScreen.shows('its own dashboard', hasBox(2))
-  const [path] = (await agent.use('share', { dashboard: 'door' })).text.match(/shared\/folders\/door\.zip/)!
-  writeFileSync(`${ours.folder}/door.zip`, Buffer.from(await (await ours.get(path)).arrayBuffer()))
-  execFileSync('unzip', ['-q', 'door.zip', '-d', 'walls'], { cwd: ours.folder })
-  const given = Object.fromEntries(readdirSync(`${ours.folder}/walls/door`).map((name) => [`door/${name}`, readFileSync(`${ours.folder}/walls/door/${name}`)]))
-  const commit = host.commit('ada/walls', { ...given, LICENSE: 'MIT', 'week/dashboard.json': '{ "name": "Week" }', 'week/index.html': 'Week' })
+  const [path] = (await agent.use('share', { dashboard: 'door' })).text.match(/shared\/door\.zip/)!
+  const zip = Buffer.from(await (await ours.get(path)).arrayBuffer())
+  const given = Object.fromEntries(entriesOf(zip).map(({ path, read }) => [path, read(1e6)]))
+  const week = Object.fromEntries(Object.entries(files('Week', box(4))).map(([path, text]) => [`week/${path}`, text]))
+  host.commit('ada/walls', { ...given, ...week, LICENSE: 'MIT' }, { tag: 'v1.0.0' })
 
   await using browser = await openBrowser(theirs)
   await browser.comesIn()
@@ -39,14 +37,20 @@ test('a dashboard goes to someone else by a repository, without what is private 
   await browser.fill('Its address', `${host.url}/ada/walls`)
   await browser.press('Look at it')
   await browser.sees('There are several in it')
-  await browser.press('door')
+  await browser.press('Door')
   await browser.sees('If you say yes')
-  await browser.sees(`folder door, as it was at ${commit.slice(0, 7)}`)
-  host.commit('ada/walls', { 'door/dashboard.json': '{ "name": "Another" }', 'door/index.html': 'Another' })
+  await browser.sees('folder door, v1.0.0')
+  host.commit('ada/walls', { ...week, 'door/package.json': given['door/package.json'], 'door/index.html': files('Door', box(5))['index.html'] }, { tag: 'v1.1.0' })
   assert.deepEqual(await theirs.ask('dashboards'), [], 'nothing is saved before the yes')
   await browser.press('Yes, take it')
   await browser.press('Show on Hall')
   const same = await theirScreen.shows('the dashboard of someone else', hasBox(2))
   assert.ok(same.equals(glass), 'pixel for pixel what the other home has')
+
+  const mine = async () => (await theirs.ask('dashboards')).find(({ id }: { id: string }) => id === 'door')
+  assert.partialDeepStrictEqual(await mine(), { madeBy: 'others', release: 'v1.0.0' })
+  assert.ok((await theirs.ask('dashboards/door/update', { version: (await mine()).version })).version)
+  await theirScreen.shows('the newer version', hasBox(5))
+  assert.partialDeepStrictEqual(await mine(), { release: 'v1.1.0', from: { folder: 'door' } })
   assert.deepEqual(browser.errors(), [])
 })

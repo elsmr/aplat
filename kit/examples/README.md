@@ -1,8 +1,8 @@
 # The examples
 
-Each is a whole dashboard: copy its folder. `ask` in `dashboard.json` is what someone said to get it. `server/node_modules/.bin/electron kit/draw.ts` draws them all, and says what is cut off or too small.
+Each is a whole dashboard, a package as in [docs/15](../../docs/15-packages.md): copy its folder, or install it by its address. `ask` in its `package.json` is what someone said to get it. `server/node_modules/.bin/electron kit/draw.ts` draws them all in the home of Demo, and says what is cut off or too small.
 
-Names of things in a home are `choices`, with made-up ones until someone chose.
+Names of things in a home are `choices`. None of them needs a connection to be seen: without one the place of its data stays empty, and in Demo it is there.
 
 ## A repository of your own
 
@@ -13,18 +13,18 @@ walls/
   README.md
   LICENSE
   kitchen/
-    dashboard.json   its name, what it uses and what one can choose
+    package.json     its title, what it can connect to and what one can choose
     index.html       the page, with its own css, js and pictures next to it
-    sample.json      made-up answers, so that everybody can see it
   week/
     ...
 ```
 
-1. Start from one of your own dashboards: "Share it" on its page makes such a folder, without what is only of your home, and adds a `README.md` and a picture. Or copy a folder from here.
+1. Start from one of your own dashboards: "Download" gives such a folder as a zip. Or copy a folder from here.
 2. Put the folders in a public repository, at GitHub or any other place with git over https. A `LICENSE` says what others may do with them.
-3. Send the address of the repository or of one folder. Others paste it in their Aplat, under Dashboards. They take it as it is at that moment, and see it with made-up data and what it wants before they say yes.
+3. Send the address of the repository or of one folder. Others install it from there, and see it in Demo with what it wants before they say yes.
+4. Is there something new? Make a release with a tag like `v1.2.0`. It counts for all folders, and only who has one that changed is told. Without tags each commit counts.
 
-A folder has at most 100 files and 10 MB, no links, and no address of somewhere else in its code. What no page can have is left out when someone takes it. `dashboard.json` and `sample.json` are explained in [`server/src/mcp/start.md`](../../server/src/mcp/start.md).
+A folder has at most 100 files and 10 MB, no links, and no address of somewhere else in its code. What no page can have is left out when someone installs it.
 
 ## What they use
 
@@ -49,4 +49,4 @@ A folder has at most 100 files and 10 MB, no links, and no address of somewhere 
 | | `github` search_pull_requests | Name and input from its documentation. The answer is as in GitHub's API: **guess** |
 | | `linear` list_issues | Name and input from its published list. The fields of an answer and the state `started` are a **guess** |
 
-The photos in `kit/photos` are [Reine, Norway](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten, Norway](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg), both CC0. The posters are drawn for this.
+The photos in `kit/photos` are [Reine, Norway](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten, Norway](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg), both CC0. The posters are drawn for Demo.

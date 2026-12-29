@@ -3,10 +3,14 @@ import { test } from 'node:test'
 import { startAplat } from './aplat.ts'
 import { openBrowser } from './browser.ts'
 import { cutOut, isWhite, openScreen } from './screen.ts'
+import type { Picture } from './screen.ts'
 
-/** The first step of the example, with the button "Next step". */
-const STEP = { x: 80, y: 260, width: 1712, height: 240 }
-const NEXT = [1550, 380] as const
+/** The time on Home, that opens the page of the clock. */
+const TIME = { x: 80, y: 80, width: 760, height: 320 }
+const ON_TIME = [400, 220] as const
+
+/** Not only another minute. */
+const isMuchElse = (one: Picture, other: Picture) => one.reduce((count, byte, i) => count + Number(byte !== other[i]), 0) > one.length / 50
 
 test('from a new Aplat, that the first browser gets without a code, to a dashboard that hears a finger', async () => {
   await using aplat = await startAplat({ isNew: true })
@@ -32,13 +36,14 @@ test('from a new Aplat, that the first browser gets without a code, to a dashboa
   using screen = openScreen(aplat, given)
   const hello = await screen.shows('a first page', (glass) => !isWhite(glass))
 
-  await browser.press('Dinner in time')
+  await browser.press('Home')
   await browser.press('Show on Kitchen')
-  const dinner = await screen.shows('the example', (glass) => !glass.equals(hello) && !isWhite(cutOut(glass, STEP)))
+  await screen.shows('Home, that needs no app', (glass) => !glass.equals(hello) && !isWhite(cutOut(glass, TIME)))
   await browser.sees('On Kitchen now')
 
-  await screen.tap(...NEXT)
-  await screen.shows('the next step', (glass) => !cutOut(glass, STEP).equals(cutOut(dinner, STEP)))
+  const home = await screen.shows('Home at rest', (glass) => !isWhite(cutOut(glass, TIME)))
+  await screen.tap(...ON_TIME)
+  await screen.shows('the page of the clock', (glass) => isMuchElse(glass, home))
 
   await browser.press('Who has access')
   await browser.sees('This browser')
