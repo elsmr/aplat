@@ -282,12 +282,11 @@ test('a sign-in that ends after its connection was closed keeps nothing', async 
   const home = await pretendHome()
   t.after(home.stop)
   const real = fetch
-  t.mock.method(globalThis, 'fetch', async (...ask: Parameters<typeof fetch>) => { await wait(200); return real(...ask) })
+  const asked = t.mock.method(globalThis, 'fetch', async (...ask: Parameters<typeof fetch>) => { await wait(200); return real(...ask) })
   const kept: unknown[] = []
   const post: Post = { screens: [], kept: null, keep: async (value) => { kept.push(value) }, send: () => {}, withdraw: () => {} }
   const { close } = homeAssistant.open(null, { url: home.url, token: TOKEN }, [], () => {}, () => {}, { post })
-  await until(() => home.sockets() === 1)
-  await wait(50)
+  await until(() => asked.mock.callCount() === 1)
   close()
   await until(() => home.phones.size === 1)
   await wait(100)

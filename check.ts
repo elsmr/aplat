@@ -18,7 +18,7 @@ const live = (file: string, half = '') => ({ in: 'server', run: ['node_modules/.
 const CHECKS: Record<string, { in: string, run: string[] }> = {
   lint: { in: '.', run: ['node_modules/.bin/oxlint', '--type-aware', '--deny-warnings', '-f', 'unix'] },
   'server types': tsc('server'), 'app types': tsc('app'), 'design types': tsc('design'), 'installer types': tsc('installer'),
-  'app tests': { in: 'app', run: ['bun', 'test'] }, 'app build': { in: 'app', run: ['bun', 'run', 'build'] }, 'installer tests': { in: 'installer', run: ['bun', 'test'] },
+  'app tests': { in: 'app', run: ['bun', 'run', 'test'] }, 'app build': { in: 'app', run: ['bun', 'run', 'build'] }, 'installer tests': { in: 'installer', run: ['bun', 'run', 'test'] },
   protocol: rust('protocol'), it8951: rust('it8951'), drive: rust('drive'), media: rust('media'),
 }
 /** One after the other: each opens many windows, and some look at the clock. */
