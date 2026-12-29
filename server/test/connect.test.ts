@@ -283,3 +283,23 @@ test('Home is one of the examples, says what it may do, and to add it lets it do
     assert.match((await call('POST', 'dashboards/home/needs', { lights: null })).body.problem, /by itself/)
   }
 })
+
+test('what a dashboard can do without is connected from what the home has, and let go of', async (t) => {
+  const house = await pretendHome()
+  t.after(house.stop)
+  house.set('scene.film', 'unknown', { friendly_name: 'Film' })
+  const { call } = start()
+  const [home] = (await call('GET', 'examples')).body
+  assert.deepEqual(home.optional.toSorted(), Object.keys(home.uses).toSorted())
+  await call('POST', 'dashboards', { example: 'home' })
+  await call('POST', 'connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })
+  assert.deepEqual((await call('GET', 'dashboards/home/offers')).body['mood.tv'], [{ id: 'scene.film', from: 'house', label: 'Film' }])
+  const tv = (needs: { name: string }[]) => Object(needs.find(({ name }) => name === 'mood.tv'))
+  const now = async () => tv((await call('GET', 'dashboards')).body[0].needs)
+  assert.deepEqual([typeof (await now()).ask, (await now()).now, (await now()).problem], ['string', null, null])
+  await call('POST', 'dashboards/home/need', { need: 'mood.tv', from: 'house', thing: 'scene.film' })
+  assert.partialDeepStrictEqual((await now()).now, { from: 'house', id: 'scene.film' })
+  assert.match((await call('POST', 'dashboards/home/need', { need: 'mood.tv', from: 'house', thing: 'lock.front' })).body.problem, /does not offer/)
+  await call('POST', 'dashboards/home/needs', { 'mood.tv': null })
+  assert.equal((await now()).now, null)
+})

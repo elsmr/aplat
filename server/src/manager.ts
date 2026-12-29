@@ -478,7 +478,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   const needsOf = (id: string, needs: Readonly<Record<string, Need>>) => {
     const all = things()
-    return connected(id, needs).needs.map((one) => ({ ...one, suggestion: one.many || all.some(({ name }) => name === one.thing) ? null : suggestionFor(one, all) }))
+    return connected(id, needs).needs.map((one) => {
+      const now = all.find(({ name }) => name === one.thing)
+      return { ...one, now: now ? { from: now.from, id: now.id, label: now.label } : null, suggestion: one.many || now ? null : suggestionFor(one, all) }
+    })
   }
   /** Connects only the needs that are named. Null lets go of one. */
   const connectNeeds = async (id: string, wishes: Record<string, unknown>) => {
@@ -572,7 +575,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')

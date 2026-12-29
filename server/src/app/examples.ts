@@ -42,8 +42,8 @@ export const demoOf = (id: string) => {
 export const listExamples = async () => {
   const folders = (await readdir(KIT, { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
   return Promise.all([HOME, ...folders].map(async (id) => {
-    const { name, about, uses } = await examples.read(id)
-    return { id, name, about, uses, ask: String(JSON.parse(await textOf(id)).ask) }
+    const { name, about, uses, optional } = await examples.read(id)
+    return { id, name, about, uses, optional, ask: String(JSON.parse(await textOf(id)).ask) }
   }))
 }
 

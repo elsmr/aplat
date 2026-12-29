@@ -7,15 +7,16 @@
   "messages": ["read", "seen"],
   "choices": {
     "dinner": { "ask": "When you eat", "of": ["19:00", "17:00", "17:30", "18:00", "18:30", "19:30", "20:00", "20:30"] },
-    "calendars": { "ask": "Only these calendars, or none for all", "from": ["ha", "states", { "kind": "calendar" }], "many": true, "example": [{ "id": "calendar.all", "name": "All calendars" }] },
-    "energyFrom": { "ask": "Meters of what comes from the grid", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] },
-    "energySun": { "ask": "Meters of the sun", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] },
-    "energyTo": { "ask": "Meters of what goes to the grid", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] }
+    "calendars": { "ask": "Calendars", "none": "All of them", "from": ["ha", "states", { "kind": "calendar" }], "many": true, "example": [{ "id": "calendar.all", "name": "All calendars" }] },
+    "energyFrom": { "ask": "Meters of what comes from the grid", "none": "As in the energy dashboard of Home Assistant", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] },
+    "energySun": { "ask": "Meters of the sun", "none": "As in the energy dashboard of Home Assistant", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] },
+    "energyTo": { "ask": "Meters of what goes to the grid", "none": "As in the energy dashboard of Home Assistant", "from": ["ha", "states", { "kind": "sensor" }], "many": true, "example": [{ "id": "sensor.energy_dashboard", "name": "As in the energy dashboard of Home Assistant" }] }
   },
   "uses": {
     "ha": ["energy_history"],
     "norish": ["get_planned_recipes", "search_recipes", "get_recipe", "get_picture", "plan_recipe", "unplan_recipe", "add_grocery"]
   },
+  "optional": ["ha", "norish"],
   "needs": {
     "lights": { "kind": "light", "can": ["dim"], "many": true, "optional": true },
     "blinds": { "kind": "cover", "many": true, "optional": true },
@@ -26,16 +27,16 @@
     "calendars": { "kind": "calendar", "many": true, "optional": true },
     "groceries": { "kind": "list", "can": ["tick"], "many": true, "optional": true },
     "meals": { "kind": "meals", "many": true, "optional": true },
-    "mood.morning": { "kind": "scene", "can": ["start"], "optional": true },
-    "mood.cooking": { "kind": "scene", "can": ["start"], "optional": true },
-    "mood.dining": { "kind": "scene", "can": ["start"], "optional": true },
-    "mood.tv": { "kind": "scene", "can": ["start"], "optional": true },
-    "mood.bed": { "kind": "scene", "can": ["start"], "optional": true },
-    "sun.rise": { "kind": "sensor", "optional": true },
-    "sun.set": { "kind": "sensor", "optional": true },
-    "energy.sun.now": { "kind": "sensor", "optional": true },
-    "energy.grid.in": { "kind": "sensor", "optional": true },
-    "energy.grid.out": { "kind": "sensor", "optional": true },
-    "energy.use.now": { "kind": "sensor", "optional": true }
+    "mood.morning": { "ask": "The scene for the morning", "kind": "scene", "can": ["start"], "optional": true },
+    "mood.cooking": { "ask": "The scene for cooking", "kind": "scene", "can": ["start"], "optional": true },
+    "mood.dining": { "ask": "The scene for dinner", "kind": "scene", "can": ["start"], "optional": true },
+    "mood.tv": { "ask": "The scene for watching TV", "kind": "scene", "can": ["start"], "optional": true },
+    "mood.bed": { "ask": "The scene for going to bed", "kind": "scene", "can": ["start"], "optional": true },
+    "sun.rise": { "ask": "When the sun comes up next", "kind": "sensor", "optional": true },
+    "sun.set": { "ask": "When the sun goes down next", "kind": "sensor", "optional": true },
+    "energy.sun.now": { "ask": "What the sun gives now, in watts", "kind": "sensor", "optional": true },
+    "energy.grid.in": { "ask": "What comes from the grid now, in watts", "kind": "sensor", "optional": true },
+    "energy.grid.out": { "ask": "What goes to the grid now, in watts", "kind": "sensor", "optional": true },
+    "energy.use.now": { "ask": "What the home uses now, in watts", "kind": "sensor", "optional": true }
   }
 }

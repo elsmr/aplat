@@ -11,20 +11,21 @@ import { Connect } from '../parts/Connect.tsx'
 import { useAppNames } from '../parts/Examples.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { useAskFor } from '../parts/Make.tsx'
+import { More } from '../parts/More.tsx'
 import { Preview } from '../parts/Preview.tsx'
 import type { Shown, Tried } from '../parts/Preview.tsx'
 import { Try } from '../parts/Try.tsx'
 import { Waits } from '../parts/Waits.tsx'
 import { isAddress, listOf, missingIn, shownOn, turnsOf, when } from '../words.ts'
-import type { Dashboard, Example, Job, Screen, Turn, Uses } from '../words.ts'
+import type { Dashboard, Example, Job, Screen, Takes, Turn, Uses } from '../words.ts'
 
 const nameOfAgent = (by: string) => by.replace(/^claude-code$/, 'Claude Code')
 const onNow = () => new URLSearchParams(location.search).get('on')
 
-/** The apps that it uses and that are not there, each to connect right here. */
-function Missing({ uses }: { uses: Uses }) {
+/** The apps that it cannot do without and that are not there, each to connect right here. */
+function Missing({ takes }: { takes: Takes }) {
   const [catalog, connections, nameOf] = [useCatalog().data ?? [], useConnections().data, useAppNames()]
-  const missing = connections ? missingIn(uses, connections) : []
+  const missing = connections ? missingIn(takes, connections) : []
   if (!missing.length) return null
   const [known, others] = [catalog.filter(({ id }) => missing.includes(id)), missing.filter((id) => !catalog.some((one) => one.id === id))]
   return (
@@ -144,6 +145,7 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
 function Known({ dashboard }: { dashboard: Dashboard }) {
   const { id, name, uses, problem, trouble, wantsMore, way } = dashboard
   const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
+  const [openChoice, setOpenChoice] = useState<string | null>(null)
   const [change, refresh, askFor] = [useChange(), useRefresh(), useAskFor()]
   const job = work.data?.jobs.findLast((one) => one.dashboard === id && !one.isOver) ?? null
   const newest = versions.data?.[0]?.version ?? null
@@ -180,9 +182,10 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
       >
         {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} />}
         {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/dashboards/shared/${id}` }} />}
-        <Missing uses={uses} />
+        <Missing takes={dashboard} />
         <Waits dashboard={dashboard} />
-        {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} />}
+        {newest && Object.keys(dashboard.choices).length > 0 && <Choices key={newest} dashboard={id} version={newest} open={openChoice} onOpen={setOpenChoice} />}
+        <More takes={dashboard} dashboard={dashboard} />
         <Button label={`Delete ${name}`} intent="quiet" confirm={`${on.length ? `It goes off ${listOf(on)}. ` : ''}Its versions stay, so you can put it back.`} onClick={remove} />
       </OneDashboard>
     </>
@@ -196,7 +199,8 @@ export function DashboardPage() {
   return found ? <Known key={id} dashboard={found} /> : <Loading query={kept(dashboards)} what="dashboard" />
 }
 
-function FromExample({ example: { id, name, about, uses, ask: said } }: { example: Example }) {
+function FromExample({ example }: { example: Example }) {
+  const { id, name, about, uses, ask: said } = example
   const screens = useScreens().data
   const [change, askFor] = [useChange(), useAskFor()]
   if (!screens) return null
@@ -211,7 +215,8 @@ function FromExample({ example: { id, name, about, uses, ask: said } }: { exampl
       onShow={async (screen) => { const { id: dashboard } = await keep(); await change(`screens/${screen.id}`, { dashboard }); open(dashboard, screen.id) }}
     >
       <Button label="Keep it" onClick={async () => { const { id: dashboard } = await keep(); open(dashboard, onNow() ?? undefined) }} />
-      <Missing uses={uses} />
+      <Missing takes={example} />
+      <More takes={example} />
     </OneDashboard>
   )
 }
