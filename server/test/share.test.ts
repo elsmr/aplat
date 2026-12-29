@@ -7,6 +7,7 @@ import type { Asking, Listed } from '../src/actions/actions.ts'
 import { filesOf } from '../src/app/examples.ts'
 import { choicesFor, readPackage } from '../src/dashboards/dashboard.ts'
 import { openStore } from '../src/dashboards/store.ts'
+import { openManager } from '../src/manager.ts'
 import { openGrants } from '../src/share/grants.ts'
 import { guarded, refusalOf, startsIn } from '../src/share/guard.ts'
 import { markedStore } from '../src/share/origin.ts'
@@ -527,7 +528,7 @@ test('the version on the wall keeps its rights until the new one has a yes, and 
   const all = { ha: ['calendar', 'states'] }
   const gets = (version: string, from = grants) => [from.of('board', all, version), Object.keys(from.needsOf('board', needs, version)), from.waits('board', version)]
   const page = (html: string) => bytesOf({ 'package.json': about('Board', { connections: uses(all), things: { lights: { kind: 'light', many: true, can: ['dim'] }, bed: { kind: 'light' } }, messages: ['read'] }), 'index.html': html })
-  const publish = (base: string, html: string) => grants.giveWith('board', base, { waits: true }, [base, ...store.keptOf('board')], () => store.save('board', base, page(html), { by: 'A computer', keepFor: ['hall'] }))
+  const publish = async (base: string, html: string) => grants.giveWith('board', base, { waits: true }, await store.idsOf('board'), () => store.save('board', base, page(html), { by: 'A computer', keepFor: ['hall'] }))
   const [whole, nothing] = [[all, ['lights', 'bed'], false], [{}, [], true]]
 
   const mine = await store.save('board', null, page('mine'))
@@ -560,4 +561,58 @@ test('a photo that may be of a person is named, because nobody knows whose it is
   assert.deepEqual((await sharing.share('old')).found, [photo])
   await yes({ sharing }, (await take({ sharing }, packed({ 'package.json': about('Frame', { choices: PHOTOS }), 'index.html': 'x', 'photos/theirs.jpg': 'of the package' }))).id, 'frame')
   assert.deepEqual((await sharing.share('frame')).found, [])
+})
+
+test('a yes counts only for the version that it was given for', async () => {
+  const { store, sharing, grants } = home()
+  const page = (html: string, actions: readonly string[]) => ({ 'package.json': about('Board', { connections: uses({ ha: actions }) }), 'index.html': html })
+  const address = packed(page('one', ['calendar']))
+  await yes({ sharing }, (await take({ sharing }, address)).id, 'board')
+  const first = (await store.newest('board'))!
+  packed(page('two', ['calendar', 'states']), address)
+  const { asks } = await sharing.update('board', { version: first }) as { asks: string }
+  await yes({ sharing }, asks)
+  const second = (await store.newest('board'))!
+  const more = await store.save('board', second, bytesOf(page('three', ['calendar', 'states', 'call_service'])))
+  await yes({ sharing }, 'board')
+  const all = { ha: ['calendar', 'states', 'call_service'] }
+  assert.deepEqual([first, second, more].map((version) => grants.of('board', all, version).ha), [['calendar'], ['calendar', 'states'], all.ha])
+})
+
+test('what one does before the yes leaves the page on the wall as it is, and going back to a version has its rights again', async () => {
+  const { root, store, sharing, grants } = home()
+  const written = markedStore(store, grants, () => [])
+  const all = { ha: ['calendar', 'states'] }
+  const page = (html: string) => bytesOf({ 'package.json': about('Board', { connections: uses(all), choices: { size: { ask: 'Size', of: ['small', 'large'] } } }), 'index.html': html })
+  const file = `${root}/screens.json`
+  writeFileSync(file, JSON.stringify({ port: 1, screens: [{ id: 'hall', name: 'Hall', key: 'ab'.repeat(32), dashboard: 'board' }] }))
+  const reloads: string[] = []
+  const things = { connections: new Map(), allowed: new Map(), mayChange: false }
+  const manage = openManager({
+    file, store: written, owned: () => ({ things, rights: new Map(), mail: new Map() }), waits: grants.waits,
+    screens: [{ id: 'hall', state: () => ({ id: 'hall', dashboard: 'board', dashboards: ['board'] }), become: () => {}, reload: (id: string) => { reloads.push(id) } }],
+  } as unknown as Parameters<typeof openManager>[0])
+  const post = async (path: string, body: object) => { const { code, body: told } = await manage('POST', `/api/${path}`, JSON.stringify(body)); assert.equal(code, 200, JSON.stringify(told)); return told }
+  const wall = async () => {
+    const version = (await store.versionOn('board', 'hall'))!
+    return [(await store.on('hall').file('board', 'index.html'))!.bytes.toString(), grants.of('board', all, version), grants.waits('board', version), (await store.on('hall').file('board', 'choices.json'))?.bytes.toString()]
+  }
+  const mine = await written.save('board', null, page('mine'))
+  const published = await grants.giveWith('board', mine, { waits: true }, await store.idsOf('board'), () => written.save('board', mine, page('of the computer'), { by: 'A computer', keepFor: ['hall'] }))
+  assert.deepEqual(await wall(), ['mine', all, false, undefined])
+
+  await post('dashboards/board', { version: published, files: { 'choices.json': '{ "size": "large" }' } })
+  assert.deepEqual([await wall(), reloads], [['mine', all, false, '{ "size": "large" }'], ['board']], 'a choice counts at once for what hangs there')
+  await post('screens/hall', { dashboard: 'board' })
+  assert.equal((await wall())[0], 'mine', 'and nothing brings the one that waits there')
+  const waiting = (await store.newest('board'))!
+  assert.ok(grants.waits('board', waiting))
+
+  await post('dashboards/board/back', { version: waiting, to: mine })
+  const back = (await store.newest('board'))!
+  assert.deepEqual([await wall(), await store.versionOn('board', 'hall'), (await sharing.whence('board', null)).wantsMore, grants.isFromOthers('board')], [['mine', all, false, '{ "size": "large" }'], back, false, false], 'my own page again, with all that it had')
+  const next = await written.save('board', back, bytesOf({ 'index.html': 'mine, changed' }))
+  assert.deepEqual([grants.of('board', all, next), grants.of('board', all, published)], [all, {}])
+  await post('dashboards/board/back', { version: next, to: published })
+  assert.deepEqual([(await wall())[0], grants.waits('board')], ['mine, changed', true], 'one that waited waits again, and does not come to the screen')
 })

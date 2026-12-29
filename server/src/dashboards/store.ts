@@ -288,7 +288,8 @@ export const openStore = (root: string) => {
   }
   const reader = (file: typeof newestFile) => ({
     read: (name: string) => readWith(name, file),
-    file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await file(name, path)) : null),
+    /** What a person chose and added is not of a version: an older page that hangs on the wall has it as it is now. */
+    file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await (isOwn(path) ? newestFile : file)(name, path)) : null),
   })
   const readWith = async (name: string, file: typeof newestFile): Promise<Dashboard> => {
     const text = await aboutOf(name, file)
@@ -458,8 +459,8 @@ export const openStore = (root: string) => {
     isBehind: (name: string, screen: string) => versionOn(keptBy(screen, name)) !== undefined,
     /** The version that this screen shows, or the newest one. Null when it was never saved. */
     versionOn: async (name: string, screen: string | null) => (screen && versionOn(keptBy(screen, name))) ?? newest(name),
-    /** Older versions that screens still show, or come back to. */
-    keptOf: (name: string) => [...kept, ...worked].filter(([key]) => key.startsWith(keptBy('', name))).map(([, version]) => version),
+    /** All its versions, the newest first. */
+    idsOf: async (name: string) => { await known(name); return (await git('log', '--format=%H', '--', name)).split('\n').filter(Boolean) },
     /** From now on this screen shows the newest version. Whether it did not before, or that one did not work. */
     reveal: (name: string, screen: string) => inTurn(async () => await letGo(keptBy(screen, name)) || failing.has(keptBy(screen, name))),
     /** The version that this screen gets when it opens the dashboard now, and whether that is instead of one that does not work. */

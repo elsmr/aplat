@@ -1002,7 +1002,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const settled = (async () => {
     await store.ready
     await grants.settle(store.newest)
-    for (const { id } of await store.list()) if (!grants.isFromOthers(id) && await store.hasOthers(id)) await grants.mark(id)
+    for (const { id } of await store.list()) if (!grants.isKnown(id) && await store.hasOthers(id)) await grants.mark(id)
   })()
   settled.catch(({ message }) => log('server', `Dashboards cannot be shown: ${message}`))
   /** With a version it is what that one gets, else the newest. */
@@ -1154,7 +1154,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), saveCopy: (from, to, save) => (grants.isFromOthers(from) ? grants.giveWith(to, null, grants.keepFor(from, null), [], save) : save()), lookForUpdates: () => sharing.lookForUpdates(),
+    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), waits: (id, version) => grants.waits(id, version), saveCopy: (from, to, save) => (grants.isFromOthers(from) ? grants.giveWith(to, null, grants.keepFor(from, null), [], save) : save()), lookForUpdates: () => sharing.lookForUpdates(),
     put: (screen) => { put(screen); tellHomes() },
     take: (id) => {
       take(id)
@@ -1329,7 +1329,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
           save: async (id, base, changes, by) => {
             // Each version waits, whatever the one before had: what hangs on the wall goes on until somebody said yes and shows this one.
             const keepFor = all.filter((one) => one.state().dashboards.includes(id)).map((one) => one.id)
-            return { version: await grants.giveWith(id, base, { waits: true }, [...(base ? [base] : []), ...store.keptOf(id)], () => written.save(id, base, changes, { by, keepFor })), isWaiting: true }
+            return { version: await grants.giveWith(id, base, { waits: true }, base ? await store.idsOf(id) : [], () => written.save(id, base, changes, { by, keepFor })), isWaiting: true }
           },
         }, request.method!, request.url!, async () => {
           const given = await textWithin(request, MOST_FOR_PUBLISH)

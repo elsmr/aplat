@@ -4,19 +4,20 @@ import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { ManyKind } from '../things/kinds.ts'
 import type { Origin } from '../api.ts'
 
-/** What the person said yes to. `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken. While it `waits` nobody said yes to it yet, and it gets nothing at all, also none of what the owner gave this dashboard before. */
-type Yes = { uses: Uses, starts: Uses, every?: Every, from?: Origin | null, waits?: boolean }
+/** What the person said yes to. `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken. While it `waits` nobody said yes to it yet, and it gets nothing at all, also none of what the owner gave this dashboard before. With `isOurs` nothing from others is in it, so it gets all that it uses. */
+type Yes = { uses: Uses, starts: Uses, every?: Every, from?: Origin | null, waits?: boolean, isOurs?: boolean }
 /**
- * That is for the newest version, and each version before keeps what it had for as long as a screen shows it: `ours` are those from before there was something
- * from others in it, that get all, and `held` are those with a yes of their own from before one that waits.
+ * That is for the newest version, and for those before it that had the same. All other versions keep what was said yes to for them: `ours` get all, because nothing from
+ * others was in them, and `held` are the rest.
  * With `pending` the files are not saved yet: until then what it `was` counts, null for one that is new. `base` is the version before that save.
  */
-type Grant = Yes & { ours: readonly string[], held?: { versions: readonly string[], yes: Yes }, pending?: { was: Grant | null, base: string | null } }
+type Grant = Yes & { ours: readonly string[], held?: readonly { versions: readonly string[], yes: Yes }[], pending?: { was: Grant | null, base: string | null } }
 type Given = Partial<Yes>
 /** What it may do with all things of a kind. To see them is one of it. */
 export type Every = Readonly<Partial<Record<ManyKind, readonly string[]>>>
 type Granted = Readonly<Record<string, Grant>>
 const NOTHING: Grant = { uses: {}, starts: {}, ours: [] }
+const OURS: Yes = { uses: {}, starts: {}, isOurs: true }
 
 /** Without the file nothing was taken over yet. With a broken one it stops: else every dashboard of a stranger would count as our own. */
 const read = (file: string): Granted => {
@@ -52,11 +53,12 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
   }
   /** Of one version, or of the newest. */
   const of = (dashboard: string, version: string | null = null): Yes => {
-    const { held, ...grant } = now(dashboard)
-    return version && held?.versions.includes(version) ? held.yes : grant
+    const { held = [], ours, ...grant } = now(dashboard)
+    if (version && ours.includes(version)) return OURS
+    return (version && held.find(({ versions }) => versions.includes(version))?.yes) || grant
   }
   const isIn = (all: Uses) => (app: string, one: string) => Object.hasOwn(all, app) && all[app].includes(one)
-  const isFromOthers = (dashboard: string, version: string | null = null) => Object.hasOwn(granted, dashboard) && !(version && now(dashboard).ours.includes(version))
+  const isFromOthers = (dashboard: string, version: string | null = null) => Object.hasOwn(granted, dashboard) && !of(dashboard, version).isOurs
   /** It counts once it is saved. Null takes it away. */
   const set = async (dashboard: string, grant: Grant | null) => {
     const { [dashboard]: _, ...others } = granted
@@ -64,16 +66,18 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     await keep(next)
     granted = next
   }
-  const yesOf = ({ uses, starts, every = {}, from = null, waits = false }: Yes): Yes => ({ uses, starts, every, from, ...(waits && { waits }) })
+  const yesOf = ({ uses, starts, every = {}, from = null, waits = false, isOurs = false }: Yes): Yes => ({ uses, starts, every, from, ...(waits && { waits }), ...(isOurs && { isOurs }) })
   const next = (dashboard: string, given: Given, before: readonly string[]): Grant => {
-    const { ours, held, ...last } = now(dashboard)
-    const [mine, theirs] = [false, true].map((isTheirs) => before.filter((version) => isFromOthers(dashboard, version) === isTheirs))
-    const isHeld = given.waits && !last.waits && theirs.length > 0 && Object.hasOwn(granted, dashboard)
-    const still = isHeld ? { versions: theirs, yes: yesOf(last) } : held
-    return { ...yesOf({ uses: {}, starts: {}, from: last.from, ...given }), ours: [...new Set([...ours, ...mine])], ...(still && { held: still }) }
+    const { ours, held = [], ...last } = now(dashboard)
+    const isMine = !Object.hasOwn(granted, dashboard) || last.isOurs
+    const known = new Set([...ours, ...held.flatMap(({ versions }) => versions)])
+    const others = before.filter((version) => !known.has(version))
+    return { ...yesOf({ uses: {}, starts: {}, from: last.from, ...given }), ours: [...ours, ...(isMine ? others : [])], held: [...held, ...(isMine || !others.length ? [] : [{ versions: others, yes: yesOf(last) }])] }
   }
   return {
     isFromOthers,
+    /** Whether something from others ever came in, also when somebody went back to before that. */
+    isKnown: (dashboard: string) => Object.hasOwn(granted, dashboard),
     /** Null for one of our own, and for one that only has a part from others. */
     fromOf: (dashboard: string): Origin | null => of(dashboard).from ?? null,
     /** What it gets of what it uses, and of what was chosen to be started. */
@@ -91,7 +95,7 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     waiting: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, one) => !isIn(of(dashboard).uses)(app, one)) : {}),
     waitingEvery: (dashboard: string, needs: Needs): Every => (isFromOthers(dashboard) ? only(everyIn(needs), (kind, one) => !isIn(of(dashboard).every ?? {})(kind, one)) : {}),
     waitingStarts: (dashboard: string, chosen: Uses): Uses => (isFromOthers(dashboard) ? only(chosen, (app, one) => !isIn(of(dashboard).starts)(app, one)) : {}),
-    /** All that the newest version may do from now on. `before` are versions that a screen can still show: they keep what they have. */
+    /** All that the newest version may do from now on. `before` are all versions that this is not for: they keep what they have. */
     give: (dashboard: string, given: Given, before: readonly string[] = []) => set(dashboard, next(dashboard, given, before)),
     /** The same for files that `save` brings: the rights and the page change together, or not at all. `base` is the version before it, null for a new one. */
     giveWith: async <T>(dashboard: string, base: string | null, given: Given, before: readonly string[], save: () => Promise<T>): Promise<T> => {
@@ -105,11 +109,16 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
       await set(dashboard, grant)
       return saved
     },
+    /** What a version may do that somebody goes back to, null when that is the same as now. */
+    rightsAt: (dashboard: string, version: string): Given | null => {
+      const [then, last] = [of(dashboard, version), of(dashboard)]
+      return !Object.hasOwn(granted, dashboard) || JSON.stringify(yesOf(then)) === JSON.stringify(yesOf(last)) ? null : yesOf(then)
+    },
     /** What this one may do, for a newer version that wants nothing more. */
     keepFor: (dashboard: string, from: Origin | null): Given => ({ ...yesOf(of(dashboard)), from }),
-    /** Its versions say that something from others is in it, and nobody said yes to anything: as after the files of an older Aplat came back. */
+    /** Its versions say that something from others is in it, and nothing is known here: as after the files of an older Aplat came back. */
     mark: async (dashboard: string) => {
-      if (isFromOthers(dashboard)) return
+      if (Object.hasOwn(granted, dashboard)) return
       // It counts at once, also when it cannot be written down now: the next start sees it again.
       granted = { ...granted, [dashboard]: { ...NOTHING, waits: true } }
       await keep(granted).catch(() => {})
