@@ -42,6 +42,7 @@ test('an agent makes a dashboard, sees what is wrong with it, and puts it on a s
   await screen.shows('the first version', hasBox(1))
 })
 
+const PLANS = [{ on: ['mon', 'fri'], blocks: [{ at: '07:00', dashboard: 'morning' }, { at: '18:00', dashboard: 'evening' }] }]
 test('an agent plans a screen, copies a dashboard and chooses for it, as the person could in the app', async (t) => {
   const home = await pretendHome()
   t.after(home.stop)
@@ -59,10 +60,9 @@ test('an agent plans a screen, copies a dashboard and chooses for it, as the per
   assert.match((await agent.use('dashboard_configure', { dashboard: 'evening' })).text, /"hours":"12 hours"[^]*"now":\{"connection":"house","id":"light\.lamp"/)
 
   await agent.use('screen_show', { dashboard: 'morning', screen: 'kitchen' })
-  assert.match((await agent.use('screen_schedule', { screen: 'kitchen', order: ['evening', 'morning'], at: { morning: '07:00', evening: '18:00' } })).text, /in this order: evening, morning\.\nFrom when each shows: \{"morning":"07:00","evening":"18:00"\}/)
-  assert.equal((await aplat.ask('screens'))[0].dashboard, 'morning', 'a new one on it shows only when its time comes')
-  assert.deepEqual((await aplat.ask('screens'))[0].turns, { from: { morning: '07:00', evening: '18:00' } })
-  assert.match((await agent.use('screen_schedule', { screen: 'kitchen', every: 0 })).text, /from 1 to 1440/)
+  assert.match((await agent.use('screen_schedule', { screen: 'kitchen', order: ['evening', 'morning'], plans: PLANS, other: 'morning' })).text, /in this order: evening, morning\.\nWhat comes when: \{"plans":\[\{"on":\["mon","fri"\]/)
+  assert.deepEqual((await aplat.ask('screens'))[0].turns, { plans: PLANS, other: 'morning' })
+  assert.match((await agent.use('screen_schedule', { screen: 'kitchen', every: 2000 })).text, /from 1 to 1440 minutes/)
   assert.match((await agent.use('screen_remove', { screen: 'kitchen', dashboard: 'evening' })).text, /in this order: morning\./)
   await screen.shows('the one that is left', hasBox(1))
   const { picture } = await agent.use('screen_picture', { screen: 'kitchen' })

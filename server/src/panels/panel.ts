@@ -28,6 +28,7 @@ export const isSetting = (name: string) => ALL.has(name)
 const wrongWith = (setting: Setting, value: unknown): string | null => {
   if (value === setting.usual) return null
   if (setting.type === 'switch') return typeof value === 'boolean' ? null : 'true or false'
+  if (setting.type === 'time') return value === false || (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)) ? null : 'a time like "03:00", or false for never'
   if (setting.type === 'choice') return (setting.options as readonly unknown[]).includes(value) ? null : setting.options.join(' or ')
   return typeof value === 'number' && value >= setting.min && value <= setting.max ? null : `a number from ${setting.min} to ${setting.max}`
 }
@@ -38,7 +39,9 @@ export const chosenFor = (who: string, { parts }: Pick<Device, 'parts'>, given: 
   const own = settingsIn(parts)
   return Object.fromEntries([...ALL].map(([name, any]) => {
     const setting = own.get(name) ?? any
-    const value = given[name] === undefined ? setting.usual : given[name]
+    // A time was only on or off before.
+    const isUsual = given[name] === undefined || (setting.type === 'time' && given[name] === true)
+    const value = isUsual ? setting.usual : given[name]
     if (value !== setting.usual && !own.has(name) && !HARMLESS.includes(name)) throw new Error(`Leave out "${name}" of ${who}, because it has no ${setting.part.toLowerCase()} that we know.`)
     const right = wrongWith(setting, value)
     if (right) throw new Error(`"${name}" of ${who} must be ${right}.`)

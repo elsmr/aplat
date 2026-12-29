@@ -133,7 +133,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
   }
   const pathOf = (request: IncomingMessage) => decodeURIComponent(URL.parse(request.url ?? '/', 'http://aplat')?.pathname ?? '/')
   const send = (response: ServerResponse, answer: Answer | null, policy: string) => {
-    response.writeHead(answer ? 200 : 404, { 'content-type': answer?.type ?? 'text/plain', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-dns-prefetch-control': 'off', 'referrer-policy': 'no-referrer', 'content-security-policy': policy })
+    response.writeHead(answer ? 200 : 404, { 'content-type': answer?.type ?? 'text/plain', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-dns-prefetch-control': 'off', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'content-security-policy': policy })
       .end(answer?.body ?? 'There is nothing here.')
   }
   const serverFor = (work: (request: IncomingMessage, response: ServerResponse, server: Server) => Promise<void>): Server => {

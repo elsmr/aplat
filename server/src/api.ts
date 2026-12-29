@@ -3,17 +3,20 @@
  * reads nothing else, so what changes on one side stops the other from building.
  */
 import type { Buttons, Chosen } from '../../devices/devices.ts'
+import type { Turns } from './screens/schedule.ts'
 
 /** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */
 export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? { [K in keyof T]: Sent<T[K]> } : T
 
 /** Of a panel what the app draws. */
 export type Shape = { width: number, height: number, dpi: number, shades: number, touch: boolean, isLive: boolean }
-export type Turns = { every: number } | { from: Readonly<Record<string, string>> }
 export type Update = { version: string, step: 'sending' | 'starting' | 'trial' | 'done' | 'failed', percent: number, problem: string | null }
+export type { Day, Turns } from './screens/schedule.ts'
 export type Screen = Chosen & {
   id: string, name: string, model: string, panel: Shape, turn: 0 | 90 | 180 | 270
   dashboard: string | null, dashboards: readonly string[], turns: Turns | null, hasUrl: boolean
+  /** Minutes between two pictures of a screen that sleeps, null for one that shows changes at once. */
+  every: number | null
   /** The older version of its dashboard that it still shows, null for the newest. */
   olderVersion: string | null
   /** What is wrong with its dashboards, by their id. It shows a version before that works. */
@@ -108,6 +111,8 @@ export type Answers = {
   'GET dashboards': readonly Dashboard[]
   'POST dashboards': { id: string, version: string }
   'GET dashboards/id/versions': readonly Version[]
+  /** The apps that it can use, with all connections of each, and the one it takes: null for none. `isChosen` when somebody chose it. POST { ha: 'house' } or { ha: null } gives the same. */
+  'GET dashboards/id/connections': readonly { app: string, name: string, options: readonly { connection: string, title: string, state: Connection['state'] }[], connection: string | null, isChosen: boolean }[]
   'GET dashboards/id/choices': Choices
   'GET dashboards/id/offers': Readonly<Record<string, readonly Offer[]>>
   'GET scenes': Scenes

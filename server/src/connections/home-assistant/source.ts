@@ -6,7 +6,7 @@ import { takeMessages } from './messages.ts'
 import { openPhones } from './phones.ts'
 import { placesIn } from './list.ts'
 import { tellSensors } from './sensors.ts'
-import { isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
+import { KINDS, isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
 
 export const homeAssistant: Source<null> = {
   kind: 'home-assistant',
@@ -20,6 +20,7 @@ export const homeAssistant: Source<null> = {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the address and token of Home Assistant.')
     return null
   },
+  kinds: [...new Set(KINDS.values())],
   kindOf,
   list: async (_, secret) => {
     const connection = await connectTo(accessOf(secret)).catch((error) => { throw new Error(explain(error)) })

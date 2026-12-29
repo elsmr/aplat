@@ -245,8 +245,8 @@ export type Source<Settings = any> = {
   offers?: readonly KnownAction[]
   /** Checks what is in the settings. Errors say what to correct. */
   read: (settings: Record<string, unknown>) => Settings
-  /** False for an app that only has actions. */
-  hasThings?: false
+  /** What it can have for pages. Empty for an app that only has actions. */
+  kinds: readonly Kind[]
   /** What an id is, or null when a page can never have it. */
   kindOf: (id: string) => Kind | null
   /** What there is to choose from, before anything is chosen. */

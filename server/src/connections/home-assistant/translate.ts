@@ -9,7 +9,7 @@ type HomeKind = Exclude<Kind, 'list' | 'meals'>
 /**
  * The domains a page may see. Whatever is not here is refused: locks, alarms, cameras, people, scripts and every domain that is yet to come.
  */
-const KINDS: ReadonlyMap<string, HomeKind> = new Map([
+export const KINDS: ReadonlyMap<string, HomeKind> = new Map([
   ['light', 'light'], ['cover', 'cover'], ['climate', 'climate'], ['fan', 'fan'], ['media_player', 'media'], ['sensor', 'sensor'], ['weather', 'weather'], ['calendar', 'calendar'],
   ['scene', 'scene'],
 ])
