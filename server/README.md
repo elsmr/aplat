@@ -20,12 +20,13 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `turn` of a screen | `90`, `180` or `270` turns the page clockwise, for a screen that hangs upright or upside down. The page gets the turned size. What a reTerminal writes by itself, like that the battery is empty, does not turn yet |
 | `touch` of a screen | `false` when nobody should press things on it. Pages then leave out their buttons |
 | `installer` | the address of the page that puts Aplat on a screen over USB, when that is elsewhere. Without it the server gives out what `pnpm build` made in `../installer`, which works only in a browser on the same computer |
-| `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
+| `deepClean` of a screen | when the whole page goes to black and white once a day, against traces, like `"03:00"`, which is usual. `false` is never. It waits up to two hours until nobody touched the screen for ten minutes |
 | `buttons` of a screen | what its buttons do, like `{ "left": { "does": "scene", "from": "house", "id": "scene.film", "name": "Film" }, "green": { "does": "dashboard", "id": "food" } }`. Others are `previous`, `next`, `clean` and `nothing`. `from` is one of the `connections`. What is not in it is as usual: left and right turn, green cleans. Without the server it is always as usual |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
 | `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. Nobody knows the right number, so leave it out until you compared: then the values are called those of the device. `0` means compared, and right |
 | `pretend` | the page for the pretend screen. Leave it out to switch it off. For another model, write `{ "url": "...", "model": "trmnl" }` |
 | `dashboards` | which thing each dashboard gets for what it needs, see Dashboards. Can be left out |
+| `links` | which connection a dashboard takes for an app, like `{ "home": { "ha": "cabin", "spotify": null } }`. `null` is none. What is not in it is the first connection of that app |
 | `connections`, `things`, `mayChange` | what pages may see and change, and where it comes from, see below. Can be left out |
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 | `sensors` | which connections to Home Assistant hear what the screens measure, like `["house"]`. None when you leave it out, see Sensors |
@@ -203,7 +204,9 @@ What you change in the folder yourself is kept as a version of its own at the ne
 ```
 
 - The left and right button, unless they do something else, and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../skills/e-ink-pages/SKILL.md`: those turn first.
-- `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, but not from 23:00 to 06:00, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
+- `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, with `"unit": "hours"` or `"days"` after hours or days. Minutes and hours rest from 23:00 to 06:00, days change at midnight.
+- `{ "plans": [{ "on": ["mon", "tue"], "blocks": [{ "at": "17:00", "dashboard": "cook" }, { "at": "20:00", "dashboard": "home" }] }], "other": "week" }` shows each from its time on, on these days. Each day is in one plan at most. `other` is on from midnight on days without a plan; with `null` nothing changes then.
+- Nothing turns within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`. A restart does not start the count again.
 - A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
 - `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.
 - The one that is shown and those next to it are open, so at most three. The others open when they come next to it.
@@ -281,12 +284,14 @@ These commands do the same without a restart, under the same rules as those for 
 |---|---|
 | `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number`, `address` or `addresses`), `isSecret` |
 | `POST /api/connections/<name>` | adds: `{ "kind": "home-assistant", "fields": { "url": "...", "token": "..." } }`. Without `kind` it changes the one that is there, and what you leave out or empty stays. Another address needs the secret again. It is tried first, for up to 30 seconds, and only saved when it works |
-| `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something |
+| `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something. Those have none of that app then, also when there is another connection of it |
 | `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`), `names`, the short names that it has already, and `isHidden` when the home keeps it out of sight |
 | `GET /api/things` | `mayChange`, and `things` with `name`, `label`, `from`, `id`, `kind`, `can`, `possible`, `usedBy` |
 | `POST /api/things` | `{ "mayChange": true }` or `false` |
 | `POST /api/things/<name>` | chooses: `{ "from": "house", "id": "light.example_counter", "can": ["dim"] }`. With only `can` it changes the one that is there |
 | `DELETE /api/things/<name>` | removes it, also from the dashboards. Answers with those in `usedBy` |
+| `GET /api/dashboards/<id>/connections` | the apps that it can use: `app`, `name`, `options` (each `connection` of that app, with `title` and `state`), the `connection` that it takes, null for none, and `isChosen` |
+| `POST /api/dashboards/<id>/connections` | chooses: `{ "ha": "cabin" }`, or `{ "ha": null }` for none. Then the page gets nothing from that app, and `aplat.call` fails with a reason. What you leave out stays |
 | `POST /api/dashboards/<id>/needs` | connects: `{ "lamp": { "thing": "kitchen.counter", "can": ["dim"] }, "sky": null }`. `null` lets go, what you leave out stays |
 | `POST /api/dashboards/<id>/messages` | what it may do with the messages of its screen: `{ "can": ["read", "seen"] }`, at most what it asks for. `[]` takes it away |
 
@@ -385,7 +390,7 @@ Connect them with these commands, under the same rules as those for dashboards:
 | Command | What it does |
 |---|---|
 | `GET /api/catalog?search=tasks` | the apps that we know, popular ones first: `id`, `name`, `what`, `connect`, `address`, `key` with where to make it, `docs`, how `sure` we are and `why`, and `connection`, its name when it is connected |
-| `POST /api/connections` | connects an app of the catalog: `{ "app": "immich", "address": "http://192.168.0.5:2283", "key": "..." }`. Again for another key or address. Any other app: `{ "address": "...", "key": "..." }`, then the server finds out if it is an MCP server or an API. `send` says how an app wants its key when that is not `Authorization: Bearer {key}`, like `X-Api-Key: {key}` or `?appid={key}`. It is tried first, and only saved when it works |
+| `POST /api/connections` | connects an app of the catalog: `{ "app": "immich", "address": "http://192.168.0.5:2283", "key": "..." }`. Again for another key or address. `"another": true` adds a second one of the same app, and `title` names it. Any other app: `{ "address": "...", "key": "..." }`, then the server finds out if it is an MCP server or an API. `send` says how an app wants its key when that is not `Authorization: Bearer {key}`, like `X-Api-Key: {key}` or `?appid={key}`. It is tried first, and only saved when it works |
 | `GET /api/actions` | all apps with `id`, `name`, `isConnected`, `actions` (`name`, `what`, `input` as JSON Schema, `changes`) and `problem` |
 | `DELETE /api/connections/<name>` | disconnects it and deletes its key |
 

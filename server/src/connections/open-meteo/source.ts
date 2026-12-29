@@ -85,6 +85,7 @@ export const openMeteo: Source<Place> = {
     if (!isWithin(latitude, 90) || !isWithin(longitude, 180)) throw new Error('it needs the place as numbers, "latitude" from -90 to 90 and "longitude" from -180 to 180.')
     return { latitude, longitude }
   },
+  kinds: ['weather'],
   kindOf: (id) => (id === ID ? 'weather' : null),
   list: async () => [{ id: ID, kind: 'weather', label: 'Weather' }],
   open: (place, _, wanted, news, say) => {

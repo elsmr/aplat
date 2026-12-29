@@ -20,7 +20,7 @@ test('a deleted dashboard leaves its screens, keeps its name and its versions, a
   const store = openStore(join(root, 'dashboards'))
   const shows: Record<string, string[]> = { hall: ['month', 'week'], bed: ['month'] }
   const screens = Object.keys(shows).map((id) => ({ id, state: () => ({ id, dashboard: shows[id][0] ?? null, dashboards: shows[id] }), reload: () => {}, become: (next: Screen) => { shows[id] = [...next.dashboards] } }))
-  const manage = openManager({ file, store, screens, owned: () => ({ things, rights: new Map(), mail: new Map() }) } as unknown as Parameters<typeof openManager>[0])
+  const manage = openManager({ file, store, screens, owned: () => ({ things, rights: new Map(), mail: new Map(), links: {} }) } as unknown as Parameters<typeof openManager>[0])
   const command = async (method: string, path: string, body = '{}') => { const answer = await manage(method, `/api/${path}`, body); return { code: answer.code, body: Object(answer.body) } }
   const { version } = (await command('POST', 'dashboards', '{ "example": "month" }')).body
   await store.save('week', null, files('week'))
@@ -56,7 +56,7 @@ const homeWith = async (on: Record<string, object>) => {
   }))
   /** Opened anew for each command, as after a restart. */
   const command = async (method: string, path: string, body = {}) => {
-    const manage = openManager({ file, store: openStore(join(root, 'dashboards')), screens, owned: () => ({ things, rights: new Map(), mail: new Map() }), take: (id: string) => { screens.splice(screens.findIndex((one) => one.id === id), 1) } } as unknown as Parameters<typeof openManager>[0])
+    const manage = openManager({ file, store: openStore(join(root, 'dashboards')), screens, owned: () => ({ things, rights: new Map(), mail: new Map(), links: {} }), take: (id: string) => { screens.splice(screens.findIndex((one) => one.id === id), 1) } } as unknown as Parameters<typeof openManager>[0])
     const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
     assert.equal(answer.code, 200, JSON.stringify(answer.body))
     return Object(answer.body)
@@ -106,7 +106,7 @@ test('an example becomes a dashboard, and going back leaves the screens alone', 
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const store = openStore(join(root, 'dashboards'))
   const hall = { id: 'hall', state: () => ({ id: 'hall', dashboard: 'photo', dashboards: ['photo'] }), reload: () => assert.fail('nothing on the wall changes') }
-  const manage = openManager({ file, store, screens: [hall], owned: () => ({ things, rights: new Map(), mail: new Map() }),
+  const manage = openManager({ file, store, screens: [hall], owned: () => ({ things, rights: new Map(), mail: new Map(), links: {} }),
     actions: { list: async () => [{ id: 'ha', isConnected: true, actions: [{ name: 'states', changes: false }, { name: 'call_service', changes: true }] }] },
     rehearsals: { open: () => ({ call: async (_: string, action: string) => (action === 'states' ? [{ id: 'light.b', name: 'Lamp' }] : assert.fail('it was done')) }) },
   } as unknown as Parameters<typeof openManager>[0])

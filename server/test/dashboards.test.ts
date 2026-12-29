@@ -201,7 +201,7 @@ test('commands change the file in one step and only the screens concerned, and n
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const manage = openManager({
     file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen) as object as Parameters<typeof openManager>[0]['screens'], connected: (_, needs) => connect(needs, new Map(), new Map()),
-    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, whence: async () => ({ from: null, madeBy: 'you', author: null, source: null, release: null, update: null, wantsMore: false }), lookForUpdates: async () => {}, own: () => {},
+    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map(), links: {} }), rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, whence: async () => ({ from: null, madeBy: 'you', author: null, source: null, release: null, update: null, wantsMore: false }), lookForUpdates: async () => {}, own: () => {},
   } as Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const post = async (path: string, body: object) => {
     const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))
@@ -240,7 +240,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   const take = (id: string) => { screens.splice(0, screens.length, ...screens.filter((one) => one.id !== id)) }
   const store = openStore(join(root, 'dashboards'))
   const manage = openManager({
-    file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
+    file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map(), links: {} }), take,
     put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
     near: () => ({ strangers: [] }), installer: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
   } as unknown as Parameters<typeof openManager>[0])
@@ -253,6 +253,10 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   assert.equal((await post('screens', { name: 'Bed', model: 'toaster' })).code, 400)
   assert.equal((await post('screens/kuche', { turn: 90, touch: false })).code, 200)
   assert.deepEqual(screens.map(({ id, panel }) => [id, panel.width, panel.touch]), [['kuche-2', 800, 'none'], ['kuche', 1400, 'none']])
+
+  assert.equal((await post('screens/kuche-2', { every: 30 })).code, 200)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).screens.find(({ id }: { id: string }) => id === 'kuche-2').every, 30)
+  assert.equal((await post('screens/kuche-2', { every: 0 })).code, 400)
 
   const { installer, given } = (await post('screens/kuche/installer')).body
   assert.deepEqual([installer, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', 'kuche', true])

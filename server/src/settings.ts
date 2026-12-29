@@ -11,6 +11,9 @@ import { MAIL } from './messages/messages.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
+import { ALL_LINKS } from './actions/links.ts'
+import type { Links } from './actions/links.ts'
+import { read } from './contract.ts'
 import { onlyFor, readTurns } from './screens/schedule.ts'
 import type { Turns } from './screens/schedule.ts'
 import { readAllowed } from './things/allowed.ts'
@@ -37,7 +40,7 @@ export type Screen = Omit<Chosen, 'touch'> & {
 /** For each dashboard what the owner chose for each of its needs. */
 export type Rights = ReadonlyMap<string, ReadonlyMap<string, Right>>
 /** What the owner connected, chose and allowed. `mail` is what each dashboard may do with the messages of its screen. */
-export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<string, readonly string[]> }
+export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<string, readonly string[]>, /** What each dashboard takes for an app. */ links: Readonly<Record<string, Links>> }
 /** Who may send messages: these connections, and other apps, each with a key. `answer` is the address that hears what was seen. */
 export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
 /** `sensors` are the connections that hear what the screens measure. */
@@ -128,7 +131,7 @@ const readConnection = (name: string, settings: Record<string, unknown>, folder:
   const source = [...SOURCES, ...APPS].find(({ kind }) => kind === settings.kind)
   if (!source) throw new Error(`The connection "${name}" needs a "kind": ${[...SOURCES, ...APPS].map(({ kind }) => kind).join(' or ')}.`)
   try {
-    return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? resolve(folder, settings.access) : null }
+    return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? resolve(folder, settings.access) : null, title: typeof settings.title === 'string' ? settings.title : null }
   } catch (error) {
     throw new Error(`Look at the connection "${name}": ${(error as Error).message}`)
   }
@@ -148,6 +151,13 @@ const readPretend = (pretend: unknown): Screen | null => {
   return { id: PRETEND, name: 'Pretend screen', key: randomBytes(32), ...page }
 }
 
+const readLinks = (given: unknown = {}) => {
+  try {
+    return read(ALL_LINKS, given)
+  } catch {
+    throw new Error('"links" must be like { "home": { "ha": "house" } }: the connection that a dashboard takes for an app, or null for none.')
+  }
+}
 const readRights = (dashboards: unknown, allowed: Allowed): Rights => new Map(Object.entries(Object(dashboards)).map(([name, needs]) => {
   need(isDashboard(name), `"${name}" in "dashboards" is not the name of a dashboard.`)
   return [name, new Map(Object.entries(Object(needs)).map(([one, right]) => {
@@ -200,7 +210,7 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, isNew: isNew && !list.length && !Object.keys(more).length, asksForVersions, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
+  return { port, isNew: isNew && !list.length && !Object.keys(more).length, asksForVersions, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), links: readLinks(more.links), mail: readMail(more.messages) }
 }
 
 /** Whatever changed, it is not new any more. */
@@ -253,10 +263,10 @@ export const changeAsking = (text: string, asks: boolean) => textOf({ ...parse(t
 /** `any`, because this is what is in the file. Whoever changes it reads the whole file again with `readSettings` before it is kept. */
 type Json = Readonly<Record<string, any>>
 /** The text of screens.json with other connections, things, or what dashboards get and do. All else stays. */
-export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, mayChange?: unknown }) => object) => {
+export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, links: Json, mayChange?: unknown }) => object) => {
   const settings = parse(text)
-  const { connections = {}, things = {}, dashboards = {}, messages = {}, mayChange } = settings
-  return textOf({ ...settings, ...change({ connections, things, dashboards, messages, mayChange }) })
+  const { connections = {}, things = {}, dashboards = {}, messages = {}, links = {}, mayChange } = settings
+  return textOf({ ...settings, ...change({ connections, things, dashboards, messages, links, mayChange }) })
 }
 
 /** The same settings without some things, also where dashboards use them. */
