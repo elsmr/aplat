@@ -32,7 +32,7 @@ const { open, press, fill, sees, resize, run } = browser
 /** What Aplat would say in that home: where it is, and where the page is that installs. The real answers are of the computer that makes the pictures. */
 const inThatHome = () => run(`(() => {
   const real = window.fetch
-  const known = { '/api/reach': { address: '${APLAT}', isProven: true, others: [] }, '/api/screens/kitchen/installer': { installer: 'https://example.com/', given: {} } }
+  const known = { 'api/reach': { address: '${APLAT}', isProven: true, others: [] }, 'api/screens/kitchen/installer': { installer: 'https://example.com/', given: {} } }
   window.fetch = (what, how) => {
     const answer = known[String(what).split('?')[0]]
     return answer ? Promise.resolve(Response.json(answer)) : real(what, how)

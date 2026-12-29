@@ -15,6 +15,6 @@ Each admin of your Home Assistant can open Aplat there. Others in your home do n
 - **Aplat can do in your home what an admin can.** A dashboard that someone else made can only use what you said yes to, and never a lock or an alarm.
 - **Switch on Watchdog**, and Home Assistant starts Aplat again when it stops.
 - **Backups of Home Assistant have Aplat in them**, with the keys of the apps that you connected. So encrypt them.
-- **Disconnected your Home Assistant in Aplat?** Open **Data**, find Home Assistant and press **Connect**.
+- **Disconnected your Home Assistant in Aplat?** Open **Data**, press **Connect** at the top, and then **Connect** at Home Assistant.
 
 Something does not work? The [guide](https://github.com/elsmr/aplat/blob/main/docs/guide/help.md) helps.
