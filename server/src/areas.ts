@@ -11,9 +11,6 @@ const MOST_GREY_BYTES = 4096
 const MOST_PHOTOS = 8
 /** Two areas become one when that costs at most this many extra pixels. */
 const EXTRA = 16384
-/** Hours in which nobody minds a flash. */
-const NIGHT = { from: 3, to: 5 }
-const UNTOUCHED = 10 * 60_000
 
 export type Area = { x: number, y: number, width: number, height: number }
 /** One bit per pixel, 8 in a byte, the left one in the high bit, 1 is white. */
@@ -281,12 +278,6 @@ export const deepClean = (ink: Ink, share = 1): Plan => {
   const show: Showing = { ...toArea(ink.panel)(part), kind: 'show', number: ink.next, look: 'flash' }
   return withoutPhotos({ send: [show], ink: { ...ink, underWay: [show], next: numberAfter(ink.next, 1) } })
 }
-
-/** Once a day, at night, when nobody touched the screen for a while. One that `flashed` today, for any reason, is clean. */
-export const isDeepCleanDue = (now: Date, flashed: Date | null, touched: Date | null) =>
-  now.getHours() >= NIGHT.from && now.getHours() < NIGHT.to
-  && flashed?.toDateString() !== now.toDateString()
-  && !(touched && now.getTime() - touched.getTime() < UNTOUCHED)
 
 /**
  * What to send now so that the ink becomes `page`, and the ink after that.

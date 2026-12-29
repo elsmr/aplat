@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Appearance, AppLogo, Button, Card, Cards, Connection, Dropdown, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, Popover, ready, Row, Screen, Search, Section, Segmented, Shelf, Sortable, State, Status, Steps, Tabs, Tag } from '../components/index.ts'
+import { Alert, Appearance, AppLogo, Button, Card, Cards, Connection, DayBar, Dropdown, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, Popover, ready, Row, Screen, Search, Section, Segmented, Shelf, Sortable, State, Status, Steps, Tabs, Tag } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
-import homeAssistant from '../logos/home-assistant.svg'
 import spotify from '../logos/spotify.svg'
 import glance from '../../kit/pictures/glance-trmnl.png'
 import month from '../../kit/pictures/month-reterminal-e1003.png'
@@ -29,10 +28,12 @@ const Part = ({ name, use, children }: { name: string; use: string; children: Re
 function Choosing() {
   const [order, sort] = useState(['Home', 'Month', 'Photo'])
   const [every, setEvery] = useState('10')
+  const [part, openPart] = useState(1)
   return (
     <>
       <Part name="Segmented" use="One choice out of a few, all visible."><Segmented label="It turns" value={every} onChange={setEvery} options={[{ value: '0', label: 'By hand' }, { value: '10', label: 'Every 10 minutes', hint: 'as now' }, { value: '60', label: 'Every hour' }]} /></Part>
       <Part name="Dropdown" use="One choice out of many, outside a form."><Dropdown label="It turns" value={every} onChange={setEvery} options={[{ value: '0', label: 'By hand' }, { value: '10', label: 'Every 10 minutes' }, { value: '60', label: 'Every hour' }]} /></Part>
+      <Part name="DayBar" use="What is on when, on one day. The start of each can be dragged, or moved with the arrow keys."><div className="w-full"><DayBar label="A day" step={15} blocks={[{ at: 0, name: 'Month', from: '00:00' }, { at: 420, name: 'Home', from: '07:00' }, { at: 1290, name: 'Photo', from: '21:30' }]} open={part} onOpen={openPart} onMove={() => {}} onDone={() => {}} /></div></Part>
       <Part name="Sortable" use="A list that someone puts in order, by dragging or with the arrow keys."><div className="w-full max-w-lg"><Sortable label="Order" items={order.map((id) => ({ id, name: id }))} onSort={sort}>{(id) => id}</Sortable></div></Part>
     </>
   )
@@ -101,9 +102,8 @@ export const Kit = () => (
     </Part>
     <Part name="Shelf" use="All screens of a home, each leading to its page. Many of them scroll sideways."><Shelf screens={all} className="w-screen" /></Part>
     <Part name="Card and Cards" use="Dashboards side by side."><div className="w-full"><Cards><li><Card title="Month" picture={month} href="/"><Tag>Built in</Tag>On 1 screen</Card></li><li><Card title="Only when it matters" picture={glance} action={<Button label="Install" onClick={say('It is there')} />} /></li></Cards></div></Part>
-    <Part name="Connection and AppLogo" use="An app that brings data, to connect or to end that.">
+    <Part name="Connection and AppLogo" use="An app that brings data, to connect.">
       <Connection name="Spotify" logo={spotify} what="What is playing, playlists" action={{ label: 'Connect', onClick: say('Spotify is connected') }} />
-      <Connection name="Home Assistant" logo={homeAssistant} what="Lights, doors, climate, energy" isConnected action={{ label: 'Disconnect', confirm: 'Its key is deleted here.', onClick: say('Home Assistant is disconnected') }} />
       <AppLogo src={spotify} name="Spotify" className="size-4.25" />
     </Part>
     <Part name="Alert" use="Stays on the page. What came of an action is a message, with notify().">

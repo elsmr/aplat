@@ -4,39 +4,15 @@ import { blank } from '../src/areas.ts'
 import type { Picture } from '../src/areas.ts'
 import { panels } from '../src/panels/panel.ts'
 import { withDots } from '../src/screens/dots.ts'
-import { ONE_PAGE, dueNow, keptOf, openRound, turnFrom } from '../src/screens/round.ts'
+import { ONE_PAGE, keptOf, openRound, turnFrom } from '../src/screens/round.ts'
 import type { Pages } from '../src/screens/round.ts'
 
 const PANEL = panels['reterminal-e1003']
-const at = (time: string, day = 27) => new Date(`2026-12-${day}T${time}:00`)
-const past = (turned: Date, touched = new Date(0)) => ({ turnedAt: turned.getTime(), touchedAt: touched.getTime() })
 
 test('a turn goes through the pages of a dashboard, then to the next dashboard', () => {
   assert.deepEqual([turnFrom({ count: 2, at: 0 }, 3, 1), turnFrom({ count: 2, at: 1 }, 3, 1), turnFrom({ count: 2, at: 1 }, 3, -1), turnFrom({ count: 2, at: 0 }, 3, -1)], [1, 'next', 0, 'next'])
   assert.deepEqual([turnFrom({ count: 2, at: 1 }, 1, 1), turnFrom({ count: 2, at: 0 }, 1, -1)], [0, 1], 'alone on a screen it goes round')
   assert.deepEqual([turnFrom(ONE_PAGE, 1, 1), turnFrom({ count: 2, at: null }, 3, 1)], [null, null], 'the page has to know')
-})
-
-test('after some minutes the next one comes by itself, but not soon after a touch', () => {
-  const due = (now: string, touched?: string) => dueNow({ every: 10 }, ['a', 'b', 'c'], 'c', past(at('12:00'), touched ? at(touched) : undefined), at(now))
-  assert.deepEqual([due('12:09'), due('12:10'), due('12:12', '12:05'), due('12:15', '12:05')], [null, 'a', null, 'a'])
-  assert.equal(dueNow({ every: 10 }, ['a'], 'a', past(at('12:00')), at('13:00')), null)
-  assert.equal(dueNow(null, ['a', 'b'], 'a', past(at('12:00')), at('13:00')), null)
-})
-
-test('at night nothing turns after some minutes, only at a time of day', () => {
-  const due = (now: Date) => dueNow({ every: 10 }, ['a', 'b'], 'a', past(at('12:00')), now)
-  assert.deepEqual([at('22:59'), at('23:00'), at('00:30', 28), at('05:59', 28), at('06:00', 28)].map(due), ['b', null, null, null, 'b'])
-  assert.equal(dueNow({ from: { b: '23:30' } }, ['a', 'b'], 'a', past(at('12:00')), at('23:30')), 'b')
-})
-
-test('at a time of day its dashboard comes once, every day', () => {
-  const due = (now: Date, turned: Date, touched?: Date) => dueNow({ from: { week: '20:00', home: '07:00' } }, ['home', 'week'], 'home', past(turned, touched), now)
-  assert.deepEqual([due(at('19:59'), at('07:00')), due(at('20:00'), at('07:00'))], [null, 'week'])
-  assert.deepEqual([due(at('20:05'), at('07:00'), at('19:58')), due(at('20:08'), at('07:00'), at('19:58'))], [null, 'week'], 'later after a touch')
-  assert.equal(due(at('21:00'), at('20:30')), null, 'who turned after that keeps it')
-  assert.equal(due(at('20:00', 28), at('07:00', 28)), 'week')
-  assert.equal(due(at('03:00', 28), new Date(0)), 'week', 'after a start it is still from yesterday evening on')
 })
 
 test('a screen keeps the first page of each dashboard, and more while there is room', () => {

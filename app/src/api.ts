@@ -32,6 +32,8 @@ export const useAplat = () => useQuery({ queryKey: ['aplat'], queryFn: () => ask
 /** The server asks at most once a day, so this may be asked by every page. */
 export const useNewest = () => useQuery({ queryKey: ['newest'], queryFn: () => ask<Answers['GET newest']>('newest'), staleTime: 60 * 60_000, networkMode: 'always' })
 export const useReport = () => useQuery({ queryKey: ['report'], queryFn: () => ask<Answers['GET report']>('report'), staleTime: Infinity, gcTime: 0, ...always, refetchOnWindowFocus: false })
+/** Which connection a dashboard takes for each app that it can use. */
+export const useLinks = (id: string) => useQuery({ queryKey: ['links', id], queryFn: () => ask<Answers['GET dashboards/id/connections']>(`dashboards/${id}/connections`), ...always })
 /** Asks its repository. */
 export const useReleases = ({ id, version }: Pick<Dashboard, 'id' | 'version'>) => useQuery({ queryKey: ['releases', id, version], queryFn: () => ask<Answers['GET dashboards/id/releases']>(`dashboards/${id}/releases`), staleTime: SOMETIMES, placeholderData: (before) => before, ...always })
 /** What agents do, while someone looks. */
@@ -61,7 +63,7 @@ export const useRefresh = () => {
   return () => {
     // Nobody waits for these: a new one can take some seconds.
     void client.invalidateQueries({ queryKey: ['drawing'] })
-    return Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+    return Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers', 'links'].map((name) => client.invalidateQueries({ queryKey: [name] })))
   }
 }
 /** Does something, and then asks again what may have changed. */

@@ -98,6 +98,7 @@ export const norish: Source<null> = {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the address and key of Norish.')
     return null
   },
+  kinds: [...IDS.values()].map(({ kind }) => kind),
   kindOf: (id) => IDS.get(id)?.kind ?? null,
   list: async () => [...IDS].map(([id, one]) => ({ id, ...one })),
   open: (_, secret, first, news, say, { folder } = {}) => {

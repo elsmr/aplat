@@ -11,7 +11,11 @@ import { MAIL } from './messages/messages.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
-import type { Turns } from './screens/round.ts'
+import { ALL_LINKS } from './actions/links.ts'
+import type { Links } from './actions/links.ts'
+import { read } from './contract.ts'
+import { onlyFor, readTurns } from './screens/schedule.ts'
+import type { Turns } from './screens/schedule.ts'
 import { readAllowed } from './things/allowed.ts'
 import type { Allowed, Right } from './things/allowed.ts'
 import type { Source } from './things/kinds.ts'
@@ -36,7 +40,7 @@ export type Screen = Omit<Chosen, 'touch'> & {
 /** For each dashboard what the owner chose for each of its needs. */
 export type Rights = ReadonlyMap<string, ReadonlyMap<string, Right>>
 /** What the owner connected, chose and allowed. `mail` is what each dashboard may do with the messages of its screen. */
-export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<string, readonly string[]> }
+export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<string, readonly string[]>, /** What each dashboard takes for an app. */ links: Readonly<Record<string, Links>> }
 /** Who may send messages: these connections, and other apps, each with a key. `answer` is the address that hears what was seen. */
 export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
 /** `sensors` are the connections that hear what the screens measure. */
@@ -99,19 +103,8 @@ const readRound = (who: string, { dashboard, dashboards = dashboard === undefine
   if (!Array.isArray(dashboards) || !dashboards.every(isDashboard)) throw new Error(`"dashboards" of ${who} must be a list of names of dashboards.`)
   need(new Set(dashboards).size === dashboards.length && dashboards.length <= MOST_DASHBOARDS, `"dashboards" of ${who} must have at most ${MOST_DASHBOARDS}, each only once.`)
   need(dashboard === undefined || dashboards.includes(dashboard as string), `"dashboard" of ${who} must be one of its "dashboards".`)
-  return { dashboard: (dashboard ?? dashboards[0] ?? null) as string | null, dashboards, turns: turns === null ? null : readTurns(who, Object(turns), dashboards) }
+  return { dashboard: (dashboard ?? dashboards[0] ?? null) as string | null, dashboards, turns: turns === null ? null : readTurns(who, turns, dashboards) }
 }
-const readTurns = (who: string, { every, from, ...more }: Record<string, unknown>, dashboards: readonly string[]): Turns => {
-  need((every === undefined) !== (from === undefined) && !Object.keys(more).length, `"turns" of ${who} must be { "every": 10 } in minutes, or { "from": { "week": "20:00" } }.`)
-  if (every !== undefined) {
-    need(Number.isInteger(every) && Number(every) >= 1 && Number(every) <= 1440, `"every" in "turns" of ${who} must be a number of minutes, from 1 to 1440.`)
-    return { every: every as number }
-  }
-  const times = Object.entries(Object(from))
-  need(times.length && times.every(([name, time]) => dashboards.includes(name) && typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)), `"from" in "turns" of ${who} must have a time like "20:00" for some of its dashboards.`)
-  return { from: Object.fromEntries(times) as Record<string, string> }
-}
-
 const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, model = USUAL, size, pinch = false, buttons, ...more }: Record<string, unknown>) => {
   const isEmpty = dashboard === null && url === undefined
   const round = readRound(who, isEmpty ? {} : { dashboard, dashboards, turns })
@@ -138,7 +131,7 @@ const readConnection = (name: string, settings: Record<string, unknown>, folder:
   const source = [...SOURCES, ...APPS].find(({ kind }) => kind === settings.kind)
   if (!source) throw new Error(`The connection "${name}" needs a "kind": ${[...SOURCES, ...APPS].map(({ kind }) => kind).join(' or ')}.`)
   try {
-    return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? resolve(folder, settings.access) : null }
+    return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? resolve(folder, settings.access) : null, title: typeof settings.title === 'string' ? settings.title : null }
   } catch (error) {
     throw new Error(`Look at the connection "${name}": ${(error as Error).message}`)
   }
@@ -158,6 +151,13 @@ const readPretend = (pretend: unknown): Screen | null => {
   return { id: PRETEND, name: 'Pretend screen', key: randomBytes(32), ...page }
 }
 
+const readLinks = (given: unknown = {}) => {
+  try {
+    return read(ALL_LINKS, given)
+  } catch {
+    throw new Error('"links" must be like { "home": { "ha": "house" } }: the connection that a dashboard takes for an app, or null for none.')
+  }
+}
 const readRights = (dashboards: unknown, allowed: Allowed): Rights => new Map(Object.entries(Object(dashboards)).map(([name, needs]) => {
   need(isDashboard(name), `"${name}" in "dashboards" is not the name of a dashboard.`)
   return [name, new Map(Object.entries(Object(needs)).map(([one, right]) => {
@@ -210,7 +210,7 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, isNew: isNew && !list.length && !Object.keys(more).length, asksForVersions, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
+  return { port, isNew: isNew && !list.length && !Object.keys(more).length, asksForVersions, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), links: readLinks(more.links), mail: readMail(more.messages) }
 }
 
 /** Whatever changed, it is not new any more. */
@@ -223,8 +223,9 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
   const all = dashboard && !list.includes(dashboard) ? [...list, dashboard] : list
   const shown = [dashboard, old.dashboard].find((one) => one && all.includes(one)) ?? all[0]
   const next = turns === undefined ? old.turns : turns
-  const from = Object(next).from && Object.entries(Object(next).from).filter(([name]) => turns || all.includes(name))
-  return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
+  // One that somebody gives now has to fit, one from before loses what is gone.
+  const fitting = !next ? undefined : turns ? next : onlyFor(readTurns('it', next, null), all)
+  return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: all.length ? fitting : undefined }
 }
 
 /** The text of screens.json with another name, other dashboards, or anything else that is `more` for one screen. Without a dashboard it shows its url again, or nothing. */
@@ -262,10 +263,10 @@ export const changeAsking = (text: string, asks: boolean) => textOf({ ...parse(t
 /** `any`, because this is what is in the file. Whoever changes it reads the whole file again with `readSettings` before it is kept. */
 type Json = Readonly<Record<string, any>>
 /** The text of screens.json with other connections, things, or what dashboards get and do. All else stays. */
-export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, mayChange?: unknown }) => object) => {
+export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, links: Json, mayChange?: unknown }) => object) => {
   const settings = parse(text)
-  const { connections = {}, things = {}, dashboards = {}, messages = {}, mayChange } = settings
-  return textOf({ ...settings, ...change({ connections, things, dashboards, messages, mayChange }) })
+  const { connections = {}, things = {}, dashboards = {}, messages = {}, links = {}, mayChange } = settings
+  return textOf({ ...settings, ...change({ connections, things, dashboards, messages, links, mayChange }) })
 }
 
 /** The same settings without some things, also where dashboards use them. */

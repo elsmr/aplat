@@ -4,7 +4,8 @@ import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
 import type { Answers, Sent } from './api.ts'
-import { appWith, catalog, search, withIds } from './actions/catalog.ts'
+import { appIdOf, appWith, catalog, search, withIds } from './actions/catalog.ts'
+import { LINKS, idIn, linked, mayTake, withoutConnection } from './actions/links.ts'
 import type { App } from './actions/catalog.ts'
 import type { Scenes } from './actions/scenes.ts'
 import { filesOf, listExamples } from './app/examples.ts'
@@ -20,6 +21,7 @@ import { readJson } from './contract.ts'
 import { ABOUT, CHOSEN, OLD_ABOUT, choicesFor, fromOld, isPackage, readChanges, renamed } from './dashboards/dashboard.ts'
 import type { Picked } from './dashboards/dashboard.ts'
 import { APLAT } from './names.ts'
+import { readTurns, startingNow, timesOf, withTimes } from './screens/schedule.ts'
 import type { Sharing } from './share/share.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
@@ -212,9 +214,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     await replace(file, text)
     put(next!)
   })
-  const changeAll = async (id: string, { turn, touch, mac, ...more }: Record<string, unknown>) => {
+  const changeAll = async (id: string, { turn, touch, mac, every, ...more }: Record<string, unknown>) => {
     for (const one of Object.values(Object(more.buttons)).map(Object)) if (one.does === 'scene') await scenes.check(one)
-    const shape = Object.fromEntries(Object.entries({ turn, touch, mac }).filter(([, value]) => value !== undefined))
+    const shape = Object.fromEntries(Object.entries({ turn, touch, mac, every }).filter(([, value]) => value !== undefined))
     if (Object.keys(shape).length) await reshape(id, shape)
     return Object.keys(more).length || !Object.keys(shape).length ? change(id, more) : stateOf(id)
   }
@@ -254,7 +256,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
   const change = (id: string, { name, dashboard, dashboards, turns, pinch, buttons, ...more }: Values) => inTurn(async () => {
-    const wanted = { name, dashboard, dashboards, turns, pinch, buttons: buttons === undefined ? undefined : { ...stateOf(id).buttons, ...Object(buttons) }, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
+    const wanted = { name, dashboard, dashboards, turns: Object(turns).every === undefined ? turns : startingNow(readTurns('it', turns, null), stateOf(id).dashboard, new Date()), pinch, buttons: buttons === undefined ? undefined : { ...stateOf(id).buttons, ...Object(buttons) }, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
     if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch", "buttons" or a setting of one of its parts, like "click".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
@@ -328,7 +330,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const about = String(files.get(ABOUT))
     const mine = [...files].flatMap(([path, bytes]) => (bytes && path !== OLD_ABOUT ? [[path, bytes] as const] : []))
     const version = await saveCopy(from, id, () => store.save(id, null, new Map([...mine, [ABOUT, Buffer.from(renamed(isPackage(about) ? about : fromOld(from, String(files.get(OLD_ABOUT))), id, title))]]), { asked: `A copy of “${name}”` }))
-    await changeOwned(({ dashboards, messages }) => ({
+    await changeOwned(({ dashboards, messages, links }) => ({
+      ...(links[from] && { links: { ...links, [id]: links[from] } }),
       ...(dashboards[from] && { dashboards: { ...dashboards, [id]: dashboards[from] } }),
       ...(Object(messages.dashboards)[from] && { messages: { ...messages, dashboards: { ...messages.dashboards, [id]: messages.dashboards[from] } } }),
     }))
@@ -351,7 +354,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
         const same = one.on.find((other) => other.screen === screen)
         return (same && withBack(one.id, same, { ...before, dashboards: all })) ?? all
       }, before.dashboards)
-      lost.push({ screen, order, left, next, wasShown: shown === id, ...(before.turns && 'from' in before.turns && { from: before.turns.from[id] }) })
+      lost.push({ screen, order, left, next, wasShown: shown === id, times: timesOf(before.turns, id) })
     }
     await store.remove(id, lost)
     return { id, screens: lost.map(({ screen }) => screen) }
@@ -362,8 +365,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
       const [screen, now] = [screens.find((other) => other.id === one.screen), await inSettings(one.screen)]
       const dashboards = screen && now && withBack(id, one, now)
       if (!dashboards) continue
-      const times = !now.turns ? {} : 'from' in now.turns ? now.turns.from : null
-      await change(one.screen, { dashboards, ...(one.wasShown && screen.state().dashboard === one.next && { dashboard: id }), ...(one.from && times && { turns: { from: { ...times, [id]: one.from } } }) })
+      const lost = one.times ?? (one.from ? timesOf(readTurns('it', { from: { [id]: one.from } }, null), id) : [])
+      const turns = withTimes(now.turns, lost)
+      await change(one.screen, { dashboards, ...(one.wasShown && screen.state().dashboard === one.next && { dashboard: id }), ...(turns && { turns }) })
       on.push(one.screen)
     }
     return { id, screens: on }
@@ -374,9 +378,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
 
   const changeOwned = (change: Parameters<typeof changeHome>[1], changed?: string) => inTurn(async () => {
     const text = changeHome(await readFile(file, 'utf8'), change)
-    const { things, rights, mail } = read(text)
+    const { things, rights, mail, links } = read(text)
     await replace(file, text)
-    own({ things, rights, mail }, changed)
+    own({ things, rights, mail, links }, changed)
   })
 
   const usersOf = (names: readonly string[]) =>
@@ -402,8 +406,13 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const problem = problemOf(secretOf(known))
     return { name, id, title, kind: known.source.kind, ...home.stateOf(name), ...(problem && { state: 'signed-out' as const, problem }), fields: shownOf(known), things: chosen, usedBy: usersOf(chosen) }
   }
-  const connections = () => ({
-    connections: [...owned().things.connections.keys()].map(connection),
+  /** The dashboards that take it for an app. */
+  const takersOf = async (name: string) =>
+    (await Promise.all((await store.list()).map(async ({ id }) => (await linksFor(id).catch(() => [])).filter((one) => one.connection === name).map(({ app }) => ({ dashboard: id, app }))))).flat()
+  /** The dashboards that get something from it: by a thing that was given, or because it is what they take for an app. */
+  const usedOf = async (name: string) => [...new Set([...connection(name).usedBy, ...(await takersOf(name)).map(({ dashboard }) => dashboard)])]
+  const connections = async () => ({
+    connections: await Promise.all([...owned().things.connections.keys()].map(async (name) => ({ ...connection(name), usedBy: await usedOf(name) }))),
     kinds: SOURCES.map(({ kind, label, fields }) => ({ kind, label, fields })),
   })
 
@@ -437,26 +446,30 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   }
   const signIns = openSignIns<{ title: string }>()
   /**
-   * Connects an app of the catalog, again when it is connected already, or finds out by itself what is at an address.
+   * Connects an app of the catalog, again when it is connected already and this is not `another`, or finds out by itself what is at an address.
    * An app that wants a sign-in is saved after it. Until then the answer has only the address where the person signs in.
    */
-  const connectApp = ({ app: id, address, key: given = '', send, fields }: Record<string, unknown>) => connectionsInTurn(async () => {
-    const before = id === undefined ? undefined : apps().find((one) => one.id === id)
+  const connectApp = ({ app: id, address, key: given = '', send, fields, another = false, title }: Record<string, unknown>) => connectionsInTurn(async () => {
+    need(typeof another === 'boolean', '"another" must be true or false.')
+    need(title === undefined || (typeof title === 'string' && title.trim() && title.length <= 40), '"title" must be a name of at most 40 letters.')
+    const same = apps().filter((one) => appIdOf(one) === id)
+    const before = id === undefined || another ? undefined : apps().find((one) => one.id === id)
+    const called = title !== undefined ? { title: String(title).trim() } : another && same.length ? { title: `${appWith(id)?.name ?? id} ${same.length + 1}` } : {}
     const old = address === undefined && !given && before ? Object(secretOf(before)) : {}
     const again = signInOf(old) ? String(old.url) : null
-    const app = id === undefined ? null : appWith(id) ?? (again ? null : undefined)
+    const app = id === undefined ? null : appWith(id) ?? (before && appWith(appIdOf(before))) ?? (again ? null : undefined)
     if (app === undefined) throw new Error(`The catalog has no app "${id}". Give only its "address".`)
     const known = before?.name
     const builtIn = SOURCES.find(({ kind }) => kind === app?.connect)
-    if (builtIn && fields !== undefined) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, before ? valuesOf(before) : {}, fields))
+    if (builtIn && fields !== undefined) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, before ? valuesOf(before) : {}, fields), called)
     const key = typeof given === 'string' ? given.trim() : given
     need(!app?.key || key || app.connect === 'sign-in', `Give the "key" too. ${app?.key?.help}`)
     const url = again ?? addressFor(app, address)
-    if (builtIn) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, {}, Object.fromEntries(builtIn.fields.map(({ name, isSecret }) => [name, isSecret ? key : url]))))
+    if (builtIn) return keep(known ?? freeName(app!.id, app), builtIn, fillIn(builtIn.fields, {}, Object.fromEntries(builtIn.fields.map(({ name, isSecret }) => [name, isSecret ? key : url]))), called)
     const door = doorOf({ url, key, send: app?.key?.send ?? send })
     const connect = async (signIn?: SignedIn) => {
       const found = app ? { kind: app.connect === 'sign-in' ? 'mcp' : app.connect, url, label: app.name } : await findOut(doorOf({ ...door, signIn }))
-      return keep(known ?? freeName(app?.id ?? found.label, app), APPS.find(({ kind }) => kind === found.kind)!, { ...door, url: found.url, signIn }, { label: found.label, app: app?.id, docs: app?.docs, check: app?.check })
+      return keep(known ?? freeName(app?.id ?? found.label, app), APPS.find(({ kind }) => kind === found.kind)!, { ...door, url: found.url, signIn }, { label: found.label, app: app?.id, docs: app?.docs, check: app?.check, ...called })
     }
     try {
       return await connect()
@@ -472,9 +485,40 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     return search(text).map(({ check, ...app }) => ({ ...app, connection: connected.get(app.id) ?? null }))
   }
 
+  /** The apps that a dashboard can use, each with the connections of it that there are, and which one it takes. */
+  const linksFor = async (id: string) => {
+    const { uses, needs } = await store.read(id)
+    const [all, links] = [apps(), owned().links[id] ?? {}]
+    const kinds = new Set(Object.values(needs).map(({ kind }) => kind))
+    // It names no app for the things of a home, so it is every app that can have such things.
+    const giving = all.filter(({ source }) => source.kinds.some((kind) => kinds.has(kind))).map(appIdOf)
+    return [...new Set([...Object.keys(uses), ...giving])].map((app) => {
+      const options = all.filter((one) => appIdOf(one) === app || one.id === app)
+      const chosen = Object.hasOwn(links, app) ? links[app] : null
+      return {
+        app, name: appWith(app)?.name ?? options[0]?.title ?? app, options: options.map(({ name, title }) => ({ connection: name, title, state: home.stateOf(name).state })),
+        /** What was chosen. While nobody chose it is the first, and `isChosen` is false. */
+        connection: Object.hasOwn(links, app) ? options.find((one) => one.name === chosen)?.name ?? null : options.find((one) => one.id === app)?.name ?? options[0]?.name ?? null,
+        isChosen: Object.hasOwn(links, app),
+      }
+    })
+  }
+  const link = async (id: string, wishes: Record<string, string | null>) => {
+    const known = await linksFor(id)
+    for (const [app, connection] of Object.entries(wishes)) {
+      const one = known.find((other) => other.app === app)
+      if (!one) throw new Error(`"${id}" does not use "${app}", only: ${known.map((other) => other.app).join(', ') || 'none'}.`)
+      if (connection !== null && !one.options.some((option) => option.connection === connection)) throw new Error(`"${connection}" is no connection of ${one.name}, only: ${one.options.map((option) => option.connection).join(', ') || 'none'}.`)
+    }
+    await changeOwned(({ links }) => ({ links: { ...links, [id]: { ...links[id], ...wishes } } }))
+    for (const screen of screens) if (screen.state().dashboards.includes(id)) screen.reload(id)
+    return linksFor(id)
+  }
   const removeConnection = (name: string) => connectionsInTurn(async () => {
-    const { usedBy, things: gone } = connection(name)
-    await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
+    const [{ things: gone }, usedBy, takers] = [connection(name), await usedOf(name), await takersOf(name)]
+    const app = appIdOf(apps().find((one) => one.name === name)!)
+    const isLast = apps().filter((one) => appIdOf(one) === app).length === 1
+    await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, links: withoutConnection(settings.links, name, takers, isLast), ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
     await Promise.all([secretFileOf(name), keptFileOf(file, name), folderOf(file, name)].map((one) => rm(one, { force: true, recursive: true })))
     return { things: gone, usedBy }
   })
@@ -542,12 +586,13 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     return needsOf(id, needs)
   }
 
+  const idFor = (id: string, app: string) => idIn(owned().links[id], app, apps())
   /** What each need of a dashboard could get, from everything that is connected. */
   const offersFor = async (id: string) => {
     const { needs } = await store.read(id)
     const names = [...owned().things.connections].filter(([, { source }]) => SOURCES.includes(source)).map(([name]) => name)
     const all = (await Promise.all(names.map((from) => home.offer(from).then((offers) => offers.map((one) => ({ ...one, from })), () => [])))).flat()
-    return Object.fromEntries(Object.entries(needs).map(([name, { kind }]) => [name, all.filter((one) => one.kind === kind).map(({ id, from, label }) => ({ id, from, label }))]))
+    return Object.fromEntries(Object.entries(needs).map(([name, { kind }]) => [name, all.filter((one) => one.kind === kind && mayTake(owned().links[id], one.from, apps())).map(({ id, from, label }) => ({ id, from, label }))]))
   }
   /** Gives a need what the person chose, with all that it asks for. The key of the app says what is allowed. */
   const giveNeed = async (id: string, { need: name, from, thing }: Record<string, unknown>) => {
@@ -557,6 +602,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     need(!wish.many, `"${name}" of "${id}" gets everything of its kind by itself.`)
     const offer = (await offered(String(from))).find((one) => one.id === thing)
     if (offer?.kind !== wish.kind) throw new Error(`"${from}" does not offer this.`)
+    if (!mayTake(owned().links[id], String(from), apps())) throw new Error(`"${id}" does not use the connection "${from}". Choose it there first.`)
     await changeOwned((settings) => {
       const known = Object.keys(settings.things).find((one) => settings.things[one].from === from && settings.things[one].id === thing)
       const taken = Object.keys(settings.things)
@@ -581,11 +627,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   const choicesOf = async (id: string) => {
     const [{ choices, uses }, chosen, all] = [await store.read(id), await store.file(id, CHOSEN), await actions.list()]
     // Only looks: the page can be from someone else, and name an action that changes something.
-    const look = rehearsals.open({ way: 'look' })
+    const look = linked(rehearsals.open({ way: 'look' }), (app) => idFor(id, app))
     const asked = await Promise.all(Object.entries(choices).map(async ([name, choice]) => {
       if (!('from' in choice)) return null
       const [app, action, input] = choice.from
-      const isThere = Object.hasOwn(uses, app) && all.some((one) => one.id === app && one.isConnected && one.actions.some(({ name, changes }) => name === action && !changes))
+      const isThere = Object.hasOwn(uses, app) && all.some((one) => one.id === idFor(id, app) && one.isConnected && one.actions.some(({ name, changes }) => name === action && !changes))
       return [name, isThere ? await look.call(app, action, input).then(pickedFrom, () => null) : null] as const
     }))
     return { choices, chosen: choicesFor(choices, chosen?.bytes.toString() ?? null), offers: Object.fromEntries(asked.filter((one) => one !== null)) }
@@ -624,7 +670,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
       const { signIn, address } = parse(body)
       return signIns.finish(answerIn(address, signIn)) satisfies Promise<Answers['POST signed-in']>
     }
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|deleted|scenes)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/choices|\/put-back|\/sounds)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|deleted|scenes)(?:\/([a-z0-9.-]+)(\/connections|\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return sent(screens.map((screen) => screen.state())) satisfies Answers['GET screens']
     if (route === 'POST screens') return add(parse(body)).then(sent) satisfies Promise<Answers['POST screens']>
@@ -654,9 +700,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'GET dashboards') void lookForUpdates().catch(() => {})
     if (route === 'GET dashboards') return list() satisfies Promise<Answers['GET dashboards']>
     if (route === 'GET dashboards/id/versions') return store.versions(id) satisfies Promise<Answers['GET dashboards/id/versions']>
+    if (route === 'GET dashboards/id/connections') return linksFor(id) satisfies Promise<Answers['GET dashboards/id/connections']>
+    if (route === 'POST dashboards/id/connections') return link(id, readJson(LINKS, body)) satisfies Promise<Answers['GET dashboards/id/connections']>
     if (route === 'POST dashboards/id/needs') return connectNeeds(id, parse(body))
     if (route === 'POST dashboards/id/messages') return allowMessages(id, parse(body))
-    if (route === 'GET connections') return sent(connections()) satisfies Answers['GET connections']
+    if (route === 'GET connections') return connections().then(sent) satisfies Promise<Answers['GET connections']>
     if (route === 'POST connections') return connectApp(parse(body)).then(sent) satisfies Promise<Answers['POST connections']>
     if (route === 'GET catalog') return searched(searchParams.get('search') ?? '') satisfies Answers['GET catalog']
     if (route === 'GET actions') return actions.list()

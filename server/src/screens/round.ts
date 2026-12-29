@@ -1,21 +1,13 @@
 /** Several dashboards on one screen: which comes next and when, which are open, and which a screen keeps. */
 import type { Picture } from '../areas.ts'
+import { after } from './schedule.ts'
+import type { Turns } from './schedule.ts'
 
-/** By itself: after so many minutes, or each dashboard from a time of day on, like { "week": "20:00" }. */
-export type Turns = { every: number } | { from: Readonly<Record<string, string>> }
 export type Direction = 1 | -1
 /** What a page says about pages of its own. `at` counts from 0 and is null while it keeps the buttons and swipes for itself. */
 export type Pages = { count: number, at: number | null }
 export const ONE_PAGE: Pages = { count: 1, at: 0 }
 
-/** After a touch nothing turns by itself for so long. */
-const QUIET = 10 * 60_000
-const MINUTE = 60_000
-/** Hours in which nobody looks, so `every` rests. */
-const NIGHT = { from: 23, to: 6 }
-const isNight = (now: Date) => now.getHours() >= NIGHT.from || now.getHours() < NIGHT.to
-
-export const after = <T>(all: readonly T[], one: T, by: number): T => all[(all.indexOf(one) + by + all.length) % all.length]
 /** The one that is shown and those next to it, so that turning shows a page that is there already. */
 const openAround = <T>(all: readonly T[], shown: T) => [...new Set([shown, after(all, shown, 1), after(all, shown, -1)])]
 
@@ -27,25 +19,11 @@ export const turnFrom = ({ count, at }: Pages, dashboards: number, by: Direction
   return count > 1 ? (at + by + count) % count : null
 }
 
-/** The last time that one of these moments came, today or yesterday. */
-const lastOf = (from: Readonly<Record<string, string>>, now: Date) => Object.entries(from).flatMap(([dashboard, time]) => {
-  const [hour, minute] = time.split(':').map(Number)
-  return [0, 1].map((ago) => ({ dashboard, at: new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, hour, minute).getTime() }))
-}).filter(({ at }) => at <= now.getTime()).toSorted((a, b) => b.at - a.at)[0]
-
-/** The dashboard that has to come by itself now, null when none has to. Whoever turned after a time of day keeps what they chose. */
-export const dueNow = <T extends string | null>(turns: Turns | null, all: readonly T[], shown: T, { turnedAt, touchedAt }: { turnedAt: number, touchedAt: number }, now: Date): T | null => {
-  if (!turns || now.getTime() - touchedAt < QUIET) return null
-  if ('every' in turns) return all.length > 1 && !isNight(now) && now.getTime() - turnedAt >= turns.every * MINUTE ? after(all, shown, 1) : null
-  const last = lastOf(turns.from, now)
-  return last && last.at > turnedAt ? all.find((one) => one === last.dashboard) ?? null : null
-}
-
 /**
  * What a screen lost when one of its dashboards was deleted. `order` is how they stood, with those that were deleted before it and
- * can still come back. `left` is what stayed, and `next` the one of them that the settings went on with. `from` is its time of day.
+ * can still come back. `left` is what stayed, and `next` the one of them that the settings went on with. `times` is when it came by itself, `from` the same from before December 2026.
  */
-export type Lost = { screen: string, order: readonly string[], left: readonly string[], next: string | null, wasShown: boolean, from?: string }
+export type Lost = { screen: string, order: readonly string[], left: readonly string[], next: string | null, wasShown: boolean, times?: Extract<Turns, { plans: unknown }>['plans'], from?: string }
 type Listed = { dashboard: string | null, dashboards: readonly string[] }
 /** The dashboards of this screen with that one in its place again. Null when someone chose something else for the screen since. */
 export const withBack = (id: string, { order, left, next }: Lost, { dashboard, dashboards }: Listed): readonly string[] | null => {

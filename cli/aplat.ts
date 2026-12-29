@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import { THINGS, TYPED } from '../server/src/commands.ts'
 import type { TypedInput, TypedName, TypedOutput } from '../server/src/commands.ts'
 import { about, canMiss, inside, read } from '../server/src/contract.ts'
+import { DAYS } from '../server/src/screens/schedule.ts'
 import { ask, listApps } from './ask.ts'
 import { create } from './create.ts'
 import { openInBrowser, startDev } from './dev.ts'
@@ -40,8 +41,18 @@ const readyIn = ({ folder }: { folder: string }) => `${folder} is ready.\n\n  cd
 
 const tellScreen = ({ screen, dashboards, turns }: TypedOutput<'screen schedule'>) => [
   `${screen}: ${dashboards.join(', ') || 'nothing'}`,
-  turns === null ? 'The next one comes when somebody turns it.' : 'every' in turns ? `The next one comes every ${turns.every} minutes.` : Object.entries(turns.from).map(([id, time]) => `${time}  ${id}`).join('\n'),
+  turns === null ? 'The next one comes when somebody turns it.' : 'every' in turns ? `The next one comes every ${turns.every} ${turns.unit}.`
+    : [...turns.plans.flatMap(({ on, blocks }) => [on.length === DAYS.length ? 'Every day' : on.join(', '), ...blocks.map(({ at, dashboard }) => `  ${at}  ${dashboard}`)]), ...(turns.other ? [`Other days: ${turns.other}`] : [])].join('\n'),
 ].join('\n')
+
+/** Like 20m, 2h or 1d. */
+const lengthOf = (text: string) => {
+  const [, count, letter = 'm'] = text.match(/^(\d+)([mhd])?$/) ?? []
+  if (!count) throw new Error(`"${text}" is no length of time. Give one like 20m, 2h or 1d.`)
+  return { every: Number(count), unit: ({ m: 'minutes', h: 'hours', d: 'days' } as const)[letter as 'm' | 'h' | 'd'] }
+}
+
+const dayOf = (text: string) => { const day = DAYS.find((one) => one === text); if (!day) throw new Error(`"${text}" is no day. Give some of: ${DAYS.join(',')}.`); return day }
 
 const DOERS: Doers = {
   'dashboard list': { run: () => useTool('dashboard_list', {}), tell: ({ dashboards }) => table(dashboards.map(({ id, name, onScreens, problem, trouble }) => [id, name, onScreens.length > 0 && `on ${onScreens.join(', ')}`, problem ?? trouble]), 'There are no dashboards yet.') },
@@ -78,7 +89,10 @@ const DOERS: Doers = {
   'screen show': { run: (wish) => useTool('screen_show', wish), tell: ({ screen }) => `${screen} shows it now.` },
   'screen remove': { run: (wish) => useTool('screen_remove', wish), tell: tellScreen },
   'screen schedule': {
-    run: ({ screen, order, every, at, manual }) => useTool('screen_schedule', { screen, ...(order && { order: order.split(',') }), ...(every && { every: Number(every) }), ...(at && { at: Object.fromEntries(at.split(',').map((one) => one.split('='))) }), ...(manual && { manual }) }),
+    run: ({ screen, order, every, at, on, other, manual }) => useTool('screen_schedule', {
+      screen, ...(order && { order: order.split(',') }), ...(every && lengthOf(every)), ...(manual && { manual }),
+      ...(at && { plans: [{ on: on ? on.split(',').map(dayOf) : [...DAYS], blocks: at.split(',').map((one) => { const [dashboard, time = ''] = one.split('='); return { at: time, dashboard } }) }], ...(other && { other }) }),
+    }),
     tell: tellScreen,
   },
   'screen picture': {

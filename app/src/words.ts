@@ -91,6 +91,15 @@ export const changedIn = (rows: ReturnType<typeof choosableIn>, values: Readonly
   return values[name] === NOTHING ? { name, offer: null } : { name, offer: { from, thing: id.join(' ') } }
 })
 
+/** The app of the catalog that a connection is of. A second one of the same has a number or a name behind it. */
+export const appOf = <A extends { id: string, connect: string }>({ id, kind }: Pick<Connection, 'id' | 'kind'>, catalog: readonly A[]): A | undefined =>
+  catalog.find((one) => one.id === id) ?? catalog.find(({ connect }) => connect === kind && !['mcp', 'api', 'sign-in'].includes(connect)) ?? catalog.find((one) => one.id === id.replace(/-\d+$/, ''))
+/** Where it is, without what only a program needs. */
+export const hostOf = (address: unknown) => (typeof address === 'string' && URL.canParse(address) ? new URL(address).host : null)
+/** What is wrong with it, in words. Null when nothing is. */
+export const stateOfConnection = ({ state, awaySince, problem }: Pick<Connection, 'state' | 'awaySince' | 'problem'>) =>
+  ({ works: null, unused: null, starting: null, away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.endsWith('is offline.') ? null : problem?.replace(/\.$/, '')].filter(Boolean).join('. '), 'signed-out': problem?.replace(/\.$/, '') ?? 'Its sign-in is over' })[state]
+
 /** Someone pastes an address where they could also search. */
 export const isAddress = (text: string) => /^(https?:\/\/\S+|localhost(:\d+)?(\/\S*)?|[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?)$/i.test(text.trim())
 /** At home most things have no certificate, elsewhere all have one. */
