@@ -32,6 +32,15 @@ test('everything that one can give is explained, and MCP gets it as JSON Schema'
   for (const { args, input } of Object.values(TYPED)) assert.deepEqual(args.map((one) => canMiss(input.entries[one])), args.map((one) => canMiss(input.entries[one])).toSorted(), 'what one has to give comes first')
 })
 
+test('what stays with a person has no tool and no command', () => {
+  const names = [...Object.keys(TOOLS), ...Object.keys(TYPED)]
+  assert.deepEqual(names.filter((name) => /agree|accept|approve|allow|grant|access|token|key|backup|restore|firmware|upgrade|live|unlock/.test(name)), [])
+  // One more is a choice: is it something that an agent may do by itself?
+  assert.deepEqual(Object.entries(TOOLS).filter(([, { isReadOnly }]) => !isReadOnly).map(([name]) => name).toSorted(), [
+    'dashboard_configure', 'dashboard_copy', 'dashboard_delete', 'dashboard_go_back', 'dashboard_install', 'dashboard_update', 'dashboard_use_block', 'dashboard_write', 'screen_remove', 'screen_schedule', 'screen_show',
+  ])
+})
+
 test('each level says what there is, and a mistake is said in words', async () => {
   const intro = await typed()
   for (const thing of Object.keys(THINGS)) assert.match(intro, new RegExp(`aplat ${thing} `))

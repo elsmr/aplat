@@ -1,31 +1,37 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { names as ICONS } from '../../../kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
-import { ABOUT, readChanges } from '../dashboards/dashboard.ts'
+import { ABOUT, CHOSEN, readChanges, readChosen } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
 import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
 import type { FetchingScreen } from '../screens/picture.ts'
+import type { Turns } from '../screens/round.ts'
 import { smallestText } from './look.ts'
 import type { Look } from './look.ts'
-import type { ToolInput } from '../commands.ts'
+import type { ToolInput, ToolOutput } from '../commands.ts'
 import { say } from './mcp.ts'
 import type { Content, Doers } from './mcp.ts'
 
 type Parts = {
   store: Pick<Store, 'list' | 'open' | 'read' | 'versions' | 'save' | 'goBack' | 'isBehind'>
-  screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, dashboards: readonly string[], isOnline: boolean, troubles?: Readonly<Record<string, string>> } })[]
+  screens: readonly (Pick<FetchingScreen, 'id' | 'panel' | 'every'> & { state: () => { name: string, dashboard: string | null, dashboards: readonly string[], turns: Turns | null, isOnline: boolean, troubles?: Readonly<Record<string, string>> } })[]
   actions: Pick<Actions, 'list'>
   rehearse: (how: How) => Trial
   look: Look
   /** Shows the newest version of a dashboard on this screen. */
   show: (screen: string, dashboard: string) => Promise<unknown>
+  /** Does what the app does with this command under `/api`, with the same checks. */
+  app: (command: string, body?: object) => Promise<any>
+  /** What is on the glass of a screen now, as a PNG. */
+  glassOf: (screen: string) => Buffer
 }
 
 const MOST_LETTERS = 60_000
 const MOST_VERSIONS = 10
+const MOST_OFFERED = 30
 const LONGEST_ASKED = 500
 const LONGEST_REPLY = 300
 
@@ -89,16 +95,33 @@ const missingIn = async (uses: Dashboard['uses'], actions: Parts['actions']) => 
 }
 
 type Ours = 'start' | 'kit' | 'screen_list' | 'screen_show' | 'connection_list' | 'connection_try' | 'dashboard_list' | 'dashboard_get' | 'dashboard_write' | 'dashboard_go_back' | 'dashboard_look' | 'dashboard_done'
+  | 'dashboard_copy' | 'dashboard_delete' | 'dashboard_configure' | 'screen_remove' | 'screen_schedule' | 'screen_picture'
 const asItIs = (content: readonly Content[]) => content
+type Offer = { id: string, from: string, label: string }
+const fitting = ({ id, from, label }: Offer) => ({ connection: from, id, label })
+const lineEach = (all: object, before = '') => Object.entries(all).filter(([, one]) => one !== null).map(([name, one]) => `- ${before} ${name}: ${json(one)}`.replace('-  ', '- '))
 const lines = (all: readonly unknown[], none: string) => say(...(all.length ? all.map(json) : [none]))
 
 /** What the tools do that are not about dashboards of others. */
-export const openTools = ({ store, screens, actions, rehearse, look, show }: Parts): Pick<Doers, Ours> => {
+export const openTools = ({ store, screens, actions, rehearse, look, show, app, glassOf }: Parts): Pick<Doers, Ours> => {
   const shownOn = (dashboard: string) => screens.filter((screen) => screen.state().dashboards.includes(dashboard)).map(({ id }) => id)
   const troubleWith = (dashboard: string) => screens.map((screen) => screen.state().troubles?.[dashboard]).find(Boolean)
   const behindOn = (dashboard: string) => shownOn(dashboard).filter((screen) => store.isBehind(dashboard, screen))
+  /** Only what somebody chose, without what is usual. */
+  const chosenIn = async (dashboard: string) => JSON.parse(String((await store.open(dashboard)).files.get(CHOSEN) ?? '{}'))
   const why = (dashboard: string, asked: string | undefined, by: string | null, reply?: string) =>
     ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, reply: reply?.trim().slice(0, LONGEST_REPLY) || null, keepFor: shownOn(dashboard) })
+
+  const screenNow = (id: string) => {
+    const found = screens.find((one) => one.id === id)
+    if (!found) throw new Error(`There is no screen "${id}", only: ${screens.map((one) => one.id).join(', ') || 'none'}.`)
+    const { dashboards, turns } = found.state()
+    return { screen: id, dashboards: [...dashboards], turns: turns ? ('every' in turns ? turns : { from: { ...turns.from } }) : null }
+  }
+  const sayScreen = ({ screen, dashboards, turns }: ToolOutput<'screen_schedule'>) => say(
+    `"${screen}" has, in this order: ${dashboards.join(', ') || 'nothing'}.`,
+    turns === null ? 'It goes to the next one only when somebody turns it.' : 'every' in turns ? `It goes to the next one every ${turns.every} minutes.` : `From when each shows: ${json(turns.from)}`,
+  )
 
   return {
     start: { run: async () => say(await readFile(new URL('start.md', import.meta.url), 'utf8'), await skill('aplat-dashboard/files.md')), tell: asItIs },
@@ -199,6 +222,59 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
       },
       tell: asItIs,
     },
+    dashboard_copy: {
+      run: ({ dashboard, name }) => app('POST dashboards', { copy: dashboard, ...(name !== undefined && { name }) }),
+      tell: ({ id, version }) => say(`It is "${id}", version ${version}. No screen has it yet.`),
+    },
+    dashboard_delete: {
+      run: async ({ dashboard }) => {
+        const wasOn = shownOn(dashboard)
+        await app(`DELETE dashboards/${dashboard}`)
+        return { id: dashboard, wasOn }
+      },
+      tell: ({ id, wasOn }) => say(`"${id}" is gone${wasOn.length ? `, also from ${wasOn.join(', ')}` : ''}. For 30 days the person can put it back: Dashboards, Deleted.`),
+    },
+    dashboard_configure: {
+      run: async ({ dashboard, choices: wanted, things }) => {
+        const [{ needs, choices }, before] = [await store.read(dashboard), await app(`GET dashboards/${dashboard}/choices`)]
+        const chosen = wanted && readChosen(choices, { ...await chosenIn(dashboard), ...wanted })
+        const { mayChange } = await app('GET things')
+        for (const name of Object.keys(things ?? {})) if (!mayChange && needs[name]?.can.length) throw new Error(`"${name}" could change something at home, and that is switched off. Only the person can switch it on: Data, in the app.`)
+        for (const [need, { connection, id }] of Object.entries(things ?? {})) await app(`POST dashboards/${dashboard}/need`, { need, from: connection, thing: id })
+        if (chosen) await app(`POST dashboards/${dashboard}`, { version: (await store.open(dashboard)).version, files: { [CHOSEN]: `${JSON.stringify(chosen, null, 2)}\n` } })
+        const [now, offers, given] = [chosen ? await app(`GET dashboards/${dashboard}/choices`) : before, await app(`GET dashboards/${dashboard}/offers`), (await app('GET dashboards')).find(({ id }: { id: string }) => id === dashboard)]
+        return {
+          version: given.version, choices: now.choices, chosen: now.chosen, offers: now.offers,
+          things: given.needs.filter((one: { many?: boolean }) => !one.many).map(({ name, ask, kind, now: has }: { name: string, ask?: string, kind: string, now: Offer | null }) =>
+            ({ name, asks: ask ?? kind, now: has && fitting(has), fits: offers[name].slice(0, MOST_OFFERED).map(fitting) })),
+        }
+      },
+      tell: ({ version, choices, chosen, offers, things }) => say(
+        `Version ${version}`, 'What there is to choose:', ...lineEach(choices), `Chosen now, or the usual: ${json(chosen)}`, ...lineEach(offers, 'What fits for'),
+        ...(things.length ? ['Things of the home that it has a name for:', ...things.map(json)] : []),
+      ),
+    },
+    screen_remove: {
+      run: async ({ dashboard, screen }) => {
+        const { dashboards } = screenNow(screen)
+        if (!dashboards.includes(dashboard)) throw new Error(`"${screen}" does not have "${dashboard}", only: ${dashboards.join(', ') || 'nothing'}.`)
+        await app(`POST screens/${screen}`, { dashboards: dashboards.filter((one) => one !== dashboard) })
+        return screenNow(screen)
+      },
+      tell: sayScreen,
+    },
+    screen_schedule: {
+      run: async ({ screen, order, every, at, manual }) => {
+        const { dashboards } = screenNow(screen)
+        if ([every, at, manual || undefined].filter((one) => one !== undefined).length > 1) throw new Error('Take one of "every", "at" and "manual".')
+        if (order && order.toSorted().join() !== dashboards.toSorted().join()) throw new Error(`"order" must have each of its dashboards once: ${dashboards.join(', ') || 'none'}. Others come on it with screen_show, and go with screen_remove.`)
+        const turns = every !== undefined ? { every } : at !== undefined ? { from: at } : manual ? null : undefined
+        if (order || turns !== undefined) await app(`POST screens/${screen}`, { ...(order && { dashboards: order }), ...(turns !== undefined && { turns }) })
+        return screenNow(screen)
+      },
+      tell: sayScreen,
+    },
+    screen_picture: { run: async ({ screen }) => { screenNow(screen); return [{ type: 'image', data: glassOf(screen).toString('base64'), mimeType: 'image/png' }] }, tell: asItIs },
     dashboard_done: {
       run: async ({ dashboard }) => ({ version: String((await store.open(dashboard)).version) }),
       tell: ({ version }) => say(`The person sees that version ${version} is ready.`),

@@ -16,7 +16,8 @@ First a thing, then what to do with it. `aplat`, `aplat dashboard`, `aplat scree
 | `aplat login` | asks to use it, and somebody says yes in the app. `aplat logout` ends that |
 | `aplat dev` | has Live beside the made-up data then. What you press happens |
 | `aplat dashboard list`, `get`, `publish` | from there and back. What somebody changed there is never replaced without `--over` |
-| `aplat screen list`, `show` | puts one on a screen |
+| `aplat dashboard install`, `update`, `copy`, `delete` | those that are in it, without a folder here |
+| `aplat screen list`, `show`, `remove`, `schedule`, `picture` | what is on a screen, and when |
 | `aplat connection try --live` | asks a real app |
 
 **What a computer that logged in may do:** use the connections for the pages that somebody makes on it, with only what their package.json names, and put dashboards in Aplat, that wait there once for a yes to what they use. Never locks or alarms, and in `aplat dev` no scenes or scripts. The key is in `~/.config/aplat/login.json`, only for the user. `aplat dev` listens on this computer only and answers no page but its own, because the connections are behind it. A page of somebody else could use them too, so one from an address has no Live before you say `aplat dev --trust`. Under Settings, Access one takes a computer out, and it is out at once.

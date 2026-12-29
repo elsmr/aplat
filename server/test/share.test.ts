@@ -124,7 +124,7 @@ test('a key or an address in a page is said, and stops nobody', async () => {
 
   const { store, sharing } = home()
   await store.save('morning', null, bytesOf({ ...FILES, 'index.html': 'jo@smith.net' }))
-  const [told] = await shareTools(sharing, 'http://here').dashboard_share.run({ dashboard: 'morning' }, null)
+  const [told] = await shareTools(sharing, 'http://here', async () => null).dashboard_share.run({ dashboard: 'morning' }, null)
   assert.match(Object(told).text, /http:\/\/here\/shared\/morning\.zip[^]*index\.html, line 1: jo@smith\.net \(a mail address\)/)
 })
 
@@ -191,7 +191,7 @@ test('a block of someone else gets into a page only with a yes to all that this 
   assert.equal(told.kind, 'block')
   await yes({ sharing }, told.id, 'bus')
   const base = await store.save('morning', null, bytesOf(FILES))
-  const use = shareTools(sharing, 'http://here').dashboard_use_block
+  const use = shareTools(sharing, 'http://here', async () => null).dashboard_use_block
   const [said] = await use.run({ block: 'bus', dashboard: 'morning', version: base }, 'Agent')
   assert.match(Object(said).text, /'\.\/blocks\/bus\/bus\.js'[^]*Call it with a stop/)
   assert.deepEqual([(await store.versions('morning')).length, openGrants(file, async () => {}).isFromOthers('morning')], [1, false])

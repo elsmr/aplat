@@ -30,14 +30,14 @@ const home = () => {
   const actions = openActions({ connected: () => [{ ...HA, offer: { actions: async () => HA.actions, call: async (...call) => { done.push(call); return null } } }] })
   const tools = openTools({
     store,
-    screens: Object.keys(shows).map((id) => ({ id, panel: panels.trmnl, every: 15, state: () => ({ name: id, dashboard: shows[id], dashboards: shows[id] ? [shows[id]] : [], isOnline: true }) })),
+    screens: Object.keys(shows).map((id) => ({ id, panel: panels.trmnl, every: 15, state: () => ({ name: id, dashboard: shows[id], dashboards: shows[id] ? [shows[id]] : [], turns: null, isOnline: true }) })),
     actions,
     rehearse: (how) => rehearse(actions, () => null, how),
     look: async (id, { width, height, dpi, touch }, wish) => {
       done.push([id, width, height, dpi, touch, JSON.parse(JSON.stringify(wish))])
       return { picture: Buffer.from('png'), problems: ['"x" is cut off.'], pretended: [{ connection: 'ha', action: 'call_service', input: { a: 1 }, at: '' }], madeUp: ['ha states'] }
     },
-    show: async (screen, id) => { await store.reveal(id, screen); shows[screen] = id },
+    show: async (screen, id) => { await store.reveal(id, screen); shows[screen] = id }, app: async () => { throw new Error('Not in this test.') }, glassOf: () => Buffer.alloc(0),
   })
   const answer = openMcp(toolsFrom(tools), INSTRUCTIONS)
   /** As agents did it until 2025. */

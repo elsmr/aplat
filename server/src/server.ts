@@ -1145,10 +1145,15 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       desk.tell()
     },
   })
-  const show = async (screen: string, dashboard: string) => {
-    const { code, body } = await manage('POST', `/api/screens/${screen}`, JSON.stringify({ dashboard }))
+  /** `command` is like `POST dashboards`. */
+  const asInApp = async (command: string, given?: object) => {
+    const [method, path] = command.split(' ')
+    const { code, body } = await manage(method, `/api/${path}`, given ? JSON.stringify(given) : '')
     if (code !== 200) throw new Error((body as { problem: string }).problem)
+    return body
   }
+  const show = (screen: string, dashboard: string) => asInApp(`POST screens/${screen}`, { dashboard })
+  const glassOf = (id: string) => { const { glass, sent } = all.find((one) => one.id === id)!; return png(glass, sent()) }
   const publicHosts = new Set(catalog.flatMap(({ address }) => (URL.canParse(address) ? [new URL(address).hostname] : [])))
   const sharing: Sharing = openSharing({
     store, look, actions, grants, count: home.count, mayAsk: newest.mayAsk,
@@ -1157,7 +1162,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     given: (dashboard) => { for (const screen of all) if (screen.state().dashboards.includes(dashboard)) screen.reload(dashboard) },
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
   })
-  const tools = toolsFrom({ ...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`) })
+  const tools = toolsFrom({ ...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show, glassOf, app: asInApp }), ...shareTools(sharing, `http://127.0.0.1:${port}`, async (id) => (await store.open(id)).version) })
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
   const report = async () => reportOf({
     now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, form: FORM, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
