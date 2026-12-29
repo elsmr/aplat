@@ -54,7 +54,7 @@ const pictureOf = async (example: string, model: string): Promise<Content> =>
   ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, KIT))).toString('base64'), mimeType: 'image/png' })
 
 /** The examples with other answers in their place. */
-export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...one }])) })
+export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...Object(one) }])) })
 
 const readAnswers = (answers: Record<string, unknown>): Samples => {
   if (!Object.values(answers).every(isObject)) throw new Error('"answers" must look like sample.json: { "<connection>": { "<action>": <answer> } }.')

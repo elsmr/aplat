@@ -125,7 +125,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       const { item, status } = Object(data)
       if (service === 'update_item') todo = todo.map((one) => ([one.uid, one.summary].includes(item) ? { ...one, status } : one))
       const answer = { get_events: { events: holidays }, get_items: { items: todo } }[String(service)]
-      return { context: {}, ...(wants && answer && { response: Object.fromEntries([Object(target).entity_id].flat().map((id) => [id, answer])) }) }
+      return { context: {}, ...(wants === true && answer && { response: Object.fromEntries([Object(target).entity_id].flat().map((id) => [id, answer])) }) }
     },
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
     'config/floor_registry/list': () => [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }],

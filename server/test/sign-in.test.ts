@@ -29,7 +29,7 @@ const start = async (says?: Says) => {
   const manage = openManager({
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned, connected: () => ({ needs: [] }),
     own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
-  })
+  } satisfies Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const call = async (method: string, path: string, body?: object) => {
     const answer = await manage(method, `/api/${path}`, body ? JSON.stringify(body) : '')
     heard.push(JSON.stringify(answer))

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
-import type { Listed } from '../src/actions/actions.ts'
+import type { Asking, Listed } from '../src/actions/actions.ts'
 import { readDashboard } from '../src/dashboards/dashboard.ts'
 import { openStore } from '../src/dashboards/store.ts'
 import { openGrants } from '../src/share/grants.ts'
@@ -221,7 +221,7 @@ test('a page with something from others in it never reaches a lock, and starts o
   for (const one of mayNot) assert.ok(refusalOf(one, chosen), JSON.stringify(one))
 
   const reached: unknown[] = []
-  const actions = guarded({ list: async () => [], call: async (...all: unknown[]) => { reached.push(all) }, follow: (...all: unknown[]) => { reached.push(all); return () => {} } }, { ha: chosen })
+  const actions = guarded<Asking>({ list: async () => [], call: async (...all: unknown[]) => { reached.push(all) }, follow: (...all: unknown[]) => { reached.push(all); return () => {} } }, { ha: chosen })
   for (const one of mayNot) await assert.rejects(actions.call('ha', 'call_service', one), /from others/)
   await assert.rejects(actions.call('house-2', 'call_service', may[2]), /chose for it/)
   await assert.rejects(actions.call('ha', 'ask_service', go('lock', 'get_codes')), /never gets locks/)

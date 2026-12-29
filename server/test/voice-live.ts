@@ -46,7 +46,7 @@ const run = async () => {
   const inGlass = (code: string) => window.webContents.executeJavaScript(code)
   await inGlass(`heard = []; WebSocket.prototype.send = ((send) => function (data) { const bytes = new Uint8Array(data.buffer ?? data); if (bytes[0] === 23) heard.push(bytes.slice()); return send.call(this, data) })(WebSocket.prototype.send); 0`)
 
-  const inPage = (code: string) => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)
+  const inPage = async (code: string): Promise<any> => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)
   const KEYS = `document.querySelector('[popover]')?.shadowRoot`
   const has = (find: string) => inPage(`Boolean(${find})`)
   const does = (what: string) => `(${KEYS})?.querySelector('[data-does=${what}]')`

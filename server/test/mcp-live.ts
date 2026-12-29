@@ -44,7 +44,7 @@ const run = async () => {
   const write = async (dashboard: string, html: string, version?: string) =>
     (await use('write_dashboard', { dashboard, ...(version && { version }), files: { 'dashboard.json': '{ "name": "Test" }', 'index.html': html } })).text.match(/[0-9a-f]{40}/)![0]
   const isShown = async (what: string, screen = screens[0]) => {
-    for (let i = 0; i < 100; i++, await wait(50)) if (await screen.page()?.mainFrame.executeJavaScript('document.body.textContent').then((text: string) => text.includes(what), () => false)) return
+    for (let i = 0; i < 100; i++, await wait(50)) if (await screen.page()?.mainFrame.executeJavaScript('document.body.textContent').then((text) => String(text).includes(what), () => false)) return
     assert.fail(`"${what}" is not on ${screen.id}`)
   }
 
@@ -183,12 +183,12 @@ const run = async () => {
   await isShown('12:30')
   await write('good', GOOD.replace('12:30', '12:31'), first)
   await wait(500)
-  for (const screen of screens) screen.reload()
+  for (const screen of screens) screen.reload('good')
   await wait(1500)
   await isShown('12:30')
   await use('show', { dashboard: 'good', screen: 'hall' })
   await isShown('12:31')
-  screens[1].reload()
+  screens[1].reload('good')
   await wait(1500)
   await isShown('12:30', screens[1])
   console.log('ok: each screen keeps its version, also when it loads again, until the newest is shown on it')
