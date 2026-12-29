@@ -206,7 +206,7 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, isNew: isNew && !list.length && more.connections === undefined, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
+  return { port, isNew: isNew && !list.length && !Object.keys(more).length, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
 }
 
 /** Whatever changed, it is not new any more. */

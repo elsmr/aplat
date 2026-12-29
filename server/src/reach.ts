@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { lookup } from 'node:dns/promises'
-import { BlockList, isIPv4 } from 'node:net'
+import { BlockList, isIP, isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 
@@ -15,6 +15,12 @@ const MOST_FOR_KNOCK = 1500
 const AT_HOME = new BlockList()
 for (const [start, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16]] as const) AT_HOME.addSubnet(start, bits)
 const isAtHome = (address: string) => { const [host] = address.split(':'); return isIPv4(host) && AT_HOME.check(host) }
+const IN_HERE = new BlockList()
+IN_HERE.addSubnet('127.0.0.0', 8)
+IN_HERE.addAddress('::1', 'ipv6')
+for (const [start, bits] of [['fc00::', 7], ['fe80::', 10]] as const) IN_HERE.addSubnet(start, bits, 'ipv6')
+/** Who has this number is at home, or in this computer. No number of the internet is one of these. */
+export const isHomeNumber = (number: string) => { const kind = isIPv4(number) ? 'ipv4' : 'ipv6'; return isIP(number) !== 0 && (AT_HOME.check(number, kind) || IN_HERE.check(number, kind)) }
 
 /** What someone typed, as a screen needs it. Says why when no screen can ever find Aplat there. Without a port it is that of Aplat. */
 export const readAddress = (typed: string, port: number): string => {

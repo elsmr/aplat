@@ -1143,6 +1143,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
     keep: (all) => keep(devicesFileOf(file), all),
     isNew,
     begun: manage.begun,
+    owned: (name) => log('server', `The first browser has this Aplat now: ${name}`),
     tell: (code) => {
       hideCode()
       if (!code) return log('server', 'A new browser can open Aplat now')
@@ -1210,6 +1211,8 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
         const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '', from: request.socket.remoteAddress ?? '' })
         return answer(code, type, body, more)
       }
+      // The back button, or a second click.
+      if (/^\/door(\/|$)/.test(request.url ?? '')) return answer(303, 'text/plain', '', { location: '/' })
       // Looking whether it is well is not using it.
       if (request.method !== 'GET' || !request.url?.startsWith('/api/')) await door.begin()
       if (request.url === '/mcp') {

@@ -8,7 +8,7 @@ const START = Date.parse('2026-12-27T18:00:00Z')
 const open = (kept: unknown = null) => {
   const told: (string | null)[] = []
   const saved: any[] = []
-  const door = openDoor({ isNew: false, begun: async () => {}, kept, keep: async (all) => { saved.push(all) }, tell: (code) => { told.push(code) } })
+  const door = openDoor({ isNew: false, begun: async () => {}, owned: () => {}, kept, keep: async (all) => { saved.push(all) }, tell: (code) => { told.push(code) } })
   const ask = (method: string, path: string, body = '', headers = {}) => door.answer({ method, path, body, from: '192.168.0.20', headers: { accept: 'text/html', 'user-agent': PHONE, ...headers } })
   return { door, told, saved, ask, type: (code: string) => ask('POST', '/door', new URLSearchParams({ code }).toString()) }
 }
