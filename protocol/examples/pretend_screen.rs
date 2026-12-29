@@ -67,7 +67,7 @@ fn main() {
         connect(&settings);
     }
     let (mut lines, mut draft) = (Lines::default(), Draft::default());
-    for byte in stdin().bytes().map_while(Result::ok) {
+    for byte in stdin().lock().bytes().map_while(Result::ok) {
         let answer = match lines.hear(byte) {
             None => continue,
             Some(Err(answer)) => answer,

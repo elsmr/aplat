@@ -200,7 +200,7 @@ impl Draft {
     /// Returns nothing if there is no room for it.
     pub fn set(&mut self, name: &str, value: &str) -> Option<()> {
         let mut lines = without(&self.0, |other| other == name)?;
-        write!(lines, "{name}={value}\n").ok()?;
+        writeln!(lines, "{name}={value}").ok()?;
         self.0 = lines;
         Some(())
     }
@@ -273,7 +273,7 @@ mod tests {
 
     fn line(words: &str) -> String<200> {
         let mut line = String::new();
-        write!(line, ">{:08x} {words}\n", checksum(words)).unwrap();
+        writeln!(line, ">{:08x} {words}", checksum(words)).unwrap();
         line
     }
 
