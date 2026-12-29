@@ -191,7 +191,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|aplat|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|settings(\/[a-z]+)?|devices|aplat|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "pnpm build" in the folder "app".')
@@ -1296,7 +1296,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
           return answer(400, 'application/json', JSON.stringify({ problem: (error as Error).message }))
         }
       }
-      if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), before: await listBefore(file) } satisfies Answers['GET aplat']))
+      if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), isContainer, before: await listBefore(file) } satisfies Answers['GET aplat']))
       if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ text: await report() } satisfies Answers['GET report']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''

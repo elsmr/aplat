@@ -29,7 +29,7 @@
 | [Connect your data](docs/guide/connect.md) | Home Assistant, calendars and other apps |
 | [Dashboards](docs/guide/dashboards.md) | examples, choices, your own agent, and going back to an older version |
 | [Share](docs/guide/share.md) | give a dashboard to someone else, or take one |
-| [Copies and updates](docs/guide/update.md) | a copy for when something breaks, a new version, and another computer |
+| [Backup and updates](docs/guide/update.md) | a backup for when something breaks, a new version, and another computer |
 | [When something does not work](docs/guide/help.md) | what you see, and what to do |
 
 ## More

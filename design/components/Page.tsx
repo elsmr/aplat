@@ -31,7 +31,7 @@ export const PageTitle = ({ className }: { className?: string }) => {
 type Props = { title: string; body?: string; back?: { label: string; href: string }; className?: string; children: ReactNode }
 /** A page that people work in: its title, and what it is about. */
 export const Page = ({ title, body, back, className, children }: Props) => (
-  <Main title={title} className={cn('mx-auto flex w-full max-w-(--kit-max-width) flex-1 flex-col gap-6 p-4 md:p-(--pad)', className)}>
+  <Main title={title} className={cn('mx-auto flex w-full max-w-(--kit-max-width) flex-1 flex-col gap-6.5 p-4 pb-14 md:px-(--pad) md:pt-3.5 md:pb-22', className)}>
     <header className="flex flex-col gap-2">
       {back && <Anchor href={back.href} className="inline-flex min-h-6 items-center gap-1.5 self-start rounded-md pr-1 text-xs text-muted-foreground hover:text-foreground"><Icon name="back" />{back.label}</Anchor>}
       <PageTitle className="min-w-0" />

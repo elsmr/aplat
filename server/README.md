@@ -79,7 +79,7 @@ While the page loads there is no picture, only the answer 503. The key of such a
 
 ## When something does not work
 
-The app has "Something is wrong" at the end of every page: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
+The app has "Report a problem" in its settings: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
 
 It takes only what is in a list of what may: versions, models of screens, kinds of connections, numbers, states, and ids that everybody has, like those of the examples and the apps in the catalog. All else is `…`, and screens, dashboards and connections have a number for a name. Of the log it has the last 200 lines, that the server keeps in memory, so none from before it started. Each is compared with the sentences in our own source, and only those words go in, with `…` for what was filled in: `The calendar "…" is away: The calendar does not answer.` So a new line in the log can never give away a name. `src/report.ts` and `src/lately.ts` do this.
 

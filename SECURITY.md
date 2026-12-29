@@ -8,7 +8,7 @@ Please not in a public issue. Use [Report a vulnerability](https://github.com/el
 
 All of it is on your own computer, next to `screens.json` (in Docker in the volume `data`). There is no account, and nothing that counts what you do.
 
-A released version asks GitHub at most once a day, while someone has Aplat open, if there is a newer one. That says nothing about your home, but GitHub sees your internet address. You can switch it off at "Copies and updates".
+A released version asks GitHub at most once a day, while someone has Aplat open, if there is a newer one. That says nothing about your home, but GitHub sees your internet address. You can switch it off in Settings, at About.
 
 | | |
 |---|---|

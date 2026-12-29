@@ -44,9 +44,10 @@ export const openNewest = ({ own, asks: first, isOwned, look: ask = look, now = 
   }).finally(() => { asking = null })
 
   return {
-    tell: async (): Promise<Answers['GET newest']> => {
+    /** With `isNow` a person wants to know it now. */
+    tell: async (isNow = false): Promise<Answers['GET newest']> => {
       const canAsk = asks && numbersIn(own) !== null && isOwned()
-      if (canAsk && now() >= next) await askOnce()
+      if (canAsk && (isNow || now() >= next)) await askOnce()
       return { own, asks, newest: canAsk && isNewer(found, own) ? found : null }
     },
     choose: (yes: boolean) => { asks = yes },

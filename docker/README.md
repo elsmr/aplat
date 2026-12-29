@@ -27,7 +27,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 |---|---|
 | Another address | A container does not see its own address in your home. Aplat finds it out from your browser and your screens, and asks when it cannot. To say it once for all, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
 | Update | `git pull`, then all that is under Start again. The volume stays |
-| Copy | In Aplat, "Copies and updates" at the end of every page. One file, and **it has your keys in it** |
+| Copy | In Aplat, Settings, "Backup and restore". One file, and **it has your keys in it** |
 | Put a copy back | On the same page, also in a new Aplat: press Start there first. Stop the old Aplat before that |
 | Back to an older Aplat | It says "These settings are from a newer Aplat" and changes nothing. Give it an empty volume: in `compose.yml` write another name for `data`, in both places. Then open it, press Start, and put back a copy that you saved before the update. The volume from before stays |
 | Without the app | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`, and back with `docker compose stop`, `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar` and `docker compose start` |
@@ -38,7 +38,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 
 ## From the Mac to the container
 
-Save a copy in the Aplat on the Mac, under "Copies and updates", and stop it, so that a screen never has two. Then start the container, open it, and put the copy back there. An app whose address has `127.0.0.1` or `localhost` in it has to be connected again: in the container that means the container itself.
+Download a backup from the Aplat on the Mac, in its settings, and stop it, so that a screen never has two. Then start the container, open it, and restore the backup there. An app whose address has `127.0.0.1` or `localhost` in it has to be connected again: in the container that means the container itself.
 
 The screen keeps the address of the Mac until you write a new one to it with the [installer](../installer/README.md).
 

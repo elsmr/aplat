@@ -595,7 +595,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
-    if (`${method} ${pathname}` === 'GET /api/newest') return newest.tell()
+    if (`${method} ${pathname}` === 'GET /api/newest') return newest.tell(searchParams.has('now'))
     if (`${method} ${pathname}` === 'POST /api/newest') return chooseAsking(parse(body))
     if (`${method} ${pathname}` === 'GET /api/reach') return reach(searchParams.get('from'), searchParams.get('address')) satisfies Promise<Answers['GET reach']>
     if (`${method} ${pathname}` === 'POST /api/signed-in') {

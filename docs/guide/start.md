@@ -100,7 +100,7 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 
 Someone else opens the same address on their own phone or computer. They press "Show me a code" and type what your screens then show for a minute. After that their browser can do all that yours can.
 
-**Who has access**, small at the bottom of every page, shows all browsers and agents that can open your Aplat. Yours says "This browser". Remove anyone you do not know.
+**Access**, in **Settings**, shows all browsers and agents that can open your Aplat. Yours says "This browser". Remove anyone you do not know.
 
 **Do not make Aplat reachable from the internet.** From outside, use the VPN of your router.
 
@@ -108,7 +108,7 @@ Someone else opens the same address on their own phone or computer. They press "
 
 - [Connect your calendar or Home Assistant](connect.md)
 - [Change a dashboard, or make your own](dashboards.md)
-- [Save a copy](update.md), now that it works
+- [Download a backup](update.md), now that it works
 
 ## Before the first release
 

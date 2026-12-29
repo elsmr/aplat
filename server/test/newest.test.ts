@@ -36,6 +36,9 @@ test('it asks when somebody looks, at most once a day, and sooner again when nob
   assert.deepEqual(await newest.tell(), { own: '1.4.0', asks: true, newest: '1.5.0' })
   world.now = 50 * HOUR
   assert.equal((await newest.tell()).newest, '1.5.0', 'what it knew stays without internet')
+  const before = world.asked
+  await newest.tell(true)
+  assert.equal(world.asked, before + 1, 'somebody who asks for it gets an answer now')
 })
 
 test('it asks nobody when it is switched off, was built by somebody, or belongs to nobody yet', async () => {

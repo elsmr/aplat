@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, AppLogo, Ask, Button, columns, Connection, ExampleCard, Field, FieldRow, Form, Logo, notify, Orientation, Page, PageTitle, Popover, ready, Screen, ScreenPage, Section, Segmented, Stage, State, Status, Tabs, Tag, Talk, Wall } from '../components/index.ts'
+import { Alert, Appearance, AppLogo, Ask, Button, columns, Connection, ExampleCard, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Orientation, Page, PageTitle, Popover, ready, Row, Screen, ScreenPage, Section, Segmented, Stage, State, Status, Tabs, Tag, Talk, Wall } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import homeAssistant from '../logos/home-assistant.svg'
 import spotify from '../logos/spotify.svg'
@@ -97,6 +97,11 @@ export const Kit = () => (
           <Form submit="Fails" values={{ name: 'Kitchen' }} onSubmit={fail}><Field name="name" label="Name" /></Form>
         </div>
       </div>
+    </Part>
+    <Part name="Appearance" use="Light, dark, or what the computer has. Once, in the settings."><Appearance /></Part>
+    <Part name="List, Row and Facts" use="Things below each other, and what there is to know of one thing.">
+      <List className="w-full max-w-lg"><Row before={<Icon name="screen" />} title="Firefox on Mac" note="This browser"><Button label="Remove" icon="takeOff" iconOnly intent="quiet" onClick={say('Removed')} /></Row><Row title="Month" href="/"><Tag>Now</Tag></Row></List>
+      <Facts className="w-full max-w-lg" items={[{ label: 'Model', value: 'reTerminal E1003' }, { label: 'Version', value: <>1.4.0<Tag>Newest</Tag></> }]} />
     </Part>
     <Choosing />
     <Part name="Tabs" use="Parts of one page of which one shows."><Tabs label="Preview on" className="w-full" items={[{ label: 'Kitchen', icon: 'screen', content: 'What Kitchen shows' }, { label: 'Hallway', content: 'What Hallway shows' }]} /></Part>

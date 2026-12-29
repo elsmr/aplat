@@ -25,7 +25,7 @@ function NoScreens() {
         <div className="mt-4.5 flex flex-wrap items-center gap-x-5.5 gap-y-3">
           <Button label={isNear ? 'Add the TRMNL' : 'Add a screen'} intent="primary" href={isNear ? '/screens/add?near' : '/screens/add'} />
           {isNear && <Button label="Another screen" href="/screens/add" />}
-          <Button label="Put back a copy" href="/aplat" />
+          <Button label="Restore a backup" href="/settings/backup" />
         </div>
       </>}
     >
@@ -94,7 +94,7 @@ export function ScreensPage() {
   return (
     <>
       <Lost queries={[kept(screens), screens]} />
-      {newest && <Alert title={`Aplat ${newest} is there`} action={{ label: 'See how to get it', href: '/aplat' }} />}
+      {newest && <Alert title={`Aplat ${newest} is there`} action={{ label: 'See how to get it', href: '/settings/about' }} />}
       {!screens.data.length ? <NoScreens /> : screens.data.length === 1 ? <OneScreen screen={screens.data[0]} {...props} /> : <ManyScreens screens={screens.data} {...props} />}
     </>
   )
