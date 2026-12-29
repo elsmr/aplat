@@ -32,7 +32,7 @@ const read = ({ type }: Props, value: Value | undefined) =>
   (type === 'switch' ? value === true : type === 'number' ? (value === undefined || value === '' ? undefined : Number(value)) : typeof value === 'string' ? value.trim() : value ?? '')
 
 /** What every box to fill in has, also those that open a list. */
-export const box = 'flex h-(--control-h) w-full min-w-0 items-center rounded-lg border bg-surface text-base transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-danger aria-invalid:ring-3 aria-invalid:ring-danger/20'
+export const box = 'flex h-(--control-h) w-full min-w-0 items-center rounded-lg border border-input bg-surface text-base disabled:opacity-50 aria-invalid:border-danger'
 
 /** One thing someone fills in: its name, the control for its type, a hint, and what is wrong with it. Only in a Form. */
 export function Field(props: Props) {
@@ -62,23 +62,32 @@ export function Field(props: Props) {
   )
   if (type === 'switch')
     return (
-      <div className={cn('flex flex-row-reverse justify-between gap-3', className)}>
-        <Switch.Root {...shared} checked={value === true} onCheckedChange={set} className="relative inline-flex h-[18.4px] w-[32px] shrink-0 items-center rounded-full border border-transparent transition-all after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:border-(--kit-primary-edge) data-checked:bg-primary data-unchecked:bg-input">
+      <div data-row={form.isRows || undefined} className={cn('flex flex-row-reverse justify-between gap-3', form.isRows && 'min-h-14 items-center py-1.75', className)}>
+        <Switch.Root {...shared} checked={value === true} onCheckedChange={set} className="relative inline-flex h-[18.4px] w-[32px] shrink-0 items-center rounded-full border border-transparent transition-all after:absolute after:-inset-x-3 after:-inset-y-2 data-checked:border-(--kit-primary-edge) data-checked:bg-primary data-unchecked:bg-input">
           <Switch.Thumb className="pointer-events-none block size-4 rounded-full bg-background transition-transform data-checked:translate-x-[calc(100%-2px)] data-checked:bg-primary-foreground" />
         </Switch.Root>
-        <div className="flex flex-col gap-1"><label htmlFor={id} className="flex items-center gap-2 text-sm leading-snug font-medium select-none">{label}</label>{below}</div>
+        <div className="flex flex-col gap-1"><label htmlFor={id} className={cn('flex items-center gap-2 leading-snug select-none', form.isRows ? 'text-base' : 'text-sm font-medium')}>{label}</label>{below}</div>
       </div>
     )
-  return (
-    <div className={cn('flex flex-col gap-1', className)}>
-      {type === 'segmented' ? <span id={`${id}-label`} className={cn('flex gap-2', small)}>{label}</span> : <label htmlFor={id} id={`${id}-label`} className={cn('flex items-center gap-2 select-none', small)}>{label}</label>}
+  const control = (
+    <>
       {type === 'segmented' ? <Segmented {...said} aria-labelledby={`${id}-label`} firstId={id} options={props.options!} value={text} onChange={set} />
         : type === 'select' ? <Choose shared={shared} label={label} options={optionList(props.options!)} value={text} onChange={set} />
         : type === 'number' ? <NumberInput shared={shared} min={props.min} max={props.max} step={props.step} unit={props.unit} value={value} onChange={set} />
         : <input {...shared} type={type} autoComplete={type === 'password' ? 'current-password' : undefined} value={text} onChange={(event) => set(event.target.value)} className={cn(box, 'px-2.5 py-1 placeholder:text-muted-foreground')} />}
-      {below}
-    </div>
+    </>
   )
+  const named = form.isRows ? 'text-base' : small
+  const title = type === 'segmented' ? <span id={`${id}-label`} className={named}>{label}</span> : <label htmlFor={id} id={`${id}-label`} className={cn('select-none', named)}>{label}</label>
+  if (form.isRows)
+    return (
+      <div data-row className={cn('flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.75', className)}>
+        {title}
+        <div className={cn('ml-auto flex max-w-full min-w-0 justify-end', type === 'select' ? '*:w-auto' : type !== 'segmented' && 'w-50')}>{control}</div>
+        {(hint || wrong) && <div className="flex basis-full flex-col gap-1">{below}</div>}
+      </div>
+    )
+  return <div className={cn('flex flex-col gap-1', className)}>{title}{control}{below}</div>
 }
 
 /** Fields side by side. */

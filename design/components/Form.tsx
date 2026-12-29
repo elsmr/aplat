@@ -8,7 +8,7 @@ import { Status, ToneIcon } from './Status.tsx'
 export type Value = string | number | boolean
 /** What a Form needs to know of a field. `problem` says what is wrong with a value, `read` makes it what the form sends. */
 export type Known = { label: string; problem: (value: Value | undefined) => string | undefined; read: (value: Value | undefined) => Value | undefined }
-type Shared = { id: string; values: Record<string, Value>; /** Someone wanted to send it. */ isTried: boolean; set: (name: string, value: Value) => void; register: (name: string, field: Known) => void; forget: (name: string) => void }
+type Shared = { id: string; values: Record<string, Value>; /** Someone wanted to send it. */ isTried: boolean; /** Each name stands on the left of its control. */ isRows: boolean; set: (name: string, value: Value) => void; register: (name: string, field: Known) => void; forget: (name: string) => void }
 export const FormContext = createContext<Shared | null>(null)
 
 type Props<T extends object> = {
@@ -18,6 +18,8 @@ type Props<T extends object> = {
   values?: Partial<T>
   /** Hears every change, also of values that are empty or not valid yet. For a view beside the form. */
   onChange?: (values: Partial<T>) => void
+  /** Each name on the left and its control on the right, instead of below it. For settings. */
+  rows?: boolean
   className?: string
   children: ReactNode
 } & (
@@ -28,7 +30,7 @@ type Props<T extends object> = {
 const PAUSE = 600
 type Outcome = 'saving' | 'saved' | { failed: string }
 /** Fields that are sent together, or save themselves. */
-export function Form<T extends object = Record<string, any>>({ submit, autosave, onSubmit, onChange, values: initial, done, className, children }: Props<T>) {
+export function Form<T extends object = Record<string, any>>({ submit, autosave, onSubmit, onChange, values: initial, done, rows = false, className, children }: Props<T>) {
   const id = useId()
   const fields = useRef(new Map<string, Known>())
   const running = useRef(false)
@@ -93,7 +95,7 @@ export function Form<T extends object = Record<string, any>>({ submit, autosave,
   }
 
   const shared: Shared = {
-    id, values, isTried,
+    id, values, isTried, isRows: rows,
     set: (name, value) => setValues((current) => (current[name] === value ? current : { ...current, [name]: value })),
     register: (name, field) => { fields.current.set(name, field) },
     forget: (name) => { fields.current.delete(name) },
@@ -103,7 +105,7 @@ export function Form<T extends object = Record<string, any>>({ submit, autosave,
   const said = waiting ? `Not saved. Check "${waiting.label}".` : failed ? `Not saved. ${failed}` : outcome === 'saving' ? 'Saving' : outcome === 'saved' ? 'Saved' : ''
   return (
     // A field may still tidy its value when it loses focus, so saving waits for that.
-    <form noValidate onSubmit={send} onBlur={autosave && (() => { setTimeout(() => saveNow.current()) })} className={cn('@container flex w-full max-w-[34rem] flex-col gap-5', className)}>
+    <form noValidate onSubmit={send} onBlur={autosave && (() => { setTimeout(() => saveNow.current()) })} className={cn('@container flex w-full max-w-[34rem] flex-col', rows ? 'gap-0' : 'gap-5', className)}>
       <FormContext value={shared}>{children}</FormContext>
       {autosave
         ? <div className="-mt-1 flex min-h-7 flex-wrap items-center gap-3"><Status tone={waiting || failed ? 'danger' : 'neutral'}>{said}</Status>{failed && !waiting && <ActionButton action={{ label: 'Try again', onClick: saveChanges }} />}</div>

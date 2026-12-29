@@ -40,11 +40,11 @@ export const Screen = ({ screen, picture, alt = `What ${screen.name} shows`, wit
   return (
     <span
       style={{ ...(within && { '--inch': `min(${within[0]} / ${across}, ${within[1]} / ${down})` }), ...(!bare && { padding: inch(EDGE), paddingBottom: inch(screen.chin ? CHIN : EDGE), borderRadius: inch(0.1) }), viewTransitionName: moves && `frame-${moves}` } as CSSProperties}
-      className={cn('block w-fit shrink-0 bg-(--kit-paper) ring-1 ring-border', screen.housing === 'dark' && !bare && 'bg-(--kit-housing)', bare && 'overflow-hidden rounded-sm', className)}
+      className={cn('block w-fit shrink-0 ring-1', bare ? 'bg-(--kit-paper) ring-border' : screen.housing === 'dark' ? 'bg-(--kit-housing) ring-(--kit-housing)' : 'bg-(--kit-house) ring-(--kit-house-line)', bare && 'overflow-hidden rounded-sm', className)}
     >
       <img
         src={picture} alt={alt} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }}
-        className={cn('block max-w-none bg-(--kit-paper) object-cover', !bare && screen.housing !== 'dark' && 'ring-1 ring-poster/15')}
+        className="block max-w-none bg-(--kit-paper) object-cover"
       />
     </span>
   )

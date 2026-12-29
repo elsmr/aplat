@@ -15,7 +15,7 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
   const names = (one) => [one.getAttribute('aria-label'), one.labels?.[0]?.innerText, one.innerText].map((name) => name?.trim() ?? '')
   /** Behind a question that is open nothing can be pressed. */
   const asked = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].findLast((one) => one.checkVisibility() && !one.closest('[data-slot=toast]')) ?? document
-  const find = (name) => [...asked().querySelectorAll('a, button, input, textarea, label, [role=button], [role=option]')].find((one) => one.checkVisibility() && !one.disabled && !one.matches('[aria-disabled=true], [aria-busy=true]') && names(one).some((own) => own.startsWith(name)))
+  const find = (name) => [...asked().querySelectorAll('a, button, input, textarea, label, [role=button], [role=option], [role=menuitem], [role=tab]')].find((one) => one.checkVisibility() && !one.disabled && !one.matches('[aria-disabled=true], [aria-busy=true]') && names(one).some((own) => own.startsWith(name)))
   const end = performance.now() + ${MOST}
   let before = ''
   const again = () => {

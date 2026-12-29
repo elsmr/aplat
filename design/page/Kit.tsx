@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, AppLogo, Ask, Button, columns, Connection, ExampleCard, Field, FieldRow, Form, Logo, notify, Orientation, Page, PageTitle, ready, Screen, ScreenPage, Section, Segmented, Stage, State, Status, Tabs, Talk, Wall } from '../components/index.ts'
+import { Alert, AppLogo, Ask, Button, columns, Connection, ExampleCard, Field, FieldRow, Form, Logo, notify, Orientation, Page, PageTitle, Popover, ready, Screen, ScreenPage, Section, Segmented, Stage, State, Status, Tabs, Tag, Talk, Wall } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import homeAssistant from '../logos/home-assistant.svg'
 import spotify from '../logos/spotify.svg'
@@ -54,7 +54,7 @@ function Talking() {
 /** All of the kit on one page. A new component gets a Part here. */
 export const Kit = () => (
   <Page title="The kit of Aplat" body="All components, with when to use each. brand.md says what makes them ours.">
-    <Section title="Colours" body="From tokens.css, also in dark: the choice is at the bottom of the page.">
+    <Section title="Colours" body="From tokens.css, also in dark.">
       <ul className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-5">{colours.map((name) => <li key={name} className="flex items-center gap-3 text-xs"><span style={{ background: `var(${name})` }} className="size-9 shrink-0 rounded-md ring-1 ring-border" />{name.slice(6)}</li>)}</ul>
     </Section>
     <Section title="Type">
@@ -62,16 +62,27 @@ export const Kit = () => (
       <p>All that is read, text-base. <a href="/" className="link">A link in it</a>.</p><p className="text-xs text-muted-foreground">Names of fields and hints, text-xs</p><p className="font-mono text-xs">What someone copies, font-mono</p>
     </Section>
     <Part name="Logo" use="Once on a page. Only the mark where it would be under 60 pixels wide."><Logo className="h-14" /><Logo markOnly className="h-6" /></Part>
-    <Part name="Button" use="Something happens when you press it. One main one on a page, all others are underlined words. With confirm it asks first.">
+    <Part name="Button" use="Something happens when you press it. One main one on a page, the usual ones have an edge, quiet ones stand in a row. What everybody knows has an icon, and iconOnly where words are too many. With confirm it asks first.">
       <div className="flex flex-wrap items-center gap-x-5.5 gap-y-3">
         <Button label="Main" intent="primary" onClick={say('Done')} /><Button label="Usual" onClick={say('Done')} /><Button label="Quiet" intent="quiet" onClick={say('Done')} />
         <Button label="Slow" intent="primary" onClick={() => new Promise((done) => setTimeout(done, 2000))} done="That took a while" /><Button label="Fails" onClick={fail} /><Button label="Delete Month" confirm="It goes off Kitchen. Its versions stay, so you can put it back." onClick={say('Month is deleted')} />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button label="Add a screen" icon="add" intent="primary" onClick={say('Done')} /><Button label="Configure" icon="configure" onClick={say('Done')} /><Button label="Download" icon="download" onClick={say('Done')} />
+        <Button label="Copy" icon="copy" iconOnly onClick={say('Copied')} /><Button label="Take off" icon="takeOff" iconOnly intent="quiet" onClick={say('Done')} />
+      </div>
+    </Part>
+    <Part name="Tag" use="One or two words about the thing beside it. Never a sentence, and never to press."><div className="flex flex-wrap items-center gap-2"><Tag>Built in</Tag><Tag look="line">Untested</Tag><Tag look="ink">Update</Tag></div></Part>
+    <Part name="Popover" use="Links and actions that are seldom needed. By pointing, by a press and by keyboard. An action in it can ask first.">
+      <div className="flex flex-wrap items-center gap-2">
+        <Popover label="On 1 screen" icon="screen" intent="quiet" onHover align="start" items={[{ label: 'Kitchen', icon: 'chosen', href: '/screens/kitchen', tag: 'Now' }, { label: 'Show on Hallway', icon: 'add', onClick: say('It is on Hallway') }]} />
+        <Popover label="More" icon="more" iconOnly align="start" items={[{ label: 'View source', href: 'https://github.com/elsmr/aplat' }, { label: 'Delete', icon: 'delete', confirm: 'Its versions stay, so you can put it back.', onClick: say('It is deleted') }]} />
       </div>
     </Part>
     <Part name="Ask" use="Where someone says what they want in their own words, or finds something while they type.">
       <Ask label="Say what it should show, and when" send="Make it" onSend={notify} className="w-full" /><Ask label="What should change?" send="Send" value="Larger numbers" onStop={say('Stopped')} className="w-full" />
     </Part>
-    <Part name="Form and Field" use="Values with a name. Sent together, or each change by itself with autosave.">
+    <Part name="Form and Field" use="Values with a name. Sent together, or each change by itself with autosave. In rows for settings.">
       <div className="grid w-full gap-x-16 gap-y-8 md:grid-cols-2">
         <Form submit="Add screen" done="It is there" values={{ shades: '16', across: 1200, inches: 9.7 }} onSubmit={() => {}}>
           <Field name="name" label="Name" hint="As you call the room" /><Field name="key" label="Key" type="password" />
@@ -82,12 +93,13 @@ export const Kit = () => (
         </Form>
         <div className="flex flex-col gap-8">
           <Form autosave values={{ touch: true }} onSubmit={() => {}}><Field name="touch" label="You can press things on it" type="switch" /></Form>
+          <Form autosave rows values={{ name: 'Kitchen', left: 'Next dashboard', sound: 'Off' }} onSubmit={() => {}}><Field name="name" label="Name" /><Field name="left" label="Left button" type="select" options={['Previous dashboard', 'Next dashboard']} /><Field name="sound" label="Tap sound" type="segmented" options={['Off', '1', '2']} hint="Tap the screen to hear it." /></Form>
           <Form submit="Fails" values={{ name: 'Kitchen' }} onSubmit={fail}><Field name="name" label="Name" /></Form>
         </div>
       </div>
     </Part>
     <Choosing />
-    <Part name="Tabs" use="Parts of one page of which one shows."><Tabs label="Preview on" items={[{ label: 'Kitchen', content: 'What Kitchen shows' }, { label: 'Hallway', content: 'What Hallway shows' }]} /></Part>
+    <Part name="Tabs" use="Parts of one page of which one shows."><Tabs label="Preview on" className="w-full" items={[{ label: 'Kitchen', icon: 'screen', content: 'What Kitchen shows' }, { label: 'Hallway', content: 'What Hallway shows' }]} /></Part>
     <Part name="Screen" use="One screen with what it shows, drawn to scale. Bare where only the dashboard counts.">
       <div className="flex flex-wrap items-end gap-8">{wall.map(({ screen, picture }) => <Screen key={screen.name} screen={screen} picture={picture} within={['18rem', '14rem']} />)}<Screen bare screen={kitchen} picture={month} within={['18rem', '14rem']} /></div>
     </Part>

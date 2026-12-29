@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { cn } from 'cn'
-import { ChevronLeft } from 'lucide-react'
 import { useLocation } from 'wouter'
 import { Anchor } from './Button.tsx'
+import { Icon } from './Icon.tsx'
 
 let visited: string | null = null
 const Whole = createContext<{ title: string; heading: RefObject<HTMLHeadingElement | null> }>(null!)
@@ -33,7 +33,7 @@ type Props = { title: string; body?: string; back?: { label: string; href: strin
 export const Page = ({ title, body, back, className, children }: Props) => (
   <Main title={title} className={cn('mx-auto flex w-full max-w-(--kit-max-width) flex-1 flex-col gap-6 p-4 md:p-(--pad)', className)}>
     <header className="flex flex-col gap-2">
-      {back && <Anchor href={back.href} className="-ml-1 inline-flex min-h-6 items-center gap-1 self-start rounded-md pr-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft aria-hidden className="size-4" />{back.label}</Anchor>}
+      {back && <Anchor href={back.href} className="inline-flex min-h-6 items-center gap-1.5 self-start rounded-md pr-1 text-xs text-muted-foreground hover:text-foreground"><Icon name="back" />{back.label}</Anchor>}
       <PageTitle className="min-w-0" />
       {body && <p className="max-w-prose text-base text-muted-foreground">{body}</p>}
     </header>

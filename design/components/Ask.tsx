@@ -27,9 +27,9 @@ export const Ask = ({ label, send, onSend, onStop, value, onChange, className }:
     if (send && onSend && !onStop && text.trim() && await run({ label: send, onClick: () => onSend(text.trim()) })) change('')
   }
   return (
-    <form onSubmit={submit} className={cn('flex items-end gap-3 rounded-2xl bg-surface p-2 pl-4.5 ring-1 ring-border ring-inset focus-within:ring-2 focus-within:ring-foreground', className)}>
+    <form data-group onSubmit={submit} className={cn('flex items-end gap-3 rounded-2xl border border-input bg-surface p-2 pl-4.5', className)}>
       <textarea
-        rows={1} aria-label={label} placeholder={label} value={text} onChange={(event) => change(event.target.value)}
+        data-inner rows={1} aria-label={label} placeholder={label} value={text} onChange={(event) => change(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }}
         className="field-sizing-content max-h-45 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2 text-[1.12em] leading-snug outline-none placeholder:text-muted-foreground placeholder:opacity-100"
       />

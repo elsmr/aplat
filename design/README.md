@@ -13,7 +13,7 @@ pnpm check   # the types
 |---|---|
 | `tokens.css` | every colour, size and time, for light and for dark. Plain CSS |
 | `styles.css` | gives those values to Tailwind under the names that components use. The app imports it |
-| `components/` | one file for each, and `index.ts` with what the app gets |
+| `components/` | one file for each, and `index.ts` with what the app gets. The icons are in `Icon.tsx`, by what they say |
 | `page/Kit.tsx` | the page that shows them all |
 | `mode.js` | light or dark, before the first paint |
 | `fonts/`, `logo/`, `logos/` | our typeface, our logo, and the logos of apps that bring data |

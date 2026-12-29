@@ -79,9 +79,11 @@
   &:hover { text-decoration-color: currentcolor; }
 }
 
-/* Outside any layer, so that nothing takes the sign of the focus away. A `data-group` has it for the control in it. */
-:focus-visible, [data-group]:has(:focus-visible) { outline: 2px solid var(--kit-focus); outline-offset: 2px; }
-[data-inner]:focus-visible, :is(h1, h2, h3, h4, h5, h6):focus-visible { outline: none; }
+/* Outside any layer, so that nothing takes the sign of the focus away. What can be filled in has it on its own edge, so that there is one line and not two. A `data-group` has it for the control in it. */
+:focus-visible { outline: 2px solid var(--kit-focus); outline-offset: 2px; }
+:is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select, [data-box]):not([data-inner]):focus-visible, [data-group]:has([data-inner]:focus-visible) { outline: 2px solid var(--kit-focus); outline-offset: -2px; }
+[aria-invalid='true']:focus-visible, [data-group]:has([aria-invalid='true']:focus-visible) { outline-color: var(--kit-danger); }
+:is([data-inner], [role='menu'], h1, h2, h3, h4, h5, h6):focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 0s !important; scroll-behavior: auto !important; }

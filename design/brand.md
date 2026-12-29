@@ -13,7 +13,9 @@ A sheet of paper lying on a flat area of ink: you see the paper only because the
 ## What makes it recognisable
 
 - **A light grey page, like the wall.** What you can fill in or choose is white on it. Every grey is one that an e-ink screen can show.
-- **Black is for screens and for the main button.** Nothing else is a black area. All other actions are underlined words.
+- **Black is for screens, for the main button and for what is chosen.** Nothing else is a black area. The usual actions have a thin edge, and quiet ones are only words.
+- **One icon for one thing,** beside its word. Alone only where everybody knows it, and a screen reader still hears the word.
+- **Words about a thing are a tag:** "Built in", "Untested". What a control says by itself gets no sentence beside it.
 - **The screens are the picture.** Drawn to scale, with their real housing and what they really show, large, and first on the page. A dashboard without its housing is only its glass.
 - **One typeface,** Special Gothic: 650 for titles, names and buttons, regular for the rest. Quiet text is grey, and hardly smaller.
 - **Space groups things.** Thin lines only between rows. Corners are nearly square, and only what floats has a shadow.

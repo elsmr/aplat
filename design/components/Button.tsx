@@ -4,15 +4,17 @@ import { Button as Press } from '@base-ui/react/button'
 import { cn } from 'cn'
 import { Loader2 } from 'lucide-react'
 import { Link } from 'wouter'
+import { Icon } from './Icon.tsx'
+import type { IconName } from './Icon.tsx'
 import { notify } from './Messages.tsx'
 import { Question } from './Question.tsx'
 
 type Run = { label: string; onClick: () => unknown; /** What will be lost. Asks before running, and the button is red. */ confirm?: string; /** Message shown when it worked. */ done?: string }
-export type Action = { label: string; href: string; onClick?: never; confirm?: never; done?: never } | (Run & { href?: never })
+export type Action = { icon?: IconName } & ({ label: string; href: string; onClick?: never; confirm?: never; done?: never } | (Run & { href?: never }))
 export type Intent = 'primary' | 'secondary' | 'quiet' | 'danger'
 
 /** A link that stays in the app when it can. */
-export function Anchor({ href, ...props }: { href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'aria-label'?: string }) {
+export function Anchor({ href, ...props }: { href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'aria-label'?: string; title?: string }) {
   if (href.startsWith('/')) return <Link href={href} {...props} />
   return <a href={href} {...props} {...(/^https?:/.test(href) && { rel: 'noreferrer' })} />
 }
@@ -73,42 +75,44 @@ function useKeepPlace(button: RefObject<HTMLElement | null>, isAsking: boolean) 
   return { onFocus: () => { holds.current = false } }
 }
 
-const text = 'border-transparent underline underline-offset-5 hover:decoration-current'
 const intents: Record<Intent, string> = {
-  primary: 'border-(--kit-primary-edge) bg-primary px-4.5 text-primary-foreground hover:bg-(--kit-primary-hover) active:bg-(--kit-primary-pressed)',
-  secondary: `${text} decoration-foreground/40 decoration-2`,
-  quiet: `${text} font-normal text-muted-foreground decoration-foreground/40 decoration-1 hover:text-foreground`,
-  danger: 'border-(--kit-danger-edge) bg-(--kit-danger-fill) px-4.5 text-(--kit-on-danger) hover:bg-(--kit-danger-hover) active:bg-(--kit-danger-pressed)',
+  primary: 'border-(--kit-primary-edge) bg-primary px-4 text-primary-foreground hover:bg-(--kit-primary-hover) active:bg-(--kit-primary-pressed)',
+  secondary: 'border-input px-4 hover:bg-(--kit-selected)',
+  quiet: 'border-transparent px-2.5 hover:bg-(--kit-selected)',
+  danger: 'border-(--kit-danger-edge) bg-(--kit-danger-fill) px-4 text-(--kit-on-danger) hover:bg-(--kit-danger-hover) active:bg-(--kit-danger-pressed)',
 }
 
-type BareProps = Omit<ComponentProps<'button'>, 'children'> & { label: string; intent?: Intent; /** What it started has not finished. */ busy?: boolean; href?: string }
+type BareProps = Omit<ComponentProps<'button'>, 'children'> & { label: string; icon?: IconName; /** For what everybody knows, where words would be too many. A screen reader still says the label. */ iconOnly?: boolean; intent?: Intent; /** What it started has not finished. */ busy?: boolean; href?: string }
 /** Only looks and can be pressed. For the parts of a form or a dialog that are buttons too. */
-export function BareButton({ intent = 'secondary', label, busy = false, href, className, ...control }: BareProps) {
+export function BareButton({ intent = 'secondary', label, icon, iconOnly = false, busy = false, href, className, ...control }: BareProps) {
   const look = cn(
-    'inline-flex h-(--control-h) shrink-0 items-center justify-center gap-1.5 rounded-lg border bg-clip-padding',
+    'inline-flex h-(--control-h) shrink-0 items-center justify-center gap-2 rounded-lg border bg-clip-padding',
     'text-sm font-medium whitespace-nowrap select-none',
-    'transition-colors outline-offset-3 outline-ring focus-visible:outline-3',
+    'transition-colors',
     'disabled:pointer-events-none disabled:opacity-50',
     intents[intent],
+    iconOnly && 'w-(--control-h) px-0',
     className,
   )
-  if (href !== undefined) return <Anchor href={href} aria-label={control['aria-label']} className={look}>{label}</Anchor>
-  return <Press data-slot="button" aria-busy={busy || undefined} {...control} className={look}>{busy && <Loader2 aria-hidden className="size-4 animate-spin" />}{label}</Press>
+  const named = { 'aria-label': control['aria-label'] ?? (iconOnly ? label : undefined), title: iconOnly ? label : undefined }
+  const inside = <>{busy ? <Loader2 aria-hidden className="size-4.5 animate-spin" /> : icon && <Icon name={icon} />}{!iconOnly && <span>{label}</span>}</>
+  if (href !== undefined) return <Anchor href={href} {...named} className={look}>{inside}</Anchor>
+  return <Press data-slot="button" aria-busy={busy || undefined} {...control} {...named} className={look}>{inside}</Press>
 }
 
 const DESTRUCTIVE = /^(delete|erase|revoke|wipe)\b/i
 /** Destructive labels ask even if the author did not say what is lost. Then the question is only the label. */
-const warning = ({ label, onClick, confirm }: Action) => confirm ?? (onClick && DESTRUCTIVE.test(label) ? '' : undefined)
+export const warning = ({ label, onClick, confirm }: Action) => confirm ?? (onClick && DESTRUCTIVE.test(label) ? '' : undefined)
 
-type Look = { intent?: Exclude<Intent, 'danger'>; /** Tells apart buttons with the same label, such as one for each app. */ name?: string; className?: string }
+type Look = { intent?: Exclude<Intent, 'danger'>; iconOnly?: boolean; /** Tells apart buttons with the same label, such as one for each app. */ name?: string; className?: string }
 /** A Button for an action that comes as data. */
-export function ActionButton({ action, intent = 'secondary', name, className }: Look & { action: Action }) {
+export function ActionButton({ action, intent = 'secondary', iconOnly, name, className }: Look & { action: Action }) {
   const { pending, run } = useRun()
   const [isAsking, setAsking] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const place = useKeepPlace(button, isAsking)
   const loss = warning(action)
-  const look = { label: action.label, className, 'aria-label': name && `${action.label}, ${name}` }
+  const look = { label: action.label, icon: action.icon, iconOnly, className, 'aria-label': name && `${action.label}, ${name}` }
   if (action.href !== undefined) return <BareButton href={action.href} intent={intent} {...look} />
   return (
     <>
@@ -118,5 +122,5 @@ export function ActionButton({ action, intent = 'secondary', name, className }: 
   )
 }
 
-/** Something happens when you press it. The main one is filled, all others are underlined words. */
-export const Button = ({ intent, name, className, ...action }: Action & Look) => <ActionButton action={action as Action} intent={intent} name={name} className={cn('self-start justify-self-start', className)} />
+/** Something happens when you press it. The main one is filled, the usual ones have an edge, and quiet ones are only words. */
+export const Button = ({ intent, iconOnly, name, className, ...action }: Action & Look) => <ActionButton action={action as Action} intent={intent} iconOnly={iconOnly} name={name} className={cn('self-start justify-self-start', className)} />

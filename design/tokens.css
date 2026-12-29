@@ -12,7 +12,7 @@
   /* The edge of a control that has no other colour: at least 3:1 with what is around it. */
   --kit-control: #7d7d7d;
   --kit-focus: #000000;
-  --kit-selected: #e6e6e6;
+  --kit-selected: #e2e2e2;
   --kit-soft-hover: #d2d2d2;
   --kit-soft-pressed: #c7c7c7;
 
@@ -35,8 +35,10 @@
   --kit-success: #007137;
   --kit-success-soft: #dbf9e2;
 
-  /* Screens: their dark housing, and paper with ink. The same in light and dark. */
-  --kit-housing: #333333;
+  /* Screens: their housing, that is light or dark, and paper with ink. */
+  --kit-house: #dcdcdc;
+  --kit-house-line: #bbbbbb;
+  --kit-housing: #2c2c2c;
   --kit-paper: #ffffff;
   --kit-ink: #000000;
 
@@ -44,12 +46,12 @@
   --kit-font-mono: "Menlo", monospace;
   --kit-regular: 400;
   --kit-bold: 650;
-  --kit-title: clamp(1.75rem, 0.9375rem + 1.78vw, 2.375rem);
-  --kit-title-line: 1.05;
+  --kit-title: clamp(2rem, 1.75rem + 0.6vw, 2.25rem);
+  --kit-title-line: 1.08;
   --kit-title-tracking: -0.026em;
-  --kit-heading: 1.5rem;
+  --kit-heading: 1.3125rem;
   --kit-heading-line: 1.35;
-  --kit-heading-tracking: -0.018em;
+  --kit-heading-tracking: -0.015em;
   /* What floats: messages, questions, lists of options. A page is larger, see below. */
   --copy: 0.9375rem;
   --copy-line: 1.45;
@@ -57,12 +59,12 @@
   --label-line: 1.4;
   --small: 0.8125rem;
 
-  --kit-max-width: 97.5rem;
+  --kit-max-width: 77.5rem;
   --pad: 2.75rem;
-  --control-h: 2.75rem;
+  --control-h: 2.625rem;
   --option-h: 2.5rem;
-  --kit-corner: 4px;
-  --kit-corner-card: 6px;
+  --kit-corner: 6px;
+  --kit-corner-card: 8px;
   --kit-shadow: 0px 18px 40px -12px #00000059;
 
   --kit-fast: 120ms;
@@ -91,6 +93,9 @@
   --kit-selected: #474747;
   --kit-soft-hover: #4d4d4d;
   --kit-soft-pressed: #575757;
+
+  --kit-house: #4a4a4a;
+  --kit-house-line: #5a5a5a;
 
   --kit-primary: #ffffff;
   --kit-on-primary: #000000;

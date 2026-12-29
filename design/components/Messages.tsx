@@ -28,10 +28,10 @@ const place = [
   'data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]',
   'data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]',
 ].join(' ')
-const close = 'relative inline-flex size-(--option-h) shrink-0 items-center justify-center rounded-md text-muted-foreground transition-all after:absolute after:-inset-2 hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:translate-y-px [&_svg]:size-4'
+const close = 'relative inline-flex size-(--option-h) shrink-0 items-center justify-center rounded-md text-muted-foreground transition-all after:absolute after:-inset-2 hover:bg-muted hover:text-foreground active:translate-y-px [&_svg]:size-4'
 
 const All = () => Toast.useToastManager().toasts.map((one) => (
-  <Toast.Root key={one.id} toast={one} data-slot="toast" className={`${place} pointer-events-auto rounded-xl border bg-popover text-popover-foreground shadow-lg select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50`}>
+  <Toast.Root key={one.id} toast={one} data-slot="toast" className={`${place} pointer-events-auto rounded-xl border bg-popover text-popover-foreground shadow-lg select-none`}>
     <Toast.Content className="flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100">
       <div className="min-w-0 flex-1"><Toast.Title className="text-sm font-medium" /><Toast.Description className="text-sm text-muted-foreground" /></div>
       {one.actionProps && <Toast.Action render={<BareButton label={String(one.actionProps.children)} />} />}

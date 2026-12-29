@@ -7,9 +7,9 @@ export const optionList = <V extends string>(options: readonly Option<V>[]) => o
 
 /** Also for a group of icons, see Orientation. */
 export const segments = {
-  box: 'inline-flex max-w-full items-stretch self-start overflow-x-auto rounded-lg bg-surface ring-1 ring-border ring-inset',
+  box: 'inline-flex max-w-full items-stretch self-start overflow-x-auto rounded-lg border border-input bg-surface',
   option: cn(
-    'relative flex min-h-10 shrink-0 grow items-center justify-center gap-1.5 rounded-lg px-3.5',
+    'relative flex min-h-10 shrink-0 grow items-center justify-center gap-1.5 px-3.75',
     'text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground',
     'has-checked:bg-primary has-checked:text-primary-foreground',
     'outline-ring has-focus-visible:z-1 has-focus-visible:-outline-offset-5 has-focus-visible:outline-2 has-checked:has-focus-visible:outline-primary-foreground',
