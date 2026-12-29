@@ -42,8 +42,9 @@ export type Right = { thing: string, can: readonly string[] }
  * under a name like "lights/house/light.counter", except what has a name of its own already.
  */
 export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyMap<string, Right>, allowed: Allowed, found: readonly Found[] = []) => {
-  const all = Object.entries(needs).map(([name, { kind, can, optional, many = false }]) => {
-    if (many) return { name, kind, can, optional, many, thing: null, problem: null, given: null }
+  const all = Object.entries(needs).map(([name, { kind, can, optional, ask, many = false }]) => {
+    const said = { name, ...(ask && { ask }) }
+    if (many) return { ...said, kind, can, optional, many, thing: null, problem: null, given: null }
     const right = rights.get(name)
     const thing = allowed.get(right?.thing ?? '')
     const [forbidden, waiting] = [thing, right].map((one) => can.filter((what) => !one?.can.includes(what)))
@@ -52,7 +53,7 @@ export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyM
       : forbidden.length ? `The thing does not allow: ${forbidden.join(', ')}.`
       : waiting.length ? `Waits for you to allow: ${waiting.join(', ')}.` : null
     const given = can.filter((what) => thing?.can.includes(what) && right?.can.includes(what))
-    return { name, kind, can, optional, thing: right?.thing ?? null, problem, given: thing?.kind === kind ? { ...thing, can: given } : null }
+    return { ...said, kind, can, optional, thing: right?.thing ?? null, problem, given: thing?.kind === kind ? { ...thing, can: given } : null }
   })
   const named = all.flatMap(({ name, given }) => (given ? [[name, given] as const] : []))
   const isNamed = (one: Found) => named.some(([, { from, id }]) => from === one.from && id === one.id)
