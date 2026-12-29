@@ -59,6 +59,8 @@ export const climate = (app: App<State>): View<State, Says['climate']> => {
   const airText = ({ mode, isOn, speed }: Air) => (mode ? AIR[mode] : !isOn ? 'Off' : speed ? percent(speed) : 'On')
   const airTabs = (air: Air) => { const all = choicesOf(air); return all.length > 0 && tabs(all, all[chosenIn(all, air)], (one) => setAir(air, one), ({ text }) => text) }
   const now = ({ current }: Zone) => (current === null ? '' : `Now ${current}°`)
+  /** At what it is this second: the page can be a minute behind. */
+  const airNow = (air: Air): Air => { const thing = app.newest(air.name); return thing?.kind === 'fan' ? { ...air, mode: thing.mode ?? null, speed: thing.speed ?? null } : air }
   const isHigh = (air: Blow | null = app.home.air) => { const strongest = app.home.air && strengthsOf(app.home.air).at(-1); return air !== null && strongest != null && isAt(air, strongest) }
   /** Someone may have chosen something else just now. */
   const minutesLeft = () => app.my.airUntil && isHigh() && Math.max(1, Math.ceil((app.my.airUntil.end - Date.now()) / 60_000))
@@ -72,10 +74,10 @@ export const climate = (app: App<State>): View<State, Says['climate']> => {
       chooseSpeaker: (name) => app.set({ speaker: name }),
       /** High for some minutes, then what it was. It is kept, so that a page that starts again still ends it. */
       airFor: async (minutes) => {
-        const air = app.home.air!
+        const air = airNow(app.home.air!)
         const { name, mode, modes, speed, speeds } = air
         const usual = speeds.length && !modes.includes('auto') ? speeds[0] : 'auto'
-        const before = app.my.airUntil?.before ?? (isHigh() ? usual : mode ?? (speeds.length && speed ? speed : usual))
+        const before = app.my.airUntil?.before ?? (isHigh(air) ? usual : mode ?? (speeds.length && speed ? speed : usual))
         const airUntil = { end: Date.now() + Number(minutes) * 60_000, before, minutes: Number(minutes) }
         app.set({ airUntil })
         try {
@@ -96,7 +98,7 @@ export const climate = (app: App<State>): View<State, Says['climate']> => {
       const isOver = airUntil.end <= Date.now()
       if (!isOver && (isHigh() || airUntil.end - Date.now() > airUntil.minutes * 60_000 - 20_000)) return
       const forget = () => { void app.keep('air', null); app.set({ airUntil: null }) }
-      if (!isOver || !isHigh({ ...air, ...app.newest(air.name) })) return forget()
+      if (!isOver || !isHigh() || !isHigh(airNow(air))) return forget()
       if (app.my.isEnding) return
       app.set({ isEnding: true })
       app.act(air.name, Number.isFinite(airUntil.before) ? 'speed' : 'mode', airUntil.before).then(forget, () => {}).finally(() => setTimeout(() => app.set({ isEnding: false }), AGAIN))

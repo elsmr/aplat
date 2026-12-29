@@ -269,7 +269,8 @@ const dim = async (levels: Levels, isSure = false, who: string | null = null) =>
   const late = (await Promise.all(answers.map((one) => (one.status === 'fulfilled' && one.value ? one.value.late : Promise.resolve(null))))).flatMap((one, i) => (one ? [{ ...changed[i], one }] : []))
   if (late.length) failed(title(late), SAID_YES, late[0].name, spot, late.map(({ one }) => one))
 }
-const levelsNow = (lamps: readonly Light[]): Levels => Object.fromEntries(lamps.map(({ name, level }) => [name, level]))
+/** What they have this second, also when the page shows it only with the next minute. */
+const levelsNow = (lamps: readonly Light[]): Levels => Object.fromEntries(lamps.map(({ name, level }) => { const thing = newest.things[name]; return [name, thing?.kind === 'light' && !(name in wishes) ? thing.level : level] }))
 /** All off, or each as it was when it was last on. */
 const turnOver = (target: string) => {
   const { levelOf, levelsAt, nameOf } = lightsOf(home)
@@ -351,6 +352,8 @@ const gesture = ({ direction, fingers }: { direction: string, fingers: number })
   if (direction === 'left' && !state.stack.length) return openPage('Apps')
   if ((direction === 'up' && isQuick) || (direction === 'right' && state.stack.length)) back()
 }
+/** Two fingers never give a `pointerdown`. In the capture phase, so that whatever draws because of it knows. */
+for (const what of ['fingers', 'gesture', 'hold', 'keydown', 'input']) addEventListener(what, () => { lastTouch = Date.now() }, true)
 addEventListener('gesture', ({ detail }) => gesture(detail))
 
 /** What stands under a large slider, by the first word in `data-slide`. `wishes` are what it shows and asks at a level, `now` is what they have. */
@@ -401,7 +404,8 @@ const slideTo = (clientY: number) => {
   if (level === undefined || level === held.level) return
   held = { ...held, level }
   const wanted = Object.entries(held.kind.wishesAt(held.target, level)).map(([key, value]) => [key, { value }] as const)
-  wishes = Object.fromEntries([...Object.entries(wishes).filter(([key]) => !wanted.some(([other]) => other === key)), ...wanted])
+  // From those before the finger: a lamp that only switches is asked at both ends and not in between, and nothing would end that wish.
+  wishes = Object.fromEntries([...Object.entries(undo?.wishes ?? wishes).filter(([key]) => !wanted.some(([other]) => other === key)), ...wanted])
   draw()
   sending ??= setTimeout(sendOnTheWay, SEND_EVERY)
 }
@@ -454,7 +458,6 @@ document.addEventListener('click', (event) => {
 })
 document.addEventListener('keydown', (event) => {
   const [key, target] = [event.key, elementOf(event)]
-  lastTouch = Date.now()
   if (target?.matches('input')) return
   if (key === 'ArrowLeft' && state.stack.length) back()
   if (key === 'ArrowRight' && !state.stack.length) openPage('Apps')

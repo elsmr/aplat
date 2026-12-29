@@ -399,12 +399,13 @@ const averageOf = (readings: Readings[string], now: number) => {
 }
 /**
  * What the page draws from: `newest` once the clock goes on, and until then what it had. The panel wakes for every change, so all of them come together with the minute.
- * While someone is at the screen it is awake anyway, and they want to see what they did. Something that was not there before does not wait either.
+ * While someone is at the screen it is awake anyway, and they want to see what they did. Something that was not there before does not wait either, like a meter that says a number again.
  */
 export type News = { things: Things, status: Status | null, battery: Battery | null }
 export const withClock = (before: News & { minute: number | null }, newest: News, readings: Readings, now: number, isInUse: boolean): News & { minute: number | null } => {
   const minute = Math.floor(now / MINUTE)
-  const isDue = before.minute !== minute || Object.keys(newest.things).some((name) => !(name in before.things))
+  const isBack = (name: string) => isMeter(name) && stateOf(before.things[name]) === null && stateOf(newest.things[name]) !== null
+  const isDue = before.minute !== minute || Object.keys(newest.things).some((name) => !(name in before.things) || isBack(name))
   if (!isDue && !isInUse) return before
   const flowOf = (name: string) => (isDue ? averageOf(readings[name], now) : stateOf(before.things[name]))
   return { ...newest, minute, things: Object.fromEntries(Object.entries(newest.things).map(([name, thing]) => [name, thing.kind === 'sensor' && isMeter(name) ? { ...thing, state: flowOf(name) } : thing])) }

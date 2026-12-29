@@ -230,6 +230,18 @@ const run = async () => {
   assert.deepEqual(await levels('living.lamp1', 'living.tree'), [60, 0])
   console.log('ok: a lamp that cannot be dimmed does not hide the others, and stays as it is between 0 and 100')
 
+  const tree = () => inPage(`[...document.querySelectorAll('.rows li')].find(({ textContent }) => /tree/i.test(textContent)).textContent`)
+  await tapAt(living.x, living.bottom - 200)
+  touch(at(living.x, living.bottom - 200))
+  for (const y of [living.top - 20, (living.top + living.bottom) / 2]) { await wait(SETTLED / 10); touch(at(living.x, y)) }
+  await wait(400)
+  touch([])
+  await wait(900)
+  await set({ 'living.tree': 0 })
+  await wait(SETTLED)
+  assert.match(await tree(), /Off/)
+  console.log('ok: a lamp that a slider only touched on its way shows what it has again')
+
   const lamp = await lampsAt()
   touch(at(living.x, living.bottom - 200))
   await wait(80)

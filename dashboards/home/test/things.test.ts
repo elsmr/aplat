@@ -287,6 +287,13 @@ test('what is in use follows from the averages, in steps of 10 W', () => {
   assert.equal(homeOf(things, new Date(noon)).energy?.use, 220)
 })
 
+test('a meter that says a number again does not wait for the minute', () => {
+  const at = (watt: number | null) => ({ ...nothing, things: { 'energy.use.now': meter(watt) } })
+  const readings = { 'energy.use.now': [{ at: noon, value: null }, { at: noon + 5000, value: 400 }] }
+  const silent = withClock(nothing, at(null), { 'energy.use.now': [{ at: noon, value: null }] }, noon, false)
+  assert.equal(anyOf(withClock(silent, at(400), readings, noon + 6000, false).things['energy.use.now']).state, 400)
+})
+
 test('what is new waits for the minute, unless someone is at the screen or it was not there before', () => {
   const at = (degrees: number, watt: number): { status: null, battery: null, things: Things } => ({ status: null, battery: null, things: { weather: weather({ temperature: degrees }), 'energy.use.now': meter(watt) } })
   const readings = { 'energy.use.now': [{ at: noon, value: 200 }, { at: noon + 30_000, value: 400 }] }

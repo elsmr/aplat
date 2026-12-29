@@ -120,7 +120,7 @@ const running = (make: typeof climate, { mode, kept, acts = () => Promise.resolv
   const did: unknown[] = []
   const app = {
     my: null, home: homeOf({ air: thing('fan', { isOn: true, ...fan }) }, new Date()),
-    newest: () => newest, kept: () => kept, keep: (name: string, value: unknown) => did.push(['keep', name, value]), act: (...what: readonly unknown[]) => { did.push(what); return acts() }, set: (change: Partial<Climate['my']>) => { app.my = { ...app.my, ...change } },
+    newest: () => thing('fan', newest), kept: () => kept, keep: (name: string, value: unknown) => did.push(['keep', name, value]), act: (...what: readonly unknown[]) => { did.push(what); return acts() }, set: (change: Partial<Climate['my']>) => { app.my = { ...app.my, ...change } },
   } as unknown as { -readonly [Name in keyof Climate]: Climate[Name] }
   const view = make(app)
   app.my = view.state!
@@ -141,6 +141,12 @@ test('High for a while ends by itself, also after a restart, and only when it st
   const justChanged = running(climate, { mode: 'high', newest: { mode: 'low' }, kept: over })
   justChanged.view.everySecond?.()
   assert.deepEqual(justChanged.did, [['keep', 'air', null]])
+  const justAsked = running(climate, { mode: 'low', newest: { mode: 'high' }, kept: over })
+  justAsked.view.everySecond?.()
+  assert.deepEqual(justAsked.did, [['keep', 'air', null]])
+  const old = running(climate, { mode: 'auto', newest: { mode: 'low' }, kept: null })
+  await old.view.does?.airFor('30')
+  assert.equal(old.app.my.airUntil?.before, 'low')
   const going = running(climate, { mode: 'high', kept: { ...over, end: Date.now() + 60_000 } })
   going.view.everySecond?.()
   assert.deepEqual(going.did, [])

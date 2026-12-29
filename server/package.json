@@ -7,7 +7,7 @@
   "scripts": {
     "start": "electron .",
     "check": "tsc",
-    "test": "tsc && node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.js' '../kit/test/*.test.js' '../emulator/test/*.test.js' && electron test/live.ts && electron test/mcp-live.ts",
+    "test": "tsc && node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.ts' '../kit/test/*.test.js' '../emulator/test/*.test.js' && electron test/live.ts && electron test/mcp-live.ts",
     "look": "node test/look.ts",
     "home": "node src/connections/home-assistant/list.ts"
   },

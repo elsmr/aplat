@@ -45,11 +45,11 @@ export const measure = (smallest) => {
     for (let one = element; one && one !== scroller && one !== document.body && one !== document.documentElement; one = parentOf(one)) {
       if (/hidden|clip/.test(getComputedStyle(one).overflow) && !one.ownerSVGElement) clips.push(one.getBoundingClientRect())
     }
-    return [{ element, boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [...(scroller ? [] : [page]), ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))), isFurther: !!scroller && boxes.some((text) => isCutBy(text, scroller.getBoundingClientRect(), size)) }]
+    return [{ element, whole: node.data, boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [...(scroller ? [] : [page]), ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))), isFurther: !!scroller && boxes.some((text) => isCutBy(text, scroller.getBoundingClientRect(), size)) }]
   })
   const whole = seen.filter(({ isCut, isFurther }) => !isCut && !isFurther)
   /** The same words in the same place are one text in two parts, like a number that is white on black and black on white. */
-  const isSame = (a, b) => a.text === b.text && ['left', 'top'].every((side) => Math.abs(a.boxes[0][side] - b.boxes[0][side]) < 1)
+  const isSame = (a, b) => a.whole === b.whole && ['left', 'top', 'right', 'bottom'].every((side) => Math.abs(a.boxes[0][side] - b.boxes[0][side]) < 1)
   /** Something that is not see-through lies on it. */
   const isUnder = ({ element, boxes }) => boxes.some(({ left, top, right, bottom }) => [left + 1, (left + right) / 2, right - 1].some((x) => {
     const above = document.elementFromPoint(x, (top + bottom) / 2)

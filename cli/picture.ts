@@ -18,7 +18,7 @@ const LINUX = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-br
 const BROWSERS: Readonly<Record<string, readonly string[]>> = { darwin: MAC, win32: WINDOWS }
 /** Those that Playwright and Puppeteer keep for themselves, on a Mac and on Linux. */
 const KEPT = ['Library/Caches/ms-playwright/chromium-*/*/*.app/Contents/MacOS/*', '.cache/puppeteer/chrome/*/*/*.app/Contents/MacOS/*', '.cache/ms-playwright/chromium-*/*/chrome', '.cache/puppeteer/chrome/*/*/chrome']
-const keptBrowser = () => globSync(KEPT.map((path) => join(homedir(), path))).toSorted().at(-1)
+const keptBrowser = () => globSync(KEPT.map((path) => join(homedir(), path))).toSorted((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1)
 
 const browserFor = (given: string | undefined) => {
   const chosen = given ?? env.APLAT_BROWSER
