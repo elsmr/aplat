@@ -1,7 +1,9 @@
 name: aplat
 services:
   aplat:
-    image: aplat
+    # The newest, or the one that a file .env next to this names, like APLAT_VERSION=1.4.0. To go back, see docker/README.md.
+    image: ghcr.io/elsmr/aplat:${APLAT_VERSION:-latest}
+    # Only for `docker compose up --build`, in a copy of the repository.
     build: .
     ports: ["4180:4180"]
     volumes: ["data:/data"]

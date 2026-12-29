@@ -9,7 +9,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 
 const ALL = ['morning', 'cook', 'desk', 'week', 'film']
-const PORT = 4180
+const PORT = Number(process.env.PORT ?? 4180)
 /** Turns black and back at every click, wherever it is. */
 const CORNER = `<div id="bench" style="position:fixed;right:0;bottom:0;width:320px;height:160px;background:#fff"></div>
 <script>addEventListener('click', () => { const { style } = document.querySelector('#bench'); style.background = style.background === 'rgb(0, 0, 0)' ? '#fff' : '#000' })</script>`
@@ -27,11 +27,13 @@ const makeFolder = (folder, count) => {
   writeFileSync(`${folder}/screens.json`, JSON.stringify({ port: PORT, screens: ids.map((id, i) => ({ id, name: id, key: keyOf(i), dashboard: id })) }))
 }
 
-const connect = async (id, key) => {
+/** Is a screen. Gives what taps it, and `picture`, that ends when it has something to show. */
+export const connect = async (id, key) => {
   const socket = new WebSocket(`ws://127.0.0.1:${PORT}/screen`)
   socket.binaryType = 'arraybuffer'
   const { promise, resolve } = Promise.withResolvers()
   let first = () => {}
+  const shown = Promise.withResolvers()
   socket.addEventListener('close', () => { console.log(`${id} lost its connection`); process.exit(1) })
   socket.addEventListener('message', ({ data }) => {
     const said = Buffer.from(data)
@@ -41,6 +43,7 @@ const connect = async (id, key) => {
     }
     if (said[0] === 3) resolve()
     if (said[0] !== 4 && said[0] !== 11) return
+    shown.resolve()
     first(performance.now())
     setTimeout(() => socket.send(Buffer.concat([Buffer.of(5), said.subarray(1, 5)])), 5)
   })
@@ -49,7 +52,7 @@ const connect = async (id, key) => {
   finger.writeUInt16LE(1800, 1)
   finger.writeUInt16LE(1390, 3)
   /** From the finger that leaves the glass to the first changed area that arrives. */
-  return async () => {
+  const tap = async () => {
     socket.send(Buffer.concat([Buffer.of(6, 1), finger]))
     await wait(40)
     const start = performance.now()
@@ -58,6 +61,7 @@ const connect = async (id, key) => {
     await wait(120 + Math.random() * 30)
     return end && end - start
   }
+  return Object.assign(tap, { picture: shown.promise })
 }
 
 const touch = async (count, touches) => {

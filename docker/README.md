@@ -29,7 +29,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 | Update | `git pull`, then all that is under Start again. The volume stays |
 | Copy | In Aplat, Settings, "Backup and restore". One file, and **it has your keys in it** |
 | Put a copy back | On the same page, also in a new Aplat: press Start there first. Stop the old Aplat before that |
-| Back to an older Aplat | It says "These settings are from a newer Aplat" and changes nothing. Give it an empty volume: in `compose.yml` write another name for `data`, in both places. Then open it, press Start, and put back a copy that you saved before the update. The volume from before stays |
+| Back to an older Aplat | Write its number in the file `.env` next to `compose.yml`, like `APLAT_VERSION=1.3.0`, then `docker compose up -d`. Often that is all. When a newer one wrote your settings in a new way, it says "These settings are from a newer Aplat" and changes nothing. Give it an empty volume: in `compose.yml` write another name for `data`, in both places. Then open it, press Start, and put back a copy that you saved before the update. The volume from before stays |
 | Without the app | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`, and back with `docker compose stop`, `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar` and `docker compose start` |
 | Is it well? | `docker compose ps` says `healthy`. Docker starts it again after a crash, but not when it is only `unhealthy` |
 | Speaking instead of typing | `docker compose exec -e ELECTRON_RUN_AS_NODE=1 aplat server/node_modules/electron/dist/electron server/src/voice/files.ts /data/screens.json`, once: 402 MB in the volume. While someone speaks it takes up to 1.5 GB of memory more, and that is free again 5 minutes later. Tried in a container with a recording |
@@ -58,7 +58,7 @@ Agents write the pages, so Chromium locks each one up. It needs three things tha
 | ARM | 165 MB | 384 MB |
 | Intel | 168 MB | 390 MB |
 
-Of that, Electron is 262 MB on disk. Before a new version, `docker/measure <image> 1` and `docker/measure <image> 5` say what it takes with 1 and 5 screens. On 29 December 2026, on a busy Mac:
+Of that, Electron is 262 MB on disk. Before a new version, `docker/measure <image> 1` and `docker/measure <image> 5` say what it takes with 1 and 5 screens, and `docker/try <image> <image before>` does what people do with it: update, and go back with a copy. On 29 December 2026, on a busy Mac:
 
 | | 1 screen | 5 screens |
 |---|---|---|

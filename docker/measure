@@ -8,8 +8,7 @@ end() { docker rm -f $name $name-hands >/dev/null 2>&1 || true; docker volume rm
 trap end EXIT; end
 
 docker run --rm -v $name:/data -v "$here:/aplat:ro" $tools sh -c "node /aplat/docker/measure.mjs folder /data $count && chown -R 1000:1000 /data"
-docker run -d --name $name -v $name:/data -e TZ=Europe/Berlin --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  --security-opt "seccomp=$here/docker/seccomp.json" "$image" "$@" >/dev/null
+"$here/docker/run" $name $name "$image" "$@"
 for ((i = 0; i < 60; i++)); do [ "$(docker logs $name 2>&1 | grep -c 'Page is open')" -lt "$count" ] || break; sleep 0.5; done
 docker run -d --name $name-hands --network container:$name -v "$here:/aplat:ro" $tools node /aplat/docker/measure.mjs touch "$count" "$touches" >/dev/null
 

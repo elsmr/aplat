@@ -1,0 +1,8 @@
+#!/bin/bash
+# docker/run <name> <volume> <image> [more words for Electron]
+# Starts an image with the rules of compose.yml, for `docker/try` and `docker/measure`. Without a port: no computer around it can reach it.
+set -euo pipefail
+name=$1 volume=$2 image=$3; shift 3
+here=$(cd "$(dirname "$0")/.." && pwd)
+docker run -d --name "$name" -v "$volume:/data" -e TZ=Europe/Berlin --restart unless-stopped --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --security-opt "seccomp=$here/docker/seccomp.json" "$image" "$@" >/dev/null
