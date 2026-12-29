@@ -59,7 +59,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   await using person = await openBrowser(aplat, 'person')
   await person.comesIn()
   await person.open('settings/access')
-  await person.sees(`The terminal shows ${sign} too`)
+  await person.sees(`The terminal shows ${sign}`)
   await person.press('Yes')
   assert.equal((await login.ended).code, 0)
   await person.sees('Computer with aplat, since')

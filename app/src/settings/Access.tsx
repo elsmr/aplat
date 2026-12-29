@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon, List, Row, Section, State, Tag } from 'aplat-design'
+import { Button, Icon, List, Row, Section, State } from 'aplat-design'
 import { ask } from '../api.ts'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { when } from '../words.ts'
@@ -12,7 +12,7 @@ const lossOf = ({ kind, isThis }: Device) => (isThis ? 'You use this browser now
   : kind !== 'browser' ? 'Its key stops working at once.' : 'It goes out at once, and needs a new code to come in again.')
 
 const OFTEN = 3000
-/** Computers that ask to come in with `aplat login`. The letters stand in the terminal too, so that nobody says yes to another one. */
+/** Computers that ask to come in with `aplat login`. The letters stand in the terminal too, so that nobody says yes to another one: the name is what that computer says of itself. */
 function Wishes({ onYes }: { onYes: () => unknown }) {
   const wishes = useQuery({ queryKey: ['wishes'], queryFn: () => ask<Answers['GET wishes']>('wishes'), networkMode: 'always', refetchInterval: OFTEN })
   if (!wishes.data?.length) return null
@@ -20,8 +20,8 @@ function Wishes({ onYes }: { onYes: () => unknown }) {
   return (
     <ul aria-label="Asks to come in" className="flex flex-col gap-3">{wishes.data.map(({ id, name, sign }) => (
       <li key={id} className="flex flex-col gap-3 rounded-xl border border-input bg-surface p-4.5">
-        <div className="flex flex-wrap items-center gap-2.5"><Icon name="terminal" /><span className="font-medium wrap-anywhere">{name}</span>asks to come in<Tag className="font-mono">{sign}</Tag></div>
-        <p className="text-xs text-muted-foreground">The terminal shows {sign} too. It can use your connections for dashboards that you make, and put dashboards in this Aplat. Never locks or alarms.</p>
+        <div className="flex flex-col gap-0.5"><h3 className="font-heading text-lg">The terminal shows {sign}</h3><p className="wrap-anywhere">A computer asks to come in. It calls itself “{name}”.</p></div>
+        <p className="text-xs text-muted-foreground">It can use your connections for dashboards that somebody makes on it, and put dashboards here, that wait once for your yes. Never locks or alarms.</p>
         <div className="flex gap-2"><Button label="Yes" name={name} intent="primary" done={`${name} is in`} onClick={() => answer(id, true).then(onYes)} /><Button label="No" name={name} onClick={() => answer(id, false)} /></div>
       </li>
     ))}</ul>

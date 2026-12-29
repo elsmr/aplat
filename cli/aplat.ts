@@ -60,7 +60,7 @@ const DOERS: Doers = {
     run: ({ folder = '.', as, over = false }) => publish(folder, { as, isOver: over }),
     tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Before it gets your data it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: aplat screen show <screen> ${id}`].join('\n'),
   },
-  'screen list': { run: () => useTool('screen_list', {}), tell: ({ screens }) => table(screens.map(({ id, name, dashboard, isOnline }) => [id, name, dashboard !== null && `shows ${dashboard}`, !isOnline && 'away']), 'There are no screens yet.') },
+  'screen list': { run: () => useTool('screen_list', {}), tell: ({ screens }) => table(screens.map(({ id, name, dashboard, isOnline }) => [id, name, dashboard !== null && `shows ${dashboard}`, !isOnline && 'offline']), 'There are no screens yet.') },
   'screen show': { run: (wish) => useTool('screen_show', wish), tell: ({ screen }) => `${screen} shows it now.` },
   'connection list': { run: async ({ live }) => (live ? useTool('connection_list', {}) : listApps()), tell: ({ connections }) => table(connections.map(({ id, actions }) => [id, actions.map(({ name }) => name).join(', ')]), 'Nothing is connected yet.') },
   'connection try': { run: ask, tell: ({ answer }) => JSON.stringify(answer, null, 2) },
