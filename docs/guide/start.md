@@ -114,7 +114,7 @@ Someone else opens the same address on their own phone or computer. They press "
 
 This part goes away when Aplat is released. Until then three things are missing.
 
-**1. The image.** You build it, on the computer that Aplat will run on. That needs [Git](https://git-scm.com/downloads), [pnpm](https://pnpm.io/installation) and [Bun](https://bun.sh). We do not know of a NAS on which all three run, so take a computer for it.
+**1. The image.** You build it, on the computer that Aplat will run on. That needs [Git](https://git-scm.com/downloads), [Node](https://nodejs.org) 26 and [pnpm](https://pnpm.io/installation). We do not know of a NAS on which all three run, so take a computer for it.
 
 ```sh
 git clone https://github.com/elsmr/aplat.git
@@ -131,8 +131,8 @@ Then build and start it. The first time takes some minutes:
 
 ```sh
 pnpm install
-(cd app && bun run build)
-(cd installer && bun run build)
+(cd app && pnpm build)
+(cd installer && pnpm build)
 docker compose up -d --build
 ```
 

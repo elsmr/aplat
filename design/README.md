@@ -3,8 +3,8 @@
 The brand and the components of the app. [brand.md](brand.md) says what makes it recognisable: read it, and look at `brand.png`, before you design anything.
 
 ```sh
-bun run dev     # all components on one page, in light and dark
-bun run check   # the types
+pnpm dev     # all components on one page, in light and dark
+pnpm check   # the types
 ```
 
 (`pnpm install` comes first, once, anywhere in this repository.)
@@ -22,7 +22,7 @@ bun run check   # the types
 
 - **A colour or a size:** in `tokens.css`, also under `.dark`. Text needs a contrast of 4.5 to 1 with what is behind it, and the edge of a control 3 to 1.
 - **How a component looks:** the classes in its file. Only colours of `styles.css` exist: `bg-red-500` does nothing. Look at the page in light, in dark and as narrow as a phone.
-- **An option of a component:** `bun run check` in `app/` says who used it.
+- **An option of a component:** `pnpm check` in `app/` says who used it.
 
 ## To add a component
 

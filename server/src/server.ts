@@ -194,11 +194,11 @@ const readApp = async (address: string) => {
   const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|aplat|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
-    throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
+    throw new Error('The app is not built yet. Run "pnpm install", then "pnpm build" in the folder "app".')
   })
   return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
 }
-/** What `bun run build` made in the folder "installer", and the firmware that it writes: the one that the app offers too, whatever version it asks for. Null for all else. */
+/** What `pnpm build` made in the folder "installer", and the firmware that it writes: the one that the app offers too, whatever version it asks for. Null for all else. */
 const readInstaller = async (address: string, settings: string) => {
   if (/^\/firmware\/[\w.-]+\.bin$/.test(address)) return newestRelease(settings).then(forCable).then((bytes) => ({ type: 'application/octet-stream', bytes }), () => null)
   const name = address === '/' ? 'index.html' : address.match(/^\/((assets\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]

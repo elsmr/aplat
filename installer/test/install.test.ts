@@ -2,7 +2,7 @@
  * The whole way, on the emulator, see `pretend.ts`. Needs Espressif's QEMU (docs/08) and an image of the program
  * `trial`, because `screen` waits for its display:
  *
- *     QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin bun run test
+ *     QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin pnpm test
  */
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

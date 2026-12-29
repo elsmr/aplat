@@ -1,6 +1,6 @@
 # Working on Aplat
 
-Once in each checkout: `pnpm install`. It needs Node 26 and [Bun](https://bun.sh), and [rustup](https://rustup.rs) for the crates.
+Once in each checkout: `pnpm install`. It needs Node 26 and pnpm, and [rustup](https://rustup.rs) for the crates.
 
 ```sh
 node check.ts                             # lint, types and tests of what changed since main, and of what depends on it

@@ -1,4 +1,4 @@
-/** `bun one-file.ts` puts `usb.html` and what it needs into one file, for a computer that has nothing of ours. */
+/** `node one-file.ts` puts `usb.html` and what it needs into one file, for a computer that has nothing of ours. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const here = (path: string) => new URL(path, import.meta.url)

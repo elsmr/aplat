@@ -3,7 +3,7 @@
  *
  *     node docs/guide/pictures.ts
  *
- * It needs the packages of `server/`, and the app built with `bun run build` in `app/`.
+ * It needs the packages of `server/`, and the app built with `pnpm build` in `app/`.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { pretendGit } from '../../server/test/pretend-git.ts'

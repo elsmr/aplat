@@ -6,12 +6,12 @@ Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has sta
 
 ## Start
 
-There is no published image yet, so you build it from this folder's parent. That needs [pnpm](https://pnpm.io/installation) and [Bun](https://bun.sh):
+There is no published image yet, so you build it from this folder's parent. That needs [Node](https://nodejs.org) 26 and [pnpm](https://pnpm.io/installation):
 
 ```sh
 pnpm install
-(cd app && bun run build)
-(cd installer && bun run build)
+(cd app && pnpm build)
+(cd installer && pnpm build)
 docker compose up -d --build
 ```
 

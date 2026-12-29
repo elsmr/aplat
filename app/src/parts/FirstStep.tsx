@@ -66,7 +66,7 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
   if (isPhone) return <Alert title="Open Aplat on a computer for this" body={`${name} gets its software over a USB cable, and this device cannot do that. Use Chrome or Edge there.`} />
   if (error) return <Alert tone="danger" title={error.message} />
   if (!data) return null
-  if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with bun run build in the folder “installer”. A public one comes later." />
+  if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with pnpm build in the folder “installer”. A public one comes later." />
   const { installer, given } = data
   // Else the key could go to whatever has that address on this computer.
   if (!isHere && installer.includes('.localhost')) return <Alert title="This works only on the computer that runs Aplat" body={`Open http://localhost:${new URL(installer).port} there, with the screen on its cable.`} />

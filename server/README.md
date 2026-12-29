@@ -19,7 +19,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `../devices/devices.ts` has the list, with the parts of each and what can be set for them. `other` is any screen with a browser, with its `size`: `{ "width": 1200, "height": 824, "inches": 9.7, "shades": 16 }`. `"dashboard": null` is a screen with nothing on it yet |
 | `turn` of a screen | `90`, `180` or `270` turns the page clockwise, for a screen that hangs upright or upside down. The page gets the turned size. What a reTerminal writes by itself, like that the battery is empty, does not turn yet |
 | `touch` of a screen | `false` when nobody should press things on it. Pages then leave out their buttons |
-| `installer` | the address of the page that puts Aplat on a screen over USB, when that is elsewhere. Without it the server gives out what `bun run build` made in `../installer`, which works only in a browser on the same computer |
+| `installer` | the address of the page that puts Aplat on a screen over USB, when that is elsewhere. Without it the server gives out what `pnpm build` made in `../installer`, which works only in a browser on the same computer |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
 | `buttons` of a screen | what its buttons do, like `{ "left": { "does": "scene", "from": "house", "id": "scene.film", "name": "Film" }, "green": { "does": "dashboard", "id": "food" } }`. Others are `previous`, `next`, `clean` and `nothing`. `from` is one of the `connections`. What is not in it is as usual: left and right turn, green cleans. Without the server it is always as usual |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
@@ -31,7 +31,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `messages` | who may send messages to the screens, see Messages. Nobody when you leave it out |
 | `sensors` | which connections to Home Assistant hear what the screens measure, like `["house"]`. None when you leave it out, see Sensors |
 
-The app is where you add screens, choose what they show and connect your data. Run `pnpm install`, then with [Bun](https://bun.sh) `bun run build` in `../app` and in `../installer`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
+The app is where you add screens, choose what they show and connect your data. Run `pnpm install`, then `pnpm build` in `../app` and in `../installer`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
 
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
 
@@ -565,7 +565,7 @@ Why this way, read in the code of Home Assistant 2026.12.3:
 
 ## Test
 
-`pnpm check` lets the compiler look at the server, its tests and `../e2e`. What `/api` answers is in `src/api.ts`, and the app reads the same types, so run `bun run check` in `../app` too after a change there. The bytes that a screen and the server send are in `../protocol/tests/messages.txt`, and the tests of both read them.
+`pnpm check` lets the compiler look at the server, its tests and `../e2e`. What `/api` answers is in `src/api.ts`, and the app reads the same types, so run `pnpm check` in `../app` too after a change there. The bytes that a screen and the server send are in `../protocol/tests/messages.txt`, and the tests of both read them.
 
 `pnpm test` does that first, checks the parts, then runs everything in Electron with a pretend screen, on ports 4188 and 4189, and then with a pretend agent.
 

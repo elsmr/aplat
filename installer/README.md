@@ -5,7 +5,7 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 - `src/install.ts`: the steps, for any page: `ways`, `choose`, `greet`, `look`, `install`, `connectBy`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
 - `src/cable.ts`: what the page and our firmware say to each other.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
-- `index.html`, `page.ts` and `page.css`: the page. It takes the colours, the typeface and the logo as files from `design/`, and has no components, to stay small. On each step one title and one black button lead. `usb.html`: can this browser talk to the screen at all? `bun one-file.ts` makes one file of it, for another computer.
+- `index.html`, `page.ts` and `page.css`: the page. It takes the colours, the typeface and the logo as files from `design/`, and has no components, to stay small. On each step one title and one black button lead. `usb.html`: can this browser talk to the screen at all? `node one-file.ts` makes one file of it, for another computer.
 
 ## What it does
 
@@ -53,13 +53,13 @@ Build the image, then open `http://127.0.0.1:5173/test/aplat.html` and press the
 ```sh
 mkdir -p public/firmware
 IMAGE=../installer/public/firmware/dev.bin ../firmware/run screen
-pnpm install && bun run dev
+pnpm install && pnpm dev
 ```
 
-Without a screen: `bun run dev` and `/test/aplat.html?pretend`. That is a screen that has Aplat but no Wi-Fi, in a home that is made up: `protocol/examples/pretend_screen.rs`, with the code of the firmware for the cable. With `QEMU=... bun run dev` it is a new one. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
+Without a screen: `pnpm dev` and `/test/aplat.html?pretend`. That is a screen that has Aplat but no Wi-Fi, in a home that is made up: `protocol/examples/pretend_screen.rs`, with the code of the firmware for the cable. With `QEMU=... pnpm dev` it is a new one. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
 
 ```sh
-QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin bun run test
+QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin pnpm test
 ```
 
 The tests build two programs in `protocol/`, for the settings and for the cable, so they need `cargo`. `RUSTUP_TOOLCHAIN` chooses which.
