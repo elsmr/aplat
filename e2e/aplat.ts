@@ -3,7 +3,7 @@
  *
  *     node --test --test-force-exit 'e2e/*.test.ts'
  *
- * It needs the packages of `server/` and the app, built with `npm run build` in `app/`.
+ * It needs the packages of `server/` and the app, built with `bun run build` in `app/`.
  */
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
