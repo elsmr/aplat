@@ -43,7 +43,7 @@ const start = (settings = {}) => {
   const manage = openManager({
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
     connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found()),
-    rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, whence: async () => ({ from: null, madeBy: 'you', author: null, source: null, release: null, update: null, wantsMore: false }), lookForUpdates: async () => {}, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
+    rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, saveCopy: async (_from, _to, save) => save(), whence: async () => ({ from: null, madeBy: 'you', author: null, source: null, release: null, update: null, wantsMore: false }), lookForUpdates: async () => {}, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
   } as Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const call = async (method: string, path: string, body?: object) => {
     const answer = await manage(method, `/api/${path}`, body ? JSON.stringify(body) : '')
@@ -149,6 +149,21 @@ test('things are chosen from what is offered, connected to a dashboard, and leav
   await call('DELETE', 'connections/house')
   assert.deepEqual([saved().connections, saved().things, existsSync(`${folder}/screens.json.house.secret`)], [{}, {}, false])
   assert.ok(!heard.join().includes(TOKEN))
+})
+
+test('a copy has a name of its own, and the choices and connections of the first, that stays as it is', async () => {
+  const lamp = { from: 'house', id: 'light.lamp', can: ['dim'] }
+  const { folder, call, saved } = start({ connections: { house: { kind: 'home-assistant', access: 'screens.json.house.secret' } }, things: { lamp }, messages: { from: ['house'], dashboards: { clock: ['read'] } }, dashboards: { clock: { lamp: { thing: 'lamp', can: ['dim'] } } } })
+  const about = { name: 'Clock', messages: ['read'], choices: { hours: { ask: 'Time', of: ['24', '12'] } }, needs: { lamp: { kind: 'light', can: ['dim'] } } }
+  const { version } = (await call('POST', 'dashboards/clock', { version: null, files: { 'index.html': 'x', 'dashboard.json': JSON.stringify(about), 'choices.json': '{ "hours": "12" }' } })).body
+  assert.equal((await call('POST', 'dashboards', { copy: 'clock' })).body.id, 'clock-2')
+  assert.equal((await call('POST', 'dashboards', { copy: 'clock', name: 'Küche' })).body.id, 'kuche')
+  const all: any[] = (await call('GET', 'dashboards')).body
+  assert.deepEqual(all.map(({ id, name }) => [id, name]).toSorted(), [['clock', 'Clock'], ['clock-2', 'Clock 2'], ['kuche', 'Küche']])
+  assert.equal(all.find(({ id }) => id === 'clock').version, version)
+  for (const id of ['clock-2', 'kuche']) assert.deepEqual([saved().dashboards[id], saved().messages.dashboards[id], JSON.parse(readFileSync(`${folder}/dashboards/${id}/choices.json`, 'utf8')).hours], [{ lamp: { thing: 'lamp', can: ['dim'] } }, ['read'], '12'])
+  assert.match((await call('POST', 'dashboards', { copy: 'nope' })).body.problem, /There is no dashboard "nope"/)
+  assert.match((await call('POST', 'dashboards', {})).body.problem, /Give an "example", or "copy"/)
 })
 
 test('a dashboard gets the messages that it asks for only when the owner agrees, and what it asks for later waits', async () => {

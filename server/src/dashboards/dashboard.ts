@@ -177,6 +177,12 @@ export const isPackage = (text: string): boolean => {
   }
 }
 
+/** The same package under a name of its own, and of whoever makes it now. */
+export const renamed = (about: string, id: string, title: string): string => {
+  const { author: _, repository: _from, aplat, ...others } = JSON.parse(about)
+  return `${JSON.stringify({ ...others, name: `aplat-${id}`, version: '0.1.0', aplat: { ...aplat, title } }, null, 2)}\n`
+}
+
 const isEmpty = (json: unknown) => isObject(json) && !Object.keys(json).length
 
 /** The package.json for the dashboard.json of one from before. Nothing else knows that form. */

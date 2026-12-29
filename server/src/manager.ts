@@ -15,7 +15,9 @@ import { findOut } from './connections/app/find.ts'
 import { answerIn, openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
 import type { SignedIn } from './connections/app/sign-in.ts'
 import { Refused, doorOf } from './connections/app/web.ts'
-import { CHOSEN, choicesFor, readChanges } from './dashboards/dashboard.ts'
+import * as v from 'valibot'
+import { readJson } from './contract.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, choicesFor, fromOld, isPackage, readChanges, renamed } from './dashboards/dashboard.ts'
 import type { Picked } from './dashboards/dashboard.ts'
 import { APLAT } from './share/share.ts'
 import type { Sharing } from './share/share.ts'
@@ -70,6 +72,8 @@ type Parts = {
   previews: ReturnType<typeof openPreviews>
   /** Who made it, where it is from and whether there is a newer one. */
   whence: Sharing['whence']
+  /** Saves a copy. When the first is from others it may do what that may, and no more. */
+  saveCopy: (from: string, to: string, save: () => Promise<string>) => Promise<string>
   lookForUpdates: Sharing['lookForUpdates']
 }
 
@@ -109,6 +113,8 @@ const need = (ok: unknown, message: string) => {
 }
 
 /** "Küche, links" becomes "kuche-links". Empty when nothing is left of it. */
+/** A new dashboard begins with one that comes with Aplat, or with one that is here. */
+const NEW = v.union([v.strictObject({ example: v.string() }), v.strictObject({ copy: v.string(), name: v.optional(v.pipe(v.string(), v.maxLength(100))) })], 'Give an "example", or "copy" with the id of a dashboard.')
 const idFrom = (text: string) => text.toLowerCase().replaceAll('ß', 'ss').normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '')
 
 const LONGEST_ASKED = 300
@@ -180,7 +186,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, whence, lookForUpdates }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, whence, saveCopy, lookForUpdates }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -311,6 +317,21 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const { needs } = await store.read(id)
     /** Whoever switched it off by hand keeps it so. */
     if (Object.values(needs).some(({ many, can }) => many && can.length)) await changeOwned(({ mayChange = true }) => ({ mayChange }))
+    return { id, version }
+  }
+  /** A dashboard of its own with the same files, choices and connections. What the first may not do, the copy may not either. */
+  const copyOf = async (from: string, given?: string) => {
+    const [{ files }, { name }, others] = [await store.open(from), await store.read(from), [...await store.list(), ...await store.deleted()].map((one) => one.id)]
+    const title = given?.trim() || `${name} 2`
+    const start = idFrom(title) || from
+    const id = [start, ...others.map((_, i) => `${start}-${i + 2}`)].find((one) => !others.includes(one))!
+    const about = String(files.get(ABOUT))
+    const mine = [...files].flatMap(([path, bytes]) => (bytes && path !== OLD_ABOUT ? [[path, bytes] as const] : []))
+    const version = await saveCopy(from, id, () => store.save(id, null, new Map([...mine, [ABOUT, Buffer.from(renamed(isPackage(about) ? about : fromOld(from, String(files.get(OLD_ABOUT))), id, title))]]), { asked: `A copy of “${name}”` }))
+    await changeOwned(({ dashboards, messages }) => ({
+      ...(dashboards[from] && { dashboards: { ...dashboards, [id]: dashboards[from] } }),
+      ...(Object(messages.dashboards)[from] && { messages: { ...messages, dashboards: { ...messages.dashboards, [id]: messages.dashboards[from] } } }),
+    }))
     return { id, version }
   }
   const backTo = async (id: string, to: unknown) => {
@@ -623,7 +644,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'POST dashboards/id/put-back') return putBack(id)
     if (route === 'GET scenes') return scenes.list() satisfies Promise<Answers['GET scenes']>
     if (route === 'GET deleted') return store.deleted() satisfies Promise<Answers['GET deleted']>
-    if (route === 'POST dashboards') return startFrom(String(parse(body).example)) satisfies Promise<Answers['POST dashboards']>
+    if (route === 'POST dashboards') {
+      const wish = readJson(NEW, body)
+      return ('copy' in wish ? copyOf(wish.copy, wish.name) : startFrom(wish.example)) satisfies Promise<Answers['POST dashboards']>
+    }
     if (route === 'GET dashboards/id/choices') return choicesOf(id) satisfies Promise<Answers['GET dashboards/id/choices']>
     if (route === 'GET dashboards/id/offers') return offersFor(id) satisfies Promise<Answers['GET dashboards/id/offers']>
     if (route === 'POST dashboards/id/need') return giveNeed(id, parse(body))
