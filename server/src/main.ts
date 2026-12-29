@@ -8,6 +8,7 @@ import { firstSettings } from './manager.ts'
 import { isContainer } from './reach.ts'
 import { serve } from './server.ts'
 import { readSettings } from './settings.ts'
+import { connectOwnHome, isApp, restartApp } from './supervisor.ts'
 
 /** `pnpm start <file>` reads the settings from somewhere else. */
 const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.meta.url))
@@ -18,6 +19,7 @@ const load = () => {
   if (!existsSync(file)) writeFileSync(file, firstSettings(file), { mode: 0o600 })
   try {
     if (bringUp(file) === 'newer') return null
+    connectOwnHome(file)
     return readSettings(readFileSync(file, 'utf8'), dirname(file))
   } catch (error) {
     throw new Error(`Please correct ${file}. ${(error as Error).message}`)
@@ -28,6 +30,8 @@ app.disableHardwareAcceleration()
 app.dock?.hide()
 app.on('window-all-closed', () => {})
 
+/** Where something starts it again. */
+const restart = isApp ? () => { restartApp().catch(fail) } : isContainer ? () => app.exit(0) : null
 const fail = (error: Error) => {
   console.error(error.message)
   app.exit(1)
@@ -40,7 +44,7 @@ process.on('uncaughtException', (error) => {
 
 try {
   const settings = load()
-  if (settings) app.whenReady().then(() => serve(settings, file, isContainer ? () => app.exit(0) : null)).catch(fail)
+  if (settings) app.whenReady().then(() => serve(settings, file, restart)).catch(fail)
   else showNewer(file).on('error', fail).once('listening', () => console.error('These settings are from a newer Aplat. Nothing was changed. Update Aplat.'))
 } catch (error) {
   fail(error as Error)

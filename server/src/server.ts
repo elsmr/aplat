@@ -92,6 +92,7 @@ import { barsOf, noStatus, openStatus } from './status.ts'
 import { connect, manyIn } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
+import { isApp, throughHome } from './supervisor.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
 import type { Home } from './things/things.ts'
 import { follow as followPinch } from './pinch.ts'
@@ -1094,7 +1095,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
   const knocker = openKnocker()
-  const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, isContainer, numbersOf, knock: knocker.knock })
+  const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, isContainer, isApp, numbersOf, knock: knocker.knock })
   const pictures = openPictures([], log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: Opened) => {
@@ -1268,7 +1269,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     removed: (id) => computers.remove(id),
     kept: keptIn(devicesFileOf(file)),
     keep: (all) => keep(devicesFileOf(file), all),
-    isNew,
+    // Anybody at home could be faster than who added it in Home Assistant.
+    isNew: isNew && !isApp,
     begun: manage.begun,
     owned: (name) => log('server', `The first browser has this Aplat now: ${name}`),
     tell: (code) => {
@@ -1290,8 +1292,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const computerSockets = new WebSocketServer({ noServer: true, maxPayload: MOST_FROM_COMPUTER })
 
   const server = createServer(async (request, response) => {
+    const inHome = throughHome(request)
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
-      response.writeHead(code, { 'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
+      response.writeHead(code, { 'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-frame-options': inHome === null ? 'DENY' : 'SAMEORIGIN', ...more }).end(body)
     const { origin, host, 'sec-fetch-site': site } = request.headers
     // With https there is a proxy in front, that speaks http to us.
     const isFromOtherPage = ![undefined, `http://${host}`, `https://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
@@ -1364,7 +1367,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }, device.name)
         return told ? answer(told.code, told.type, told.body, told.more) : answer(404, 'application/json', JSON.stringify({ problem: 'There is no such command.' }))
       }
-      const guest = isLocal(request, port) ? null : door.who(request.headers) ?? 'stranger'
+      const guest = inHome !== null || isLocal(request, port) ? null : door.who(request.headers) ?? 'stranger'
       if ((!guest || guest === 'browser') && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
         const { body } = await manage('GET', `/api${request.url}`, '')
         const { title, problem } = body as { title?: string, problem?: string }
@@ -1378,7 +1381,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         return answer(code, type, body, more)
       }
       // The back button, or a second click.
-      if (/^\/door(\/|$)/.test(request.url ?? '')) return answer(303, 'text/plain', '', { location: '/' })
+      if (/^\/door(\/|$)/.test(request.url ?? '')) return answer(303, 'text/plain', '', { location: `${inHome ?? ''}/` })
       // Looking whether it is well is not using it.
       if (request.method !== 'GET' || !request.url?.startsWith('/api/')) await door.begin()
       if (request.url === '/mcp') {
@@ -1401,7 +1404,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
           return answer(400, 'application/json', JSON.stringify({ problem: (error as Error).message }))
         }
       }
-      if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), isContainer, before: await listBefore(file) } satisfies Answers['GET aplat']))
+      if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), isContainer, isApp, before: await listBefore(file) } satisfies Answers['GET aplat']))
       if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ text: await report() } satisfies Answers['GET report']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
@@ -1410,7 +1413,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       const { pathname, searchParams } = new URL(request.url!, 'http://localhost')
       const page = request.method === 'GET' ? await readApp(pathname) : null
-      if (page) return answer(200, page.type, page.bytes)
+      if (page) return answer(200, page.type, inHome !== null && page.type === TYPES['.html'] ? page.bytes.toString().replace('<base href="/"', `<base href="${inHome}/"`) : page.bytes)
       const [, drawn] = pathname.match(/^\/drawings\/([a-z0-9_-]+(\.[a-z0-9-]+)?)\.png$/) ?? []
       if (drawn && request.method === 'GET') return answer(200, 'image/png', await drawing(drawn, panelIn(searchParams)), { 'cache-control': 'private, max-age=60' })
       const [, watched] = pathname.match(/^\/previews\/([0-9a-f-]{36})\.png$/) ?? []
