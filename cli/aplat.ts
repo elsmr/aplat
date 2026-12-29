@@ -41,8 +41,8 @@ const DOERS: Doers = {
   'dashboard create': { run: create, tell: (made) => `${readyIn(made)}\n\nFor your coding agent, in every folder: aplat skills` },
   'dashboard get': { run: get, tell: readyIn },
   'dashboard dev': {
-    run: async ({ folder = '.', port, 'no-open': isQuiet }) => {
-      const { address } = await startDev(folder, { port, say })
+    run: async ({ folder = '.', port, 'no-open': isQuiet, trust }) => {
+      const { address } = await startDev(folder, { port, say, isTrusted: trust })
       if (!isQuiet) open(address)
       return { address }
     },
@@ -58,7 +58,7 @@ const DOERS: Doers = {
   },
   'dashboard publish': {
     run: ({ folder = '.', as, over = false }) => publish(folder, { as, isOver: over }),
-    tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`It has something from others in it, and waits for your yes: ${address}/shared/${id}`] : []), `On a screen: aplat screen show <screen> ${id}`].join('\n'),
+    tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Before it gets your data it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: aplat screen show <screen> ${id}`].join('\n'),
   },
   'screen list': { run: () => useTool('screen_list', {}), tell: ({ screens }) => table(screens.map(({ id, name, dashboard, isOnline }) => [id, name, dashboard !== null && `shows ${dashboard}`, !isOnline && 'away']), 'There are no screens yet.') },
   'screen show': { run: (wish) => useTool('screen_show', wish), tell: ({ screen }) => `${screen} shows it now.` },

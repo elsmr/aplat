@@ -19,7 +19,7 @@ First a thing, then what to do with it. `aplat`, `aplat dashboard`, `aplat scree
 | `aplat screen list`, `show` | puts one on a screen |
 | `aplat connection try --live` | asks a real app |
 
-**What a computer that logged in may do:** use the connections for the pages that somebody makes on it, with only what their package.json names, and put dashboards in Aplat. Never locks or alarms, and no scenes or scripts. The key is in `~/.config/aplat/login.json`, only for the user. `aplat dev` listens on this computer only and answers no page but its own, because the connections are behind it. Under Settings, Access one takes a computer out, and it is out at once.
+**What a computer that logged in may do:** use the connections for the pages that somebody makes on it, with only what their package.json names, and put dashboards in Aplat, that wait there once for a yes to what they use. Never locks or alarms, and in `aplat dev` no scenes or scripts. The key is in `~/.config/aplat/login.json`, only for the user. `aplat dev` listens on this computer only and answers no page but its own, because the connections are behind it. A page of somebody else could use them too, so one from an address has no Live before you say `aplat dev --trust`. Under Settings, Access one takes a computer out, and it is out at once.
 
 It is not on npm yet. In a checkout of this repository: `cd cli && pnpm add -g .` puts the command `aplat` on this computer. That is a link, so it is always as new as the checkout.
 

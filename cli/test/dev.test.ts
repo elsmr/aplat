@@ -90,6 +90,17 @@ test('a port that is taken is said in words', async () => {
   other.close()
 })
 
+test('an odd request does not end it, and a page of somebody else has no way to a real home', async () => {
+  await create({ name: 'five' })
+  using dev = await open('five')
+  assert.equal((await dev.get('/100%.png')).code, 400)
+  assert.equal((await dev.get('/')).code, 200)
+  mkdirSync('five/.aplat')
+  writeFileSync('five/.aplat/origin.json', '{ "from": "https://github.com/ada/walls" }')
+  using theirs = await open('five')
+  assert.equal((await theirs.get('/aplat/live')).code, 403)
+})
+
 test('it says what is wrong in the package, again after each save', async () => {
   await create({ name: 'three' })
   using dev = await open('three')

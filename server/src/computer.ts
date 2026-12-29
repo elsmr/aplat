@@ -10,13 +10,15 @@ import type { Changes, Dashboard } from './dashboards/dashboard.ts'
 import { Outdated } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { Tool } from './mcp/mcp.ts'
-import { readFolder } from './share/package.ts'
+import { isWanted, readFolder } from './share/package.ts'
 
 /** A page asks more than this only by mistake. The preload has the same for the pages of screens. */
 const MOST_IN_A_SECOND = 200
 const MOST_GIVEN = 6
 export const MOST_BYTES = 100_000
 /** Why a connection ended, for the command. */
+/** A computer that sleeps or left says no goodbye. */
+const LOOK_EVERY = 20_000
 const REMOVED = 4001
 const WRONG = 4002
 
@@ -54,8 +56,20 @@ export const openComputers = (getsFor: (dashboard: Dashboard) => Gets) => {
     meet: (socket: WebSocket, device: string) => {
       let hear: ReturnType<typeof begin> | null = null
       let second = { start: 0, count: 0 }
+      let isThere = true
+      const looking = setInterval(() => {
+        if (!isThere) return socket.terminate()
+        isThere = false
+        socket.ping()
+        // The other side cannot see a ping, and wants to know that we are there too.
+        socket.send('{}')
+      }, LOOK_EVERY)
       open.set(socket, device)
-      socket.on('close', () => open.delete(socket))
+      socket.on('pong', () => { isThere = true })
+      socket.on('close', () => {
+        clearInterval(looking)
+        open.delete(socket)
+      })
       socket.on('error', () => socket.terminate())
       socket.on('message', async (data) => {
         // One that was removed can still send until its connection is closed.
@@ -86,12 +100,13 @@ type Parts = {
   store: Pick<Store, 'list' | 'open'>
   /** What has to change so that it has these files, without the pictures and choices of this home. */
   changesFor: (id: string, files: Changes & ReadonlyMap<string, Buffer>) => Promise<Changes>
-  /** Saves it, and shows it where it is already. */
-  save: (id: string, base: string | null, changes: Changes, by: string) => Promise<string>
+  /**
+   * Saves it as one that waits for a yes in the app before it uses anything, and that never gets locks or alarms: nobody here saw what a computer
+   * puts here. A yes from before counts for what it had then. The versions before stay as they are.
+   */
+  save: (id: string, base: string | null, changes: Changes, next: Dashboard, by: string) => Promise<Published>
   zip: (id: string) => Promise<Buffer>
-  /** Marks one that came from somebody else, so that it waits for a yes in the app. */
-  mark: (id: string) => Promise<void>
-  isWaiting: (id: string) => boolean
+  isFromOthers: (id: string) => boolean
   tools: readonly Tool[]
 }
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string> }
@@ -100,25 +115,32 @@ const json = (body: unknown, code = 200): Answer => ({ code, type: 'application/
 const SHARED = Object.keys(TOOLS).filter((name) => Object.hasOwn(TYPED, name.replace('_', ' ')))
 
 /** What the command asks besides the pages: the tools that it shares with agents, a dashboard as a zip, and to put one here. `by` is the name of the computer. Null for any other address. */
-export const answerComputer = async ({ store, changesFor, save, zip, mark, isWaiting, tools }: Parts, method: string, path: string, body: () => Promise<string>, by: string): Promise<Answer | null> => {
+export const answerComputer = async ({ store, changesFor, save, zip, isFromOthers, tools }: Parts, method: string, path: string, body: () => Promise<string>, by: string): Promise<Answer | null> => {
   const [, tool] = path.match(/^\/computer\/tools\/([a-z_]+)$/) ?? []
   const [, id, isZip] = path.match(/^\/computer\/dashboards\/([a-z0-9-]+?)(\.zip)?$/) ?? []
   const publish = async (): Promise<Published> => {
-    const { files, version, isOver, isFromOthers } = readJson(PUBLISH, await body())
-    const next = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : [])))).files
+    const { files, version, isOver } = readJson(PUBLISH, await body())
+    const { files: next, dashboard } = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : []))))
     const now = (await store.list()).find((one) => one.id === id)?.version ?? null
     if (now !== null && now !== version && !isOver) {
       throw new Outdated(version === null ? `There is a dashboard "${id}" in Aplat already. Give this one another name with --as, or let it take the place of that one with --over.`
         : `"${id}" was changed in Aplat since you got or published it. Look at that first, or let yours take its place with --over. What is there now stays as a version.`)
     }
-    if (isFromOthers && now === null) await mark(id)
-    return { version: await save(id, now, now === null ? next : await changesFor(id, next), by), isWaiting: isWaiting(id) }
+    // What no page can have never was in the folder of the command, so that it is not there says nothing.
+    const changes = now === null ? next : new Map([...await changesFor(id, next)].filter(([name, bytes]) => bytes || isWanted(name)))
+    return save(id, now, changes, dashboard, by)
+  }
+  /** The version belongs to the files, also when somebody saves at that moment. */
+  const give = async (): Promise<Answer> => {
+    const versionNow = async () => String((await store.open(id)).version)
+    const [before, bytes, after] = [await versionNow(), await zip(id), await versionNow()]
+    return before === after ? { code: 200, type: 'application/zip', body: bytes, more: { 'x-version': after, ...(isFromOthers(id) && { 'x-from-others': '1' }) } } : give()
   }
   try {
     if (tool && method === 'POST' && SHARED.includes(tool)) return json((await tools.find(({ name }) => name === tool)!.run(readJson(NAMED, await body()), by)).output)
     if (!id) return null
     if (!isDashboard(id)) return json({ problem: 'This cannot be the name of a dashboard.' }, 400)
-    if (method === 'GET' && isZip) return { code: 200, type: 'application/zip', body: await zip(id), more: { 'x-version': String((await store.open(id)).version) } }
+    if (method === 'GET' && isZip) return await give()
     return method === 'POST' && !isZip ? json(await publish()) : null
   } catch (error) {
     return json({ problem: (error as Error).message }, error instanceof Outdated ? 409 : 400)

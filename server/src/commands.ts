@@ -75,7 +75,7 @@ export const COMMANDS = [
     thing: 'dashboard', verb: 'dev',
     typed: {
       says: 'shows it as on the screen, and follows every save', args: ['folder'],
-      input: v.strictObject({ folder: FOLDER, port: maybe('usually 4190'), 'no-open': flag('does not open the browser') }), output: v.object({ address: v.string() }),
+      input: v.strictObject({ folder: FOLDER, port: maybe('usually 4190'), 'no-open': flag('does not open the browser'), trust: flag('for one of somebody else, once you read its code: it may use your real home in Live') }), output: v.object({ address: v.string() }),
     },
   },
   {
@@ -230,7 +230,7 @@ export const TOOLS = Object.fromEntries(all.flatMap(({ thing, verb, tool }) => (
 export const TYPED = Object.fromEntries(all.flatMap(({ thing, verb, typed }) => (typed ? [[thing ? `${thing} ${verb}` : verb, typed]] : []))) as Readonly<Record<TypedName, Typed>>
 
 /** What `aplat dashboard publish` gives to Aplat, and gets back. `version` is the one it started from, null when it never was there. */
-export const PUBLISH = v.strictObject({ files: anything, version: v.nullable(v.string()), isOver: v.boolean(), isFromOthers: v.boolean() })
+export const PUBLISH = v.strictObject({ files: anything, version: v.nullable(v.string()), isOver: v.boolean() })
 export const PUBLISHED = v.object({ version: v.string(), isWaiting: v.boolean() })
 export type Publish = v.InferOutput<typeof PUBLISH>
 export type Published = v.InferOutput<typeof PUBLISHED>

@@ -16,8 +16,9 @@ const COOKIE = 'aplat'
 /** The longest that browsers keep one. */
 const COOKIE_LASTS = 400 * 24 * 3600
 
-/** How long a computer waits for a yes, and how many can at once. */
+/** How long a computer waits for a yes, and how many can at once. One that does not ask any more is gone. */
 const WISH_LASTS = 10 * MINUTE
+const ASKS_AGAIN = 15_000
 const MOST_WISHES = 5
 const SIGN_LENGTH = 4
 
@@ -27,7 +28,7 @@ export type Known = Device & { hash: string }
 /** `from` is the address of who asks. */
 type Request = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
 /** A computer that asks. `hash` is of the key that the computer made for itself, and that nobody else ever has. */
-type Waiting = Wish & { hash: string, from: string, until: number, state: 'waits' | 'yes' | 'no' }
+type Waiting = Wish & { hash: string, until: number, seen: number, state: 'waits' | 'yes' | 'no' }
 type Answer = { code: number, type: string, body: string, more?: Record<string, string> }
 
 export class TooManyTries extends Error {}
@@ -138,15 +139,13 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
   }
 
   let wishes: readonly Waiting[] = []
-  const open = () => { wishes = wishes.filter(({ until }) => until >= Date.now()); return wishes }
-  const wish = (body: string, from: string): Waiting => {
+  const open = () => { wishes = wishes.filter(({ until, seen }) => until >= Date.now() && seen >= Date.now() - ASKS_AGAIN); return wishes }
+  const wish = (body: string): Waiting => {
     const { name, hash } = Object(JSON.parse(body))
     if (typeof name !== 'string' || !/^[\p{L}\p{N}\p{P} ]{1,60}$/u.test(name) || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) throw new Error('A computer asks with its "name" and the "hash" of its key.')
-    // One that asks again takes its own place, and cannot take that of others.
-    const others = open().filter((one) => one.from !== from || one.state !== 'waits')
-    if (others.filter(({ state }) => state === 'waits').length >= MOST_WISHES) throw new TooManyTries('Too many computers ask at once. Say yes or no to them in Aplat first.')
-    const next: Waiting = { id: randomUUID(), name, sign: newCode(SIGN_LENGTH), since: new Date().toISOString(), hash, from, until: Date.now() + WISH_LASTS, state: 'waits' }
-    wishes = [...others, next]
+    if (open().filter(({ state }) => state === 'waits').length >= MOST_WISHES) throw new TooManyTries('Too many computers ask at once. Say yes or no to them in Aplat first.')
+    const next: Waiting = { id: randomUUID(), name, sign: newCode(SIGN_LENGTH), since: new Date().toISOString(), hash, until: Date.now() + WISH_LASTS, seen: Date.now(), state: 'waits' }
+    wishes = [...wishes, next]
     return next
   }
   const decide = async (id: string, isYes: boolean) => {
@@ -211,18 +210,19 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
   return {
     who, deviceOf, forget,
     /** `/door/computers`, for a computer that asks and then waits. Null for any other address. Pages have no business here. */
-    askedBy: (method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string): Answer | null => {
+    askedBy: (method: string, path: string, headers: IncomingHttpHeaders, body: string): Answer | null => {
       const [, id] = path.match(/^\/door\/computers(?:\/([0-9a-f-]{36}))?$/) ?? [null]
       if (id === undefined && path !== '/door/computers') return null
       if (headers.origin !== undefined || headers['sec-fetch-site'] !== undefined) return problem(403, 'This is only for the command aplat.')
       const say = (told: object): Answer => ({ code: 200, type: 'application/json', body: JSON.stringify(told) })
       if (method === 'GET' && id) {
         const mine = open().find((one) => one.id === id && one.hash === hashOf(keyIn(headers) ?? ''))
+        if (mine) wishes = wishes.map((one) => (one === mine ? { ...one, seen: Date.now() } : one))
         return mine ? say({ state: mine.state }) : problem(404, 'Nobody said yes in time. Ask again.')
       }
       if (method !== 'POST' || id) return problem(405, 'Ask with POST.')
       try {
-        const { id, sign } = wish(body, from)
+        const { id, sign } = wish(body)
         return say({ id, sign })
       } catch (error) {
         return problem(error instanceof TooManyTries ? 429 : 400, error instanceof SyntaxError ? 'This is not JSON.' : (error as Error).message)

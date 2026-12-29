@@ -5,6 +5,8 @@ import { readLogin } from './login.ts'
 
 const REMOVED = 4001
 const WRONG = 4002
+/** Aplat says something every 20 seconds. */
+const SILENT = 50_000
 /** Most that a page can send at once, as on a screen. */
 const MOST = 100_000
 
@@ -15,16 +17,17 @@ const MOST = 100_000
 export const openLive = (about: () => Promise<string>) => {
   const open = new Map<string, { socket: WebSocket, response: ServerResponse }>()
 
+  /** `response` is a stream of events already. */
   const begin = async (response: ServerResponse) => {
     const login = readLogin()
     const tell = (told: object) => { response.write(`data: ${JSON.stringify(told)}\n\n`) }
-    response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' })
     const end = (problem: string, isOver: boolean) => {
       tell({ ended: problem, isOver })
       response.end()
     }
     if (!login) return end('This computer is not connected to an Aplat. Type: aplat login', true)
-    const text = await about()
+    const text = await about().catch(() => null)
+    if (text === null) return end('There is no package.json.', false)
     const id = randomUUID()
     // Node takes headers here, which a browser does not.
     const socket = new WebSocket(`${login.address.replace(/^http/, 'ws')}/computer`, { headers: { authorization: `Bearer ${login.key}` } } as never)
@@ -39,8 +42,14 @@ export const openLive = (about: () => Promise<string>) => {
       socket.send(text)
       tell({ id })
     }
-    socket.onmessage = ({ data }) => { response.write(`data: ${data}\n\n`) }
+    let silent = setTimeout(() => socket.close(), SILENT)
+    socket.onmessage = ({ data }) => {
+      clearTimeout(silent)
+      silent = setTimeout(() => socket.close(), SILENT)
+      response.write(`data: ${data}\n\n`)
+    }
     socket.onclose = ({ code, reason }) => {
+      clearTimeout(silent)
       if (!open.delete(id)) return
       if (!isOpen) return end(`Your Aplat at ${login.address} does not let this computer in, or is not there. If it is there, type: aplat login`, false)
       end([REMOVED, WRONG].includes(code) ? reason : `Your Aplat at ${login.address} went away.`, code === REMOVED || code === WRONG)
@@ -48,8 +57,9 @@ export const openLive = (about: () => Promise<string>) => {
   }
 
   return {
-    answer: async (request: IncomingMessage, response: ServerResponse) => {
-      if (request.method === 'GET') return begin(response)
+    begin,
+    /** What the page says. It hears whether that got there. */
+    pass: async (request: IncomingMessage, response: ServerResponse) => {
       const one = open.get(new URL(request.url!, 'http://aplat').searchParams.get('id') ?? '')
       if (request.method !== 'POST' || !one || !(Number(request.headers['content-length']) <= MOST)) return void response.writeHead(404).end()
       one.socket.send(JSON.stringify(await json(request)))
