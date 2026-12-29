@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
+import './temp.ts'
 import { openActions } from '../src/actions/actions.ts'
 import { withIds } from '../src/actions/catalog.ts'
 import { norish } from '../src/connections/norish/source.ts'

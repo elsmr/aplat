@@ -1,6 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { basename, dirname, resolve } from 'node:path'
+import * as v from 'valibot'
+import { LOOSELY, readJson } from './contract.ts'
+import { readIn } from './form.ts'
 
 /** Home Assistant gives this to an app that it runs, another one at each start. */
 const TOKEN = process.env.SUPERVISOR_TOKEN
@@ -19,17 +22,17 @@ export const ownHome = isApp ? { url: `${SUPERVISOR}/core`, token: TOKEN } : nul
 /** Connects the home that it runs in, once, in settings that nobody used yet. Later starts only give the new token. Who disconnects it stays without. */
 export const connectOwnHome = (file: string, home = ownHome) => {
   if (!home) return
-  const settings = JSON.parse(readFileSync(file, 'utf8'))
-  const known = Object.values(Object(settings.connections)).flatMap(({ access }: any) => (typeof access === 'string' ? [resolve(dirname(file), access)] : []))
+  const settings = readIn(readFileSync(file, 'utf8'))
+  const known = Object.values(v.parse(LOOSELY, settings.connections)).flatMap((one) => { const { access } = v.parse(LOOSELY, one); return typeof access === 'string' ? [resolve(dirname(file), access)] : [] })
   const write = (path: string) => writeFileSync(path, JSON.stringify(home), { mode: 0o600 })
   const isOwn = (path: string) => {
     try {
-      return JSON.parse(readFileSync(path, 'utf8')).url === home.url
+      return readJson(LOOSELY, readFileSync(path, 'utf8')).url === home.url
     } catch {
       return false
     }
   }
-  const own = known.filter((path) => existsSync(path) && isOwn(path))
+  const own = known.filter(isOwn)
   if (own.length) return own.forEach(write)
   if (!settings.isNew) return
   const path = `${file}.ha.secret`

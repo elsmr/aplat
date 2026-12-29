@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { after, test } from 'node:test'
+import '../../server/test/temp.ts'
 import { readPackage } from '../../server/src/dashboards/dashboard.ts'
 import { openNews } from '../../e2e/news.ts'
 import { create } from '../create.ts'

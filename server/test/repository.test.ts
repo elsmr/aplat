@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
+import './temp.ts'
 import { fromRepository, newerOf, readAddress, releasesOf } from '../src/share/repository.ts'
 import { LINK, SUBMODULE, pretendGit } from './pretend-git.ts'
 

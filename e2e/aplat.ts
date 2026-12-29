@@ -13,6 +13,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import '../server/test/temp.ts'
 import { freePort } from '../server/test/port.ts'
 import { openNews } from './news.ts'
 

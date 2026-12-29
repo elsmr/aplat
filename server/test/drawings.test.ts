@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import './temp.ts'
 import { openDrawings } from '../src/app/preview.ts'
 import { panels } from '../src/panels/panel.ts'
 

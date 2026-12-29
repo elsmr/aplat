@@ -5,6 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import './temp.ts'
 import { choicesFor, fromOld, readChanges, readChosen, readPackage, usualOf } from '../src/dashboards/dashboard.ts'
 import { SCHEMA_FILE, schemaForEditors } from '../src/dashboards/schema.ts'
 import { Outdated, openStore } from '../src/dashboards/store.ts'
