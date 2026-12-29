@@ -7,6 +7,7 @@ import { ABOUT, isDashboard } from '../server/src/dashboards/dashboard.ts'
 import { filesIn, nameIn } from './folder.ts'
 import { askAplat } from './login.ts'
 import { needLogin } from './tool.ts'
+import { trust } from './trust.ts'
 
 /** What this folder is in an Aplat, or where it is from. It stays on this computer. */
 type Known = { address: string, id: string, version: string } | { from: string }
@@ -24,8 +25,6 @@ export const remember = (folder: string, known: Known) => {
   ownFolder(folder)
   writeFileSync(fileOf(folder), `${JSON.stringify(known)}\n`)
 }
-/** Null for one of the own. */
-export const fromOthers = (folder: string) => known(folder).from ?? null
 const known = (folder: string): Partial<{ address: string, id: string, version: string, from: string }> => {
   try {
     return Object(JSON.parse(readFileSync(fileOf(folder), 'utf8')))
@@ -52,5 +51,6 @@ export const publish = async (given: string, { as, isOver }: { as?: string, isOv
   // One from others stays that, whoever publishes it again.
   if (before.from === undefined) remember(folder, { address: login.address, id, version })
   else remember(folder, { ...before, address: login.address, id, version } as Known)
+  trust(folder)
   return { address: login.address, id, version, isWaiting }
 }

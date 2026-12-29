@@ -14,8 +14,10 @@ const number = (text: string) => v.optional(v.pipe(v.number(), v.description(tex
 const anything = v.record(v.string(), v.unknown())
 const nothing = v.strictObject({})
 
-const DASHBOARD = words('The id of the dashboard: small letters, digits and dashes, like washing-clock.')
-const SCREEN = words('The id of the screen.')
+/** It also becomes a part of an address, so it has nothing else in it. */
+const id = (text: string) => v.pipe(v.string(), v.regex(/^[a-z0-9-]{1,40}$/, 'An id has only small letters, digits and dashes.'), v.description(text))
+const DASHBOARD = id('The id of the dashboard: small letters, digits and dashes, like washing-clock.')
+const SCREEN = id('The id of the screen.')
 const VERSION = 'The newest version, that you started from.'
 const ASKED = maybe('What the person asked for, in one sentence and in their words. It is kept with this version.')
 const SAFE = WAYS.filter(({ id }) => id !== 'live')
@@ -36,6 +38,15 @@ const CONNECTIONS = v.object({ connections: v.array(v.looseObject({ id: v.string
 const DASHBOARDS = v.object({ dashboards: v.array(v.object({ id: v.string(), name: v.optional(v.string()), onScreens: v.array(v.string()), stillAnOlderVersionOn: v.optional(v.array(v.string())), problem: v.optional(v.string()), trouble: v.optional(v.string()) })) })
 const SCREENS = v.object({ screens: v.array(v.looseObject({ id: v.string(), name: v.string(), dashboard: v.nullable(v.string()), dashboards: v.array(v.string()), isOnline: v.boolean() })) })
 const SHOWN = v.object({ screen: v.string(), stillAnOlderVersionOn: v.array(v.string()) })
+
+/** One of these: it is another version now, it waits for a yes at an address, or somebody changed it here. */
+const UPDATED = v.union([v.object({ version: v.string() }), v.object({ asks: v.string() }), v.object({ isChanged: v.literal(true) })])
+const COPIED = v.object({ id: v.string(), version: v.string() })
+const FITS = v.object({ connection: v.string(), id: v.string(), label: v.string() })
+const GONE = v.object({ id: v.string(), wasOn: v.array(v.string()) })
+const ON_SCREEN = v.object({ screen: v.string(), dashboards: v.array(v.string()), turns: v.nullable(v.union([v.object({ every: v.number() }), v.object({ from: v.record(v.string(), v.string()) })])) })
+/** What only a person does, in the app. No tool and no command has it. */
+export const ONLY_A_PERSON = ['say yes to a dashboard from others', 'who has access', 'keys and addresses of connections', 'whether anything may change something at home', 'backup and restore', 'updates of Aplat and of screens', 'trying a dashboard live'] as const
 
 type Schema = v.GenericSchema
 type Input = Schema & { entries: Readonly<Record<string, Schema>> }
@@ -75,7 +86,7 @@ export const COMMANDS = [
     thing: 'dashboard', verb: 'dev',
     typed: {
       says: 'shows it as on the screen, and follows every save', args: ['folder'],
-      input: v.strictObject({ folder: FOLDER, port: maybe('usually 4190'), 'no-open': flag('does not open the browser'), trust: flag('for one of somebody else, once you read its code: it may use your real home in Live') }), output: v.object({ address: v.string() }),
+      input: v.strictObject({ folder: FOLDER, port: maybe('usually 4190'), 'no-open': flag('does not open the browser') }), output: v.object({ address: v.string() }),
     },
   },
   {
@@ -127,6 +138,7 @@ export const COMMANDS = [
         inches: number('From corner to corner. Needed for other sizes than those three.'), shades: v.optional(v.pipe(v.picklist([2, 4, 16], '"shades" must be 2, 4 or 16.'), v.description('2 for only black and white, else 4 or 16 shades of grey.'))), touch: flag('Whether that screen can be touched.'),
         answers: v.optional(v.pipe(v.record(v.string(), anything, '"answers" must be like { "<connection>": { "<action>": <answer> } }.'), v.description('Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out is that of Demo.'))),
         way: v.optional(v.pipe(v.picklist(SAFE.map(({ id }) => id as 'look' | 'made-up'), ONLY_SAFE), v.description(`Where the data comes from. ${SAFE.map(({ id, what }) => `"${id}": ${what}`).join(' ')} Usually "look", and then an app that is not connected gets made-up data.`))),
+        at: v.optional(v.pipe(v.string(), v.regex(/^\d{4}-(0\d|1[0-2])-[0-3]\dT([01]\d|2[0-3]):[0-5]\d$/, '"at" must be a moment, like "2026-12-29T07:00".'), v.description('As it is at this moment, like "2026-12-29T07:00". Only in Demo.'))),
         state: v.optional(v.pipe(STATE, v.description(`Another state of made-up data. ${STATES.map(({ id, what }) => `"${id}": ${what}`).join(' ')}`))),
       }),
       output: READ,
@@ -148,6 +160,10 @@ export const COMMANDS = [
   },
   {
     thing: 'dashboard', verb: 'install',
+    typed: {
+      says: 'opens one of a public repository in your Aplat, where it waits for your yes', args: ['address', 'folder'], needsLogin: true,
+      input: v.strictObject({ address: words('of the repository or of a folder in it'), folder: maybe('which one, when there are more') }), output: READ,
+    },
     tool: {
       says: 'Opens a dashboard from a public git repository in Demo, with made-up data, and says what it would read and change here. Then again with its "id" to make its choices. It is not saved until the person says yes on a page.', isReadOnly: false,
       input: v.strictObject({
@@ -155,6 +171,41 @@ export const COMMANDS = [
         id: maybe('What this tool called it the first time.'), choices: v.optional(v.pipe(anything, v.description('What was chosen, in the form of the example of each choice.'))),
       }),
       output: READ,
+    },
+  },
+  {
+    thing: 'dashboard', verb: 'update',
+    typed: { says: 'brings the newest version of one from a repository', args: ['dashboard'], needsLogin: true, input: v.strictObject({ dashboard: words('its id, from aplat dashboard list'), over: flag('also when somebody changed it in Aplat. That stays as a version') }), output: UPDATED },
+    tool: {
+      says: 'Brings the newest version of a dashboard that came from a repository. What the person chose stays. When it wants more than before it waits for the yes of the person.', isReadOnly: false,
+      input: v.strictObject({ dashboard: DASHBOARD, over: flag('Also when it was changed here, by the person or by an agent. Ask the person first. What it was stays as a version.') }), output: UPDATED,
+    },
+  },
+  {
+    thing: 'dashboard', verb: 'copy',
+    typed: { says: 'one more in your Aplat, with the same choices and connections', args: ['dashboard', 'name'], needsLogin: true, input: v.strictObject({ dashboard: words('its id, from aplat dashboard list'), name: maybe('what people read, like "Week of Ada"') }), output: COPIED },
+    tool: {
+      says: 'Makes a dashboard of its own from another one, with the same files, choices and connections. The first stays as it is.', isReadOnly: false,
+      input: v.strictObject({ dashboard: DASHBOARD, name: maybe('What people read, like "Week of Ada".') }), output: COPIED,
+    },
+  },
+  {
+    thing: 'dashboard', verb: 'delete',
+    typed: { says: 'takes one out of your Aplat. For 30 days the app can put it back', args: ['dashboard'], needsLogin: true, input: v.strictObject({ dashboard: words('its id, from aplat dashboard list') }), output: GONE },
+    tool: {
+      says: 'Takes a dashboard off all screens and out of Aplat. The person can put it back in the app for 30 days. Only when they asked for it.', isReadOnly: false,
+      input: v.strictObject({ dashboard: DASHBOARD }), output: GONE,
+    },
+  },
+  {
+    thing: 'dashboard', verb: 'configure',
+    tool: {
+      says: 'Sets the choices of a dashboard, and which thing of the home it uses under each name that it has for one. Without either it says what there is to set, what is set now and what fits. Only what you name changes.', isReadOnly: false,
+      input: v.strictObject({
+        dashboard: DASHBOARD, choices: v.optional(v.pipe(anything, v.description('Like { "hours": "12 hours", "washer": { "id": "sensor.washer", "name": "Washing machine" } }.'))),
+        things: v.optional(v.pipe(v.record(v.string(), v.strictObject({ connection: v.string(), id: v.string() })), v.description('Like { "kitchen.lamp": { "connection": "house", "id": "light.kitchen" } }.'))),
+      }),
+      output: v.object({ version: v.nullable(v.string()), choices: anything, chosen: anything, offers: anything, things: v.array(v.object({ name: v.string(), asks: v.string(), now: v.nullable(FITS), fits: v.array(FITS) })) }),
     },
   },
   {
@@ -178,6 +229,33 @@ export const COMMANDS = [
       says: 'Puts the newest version of a dashboard on one screen in the home, now. The dashboards that it has already stay, and people turn between them. Other screens keep theirs. People see it, so do this only when they asked for it.', isReadOnly: false,
       input: v.strictObject({ dashboard: DASHBOARD, screen: SCREEN }), output: SHOWN,
     },
+  },
+  {
+    thing: 'screen', verb: 'remove',
+    typed: { says: 'takes a dashboard off a screen', args: ['screen', 'dashboard'], needsLogin: true, input: v.strictObject({ screen: words('its id, from aplat screen list'), dashboard: words('its id, from aplat dashboard list') }), output: ON_SCREEN },
+    tool: { says: 'Takes a dashboard off a screen. It stays in Aplat.', isReadOnly: false, input: v.strictObject({ dashboard: DASHBOARD, screen: SCREEN }), output: ON_SCREEN },
+  },
+  {
+    thing: 'screen', verb: 'schedule',
+    typed: {
+      says: 'when it goes from one dashboard to the next. Without an option it says what is set', args: ['screen'], needsLogin: true,
+      input: v.strictObject({
+        screen: words('its id, from aplat screen list'), order: maybe('its dashboards in this order: month,home. New ones come on it'), every: maybe('the next one every so many minutes'),
+        at: maybe('each at its time of the day: month=07:00,home=21:30'), manual: flag('only when somebody turns it'),
+      }), output: ON_SCREEN,
+    },
+    tool: {
+      says: 'Sets the order of the dashboards on a screen, and when it goes from one to the next: every so many minutes, each at its time of the day, or only when somebody turns it. It changes nothing on the screen before that time, and whoever turns by hand keeps that until the next one. Without any of these it says what is set.', isReadOnly: false,
+      input: v.strictObject({
+        screen: SCREEN, order: v.optional(v.pipe(v.array(v.string()), v.description('The ids of all its dashboards, in the order in which they come. One that it does not have yet comes on it, and the screen goes on with what it shows now.'))), every: number('Minutes, from 1 to 1440.'),
+        at: v.optional(v.pipe(v.record(v.string(), v.string()), v.description('From when each shows, like { "month": "07:00", "home": "21:30" }.'))), manual: flag('Only when somebody turns it.'),
+      }), output: ON_SCREEN,
+    },
+  },
+  {
+    thing: 'screen', verb: 'picture',
+    typed: { says: 'what is on it now, as a picture', args: ['screen'], needsLogin: true, input: v.strictObject({ screen: words('its id, from aplat screen list'), out: maybe('usually <screen>.png') }), output: v.object({ file: v.string() }) },
+    tool: { says: 'What is on a screen now, as a picture.', isReadOnly: true, input: v.strictObject({ screen: SCREEN }), output: READ },
   },
   {
     thing: 'connection', verb: 'list',

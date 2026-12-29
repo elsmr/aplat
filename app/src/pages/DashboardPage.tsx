@@ -11,7 +11,7 @@ import { Update } from '../parts/Update.tsx'
 import { behindOn, listOf, missingIn, onScreens } from '../words.ts'
 import type { Answers, Dashboard, Found, Screen } from '../words.ts'
 
-const WHAT: Record<Found['what'], string> = { key: 'a key', mail: 'a mail address', computer: 'the address of a computer' }
+const WHAT: Record<Found['what'], string> = { key: 'a key', mail: 'a mail address', computer: 'the address of a computer', photo: 'photos that you may have added' }
 /** Gives it as a zip. What others could read in it that is of this home is said, and stops nobody. */
 function useDownload({ id }: Dashboard) {
   const [found, setFound] = useState<readonly Found[]>([])
@@ -20,7 +20,7 @@ function useDownload({ id }: Dashboard) {
     setFound(zip.found)
     location.assign(zip.file)
   }
-  const says = found.length > 0 && <Alert tone="warning" title={`It has ${listOf([...new Set(found.map(({ what }) => WHAT[what]))])} in it`} body={`Whoever gets the zip can read that: ${listOf([...new Set(found.map(({ path, line }) => `${path}, line ${line}`))])}.`} />
+  const says = found.length > 0 && <Alert tone="warning" title={`It has ${listOf([...new Set(found.map(({ what }) => WHAT[what]))])} in it`} body={`Whoever gets the zip can read that: ${listOf([...new Set(found.map(({ path, line }) => (line ? `${path}, line ${line}` : path)))])}.`} />
   return { download, says }
 }
 

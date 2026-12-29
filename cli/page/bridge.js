@@ -49,38 +49,30 @@ const here = {
 }
 let pages = { count: 1, at: 0, turn: () => {} }
 
-/** The way to the home of whoever makes this page, through `aplat dev`. What one says goes there in the same order. */
+/** The way to the home of whoever makes this page. The bar of `aplat dev` passes it on, as long as somebody chose Live there. */
 const openHome = () => {
-  const [id, waiting] = [Promise.withResolvers(), new Map()]
-  let last = id.promise
+  const waiting = new Map()
   let count = 0
-  const source = new EventSource('/aplat/live')
-  const again = () => {
-    source.close()
-    setTimeout(() => location.reload(), AGAIN)
+  let isOpen = false
+  let before = []
+  const post = (told) => {
+    if (isOpen) parent.forPage.toHome({ aplat: told })
+    else before = [...before, told]
   }
-  // It would come back by itself with another connection behind it, that knows nothing of this page.
-  source.onerror = again
-  source.onmessage = ({ data }) => {
-    const { id: mine, what, news, n, answer, ended, isOver, saved } = JSON.parse(data)
-    if (saved) return parent.forPage.saved()
-    if (mine) id.resolve(mine)
+  parent.forPage.fromHome = ({ id, what, news, n, answer, ended, isOver }) => {
+    if (id) {
+      isOpen = true
+      before.forEach(post)
+    }
     if (what) emit(what, ...news)
     if (what === 'aplat' && news[1].problem) tell(news[1].problem)
     if (n) waiting.get(n)?.(answer)
     if (n) waiting.delete(n)
-    if (!ended) return
-    tell(ended)
-    if (!isOver) return again()
-    source.close()
-    parent.forPage.watch()
+    if (ended === undefined) return
+    if (ended) tell(ended)
+    if (!isOver) setTimeout(() => location.reload(), AGAIN)
   }
-  const post = (told) => {
-    last = last.then(async () => {
-      const { ok } = await fetch(`/aplat/live?id=${await id.promise}`, { method: 'POST', body: JSON.stringify(told) }).catch(() => ({ ok: false }))
-      if (!ok && told.n) waiting.get(told.n)?.({ problem: 'This did not get to your Aplat. Is it too much at once?' })
-    })
-  }
+  parent.forPage.toHome({ begin: true })
   return {
     send: (what, ...given) => post({ what, given }),
     invoke: (what, ...given) => new Promise((resolve) => {

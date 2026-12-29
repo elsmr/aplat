@@ -3,8 +3,8 @@ export type Way = 'live' | 'look' | 'made-up'
 /** What Demo can be like. */
 export type State = 'usual' | 'empty' | 'many' | 'long' | 'away'
 
-/** What someone wants to see. `state` and `answers`, by app and action, are only for Demo. */
-export type Tried = { way?: Way, state?: State, answers?: Readonly<Record<string, object>> }
+/** What someone wants to see. `state`, `at` (the moment that it is there) and `answers`, by app and action, are only for Demo. */
+export type Tried = { way?: Way, state?: State, at?: string, answers?: Readonly<Record<string, object>> }
 
 type Words<T> = readonly { id: T, name: string, what: string }[]
 export const WAYS: Words<Way> = [

@@ -85,7 +85,7 @@ export const takePicture = async (folder: string, given: Omit<TypedInput<'dashbo
   const { on: screen = 'reterminal-e1003', state = 'usual' } = given
   const at = momentOf(given.at)
   const path = browserFor(given.browser)
-  const { address, close } = await startDev(folder, { port: '0', say: () => {}, isOnlyDemo: true })
+  const { page: address, close } = await startDev(folder, { port: '0', say: () => {} })
   try {
     const browser = await openBrowser(path)
     try {

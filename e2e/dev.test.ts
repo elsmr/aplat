@@ -48,22 +48,20 @@ for (const [how, given] of Object.entries({ 'in the emulator': ['--enable-blink-
     await using browser = await openBrowser({ folder: files.folder, port: dev.port } as Parameters<typeof openBrowser>[0], 'browser', { host: `localhost:${dev.port}`, given })
     await browser.open('')
     await browser.sees('Try')
-    const until = (code: string) => browser.run(`new Promise((done, fail) => {
-      const end = performance.now() + 15_000
-      const again = () => { const is = (() => { try { return ${code} } catch { return false } })(); if (is) done(is); else if (performance.now() > end) fail(new Error(${JSON.stringify(code)})); else setTimeout(again, 20) }
-      again()
-    })`)
+    const page = '/aplat/?'
+    const until = (code: string) => browser.untilIn(page, code)
     const words = 'frames[0].document.body.innerText'
     await until(`${words}.includes('Lamp 0')`)
     const press = async (left = 20): Promise<void> => {
       assert.ok(left, 'The lamp does not hear a press.')
-      await browser.pressAt(await browser.run(`(() => {
+      const { x, y } = await browser.runIn(page, `(() => {
         const [glass, one] = [document.querySelector('main canvas:last-of-type'), frames[0].document.querySelector('button')].map((element) => element.getBoundingClientRect())
         const scale = glass.width / frames[0].innerWidth
         return { x: Math.round(glass.x + (one.x + one.width / 2) * scale), y: Math.round(glass.y + (one.y + one.height / 2) * scale) }
-      })()`))
+      })()`)
+      await browser.pressAt({ x, y: y + await browser.run(`document.querySelector('iframe').getBoundingClientRect().y`) })
       // Chromium drops what someone presses while a page is not drawn yet.
-      if (!await browser.run(`new Promise((done) => { setTimeout(() => done(${words}.includes('Lamp 70')), 300) })`)) return press(left - 1)
+      if (!await browser.runIn(page, `new Promise((done) => { setTimeout(() => done(${words}.includes('Lamp 70')), 300) })`)) return press(left - 1)
     }
     await press()
     if (given.length) await until(`(() => {

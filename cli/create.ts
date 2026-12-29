@@ -6,6 +6,7 @@ import { filesIn, putIn } from './folder.ts'
 import { take } from './get.ts'
 import { remember } from './publish.ts'
 import { textOf } from './skills.ts'
+import { trust } from './trust.ts'
 
 const TEMPLATE = fileURLToPath(new URL('template', import.meta.url))
 const titleOf = (name: string) => `${name[0].toUpperCase()}${name.slice(1).replaceAll('-', ' ')}`
@@ -18,6 +19,7 @@ export const create = async ({ name, from }: TypedInput<'dashboard create'>) => 
   putIn(name, new Map([...start.files, [ABOUT, Buffer.from(renamed(start.files.get(ABOUT)!.toString(), name, titleOf(name)))]]))
   // What came from somebody else stays that under another name.
   if (start.origin && 'from' in start.origin) remember(name, start.origin)
+  if (!start.origin || !('from' in start.origin)) trust(name)
   // An agent has it all without an Aplat, and without the skills.
   writeFileSync(`${name}/AGENTS.md`, ['aplat-dashboard/SKILL.md', 'aplat-dashboard/files.md', 'e-ink-pages/SKILL.md'].map(textOf).join('\n'))
   return { folder: name }

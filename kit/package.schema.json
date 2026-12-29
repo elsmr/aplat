@@ -14,14 +14,11 @@
     "description": {
       "type": "string",
       "maxLength": 300,
-      "description": "One sentence, that people read before they install it."
+      "description": "One sentence, that people read before they install it.",
+      "default": ""
     },
     "aplat": {
       "type": "object",
-      "required": [
-        "title"
-      ],
-      "additionalProperties": false,
       "properties": {
         "title": {
           "type": "string",
@@ -30,115 +27,117 @@
           "description": "What people read."
         },
         "ask": {
-          "type": "string",
-          "maxLength": 200,
           "description": "What someone would say to an agent to get it."
         },
         "connections": {
           "type": "object",
-          "description": "The apps that it asks, by their id. A page can call nothing else.",
           "propertyNames": {
-            "pattern": "^[a-z0-9-]{1,32}$"
+            "type": "string"
           },
           "additionalProperties": {
             "type": "object",
-            "required": [
-              "actions"
-            ],
-            "additionalProperties": false,
             "properties": {
               "actions": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "pattern": "^[\\w.:/-]{1,64}$"
+                  "type": "string"
                 }
               },
               "required": {
                 "type": "boolean",
-                "default": false,
-                "description": "Only when it is of no use without this app."
+                "description": "Only when it is of no use without this app.",
+                "default": false
               }
-            }
-          }
+            },
+            "required": [
+              "actions"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The apps that it asks, by their id. A page can call nothing else.",
+          "default": {}
         },
         "things": {
           "type": "object",
-          "description": "What it shows and switches of the home, each under a name of its own.",
           "propertyNames": {
+            "type": "string",
             "pattern": "^[a-z0-9][a-z0-9.-]{0,39}$"
           },
           "additionalProperties": {
             "type": "object",
-            "required": [
-              "kind"
-            ],
-            "additionalProperties": false,
             "properties": {
               "kind": {
                 "enum": [
                   "light",
-                  "cover",
+                  "scene",
                   "climate",
                   "fan",
                   "media",
+                  "list",
+                  "cover",
                   "sensor",
                   "weather",
                   "calendar",
-                  "scene",
-                  "list",
                   "meals"
-                ]
+                ],
+                "type": "string"
               },
               "can": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "What it may do with it, like dim, set, mode, start, tick or play."
+                "description": "What it may do with it, like dim, set, mode, start, tick or play.",
+                "default": []
               },
               "ask": {
                 "type": "string",
+                "minLength": 1,
                 "maxLength": 200,
                 "description": "What it is, for who chooses it."
               },
               "many": {
                 "type": "boolean",
-                "default": false,
-                "description": "All of this kind that the home has, now and later. Not for scenes and sensors."
+                "description": "All of this kind that the home has, now and later. Not for scenes and sensors.",
+                "default": false
               },
               "required": {
                 "type": "boolean",
-                "default": false,
-                "description": "Only when it is of no use without this. Not with many."
+                "description": "Only when it is of no use without this. Not with \"many\".",
+                "default": false
               }
-            }
-          }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What it shows and switches of the home, each under a name of its own.",
+          "default": {}
         },
         "choices": {
           "type": "object",
-          "description": "What someone chooses, because it is different in each home.",
           "propertyNames": {
+            "type": "string",
             "pattern": "^[a-z][a-zA-Z0-9]{0,39}$"
           },
           "additionalProperties": {
             "type": "object",
-            "required": [
-              "ask"
-            ],
-            "additionalProperties": false,
             "properties": {
               "ask": {
                 "type": "string",
-                "maxLength": 200
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "What someone chooses, in a few words."
               },
               "of": {
                 "type": "array",
-                "minItems": 2,
                 "items": {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 200
                 },
+                "minItems": 2,
                 "description": "One of these. The first is usual."
               },
               "files": {
@@ -146,24 +145,121 @@
                 "description": "Own pictures."
               },
               "from": {
-                "type": "array",
-                "minItems": 2,
-                "maxItems": 3,
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      }
+                    ],
+                    "minItems": 3,
+                    "additionalItems": false
+                  },
+                  {
+                    "type": "array",
+                    "items": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    ],
+                    "minItems": 2,
+                    "additionalItems": false
+                  }
+                ],
                 "description": "Things that an app knows: [connection, action, input]. The page gets { id, name }, or null until someone chose."
               },
               "many": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "Some of them. Then the page gets a list.",
+                "default": false
               },
               "none": {
                 "type": "string",
+                "minLength": 1,
                 "maxLength": 200,
-                "description": "What the page does while nothing of many is chosen."
+                "description": "What the page does while nothing of \"many\" is chosen."
               },
               "example": {
-                "description": "The usual, for a text."
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    }
+                  }
+                ],
+                "description": "What the page gets until someone chose. Only a text needs it."
               }
-            }
-          }
+            },
+            "required": [
+              "ask"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What someone chooses, because it is different in each home.",
+          "default": {}
         },
         "messages": {
           "type": "array",
@@ -171,24 +267,43 @@
             "enum": [
               "read",
               "seen"
-            ]
+            ],
+            "type": "string"
           },
-          "description": "What it does with the messages of its screen."
+          "description": "What it does with the messages of its screen.",
+          "default": []
         },
         "alone": {
           "type": "array",
-          "maxItems": 3,
           "items": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(?!\\/\\/)[\\w./?=&%+-]{0,200}$"
           },
-          "description": "Its addresses that a screen keeps for when the server is away."
+          "maxItems": 3,
+          "description": "Its addresses that a screen keeps for when the server is away.",
+          "default": [
+            ""
+          ]
         },
         "block": {
-          "type": "string",
-          "pattern": "\\.js$",
-          "description": "The file with one part that other dashboards can use."
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\w-][\\w.-]*(\\/[\\w-][\\w.-]*)*$",
+              "description": "The file with one part that other dashboards can use."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
-      }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
     }
   }
 }

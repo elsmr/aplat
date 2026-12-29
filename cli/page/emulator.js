@@ -7,9 +7,7 @@ import { followPage, forGlass } from './glass.js'
 const LIGHT = 1.73
 /** In that light a white housing would be as white as the monitor, and the page would seem grey in it. */
 const WHITE_HOUSING = [0.41, 0.41, 0.41]
-/** The first is the real home, and only there for who did `aplat login`. All others are made up. */
-const LIVE = 'live'
-const STATES = { [LIVE]: 'Live', usual: 'Demo', empty: 'Demo, nothing in it', many: 'Demo, a lot', long: 'Demo, long words', away: 'Demo, apps away' }
+const STATES = { usual: 'Demo', empty: 'Demo, nothing in it', many: 'Demo, a lot', long: 'Demo, long words', away: 'Demo, apps away' }
 const STILL = 1200
 const MOST_FOR_STILL = 12_000
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -19,30 +17,18 @@ const asked = new URLSearchParams(location.search)
 /** Only the glass, dot for dot and without anything around it: for `aplat dashboard picture`. */
 const isPlain = asked.has('plain')
 const about = async () => (await fetch('/aplat/about.json')).json()
-const { devices, smallest, home, ...first } = await about()
+const { devices, smallest, bar, ...first } = await about()
 const name = Object.hasOwn(devices, asked.get('screen')) ? asked.get('screen') : Object.keys(devices)[0]
-const { [LIVE]: real, ...made } = STATES
-const states = home ? { [LIVE]: real, ...made } : made
-const state = Object.hasOwn(states, asked.get('state')) ? asked.get('state') : 'usual'
-const isLive = state === LIVE
+const state = Object.hasOwn(STATES, asked.get('state')) ? asked.get('state') : 'usual'
+/** The bar says so. Without a bar around it nothing answers then. */
+const isLive = asked.has('live')
 const device = devices[name]
 const { width, height, dpi, shades, parts, listens } = device
 const touch = parts.some(({ kind }) => kind === 'touch')
 
-const choose = (id, all, chosen) => {
-  const select = find(id)
-  select.append(...Object.entries(all).map(([value, text]) => new Option(text, value, false, value === chosen)))
-  select.onchange = () => {
-    asked.set(id, select.value)
-    location.search = asked
-  }
-}
-choose('state', states, state)
-choose('screen', Object.fromEntries(Object.entries(devices).map(([id, one]) => [id, one.name])), name)
-
 let problems = []
 /** The terminal shows it too, because an agent reads there. */
-const send = (what) => fetch('/aplat/told', { method: 'POST', body: JSON.stringify({ ...what, screen: name, state: STATES[state] }) })
+const send = (what) => fetch('/aplat/told', { method: 'POST', body: JSON.stringify({ ...what, screen: name, state: isLive ? 'Live' : STATES[state] }) })
 const add = (more) => {
   problems = [...new Set([...problems, ...more])]
   find('problems').textContent = problems.join('\n')
@@ -56,12 +42,6 @@ const forget = () => {
   problems = []
   find('problems').textContent = ''
 }
-const entitle = ({ title, problem }) => {
-  document.title = title
-  document.querySelector('h1').textContent = title
-  if (problem) tell(problem)
-}
-
 const drawing = isPlain ? null : await canDraw()
 /** What `bridge.js` takes from here, for the page. `measure` comes from there. */
 globalThis.forPage = {
@@ -69,7 +49,10 @@ globalThis.forPage = {
   isShifted: drawing?.isShifted ?? false,
   changed: () => { changedAt = performance.now() },
   measure: null, turn: null, clean: null,
+  /** What the page says to the real home, and what that says to it. Between them is the bar. */
+  toHome: (told) => window.parent.postMessage(told, bar), fromHome: null,
 }
+if (isLive) addEventListener('message', ({ origin, data }) => { if (origin === bar && data?.aplat) forPage.fromHome?.(data.aplat) })
 let changedAt = performance.now()
 
 const frame = document.createElement('iframe')
@@ -93,8 +76,8 @@ const parent = document.createElement('main')
 document.body.append(parent)
 document.documentElement.classList.toggle('plain', isPlain)
 const MILLIMETRES = 25.4
-/** Around the glass, for the bar on top too. */
-const [BESIDE, ABOVE] = [24, 70]
+/** Around the glass. */
+const [BESIDE, ABOVE] = [24, 0]
 /** How many pixels of this monitor one dot of the screen gets, so that nothing between them makes letters soft and gives photos a pattern. 0 when the glass is too large for that. */
 const whole = Math.floor(Math.min((innerWidth - BESIDE) / (width / devicePixelRatio), (innerHeight - ABOVE - BESIDE) / (height / devicePixelRatio)))
 /** The housing gets what is left. */
@@ -116,15 +99,12 @@ if (glass) drawPage(canvas, frame, device, glass.draw)
 else filterPage(canvas, frame, device, { light: LIGHT, isPlain })
 forPage.clean = () => glass?.clean()
 frame.addEventListener('load', () => { globalThis.looked = lookAgain() })
-entitle(first)
-
-forPage.saved = async () => {
+if (first.problem) tell(first.problem)
+new EventSource('/aplat/changes').onmessage = async () => {
   forget()
   forPage.measure = null
-  entitle(await about())
+  const { problem } = await about()
+  if (problem) tell(problem)
   frame.contentWindow.location.reload()
 }
-/** In Live the page hears it on the connection that it has: a browser opens only a few. */
-forPage.watch = () => { new EventSource('/aplat/changes').onmessage = () => forPage.saved() }
-if (!isLive) forPage.watch()
 frame.src = '/'

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
 import { THINGS, TYPED } from '../server/src/commands.ts'
@@ -12,7 +14,7 @@ import { login, logout, readLogin } from './login.ts'
 import { takePicture } from './picture.ts'
 import { publish } from './publish.ts'
 import { installSkills } from './skills.ts'
-import { useTool } from './tool.ts'
+import { needLogin, useTool } from './tool.ts'
 
 /** What does each command of `commands.ts`, and what it says to a person then. */
 type Doers = { [Name in TypedName]: { run: (input: TypedInput<Name>) => Promise<TypedOutput<Name>>, tell: (output: TypedOutput<Name>) => string } }
@@ -36,14 +38,19 @@ const askAddress = async () => {
 const table = (rows: readonly (readonly (string | false | undefined)[])[], none: string) => rows.map(([id, ...more]) => [String(id).padEnd(24), ...more].filter(Boolean).join('  ')).join('\n') || none
 const readyIn = ({ folder }: { folder: string }) => `${folder} is ready.\n\n  cd ${folder}\n  aplat dev`
 
+const tellScreen = ({ screen, dashboards, turns }: TypedOutput<'screen schedule'>) => [
+  `${screen}: ${dashboards.join(', ') || 'nothing'}`,
+  turns === null ? 'The next one comes when somebody turns it.' : 'every' in turns ? `The next one comes every ${turns.every} minutes.` : Object.entries(turns.from).map(([id, time]) => `${time}  ${id}`).join('\n'),
+].join('\n')
+
 const DOERS: Doers = {
   'dashboard list': { run: () => useTool('dashboard_list', {}), tell: ({ dashboards }) => table(dashboards.map(({ id, name, onScreens, problem, trouble }) => [id, name, onScreens.length > 0 && `on ${onScreens.join(', ')}`, problem ?? trouble]), 'There are no dashboards yet.') },
   'dashboard create': { run: create, tell: (made) => `${readyIn(made)}\n\nFor your coding agent, in every folder: aplat skills` },
   'dashboard get': { run: get, tell: readyIn },
   'dashboard dev': {
-    run: async ({ folder = '.', port, 'no-open': isQuiet, trust }) => {
-      const { address } = await startDev(folder, { port, say, isTrusted: trust })
-      if (!isQuiet) open(address)
+    run: async ({ folder = '.', port, 'no-open': isQuiet }) => {
+      const { address } = await startDev(folder, { port, say })
+      if (!isQuiet && process.stdout.isTTY) openInBrowser(address)
       return { address }
     },
     tell: ({ address }) => `${address}\nCtrl C ends it.`,
@@ -56,12 +63,32 @@ const DOERS: Doers = {
     },
     tell: ({ file, problems }) => [file, ...(problems.length ? problems : ['Nothing wrong'])].join('\n'),
   },
+  'dashboard install': { run: (wish) => useTool('dashboard_install', wish), tell: (content) => content.flatMap((one) => (one.type === 'text' ? [one.text] : [])).join('\n') },
+  'dashboard update': {
+    run: (wish) => useTool('dashboard_update', wish),
+    tell: (told) => ('version' in told ? 'It is the newest version now.' : 'asks' in told ? `The new version wants more than the one before, and waits for your yes: ${needLogin().address}/shared/${told.asks}` : 'Somebody changed it in Aplat, and those changes would go. If that is right: --over'),
+  },
+  'dashboard copy': { run: (wish) => useTool('dashboard_copy', wish), tell: ({ id }) => `It is in your Aplat as ${id}.` },
+  'dashboard delete': { run: (wish) => useTool('dashboard_delete', wish), tell: ({ id, wasOn }) => `${id} is gone${wasOn.length ? `, also from ${wasOn.join(', ')}` : ''}. For 30 days the app can put it back.` },
   'dashboard publish': {
     run: ({ folder = '.', as, over = false }) => publish(folder, { as, isOver: over }),
     tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Before it gets your data it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: aplat screen show <screen> ${id}`].join('\n'),
   },
   'screen list': { run: () => useTool('screen_list', {}), tell: ({ screens }) => table(screens.map(({ id, name, dashboard, isOnline }) => [id, name, dashboard !== null && `shows ${dashboard}`, !isOnline && 'offline']), 'There are no screens yet.') },
   'screen show': { run: (wish) => useTool('screen_show', wish), tell: ({ screen }) => `${screen} shows it now.` },
+  'screen remove': { run: (wish) => useTool('screen_remove', wish), tell: tellScreen },
+  'screen schedule': {
+    run: ({ screen, order, every, at, manual }) => useTool('screen_schedule', { screen, ...(order && { order: order.split(',') }), ...(every && { every: Number(every) }), ...(at && { at: Object.fromEntries(at.split(',').map((one) => one.split('='))) }), ...(manual && { manual }) }),
+    tell: tellScreen,
+  },
+  'screen picture': {
+    run: async ({ screen, out = `${screen}.png` }) => {
+      const [picture] = await useTool('screen_picture', { screen })
+      if (picture.type === 'image') writeFileSync(out, Buffer.from(picture.data, 'base64'))
+      return { file: resolve(out) }
+    },
+    tell: ({ file }) => file,
+  },
   'connection list': { run: async ({ live }) => (live ? useTool('connection_list', {}) : listApps()), tell: ({ connections }) => table(connections.map(({ id, actions }) => [id, actions.map(({ name }) => name).join(', ')]), 'Nothing is connected yet.') },
   'connection try': { run: ask, tell: ({ answer }) => JSON.stringify(answer, null, 2) },
   login: { run: async ({ address }) => login(address ?? await askAddress(), { say, open }), tell: ({ address }) => `This computer can use ${address} now. aplat dev has Live beside the made-up data.` },

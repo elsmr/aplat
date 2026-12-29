@@ -80,7 +80,7 @@ const SAID = { authorization: `Bearer ${KEY}` }
 
 test('a computer waits for a yes in the app, and is out at once when it is removed', async () => {
   const { door, removed } = open()
-  const ask = (method: string, path: string, headers = {}, body = '') => { const answer = door.askedBy(method, path, headers, body)!; return { code: answer.code, body: JSON.parse(answer.body) } }
+  const ask = (method: string, path: string, headers = {}, body = '') => { const answer = door.askedBy(method, path, headers, body, '192.168.0.30')!; return { code: answer.code, body: JSON.parse(answer.body) } }
   const wishes = async () => (await door.manage('GET', '/api/wishes', ''))!.body as { id: string, name: string, sign: string }[]
   const { id, sign } = ask('POST', '/door/computers', {}, JSON.stringify({ name: 'aplat on Desk', hash: HASH })).body
   assert.match(sign, /^[A-Z]{4}$/)
@@ -99,18 +99,19 @@ test('a computer waits for a yes in the app, and is out at once when it is remov
 test('no page can ask for a computer, a no is a no, and one that is gone leaves the list', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: START })
   const { door } = open()
-  const ask = (headers = {}, body: object = { name: 'aplat on Desk', hash: HASH }) => door.askedBy('POST', '/door/computers', headers, JSON.stringify(body))!
+  const ask = (headers = {}, body: object = { name: 'aplat on Desk', hash: HASH }, from = '192.168.0.30') => door.askedBy('POST', '/door/computers', headers, JSON.stringify(body), from)!
   for (const headers of [{ origin: 'http://evil.example' }, { origin: 'http://192.168.0.5:4180' }, { 'sec-fetch-site': 'none' }]) assert.equal(ask(headers).code, 403)
-  for (const body of [{}, { name: '<b>x</b>', hash: HASH }, { name: 'x'.repeat(61), hash: HASH }, { name: 'x', hash: 'short' }]) assert.equal(ask({}, body).code, 400)
+  for (const body of [{}, { name: '<b>x</b>', hash: HASH }, { name: 'x'.repeat(61), hash: HASH }, { name: 'x', hash: 'short' }, { name: 'A-plat', hash: HASH }]) assert.equal(ask({}, body).code, 400)
   const { id } = JSON.parse(ask().body)
   await door.manage('DELETE', `/api/wishes/${id}`, '')
-  assert.equal(JSON.parse(door.askedBy('GET', `/door/computers/${id}`, SAID, '')!.body).state, 'no')
+  assert.equal(JSON.parse(door.askedBy('GET', `/door/computers/${id}`, SAID, '', '')!.body).state, 'no')
   assert.equal(door.who(SAID), null)
-  const all = Array.from({ length: 6 }, () => ask())
-  assert.deepEqual(all.map(({ code }) => code), [200, 200, 200, 200, 200, 429], 'one wish never takes the place of another')
+  assert.deepEqual(Array.from({ length: 3 }, () => ask({}, undefined, '192.168.0.66').code), [200, 200, 429], 'one device leaves room for others')
+  const all = ['31', '32', '33', '34'].map((last) => ask({}, undefined, `192.168.0.${last}`))
+  assert.deepEqual(all.map(({ code }) => code), [200, 200, 200, 429], 'one wish never takes the place of another')
   t.mock.timers.setTime(START + 10_000)
-  door.askedBy('GET', `/door/computers/${JSON.parse(all[0].body).id}`, SAID, '')
+  door.askedBy('GET', `/door/computers/${JSON.parse(all[0].body).id}`, SAID, '', '')
   t.mock.timers.setTime(START + 20_000)
   assert.deepEqual((await door.manage('GET', '/api/wishes', ''))!.body, [JSON.parse(all[0].body)].map(({ id, sign }) => ({ id, name: 'aplat on Desk', sign, since: new Date(START).toISOString() })))
-  assert.equal(door.askedBy('GET', '/door', {}, ''), null)
+  assert.equal(door.askedBy('GET', '/door', {}, '', ''), null)
 })

@@ -42,6 +42,39 @@ test('an agent makes a dashboard, sees what is wrong with it, and puts it on a s
   await screen.shows('the first version', hasBox(1))
 })
 
+test('an agent plans a screen, copies a dashboard and chooses for it, as the person could in the app', async (t) => {
+  const home = await pretendHome()
+  t.after(home.stop)
+  await using aplat = await startAplat()
+  await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
+  await aplat.ask('things', { mayChange: true })
+  using screen = await addScreen(aplat, 'Kitchen')
+  const agent = await openAgent(aplat)
+  const about = { things: { lamp: { kind: 'light', can: ['switch'], ask: 'The lamp' } }, choices: { hours: { ask: 'Time', of: ['24 hours', '12 hours'] } } }
+  await agent.use('dashboard_write', { dashboard: 'morning', files: files('Morning', box(1), about) })
+  assert.match((await agent.use('dashboard_configure', { dashboard: 'morning' })).text, /"asks":"The lamp","now":null,"fits":\[\{"connection":"house","id":"light\.lamp"/)
+  assert.match((await agent.use('dashboard_configure', { dashboard: 'morning', choices: { hours: 'never' } })).text, /must be one of: 24 hours, 12 hours/)
+  assert.match((await agent.use('dashboard_configure', { dashboard: 'morning', choices: { hours: '12 hours' }, things: { lamp: { connection: 'house', id: 'light.lamp' } } })).text, /"hours":"12 hours"[^]*"now":\{"connection":"house","id":"light\.lamp"/)
+  assert.match((await agent.use('dashboard_copy', { dashboard: 'morning', name: 'Evening' })).text, /It is "evening"/)
+  assert.match((await agent.use('dashboard_configure', { dashboard: 'evening' })).text, /"hours":"12 hours"[^]*"now":\{"connection":"house","id":"light\.lamp"/)
+
+  await agent.use('screen_show', { dashboard: 'morning', screen: 'kitchen' })
+  assert.match((await agent.use('screen_schedule', { screen: 'kitchen', order: ['evening', 'morning'], at: { morning: '07:00', evening: '18:00' } })).text, /in this order: evening, morning\.\nFrom when each shows: \{"morning":"07:00","evening":"18:00"\}/)
+  assert.equal((await aplat.ask('screens'))[0].dashboard, 'morning', 'a new one on it shows only when its time comes')
+  assert.deepEqual((await aplat.ask('screens'))[0].turns, { from: { morning: '07:00', evening: '18:00' } })
+  assert.match((await agent.use('screen_schedule', { screen: 'kitchen', every: 0 })).text, /from 1 to 1440/)
+  assert.match((await agent.use('screen_remove', { screen: 'kitchen', dashboard: 'evening' })).text, /in this order: morning\./)
+  await screen.shows('the one that is left', hasBox(1))
+  const { picture } = await agent.use('screen_picture', { screen: 'kitchen' })
+  assert.ok(pixelsOf(picture!).equals(screen.glass()))
+  assert.match((await agent.use('dashboard_delete', { dashboard: 'morning' })).text, /is gone, also from kitchen/)
+  assert.ok((await agent.use('dashboard_delete', { dashboard: '../connections/house' })).isError)
+  assert.deepEqual((await aplat.ask('dashboards')).map(({ id }: { id: string }) => id), ['evening'])
+
+  await aplat.ask('things', { mayChange: false })
+  assert.match((await agent.use('dashboard_configure', { dashboard: 'evening', things: { lamp: { connection: 'house', id: 'light.lamp' } } })).text, /Only the person can switch it on/)
+})
+
 /** It asks an app that is there and one that is not. */
 const DINNER = `${box(1)}<script>
   aplat.follow('ha', 'states', { ids: ['light.lamp'] }, ({ answer }) => { if (answer) document.body.insertAdjacentHTML('beforeend', '${box(2)}') })

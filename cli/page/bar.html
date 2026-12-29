@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Aplat</title>
+<link rel="icon" type="image/svg+xml" href="/design/logo/mark.svg">
+<link rel="stylesheet" href="/design/fonts/special-gothic.css">
+<link rel="stylesheet" href="/design/tokens.css">
+<script src="/design/mode.js"></script>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto auto 1fr; background: var(--kit-bg); color: var(--kit-text); font: 400 .9375rem/1.4 var(--kit-font) }
+  header { height: 60px; padding: 0 24px; display: flex; align-items: center; gap: 12px }
+  h1 { font-size: 1.25rem; font-weight: var(--kit-bold); letter-spacing: -.015em; margin: 0 auto 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  label { display: flex; align-items: center; gap: 8px; color: var(--kit-muted); white-space: nowrap }
+  select, button { font: inherit; font-weight: 600; color: var(--kit-text); background: var(--kit-surface); border: 1px solid var(--kit-control); border-radius: 6px; height: 36px; padding: 0 8px }
+  button { padding: 0 14px; cursor: pointer } button.first { background: var(--kit-primary); color: var(--kit-on-primary); border-color: var(--kit-primary-edge) }
+  :is(select, button):focus-visible { outline: 2px solid var(--kit-focus); outline-offset: 1px }
+  #question { margin: 0 24px 12px; padding: 14px 18px; background: var(--kit-surface); border-radius: 8px; box-shadow: 0 0 0 1px var(--kit-line) } #question[hidden] { display: none }
+  #question p { margin: 0 0 12px; max-width: 72ch } #wants { white-space: pre-line; max-height: 30vh; overflow: auto } #question p:empty { display: none } #question div { display: flex; gap: 10px }
+  iframe { width: 100%; height: 100%; border: 0; display: block }
+</style>
+<header>
+  <h1></h1>
+  <label>Data <select id="state"></select></label>
+  <label>Screen <select id="screen"></select></label>
+</header>
+<section id="question" hidden role="alertdialog" aria-labelledby="words"><p id="words"></p><p id="wants"></p><div><button id="yes" class="first">I trust its code</button><button id="no">Stay in Demo</button></div></section>
+<iframe title="The dashboard on its screen" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+<script type="module" src="/page/bar.js"></script>
+</html>

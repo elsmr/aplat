@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
 import type { Changes } from '../dashboards/dashboard.ts'
+import { TYPES } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
 import type { Grants } from './grants.ts'
 import { isText } from './package.ts'
@@ -14,7 +15,8 @@ const LINE = 20
 const MANY = 200
 const WHOLE_FILE = 64
 
-const isCompared = (path: string) => extname(path).toLowerCase() !== '.json'
+/** The same picture in two of them says nothing: a family has it in more. Only one that is text can do something. */
+const isCompared = (path: string) => extname(path).toLowerCase() !== '.json' && (isText(path) || !/^image\//.test(TYPES[extname(path).toLowerCase()] ?? ''))
 const linesIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) => (bytes && isCompared(path) && isText(path) ? bytes.toString().split('\n').map((line) => line.trim()).filter((line) => line.length >= LINE) : [])))
 const contentsIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) => (bytes && isCompared(path) && bytes.length >= WHOLE_FILE ? [bytes.toString('base64')] : [])))
 
@@ -38,7 +40,7 @@ const isTakenFrom = (theirs: Some, changes: Some, before: Some, kit: Some): bool
  * The same store, but a page that takes over text or files from one of others gets the mark of that one before it is saved, and
  * nothing in apps until the person says yes. The versions before stay ours.
  */
-export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'give'>, strangers: () => readonly Some[]): Store => {
+export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'giveWith' | 'mark'>, strangers: () => readonly Some[]): Store => {
   const kit = readKit()
   kit.catch(() => {})
   const isTaken = async (name: string, changes: Changes) => {
@@ -51,9 +53,15 @@ export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 
   }
   return {
     ...store,
+    putBack: async (name) => {
+      const on = await store.putBack(name)
+      if (await store.hasOthers(name)) await grants.mark(name)
+      return on
+    },
     save: async (name, base, changes, why) => {
-      if (!grants.isFromOthers(name) && await isTaken(name, changes)) await grants.give(name, {}, [...(typeof base === 'string' ? [base] : []), ...store.keptOf(name)])
-      return store.save(name, base, changes, why)
+      const before = typeof base === 'string' ? base : null
+      const save = () => store.save(name, base, changes, { ...why, hasOthers: grants.isFromOthers(name) })
+      return !grants.isFromOthers(name) && await isTaken(name, changes) ? grants.giveWith(name, before, { waits: true }, [...(before ? [before] : []), ...store.keptOf(name)], save) : save()
     },
   }
 }

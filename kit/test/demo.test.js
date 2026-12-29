@@ -38,7 +38,7 @@ test('an app is asked and changed as at home, and what follows it hears the chan
   await assert.rejects(aplat.call('ha', 'history', {}), /may not use "history" of "ha"/)
   assert.equal(await aplat.call('tasks', 'list', {}), null)
   assert.match(said.join(), /no answer for "list" of "tasks"/)
-  const odd = openDemo({ dashboard: dashboard({ connections: { constructor: { actions: ['toString', 'name'] } } }) }).aplat
+  const odd = openDemo({ dashboard: { uses: { constructor: ['toString', 'name'] } } }).aplat
   assert.deepEqual([await odd.call('constructor', 'toString', {}), await odd.call('constructor', 'name', null)], [null, null])
   const { choices } = dashboard({ choices: { x: { ask: 'x', from: ['constructor', 'keys', {}] } } })
   assert.deepEqual(demoChoices(choices), { x: null })
