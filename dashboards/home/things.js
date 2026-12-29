@@ -345,11 +345,31 @@ const energyOf = (things) => {
   return { sun: sun && round(sun.value), use: use && round(use.value), grid: grid === null ? null : round(grid), hasSun: 'energy.sun.now' in things, oldSince: oldest(sun?.oldSince, use?.oldSince) }
 }
 
-/** What a page shows of the energy: a meter says something else every second, and ink that changes more than once a minute is never at rest. `before` is what this gave last. */
-export const calmEnergy = (before, energy, now) => {
+/** The meters of what flows now. */
+const isMeter = (name) => name.startsWith('energy.')
+/** What each meter said in the last minute, the oldest first. The last one from before that minute still counts until the next. */
+export const readingsOf = (before, things, now) => Object.fromEntries(Object.entries(things).filter(([name]) => isMeter(name)).map(([name, { state }]) => {
+  const known = before[name] ?? []
+  const all = known.at(-1)?.value === state ? known : [...known, { at: now, value: state }]
+  return [name, all.slice(Math.max(0, all.findLastIndex(({ at }) => at <= now - MINUTE)))]
+}))
+/** Over the last minute, each reading for as long as it lasted. A meter that gives no number now has no average. */
+const averageOf = (readings, now) => {
+  const last = readings.at(-1).value
+  const parts = readings.map(({ at, value }, i) => ({ value, ms: (readings[i + 1]?.at ?? now) - Math.max(at, now - MINUTE) })).filter(({ value, ms }) => typeof value === 'number' && ms > 0)
+  const ms = parts.reduce((sum, one) => sum + one.ms, 0)
+  return typeof last !== 'number' || !ms ? last : parts.reduce((sum, one) => sum + one.value * one.ms, 0) / ms
+}
+/**
+ * What the page draws from: `newest` once the clock goes on, and until then what it had. The panel wakes for every change, so all of them come together with the minute.
+ * While someone is at the screen it is awake anyway, and they want to see what they did. Something that was not there before does not wait either.
+ */
+export const withClock = (before, newest, readings, now, isInUse) => {
   const minute = Math.floor(now / MINUTE)
-  const isSame = before?.minute === minute && energy && before.energy && ['oldSince', 'hasSun'].every((key) => energy[key] === before.energy[key]) && ['sun', 'use', 'grid'].every((key) => (energy[key] === null) === (before.energy[key] === null))
-  return isSame ? before : { minute, energy }
+  const isDue = before.minute !== minute || Object.keys(newest.things).some((name) => !(name in before.things))
+  if (!isDue && !isInUse) return before
+  const stateOf = (name) => (isDue ? averageOf(readings[name], now) : before.things[name].state)
+  return { ...newest, minute, things: Object.fromEntries(Object.entries(newest.things).map(([name, thing]) => [name, isMeter(name) ? { ...thing, state: stateOf(name) } : thing])) }
 }
 
 /** When people here eat, when nobody chose. */

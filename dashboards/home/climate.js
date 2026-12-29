@@ -51,7 +51,7 @@ export const climate = (app) => {
   const airText = () => { const { mode, isOn, speed } = app.home.air; return mode ? AIR[mode] : !isOn ? 'Off' : speed ? percent(speed) : 'On' }
   const airTabs = () => { const { air } = app.home; const all = choicesOf(air); return all.length > 0 && tabs(all, all[chosenIn(all, air)], (one) => setAir(air, one), ({ text }) => text) }
   const now = ({ current }) => (current === null ? '' : `Now ${current}°`)
-  const isHigh = () => { const { air } = app.home; const strongest = strengthsOf(air).at(-1); return strongest !== undefined && isAt(air, strongest) }
+  const isHigh = (air = app.home.air) => { const strongest = strengthsOf(app.home.air).at(-1); return strongest !== undefined && isAt(air, strongest) }
   /** Someone may have chosen something else just now. */
   const minutesLeft = () => app.my.airUntil && isHigh() && Math.max(1, Math.ceil((app.my.airUntil.end - Date.now()) / 60_000))
   const leftText = () => minutesLeft() && `${minutesLeft()} min more`
@@ -88,7 +88,7 @@ export const climate = (app) => {
       const isOver = airUntil.end <= Date.now()
       if (!isOver && (isHigh() || airUntil.end - Date.now() > airUntil.minutes * 60_000 - 20_000)) return
       const forget = () => { app.keep('air', null); app.set({ airUntil: null }) }
-      if (!isOver || !isHigh()) return forget()
+      if (!isOver || !isHigh({ ...air, ...app.newest(air.name) })) return forget()
       if (app.my.isEnding) return
       app.set({ isEnding: true })
       app.act(air.name, Number.isFinite(airUntil.before) ? 'speed' : 'mode', airUntil.before).then(forget, () => {}).finally(() => setTimeout(() => app.set({ isEnding: false }), AGAIN))

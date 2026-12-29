@@ -109,11 +109,11 @@ test('what the battery did follows from its changes', () => {
 })
 
 /** A view with a home of its own, that remembers what it was told to do. */
-const running = (make, { mode, kept, acts = () => Promise.resolve(), fan = { mode, modes: ['auto', 'low', 'high'], can: ['mode'] } }) => {
+const running = (make, { mode, kept, acts = () => Promise.resolve(), fan = { mode, modes: ['auto', 'low', 'high'], can: ['mode'] }, newest = fan }) => {
   const did = []
   const app = {
     my: null, home: homeOf({ air: thing('fan', { isOn: true, ...fan }) }, new Date()),
-    kept: () => kept, keep: (name, value) => did.push(['keep', name, value]), act: (...what) => { did.push(what); return acts() }, set: (change) => { app.my = { ...app.my, ...change } },
+    newest: () => newest, kept: () => kept, keep: (name, value) => did.push(['keep', name, value]), act: (...what) => { did.push(what); return acts() }, set: (change) => { app.my = { ...app.my, ...change } },
   }
   const view = make(app)
   app.my = view.state
@@ -131,6 +131,9 @@ test('High for a while ends by itself, also after a restart, and only when it st
   const changed = running(climate, { mode: 'low', kept: over })
   changed.view.everySecond()
   assert.deepEqual(changed.did, [['keep', 'air', null]])
+  const justChanged = running(climate, { mode: 'high', newest: { mode: 'low' }, kept: over })
+  justChanged.view.everySecond()
+  assert.deepEqual(justChanged.did, [['keep', 'air', null]])
   const going = running(climate, { mode: 'high', kept: { ...over, end: Date.now() + 60_000 } })
   going.view.everySecond()
   assert.deepEqual(going.did, [])

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 import { connect, viewOf } from '../../../server/src/things/allowed.ts'
 import { nameOfMany } from '../../../server/src/things/kinds.ts'
-import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, isUnchanged, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, valueOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, changeOf, conditionOf, homeOf, inPlaces, isUnchanged, levelAt, levelOfAll, levelsFor, messageOf, readingsOf, reasonOf, valueOf, withClock, withWishes } from '../things.js'
 
 const { needs } = readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -258,15 +258,39 @@ test('a group is as light as its lamps, also while one of them is only asked', (
   assert.equal(homeOf({ ...things, 'living.all': light(30, { members: ['living.sofa', 'living.shelf'], others: 2 }) }, now).lightNamed('living.all').level, 30)
 })
 
-test('energy changes at most once a minute, but not what is old or missing', () => {
-  const now = Date.parse('2026-12-28T12:00:05Z')
-  const energy = { sun: 900, use: 400, grid: -500, hasSun: true, oldSince: null }
-  const first = calmEnergy(null, energy, now)
-  assert.equal(calmEnergy(first, { ...energy, use: 410 }, now + 50_000).energy.use, 400)
-  assert.equal(calmEnergy(first, { ...energy, use: 410 }, now + 55_000).energy.use, 410)
-  assert.equal(calmEnergy(first, { ...energy, use: null }, now).energy.use, null)
-  assert.equal(calmEnergy(first, { ...energy, oldSince: '2026-12-28T12:00:06Z' }, now + 1000).energy.oldSince, '2026-12-28T12:00:06Z')
-  assert.equal(calmEnergy(first, null, now).energy, null)
+const noon = Date.parse('2026-12-28T12:00:00Z')
+const meter = (state) => thing('sensor', { state, unit: 'W' })
+const averageAt = (said, seconds) => {
+  const readings = said.reduce((all, [at, watt]) => readingsOf(all, { 'energy.use.now': meter(watt) }, noon + at * 1000), {})
+  return withClock({ minute: null, things: {} }, { things: { 'energy.use.now': meter(said.at(-1)[1]) } }, readings, noon + seconds * 1000, false).things['energy.use.now'].state
+}
+
+test('a meter is its average of the last minute, each reading for as long as it lasted', () => {
+  assert.equal(averageAt([[0, 200], [50, 2000]], 60), 500)
+  assert.equal(averageAt([[0, 200], [50, 2000], [55, 200]], 60), 350)
+  assert.equal(averageAt([[0, 9000], [30, 100], [90, 400]], 120), 250)
+  assert.equal(averageAt([[0, 300]], 600), 300)
+  assert.equal(averageAt([[0, 300]], 0), 300)
+  assert.equal(averageAt([[0, 300], [20, null], [40, 600]], 60), 450)
+  assert.equal(averageAt([[0, 300], [20, null]], 60), null)
+})
+
+test('what is in use follows from the averages, in steps of 10 W', () => {
+  const grid = [[0, 204], [30, 233]].reduce((all, [at, watt]) => readingsOf(all, { 'energy.grid.in': meter(watt) }, noon + at * 1000), {})
+  const { things } = withClock({ minute: null, things: {} }, { things: { 'energy.grid.in': meter(233) } }, grid, noon + 60_000, false)
+  assert.equal(homeOf(things, new Date(noon)).energy.use, 220)
+})
+
+test('what is new waits for the minute, unless someone is at the screen or it was not there before', () => {
+  const at = (weather, watt) => ({ status: null, battery: null, things: { weather: thing('weather', { temperature: weather }), 'energy.use.now': meter(watt) } })
+  const readings = { 'energy.use.now': [{ at: noon, value: 200 }, { at: noon + 30_000, value: 400 }] }
+  const seen = ({ things }) => [things.weather.temperature, things['energy.use.now'].state]
+  const first = withClock({ minute: null, things: {} }, at(4, 200), { 'energy.use.now': [{ at: noon, value: 200 }] }, noon, false)
+  assert.equal(withClock(first, at(5, 400), readings, noon + 59_000, false), first)
+  assert.deepEqual(seen(withClock(first, at(5, 400), readings, noon + 60_000, false)), [5, 300])
+  assert.deepEqual(seen(withClock(first, at(5, 400), readings, noon + 40_000, true)), [5, 200])
+  const more = { ...at(5, 400), things: { ...at(5, 400).things, lamp: light(40) } }
+  assert.equal(withClock(first, more, readings, noon + 40_000, false).things.lamp.level, 40)
 })
 
 const FLOOR = { cellar: -1, ground: 0, up: 1 }

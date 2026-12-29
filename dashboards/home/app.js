@@ -1,4 +1,4 @@
-import { SAID_YES, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, isClose, isUnchanged, levelAt, levelsFor, reasonOf, valueOf, withWishes } from './things.js'
+import { SAID_YES, changeOf, conditionOf, homeOf, inPlaces, isClose, isUnchanged, levelAt, levelsFor, readingsOf, reasonOf, valueOf, withClock, withWishes } from './things.js'
 import { batteryMark, connectionMark, html, icon, leads, on, opens, overText, overTexts, plural, textOf, ticking } from './parts.js'
 import { VIEWS, answersOf } from './views.js'
 import { dock, onlyRead } from './home.js'
@@ -52,19 +52,17 @@ const MOVED = 22
 const KEY_STEP = 5
 const START = 'Home'
 
-let things = {}
+/** What was heard last, and what the page draws from, which waits for the minute. */
+let newest = { things: {}, status: null, battery: null }
+let drawn = { ...newest, minute: null }
+let readings = {}
 /** What was asked and is not there yet: `{ value, before }` by the name of a light, by "list item", or by "thing field". */
 let wishes = {}
 /** What each lamp had when it was last on. */
 let lastLevels = {}
 /** The messages for this screen, the newest first. */
 let mail = []
-/** What this screen runs on, null while nobody knows. */
-let battery = null
-/** How the screen and its apps are, null while nobody told. */
-let status = null
 let home = homeOf({}, new Date())
-let calm = null
 let condition = conditionOf(null, null, new Date())
 let state = {
   /** What did not work and why, and where the finger was: `{ title, reason, spot, end, late }`. `spot` is null when that page is gone, and `late` are the wishes that nothing came of. */
@@ -88,6 +86,13 @@ const isOpenable = (address) => {
   return view !== undefined && (view.pages[name].isThere?.(about) ?? true)
 }
 const isGone = () => state.leaving?.before != null
+
+/** For so long after a touch someone is still there. The panel stays on for as long. */
+const STAYS = 20_000
+/** When someone last did something. A page that just started still gets its things one by one, so that counts too. */
+let lastTouch = Date.now()
+const isInUse = () => Date.now() - lastTouch < STAYS || Object.keys(wishes).length > 0 || state.problem !== null || (state.leaving !== null && !isGone())
+const catchUp = () => { drawn = withClock(drawn, newest, readings, Date.now(), isInUse()) }
 
 const isOver = ({ end }) => end <= Date.now()
 const isAsking = ({ end }) => state.asking?.end === end && Date.now() < state.asking.until
@@ -145,10 +150,9 @@ const replace = (next) => {
 /** Draws only what differs, and never while a finger is on a button: a button that is replaced is not clicked. */
 const draw = () => {
   if (isPressed && held === null) return
-  home = homeOf(withWishes(things, wishes), new Date(), { eatAt: choices.dinner, isCooking: made.food.says().isCooking, places: state.lights.places, calendars: choices.calendars?.map(({ id }) => id) })
-  calm = calmEnergy(calm, home.energy, Date.now())
-  home = { ...home, energy: calm.energy }
-  condition = conditionOf(status, battery, new Date())
+  catchUp()
+  home = homeOf(withWishes(drawn.things, wishes), new Date(), { eatAt: choices.dinner, isCooking: made.food.says().isCooking, places: state.lights.places, calendars: choices.calendars?.map(({ id }) => id) })
+  condition = conditionOf(drawn.status, drawn.battery, new Date())
   state = { ...state, stack: (asked ? [asked] : state.stack).filter(isOpenable) }
   heard.ask(Object.values(made).flatMap((view) => Object.values(view.asks?.() ?? {})))
   const { name, about } = page()
@@ -156,7 +160,7 @@ const draw = () => {
   const isStart = name === START
   const message = !isStart && !['Messages', 'Quiet', 'Quick'].includes(name) && notice(own.hasTimers)
   const bar = () => html`<header class="bar"><button data-back aria-label="${own.back?.[1] ?? 'Back'}">${icon(own.back?.[0] ?? 'arrow-left', 80)}</button><h2>${own.title?.(about) ?? name}</h2>${message}${(!message || own.keepsAside) && own.aside?.(about)}</header>`
-  const next = textOf(isOnlyRead() ? onlyRead({ home, mail: mailNow(), battery })
+  const next = textOf(isOnlyRead() ? onlyRead({ home, mail: mailNow(), battery: drawn.battery })
     : html`<div class="on-${name.toLowerCase()} ${asked ? 'kept' : ''}"><div class="page">${own.draw(about)}</div>${!isStart && bar()}${own.hasDock && dock(appOf.home)}${corner()}${problem()}</div>`)
   if (next !== shown) {
     replace(next)
@@ -180,7 +184,7 @@ const set = (change) => { state = { ...state, ...change }; draw() }
 /** Where the last finger landed, and how high the thing under it is. */
 let touched = { x: 936, top: 1092, bottom: 1292 }
 /** `error` is what the home said, `thing` what it was about. */
-const failed = (title, error, thing, spot, late = []) => set({ problem: { title, reason: reasonOf(error, atHome(thing), status), spot: spot.page === state.stack.at(-1) ? spot : null, end: Date.now() + PROBLEM_STAYS, late } })
+const failed = (title, error, thing, spot, late = []) => set({ problem: { title, reason: reasonOf(error, atHome(thing), newest.status), spot: spot.page === state.stack.at(-1) ? spot : null, end: Date.now() + PROBLEM_STAYS, late } })
 const spotNow = () => ({ ...touched, page: state.stack.at(-1) })
 /** Says at the finger what did not work, also when it was only a yes. */
 const trying = async (work, title, thing) => {
@@ -200,7 +204,7 @@ const trying = async (work, title, thing) => {
  */
 const wish = async (key, value, ask, settle = SETTLE) => {
   const earlier = wishes[key]
-  const one = { value, before: [valueOf(things, key), ...(earlier ? [earlier.value, ...(earlier.before ?? [])] : [])].filter((each) => each !== undefined) }
+  const one = { value, before: [valueOf(newest.things, key), ...(earlier ? [earlier.value, ...(earlier.before ?? [])] : [])].filter((each) => each !== undefined) }
   const drop = () => { if (wishes[key] === one) wishes = Object.fromEntries(Object.entries(wishes).filter(([other]) => other !== key)) }
   /** The newest last, because a group and its lamps can both be asked. */
   const { [key]: _, ...others } = wishes
@@ -211,7 +215,7 @@ const wish = async (key, value, ask, settle = SETTLE) => {
     one.isDone = true
     return { late: new Promise((resolve) => {
       setTimeout(() => {
-        const isLate = wishes[key] === one && isUnchanged(things, key, one)
+        const isLate = wishes[key] === one && isUnchanged(newest.things, key, one)
         drop()
         draw()
         resolve(isLate ? [key, one] : null)
@@ -225,14 +229,14 @@ const wish = async (key, value, ask, settle = SETTLE) => {
 }
 /** For heating, air and what plays. */
 const act = (name, what, value) => {
-  const change = changeOf(what, value, things[name]?.state)
+  const change = changeOf(what, value, newest.things[name]?.state)
   const ask = () => source.act(name, what, value)
-  return change ? wish(`${name} ${change[0]}`, change[1], ask, things[name]?.kind === 'climate' ? HEAT_SETTLE : SLOW_SETTLE) : ask()
+  return change ? wish(`${name} ${change[0]}`, change[1], ask, newest.things[name]?.kind === 'climate' ? HEAT_SETTLE : SLOW_SETTLE) : ask()
 }
 /** Takes levels by the name of the lamp. `isSure` asks also for what the lamp has already, as far as we know. So does one that nobody heard of for a while. `who` is for the words when it fails. */
 const dim = async (levels, isSure = false, who = null) => {
   const spot = spotNow()
-  const changed = Object.keys(levels).map(home.lightNamed).filter(({ name, level, oldSince }) => (isSure || oldSince || levels[name] !== level))
+  const changed = Object.keys(levels).map(home.lightNamed).filter(({ name, level, oldSince }) => (isSure || oldSince || levels[name] !== level || !isClose(levels[name], newest.things[name]?.level)))
   const asked = changed.map(({ name }) => wish(name, levels[name], () => source.act(name, 'dim', levels[name]), SLOW_SETTLE))
   const title = (some) => `${some.length === 1 ? some[0].label : who && some.length === changed.length ? who : plural(some.length, 'lamp')} did not change`
   const answers = await Promise.allSettled(asked)
@@ -270,7 +274,6 @@ const leave = (what) => {
 const LOOKS_AT = { Home: ['meals'], Food: ['groceries', 'meals'], Groceries: ['groceries'], Plan: ['meals'] }
 /** After so long without a finger, someone who touches the screen looks at it anew. */
 const AWAY_FOR = 60_000
-let lastTouch = 0
 const freshen = (name) => LOOKS_AT[name]?.forEach((thing) => source?.fresh(thing))
 
 const openPage = (address, below = state.stack) => {
@@ -417,6 +420,7 @@ document.addEventListener('click', ({ target }) => {
   if (d.seen) source.messages.seen(d.seen)
 })
 document.addEventListener('keydown', ({ key, target }) => {
+  lastTouch = Date.now()
   if (target.matches?.('input')) return
   if (key === 'ArrowLeft' && state.stack.length) back()
   if (key === 'ArrowRight' && !state.stack.length) openPage('Apps')
@@ -459,6 +463,8 @@ const appFor = (name) => ({
   source, aplat, choices, act, wish, kept, keep, timerChips, timerText, addTimer: does.addTimer, open: openPage, back,
   isTyping: (field) => document.activeElement?.name === field,
   get home() { return home },
+  /** A thing as it is this second, for what a view does by itself: `home` can be a minute old. */
+  newest: (name) => newest.things[name],
   get page() { return page() },
   get timers() { return state.timers },
   get leaving() { return state.leaving },
@@ -481,31 +487,37 @@ const made = Object.fromEntries(Object.entries(VIEWS).map(([name, make]) => [nam
 state = { ...Object.fromEntries(Object.entries(made).map(([name, view]) => [name, view.state ?? {}])), ...state }
 
 const isThere = (key, { value, isDone }) => {
+  const { things } = newest
   if (!isDone) return false
   if (things[key]?.kind === 'light') return isClose(things[key].level, value)
   const [name, field] = key.split(' ')
   return ['climate', 'fan', 'media'].includes(things[name]?.kind) && things[name][field] === value
 }
 /** Somebody or something else changed it since, and that is what counts. */
-const isMoved = (key, { value, before, isDone }) => isDone && before?.length > 0 && ['climate', 'scene'].includes(things[key.split(' ')[0]]?.kind) && valueOf(things, key) !== undefined && !isUnchanged(things, key, { value, before })
-source?.listen((newest) => {
-  ({ names, things } = inPlaces(newest.things))
+const isMoved = (key, { value, before, isDone }) => isDone && before?.length > 0 && ['climate', 'scene'].includes(newest.things[key.split(' ')[0]]?.kind) && valueOf(newest.things, key) !== undefined && !isUnchanged(newest.things, key, { value, before })
+source?.listen((heard) => {
+  const { things, ...found } = inPlaces(heard.things)
+  names = found.names
+  newest = { ...newest, things }
+  readings = readingsOf(readings, things, Date.now())
+  // While a wish waits the page shows all at once, so that nothing it had before comes back when the wish goes.
+  catchUp()
   wishes = Object.fromEntries(Object.entries(wishes).filter(([key, one]) => !isThere(key, one) && !isMoved(key, one)))
   // A slow one that came after all.
   if (state.problem?.late.length && state.problem.late.every(([key, one]) => !isUnchanged(things, key, one))) state = { ...state, problem: null }
   lastLevels = { ...lastLevels, ...Object.fromEntries(Object.entries(things).filter(([name, { kind, level }]) => kind === 'light' && level > 0 && !(name in wishes)).map(([name, { level }]) => [name, level])) }
   draw()
 })
-source?.messages?.listen((newest) => {
-  mail = newest
+source?.messages?.listen((letters) => {
+  mail = letters
   draw()
 })
-aplat?.status?.listen((newest) => {
-  status = newest
+aplat?.status?.listen((status) => {
+  newest = { ...newest, status }
   draw()
 })
-source?.battery?.listen((newest) => {
-  battery = newest
+source?.battery?.listen((battery) => {
+  newest = { ...newest, battery }
   draw()
 })
 draw()
