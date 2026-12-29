@@ -1,0 +1,37 @@
+#!/bin/sh
+# collect <out> <folder of Electron>: makes a system out of only what Electron and our server use, in the folder <out>.
+set -eu
+out=$1 electron=$2
+lib=$(dirname "$(readlink -f /usr/lib/*-linux-gnu/libc.so.6)")
+mkdir -p "$out$lib" "$out/usr/bin" "$out/etc/ssl/certs" "$out/usr/share/glib-2.0/schemas" "$out/tmp" "$out/data" "$out/var/cache/fontconfig"
+# /lib64 only on Intel.
+for link in /lib /bin /lib64; do [ ! -L $link ] || { cp -P $link "$out/"; mkdir -p "$out/usr$link"; }; done
+
+# What a person or our server starts by its name. `tar` is for copies of the data.
+for name in bash git tar tini healthy; do cp -L "$(command -v $name)" "$out/usr/bin/"; done
+ln -s bash "$out/usr/bin/sh"
+# Nobody names these before they are needed.
+for name in libsoftokn3.so libfreebl3.so libfreeblpriv3.so libnss_dns.so.2 libnss_files.so.2; do cp -L "$lib/$name" "$out$lib/"; done
+find "$electron" "$out/usr" -type f \( -name '*.so*' -o -perm -100 \) | while read -r file; do ldd "$file" 2>/dev/null || true; done \
+  | grep -oE '/[^ ]+' | grep -v "^$electron" | sort -u | while read -r file; do mkdir -p "$out$(dirname "$file")"; cp -L "$file" "$out$file"; done
+
+cp /etc/ssl/certs/ca-certificates.crt "$out/etc/ssl/certs/"
+cp /usr/share/glib-2.0/schemas/gschemas.compiled "$out/usr/share/glib-2.0/schemas/"
+grep -E '^(root|aplat|nobody):' /etc/passwd >"$out/etc/passwd"
+grep -E '^(root|aplat|nogroup):' /etc/group >"$out/etc/group"
+echo 'hosts: files dns' >"$out/etc/nsswitch.conf"
+cp -r /usr/share/zoneinfo "$out/usr/share/"
+(cd / && find usr/share/doc -name copyright | tar cf - -T -) | tar xf - -C "$out"
+
+cp -r /etc/fonts "$out/etc/"
+cp -r /usr/share/fontconfig /usr/share/fonts "$out/usr/share/"
+rm "$out"/usr/share/fonts/opentype/inter/InterDisplay-*
+fc-cache -s -y "$out"
+# A page whose font is lost still looks fine, only wrong. The families of CSS, and signs that Inter does not have.
+for font in sans-serif system-ui serif monospace sans-serif:bold monospace:bold sans-serif:charset=2602 sans-serif:charset=2605; do
+  wanted=$(fc-match -f '%{file}' "$font") found=$(FONTCONFIG_SYSROOT=$out fc-match -f '%{file}' "$font")
+  [ "$wanted" = "${found#"$out"}" ] && [ -s "$out$wanted" ] || { echo "The font for $font is lost: $wanted, and here ${found:-none}."; exit 1; }
+done
+
+chmod 1777 "$out/tmp"
+chown 1000:1000 "$out/data"
