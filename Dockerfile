@@ -46,6 +46,7 @@ COPY dashboards dashboards
 COPY devices devices
 COPY emulator emulator
 COPY kit kit
+COPY skills skills
 COPY app/dist app/dist
 COPY installer/dist installer/dist
 COPY server server

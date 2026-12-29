@@ -5,7 +5,8 @@ Aplat keeps a web page open for each screen and sends what changes, in black and
 | Folder | What it is |
 |---|---|
 | [`server/`](../server/README.md) | keeps a page open per screen, sends what changes, talks to apps and agents |
-| `dashboards/`, [`kit/`](../kit/rules.md) | the Home dashboard; what agents build new ones with, and examples |
+| `dashboards/`, `kit/` | the Home dashboard; what agents build new ones with, and examples |
+| [`skills/`](../skills/e-ink-pages/SKILL.md) | what we know about good pages, for coding agents. MCP and `aplat create` tell the same text |
 | [`cli/`](../cli/README.md) | the command `aplat`: make a dashboard on your own computer, without a server |
 | `app/`, [`design/`](../design/README.md) | the app: screens, dashboards and data; its brand and components |
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |

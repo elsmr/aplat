@@ -37,10 +37,13 @@ const json = (value: unknown) => cut(JSON.stringify(value) ?? 'nothing')
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const KIT = new URL('../../../kit/', import.meta.url)
+const SKILLS = new URL('../../../skills/', import.meta.url)
 const EXAMPLE = [ABOUT, 'index.html']
 /** What a file of the kit says about itself, and of each export its comment and first line. The code behind it is much longer. */
 const DOCS = /(?:\/\*\*(?:(?!\*\/)[^])*\*\/\n)?export const [^\n]*|\/\*\*(?:(?!\*\/)[^])*\*\/\n(?=import)/g
 
+/** The same text that an agent without this server reads. What is above it is only for finding it. */
+const skill = async (path: string) => (await readFile(new URL(path, SKILLS), 'utf8')).replace(/^---\n[^]*?\n---\n+/, '')
 const inKit = (path: string) => readFile(new URL(path, KIT), 'utf8')
 const examples = async () => (await readdir(new URL('examples/', KIT), { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
 const pictureOf = async (example: string, model: string): Promise<Content> =>
@@ -116,7 +119,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
     {
       name: 'start', isReadOnly: true, fields: {},
       description: 'Read this first: how to work, and what a page can use.',
-      run: async () => say(await readFile(new URL('start.md', import.meta.url), 'utf8')),
+      run: async () => say(await readFile(new URL('start.md', import.meta.url), 'utf8'), await skill('aplat-dashboard/files.md')),
     },
     {
       name: 'kit', isReadOnly: true, fields: { example: { type: 'string', description: 'The id of one example, to get its files and what it looks like.' } },
@@ -124,7 +127,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
       run: async ({ example }) => {
         const all = await examples()
         if (example === undefined) {
-          const [rules, style, ...code] = await Promise.all(['rules.md', 'kit.css', 'blocks.js', 'page.js'].map(inKit))
+          const [rules, style, ...code] = await Promise.all([skill('e-ink-pages/SKILL.md'), ...['kit.css', 'blocks.js', 'page.js'].map(inKit)])
           const asked = await Promise.all(all.map(async (id) => json({ example: id, asked: JSON.parse(await inKit(`examples/${id}/${ABOUT}`)).aplat.ask })))
           return [
             ...say(rules), ...say('=== /kit/blocks.js: each comment and the first line behind it', ...code.flatMap((one) => one.match(DOCS) ?? [])),

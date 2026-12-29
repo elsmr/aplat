@@ -15,6 +15,7 @@
 !installer/dist
 !protocol/src/alone
 !server
+!skills
 server/dashboards
 server/node_modules
 server/screens.json*

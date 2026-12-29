@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
+import { ask } from './ask.ts'
 import { create } from './create.ts'
 import { openInBrowser, startDev } from './dev.ts'
 import { get } from './get.ts'
 import { SCREENS, STATES, takePicture } from './picture.ts'
+import { installSkills } from './skills.ts'
 
 const HELP = `Make a dashboard for an e-ink screen on your own computer.
 
@@ -11,6 +13,9 @@ const HELP = `Make a dashboard for an e-ink screen on your own computer.
   aplat get <address>       one that somebody made: of a repository, or a zip
   aplat dev [folder]        shows it as on the screen, and follows every save
   aplat picture [folder]    writes a picture of it, and says what is wrong
+  aplat ask [app] [action] [input]
+                            what an app answers in the made-up home, and which it knows
+  aplat skills              teaches your coding agent to make good dashboards
 
 For dev:
   --port <number>           usually 4190
@@ -32,8 +37,10 @@ const run = async () => {
     },
   })
   if (!command || values.help) return say(HELP)
+  if (command === 'ask' && more.length < 3) return say(await ask(given, ...more))
   if (command === 'get' && more.length < 2) return say(await get(given, more[0]))
   if (more.length) throw new Error(`There is too much: ${more.join(' ')}`)
+  if (command === 'skills') return say(installSkills())
   if (command === 'create') return say(create(given))
   if (command === 'dev') {
     const { address } = await startDev(given ?? '.', { port: values.port, say })

@@ -49,7 +49,7 @@ const run = async () => {
   for (const part of ['# Pages for e-ink', 'export const timeline = ({ items', 'export const page = async', '--mm:', 'washing-machine', '"example":"glance"']) assert.ok(kit.includes(part), part)
   const example = await use('kit', { example: 'glance' })
   assert.ok(example.picture && example.text.includes('=== index.html') && example.text.includes('=== package.json'))
-  assert.ok((await use('kit', { example: '../rules.md' })).isError)
+  assert.ok((await use('kit', { example: '../kit.css' })).isError)
   await use('write_dashboard', { dashboard: 'copy', files: Object.fromEntries(example.text.split(/^=== /m).slice(1).map((one) => [one.slice(0, one.indexOf('\n')), one.slice(one.indexOf('\n') + 1)])) })
   assert.match((await use('look', { dashboard: 'copy', width: 800, height: 480 })).text, /No mistakes found/)
   console.log('ok: an agent gets the kit, and a copy of an example is a good page')

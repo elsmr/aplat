@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { after, test } from 'node:test'
@@ -8,6 +8,8 @@ import { openNews } from '../../e2e/news.ts'
 import { create } from '../create.ts'
 import { startDev } from '../dev.ts'
 import { get } from '../get.ts'
+import { ask } from '../ask.ts'
+import { installSkills } from '../skills.ts'
 import { zipOf } from '../../server/src/share/zip.ts'
 
 const root = mkdtempSync(`${tmpdir()}/aplat-cli-`)
@@ -32,7 +34,7 @@ test('a new dashboard is a package with the rules in it, and never takes the pla
   assert.match(create('bus-times'), /cd bus-times/)
   const { name, uses } = readPackage(readFileSync('bus-times/package.json', 'utf8'))
   assert.deepEqual([name, uses], ['Bus times', { calendar: ['list_events'] }])
-  assert.match(readFileSync('bus-times/AGENTS.md', 'utf8'), /^# A dashboard for Aplat[^]*^### Black, white and grey/m)
+  assert.match(readFileSync('bus-times/AGENTS.md', 'utf8'), /^# A dashboard for Aplat[^]*^## Files[^]*^## Black, white and grey/m)
   assert.throws(() => create('bus-times'), /already/)
   for (const wrong of [undefined, '../up', 'Bus Times']) assert.throws(() => create(wrong))
 })
@@ -44,6 +46,18 @@ test('one that somebody made is put in a folder to go on with', async () => {
   writeFileSync('bus.zip', zipOf('bus', new Map(['package.json', 'index.html'].map((name) => [name, readFileSync(`month/${name}`, 'utf8').replace('aplat-month', '@ada/bus')]).map(([name, text]) => [name, Buffer.from(text)]))))
   assert.match(await get('bus.zip'), /cd bus\n/)
   await assert.rejects(get('../month'), /There is no "\.\.\/month"/)
+})
+
+test('an agent hears what an app answers, and gets the skills where it looks for them', async () => {
+  assert.match(await ask(), /^calendar: .*list_events/m)
+  assert.ok(Array.isArray(JSON.parse(await ask('calendar', 'list_events')).events))
+  await assert.rejects(ask('nothing'), /does not know "nothing"/)
+  await assert.rejects(ask('calendar', 'list_events', '{'), /not JSON/)
+  installSkills('someone')
+  assert.deepEqual(['.agents', '.claude'].map((place) => existsSync(`someone/${place}/skills/e-ink-pages/SKILL.md`)), [true, false])
+  mkdirSync('someone/.claude')
+  installSkills('someone')
+  assert.match(readFileSync('someone/.claude/skills/aplat-dashboard/SKILL.md', 'utf8'), /^---\nname: aplat-dashboard\ndescription: .+\n---\n/)
 })
 
 test('a page gets the bridge before its own scripts, and the choices of Demo', async () => {

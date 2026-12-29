@@ -24,7 +24,7 @@ walls/
 2. Put the folders in a public repository, at GitHub or any other place with git over https. A `LICENSE` says what others may do with them.
 3. Send the address of the repository or of one folder. Others paste it in their Aplat, under Dashboards. They take it as it is at that moment, and see it with made-up data and what it wants before they say yes.
 
-A folder has at most 100 files and 10 MB, no links, and no address of somewhere else in its code. What no page can have is left out when someone takes it. `dashboard.json` and `sample.json` are explained in [`server/src/mcp/start.md`](../../server/src/mcp/start.md).
+A folder has at most 100 files and 10 MB, no links, and no address of somewhere else in its code. What no page can have is left out when someone takes it. `dashboard.json` and `sample.json` are explained in [`skills/aplat-dashboard/files.md`](../../skills/aplat-dashboard/files.md).
 
 ## What they use
 
