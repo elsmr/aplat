@@ -8,7 +8,7 @@ export type Turn = {
   when: string
   reply?: string
   /** What the agent did so far. While it works, the last one is what it does now. */
-  steps?: string[]
+  steps?: readonly string[]
   isWorking?: boolean
   /** What it needs or offers, such as a Connection or a Button. Only while this turn is open. */
   children?: ReactNode

@@ -16,9 +16,9 @@ export const openNews = () => {
       for (;;) {
         // Taken before the look, so that nothing falls between the two.
         const happens = next.promise
-        const found = await look()
+        const found = await Promise.race([look(), over.promise.then(() => null)])
         if (found) return found as NonNullable<Exclude<T, false>>
-        if (await Promise.race([happens, over.promise])) throw new Error(`Waited too long until ${what}.${explain()}`)
+        if (await Promise.race([over.promise, happens])) throw new Error(`Waited too long until ${what}.${explain()}`)
       }
     } finally {
       clearTimeout(timer)

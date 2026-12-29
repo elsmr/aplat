@@ -4,11 +4,10 @@ import type { Action } from 'aplat-design'
 import { useChange } from '../api.ts'
 import { logoOf } from '../logos.ts'
 import { when, withStart } from '../words.ts'
-import type { App, Connection } from '../words.ts'
+import type { Answers, App, Connection } from '../words.ts'
 import { SignIn } from './SignIn.tsx'
 
 type Filled = { address?: string, key?: string, who?: string }
-type Answer = Partial<Connection> & { signIn?: string }
 
 /** Only what this app needs. After a sign-in the app is there by itself. */
 function Needs({ app, onDone }: { app: Pick<App, 'id' | 'name' | 'connect' | 'address' | 'key' | 'where'>, onDone: () => void }) {
@@ -18,10 +17,10 @@ function Needs({ app, onDone }: { app: Pick<App, 'id' | 'name' | 'connect' | 'ad
   const wantsSignIn = app.connect === 'sign-in'
   const wantsAddress = app.address.includes('{address}')
   const connect = async ({ address, key, who }: Filled) => {
-    const answer = await change<Answer>('connections', {
+    const answer = await change<Answers['POST connections']>('connections', {
       app: app.id, ...(isCalendar ? { fields: { calendars: { [who!.trim()]: address!.trim() } } } : { ...(wantsAddress && { address: withStart(address!) }), ...(key && { key }) }),
     })
-    if (answer.signIn) setSignIn(answer.signIn)
+    if ('signIn' in answer) setSignIn(answer.signIn)
     else onDone()
   }
   if (signIn) return <SignIn name={app.name} address={signIn} onDone={onDone} />

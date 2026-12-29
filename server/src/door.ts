@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import { isIPv4 } from 'node:net'
+import type { Answers } from './api.ts'
 import { oneAtATime } from './dashboards/store.ts'
 import { isHomeNumber } from './reach.ts'
 
@@ -185,12 +186,12 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
       const place = path.match(/^\/api\/devices(?:\/([0-9a-f-]{36}))?$/)
       if (!place) return null
       const id = place[1]
-      if (method === 'GET' && !id) return { code: 200, body: known.map(({ hash, ...device }) => device) }
+      if (method === 'GET' && !id) return { code: 200, body: known.map(({ hash, ...device }) => device) satisfies Answers['GET devices'] }
       if (method === 'POST' && !id) {
         const { name } = Object(JSON.parse(body || '{}'))
         if (typeof name !== 'string' || !name.trim() || name.length > 60) return { code: 400, body: { problem: 'Give the agent a "name" of at most 60 letters.' } }
         const { key, device } = await add(name.trim(), 'agent')
-        return { code: 200, body: { ...device, key } }
+        return { code: 200, body: { ...device, key } satisfies Answers['POST devices'] }
       }
       if (method === 'DELETE' && known.some((one) => one.id === id)) {
         await become((all) => all.filter((one) => one.id !== id))

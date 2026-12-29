@@ -5,10 +5,10 @@ import type { Rectangle, WebContents } from 'electron'
 
 type Wish = { id: number, open?: string, run?: string, press?: { x: number, y: number }, type?: string, file?: string, size?: { width: number, height: number }, /** This part of the page, or all of it. */ picture?: Rectangle | 'all' }
 
+/** What a page rejects with arrives without being an error. */
+const wordsOf = (error: unknown) => String(Object(error).message ?? error) || 'It failed without a word.'
 /** What Electron says when the page went away before it answered. */
 const GONE = /frame was disposed/
-/** What a page throws comes as a text, all else as an error. */
-const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 /** Begins again in the next page when this one goes away meanwhile. */
 const run = async (page: WebContents, code: string): Promise<unknown> => {
   const another = new AbortController()

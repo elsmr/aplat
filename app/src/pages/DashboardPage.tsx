@@ -17,7 +17,7 @@ import type { Shown, Tried } from '../parts/Preview.tsx'
 import { Try } from '../parts/Try.tsx'
 import { Waits } from '../parts/Waits.tsx'
 import { isAddress, listOf, missingIn, shownOn, turnsOf, when } from '../words.ts'
-import type { Dashboard, Example, Job, Screen, Takes, Turn, Uses } from '../words.ts'
+import type { Answers, Dashboard, Example, Job, Screen, Takes, Turn, Uses } from '../words.ts'
 
 const nameOfAgent = (by: string) => by.replace(/^claude-code$/, 'Claude Code')
 const onNow = () => new URLSearchParams(location.search).get('on')
@@ -205,7 +205,7 @@ function FromExample({ example }: { example: Example }) {
   const [change, askFor] = [useChange(), useAskFor()]
   if (!screens) return null
   /** It becomes a dashboard of this home only when someone does something with it. */
-  const keep = () => change<{ id: string }>('dashboards', { example: id })
+  const keep = () => change<Answers['POST dashboards']>('dashboards', { example: id })
   const open = (dashboard: string, screen: string | undefined) => go(`/dashboards/${dashboard}${screen ? `?on=${screen}` : ''}`, true)
   return (
     <OneDashboard
