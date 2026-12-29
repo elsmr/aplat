@@ -34,7 +34,7 @@ function OneButton({ screen, id, name }: { screen: Screen, id: string, name: str
   const { value, options, problem } = choicesOf(screen.buttons[id], screen, dashboards, scenes)
   return (
     <Form autosave values={{ [id]: value }} onSubmit={(all) => change(`screens/${screen.id}`, { buttons: { [id]: options.find((one) => one.value === all[id])!.does } })} className={form}>
-      <Field name={id} label={name} hint={problem ?? undefined} type="select" options={options} className="w-64 max-w-full [&>label]:sr-only" />
+      <Field name={id} label={name} hint={problem ?? undefined} type="select" options={options} className="w-64 max-w-full [&>label]:sr-only md:[&>p]:text-right" />
     </Form>
   )
 }
