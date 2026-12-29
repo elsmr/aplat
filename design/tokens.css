@@ -39,6 +39,8 @@
   --kit-house: #dcdcdc;
   --kit-house-line: #bbbbbb;
   --kit-housing: #2c2c2c;
+  /* Behind what someone types in a terminal. */
+  --kit-code: #1b1b1b;
   --kit-paper: #ffffff;
   --kit-ink: #000000;
 
@@ -96,6 +98,7 @@
 
   --kit-house: #4a4a4a;
   --kit-house-line: #5a5a5a;
+  --kit-code: #111111;
 
   --kit-primary: #ffffff;
   --kit-on-primary: #000000;

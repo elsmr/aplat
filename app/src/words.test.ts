@@ -2,30 +2,28 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, shapeOf } from './hardware.ts'
-import { batteryOf, canUpdate, changedIn, choosableIn, dataOf, extraIn, isAddress, isWrong, makerOf, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
-import type { Job, Need, Screen, Version } from './words.ts'
+import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, isAddress, isWrong, makerOf, missingIn, placeOf, when, withStart } from './words.ts'
+import type { Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
   id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, bars: null, isOnline: true, lastSeen: null, update: null, battery: null,
   firmware: 'abc1234 2026-12-26 10:00', panel: { width: 1872, height: 1404, dpi: 227, shades: 2, touch: true, isLive: true },
 }
 const version = (version: string, asked: string | null, more: Partial<Version> = {}): Version => ({ version, at: `2026-12-27T10:0${version}:00Z`, text: 'Saved today', asked, by: 'Claude Code', reply: null, ...more })
-const job: Job = { id: 'job', said: 'Larger', dashboard: 'today', screen: null, handOver: '', by: 'Claude Code', steps: [], startedAt: Date.parse('2026-12-27T10:03:00Z'), lastAt: 0, isOver: false }
 
-test('all that was saved for one wish is one turn, and what is being made is the last', () => {
-  const versions = [version('4', 'Larger'), version('2', 'A clock', { reply: 'It is large.' }), version('1', 'A clock'), version('0', null, { by: null, text: 'Changed today by hand' })]
-  assert.deepEqual(turnsOf(versions.slice(1), null).map(({ said, version, reply }) => [said, version, reply]), [['Changed by hand', '0', null], ['A clock', '2', 'It is large.']])
-  assert.deepEqual(turnsOf(versions, job).map(({ id, version }) => [id, version]), [['0', '0'], ['1', '2'], ['job', '4']])
-  assert.deepEqual(turnsOf(versions.slice(1), job).at(-1)?.version, '2')
-  assert.equal(turnsOf([], { ...job, by: null })[0].version, null)
-  assert.deepEqual(turnsOf(versions, { ...job, isOver: true }).length, 3)
+test('all that was saved for one wish is one change, and the newest is the first', () => {
+  const versions = [version('4', 'Larger'), version('2', 'A clock'), version('1', 'A clock'), version('0', null, { by: null, text: 'Changed today by hand' })]
+  assert.deepEqual(changesOf(versions).map(({ said, version, by }) => [said, version, by]), [['Larger', '4', 'Claude Code'], ['A clock', '2', 'Claude Code'], ['Changed by hand', '0', null]])
   const back = [version('6', null, { text: 'Put today back', by: null }), version('5', null, { text: 'Deleted Today', by: null }), ...versions.slice(1)]
-  assert.deepEqual(turnsOf(back, null).map(({ said }) => said), ['Changed by hand', 'A clock', 'Put back'])
+  assert.deepEqual(changesOf(back).map(({ said }) => said), ['Put back', 'A clock', 'Changed by hand'])
+  const installed = [version('3', 'Larger'), version('2', null, { by: 'Someone else' }), version('1', null, { by: 'Someone else' })]
+  assert.deepEqual(changesOf(installed).map(({ said, by }) => [said, by]), [['Larger', 'Claude Code'], ['Another version', null], ['As it was installed', null]])
+  assert.deepEqual(changesOf([version('1', 'The time and this month', { by: 'Aplat' })]).map(({ said }) => said), ['As it was installed'])
 })
 
-test('a screen is on the version that it shows, also when that is an older one', () => {
-  const others = [screen, { ...screen, name: 'Hall', olderVersion: '1' }, { ...screen, name: 'Bed', dashboard: 'week' }]
-  assert.deepEqual([shownOn(others, 'today', '2', '2'), shownOn(others, 'today', '1', '2')], [['Kitchen'], ['Hall']])
+test('a screen is behind when it still shows an older version of the dashboard that is on it', () => {
+  const others = [screen, { ...screen, name: 'Hall', olderVersion: '1' }, { ...screen, name: 'Bed', dashboard: 'week', olderVersion: '1' }]
+  assert.deepEqual(behindOn(others, 'today').map(({ name }) => name), ['Hall'])
 })
 
 test('a screen that is away or shows trouble is wrong, one that never came is not', () => {
@@ -39,11 +37,10 @@ test('a new version is only offered when it is newer and the screen can get it',
   assert.deepEqual([canUpdate({ ...screen, update }, newer), canUpdate({ ...screen, update: { ...update, step: 'failed' } }, newer)], [false, true])
 })
 
-test('a page needs some apps and can do more with others', () => {
+test('a page needs only the apps that it cannot do without', () => {
   const takes = (optional: string[], ...apps: string[]) => ({ optional, uses: Object.fromEntries(apps.map((app) => [app, []])) })
   assert.deepEqual(missingIn(takes([], 'github', 'linear'), [{ id: 'github' }]), ['linear'])
-  const home = takes(['ha', 'norish'], 'ha', 'norish')
-  assert.deepEqual([missingIn(home, []), extraIn(home, [{ id: 'ha' }])], [[], ['norish']])
+  assert.deepEqual(missingIn(takes(['ha', 'norish'], 'ha', 'norish'), []), [])
 })
 
 test('a dashboard says who made it', () => {
@@ -54,11 +51,12 @@ test('a dashboard says who made it', () => {
   ], ['Built in', 'Made by you', 'Ada', 'ada', 'Installed'])
 })
 
-test('what a page can do without is chosen from what the home has, and can be let go of', () => {
+test('what a page shows is chosen from what the home has, and can be let go of', () => {
   const need = (name: string, more: Partial<Need> = {}): Need => ({ name, kind: 'scene', can: ['start'], optional: true, now: null, problem: null, ...more })
   const film = { from: 'ha', id: 'scene.film', label: 'Film' }
-  const rows = choosableIn([need('mood.tv', { ask: 'For the film' }), need('mood.bed', { now: { ...film, id: 'scene.gone', label: 'Bed' } }), need('sun.rise'), need('lights', { many: true }), need('lamp', { optional: false })], { 'mood.tv': [film], 'mood.bed': [film], lights: [film], lamp: [film] })
-  assert.deepEqual(rows.map(({ label, value, options }) => [label, value, options.map((one) => one.label)]), [['For the film', 'nothing', ['Nothing', 'Film']], ['Mood bed', 'ha scene.gone', ['Nothing', 'Bed', 'Film']]])
+  const rows = choosableIn([need('mood.tv', { ask: 'For the film' }), need('mood.bed', { now: { ...film, id: 'scene.gone', label: 'Bed' } }), need('sun.rise'), need('lights', { many: true }), need('lamp', { optional: false, can: ['switch', 'dim'] })], { 'mood.tv': [film], 'mood.bed': [film], lights: [film] })
+  assert.deepEqual(rows.map(({ label, value, options }) => [label, value, options.map((one) => one.label)]), [['For the film', 'nothing', ['Nothing', 'Film']], ['Mood bed', 'ha scene.gone', ['Nothing', 'Bed', 'Film']], ['Lamp', 'nothing', ['Nothing fits yet']]])
+  assert.deepEqual(rows.map(({ may }) => may), [null, null, 'It may switch it and dim it'])
   assert.deepEqual(changedIn(rows, { 'mood.tv': 'ha scene.film', 'mood.bed': 'nothing' }), [{ name: 'mood.tv', offer: { from: 'ha', thing: 'scene.film' } }, { name: 'mood.bed', offer: null }])
   assert.deepEqual(changedIn(rows, { 'mood.tv': 'nothing', 'mood.bed': 'ha scene.gone' }), [])
 })
@@ -80,10 +78,6 @@ test('moments and batteries are said as people do', () => {
 
 test('a page has whole bytes in each row, also on a turned or odd screen', () => {
   assert.deepEqual([shapeOf(devices['reterminal-e1003'], true), shapeOf(devices['inkplate-10'], true)].map(({ width, height, dpi }) => [width, height, dpi]), [[1400, 1872, 227], [824, 1200, 150]])
-})
-
-test('a preview says of which apps the data is made up', () => {
-  assert.deepEqual([dataOf([], true), dataOf(['Norish'], true), dataOf(['Norish', 'Todoist'], false)], ['Real data.', 'The data of Norish is made up.', 'The data of Norish and Todoist is made up, the rest is real.'])
 })
 
 test('a button can do what is on the screen and in the home, and says when that is gone', () => {

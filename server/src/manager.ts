@@ -614,8 +614,6 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware })) satisfies Promise<Answers['GET near']>
     if (route === 'GET examples') return listExamples() satisfies Promise<Answers['GET examples']>
     if (route === 'GET work') return work.state() satisfies Answers['GET work']
-    if (route === 'POST work') return work.ask(parse(body)) satisfies Answers['POST work']
-    if (route === 'DELETE work/id') return { stopped: work.stop(id) ?? id }
     if (route === 'GET ways') return { ways: WAYS, states: STATES }
     if (route === 'POST dashboards/id/way') return { way: rehearsals.choose(id, parse(body).way) }
     if (route === 'POST previews') return startPreview(parse(body)) satisfies Answers['POST previews']
@@ -651,7 +649,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'POST dashboards/id/back') return goBack(id, parse(body))
     if (route === 'POST dashboards/id') {
       const { version, files, keep, asked } = parse(body)
-      const why = keep ? { asked: typeof asked === 'string' ? asked.slice(0, LONGEST_ASKED) : null, keepFor: keepFor(id) } : {}
+      const why = { asked: typeof asked === 'string' ? asked.slice(0, LONGEST_ASKED) : null, ...(keep ? { keepFor: keepFor(id) } : {}) }
       const saving = store.save(id, version, readChanges(files), why)
       return keep ? saving.then((next) => ({ version: next })) : saved(id, version, saving)
     }

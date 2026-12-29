@@ -26,7 +26,7 @@ import { demoChoices } from '../../kit/demo/demo.js'
 import { withDemo } from '../../kit/demo/script.js'
 import { examples, listExamples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
-import { openWork, ownAgent } from './app/work.ts'
+import { openWork } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
 import type { Area, Greys, Picture } from './areas.ts'
 import type { Answers } from './api.ts'
@@ -1117,7 +1117,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   /** Has a queue of its own, so that an agent and the app do not wait for each other. */
   const drawing = openDrawings(openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)))
   const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
-  const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
+  const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
     file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), lookForUpdates: () => sharing.lookForUpdates(),

@@ -48,7 +48,7 @@ const DINNER = `${box(1)}<script>
   aplat.follow('norish', 'list_groceries', {}, ({ answer }) => { if (answer) document.body.insertAdjacentHTML('beforeend', '${box(3)}') })
 </script>`
 
-test('the person sees at once that an agent is done, what they can choose, and which data is made up', async (t) => {
+test('the person sees at once that an agent is done, what they can choose, and what it needs', async (t) => {
   const home = await pretendHome()
   t.after(home.stop)
   await using aplat = await startAplat()
@@ -58,13 +58,26 @@ test('the person sees at once that an agent is done, what they can choose, and w
   await browser.comesIn()
   await browser.sees('No screens yet')
 
+  await browser.open('dashboards/by/you')
+  await browser.sees('An agent is connected')
+  await browser.press('Make a key for it')
+  const key = await browser.run(`new Promise((done) => {
+    const look = () => { const [, key] = document.body.innerText.match(/Bearer ([\\w-]+)/) ?? []; if (key) done(key); else setTimeout(look, 16) }
+    look()
+  })`)
+  assert.equal((await fetch(aplat.at('mcp'), { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', headers: { ...ELSEWHERE, authorization: `Bearer ${key}` } })).status, 200, 'the words to copy have a key that works')
+
   const more = { uses: { ha: ['states'], norish: ['list_groceries'] }, choices: { stop: { ask: 'Your bus stop', example: 'Harbour' } } }
   await agent.use('write_dashboard', { dashboard: 'dinner', asked: 'What we eat', files: { ...files('Dinner', DINNER, more), 'sample.json': JSON.stringify({ norish: { list_groceries: [] } }) } })
-  await browser.open('dashboards/dinner')
-  await browser.sees('The data of Norish is made up, the rest is real. What you press is only pretended.')
+  await browser.sees('An agent is at work')
   await browser.sees('Writing the page')
   await agent.use('done', { dashboard: 'dinner' })
-  await browser.sees('Delete Dinner')
+  await browser.sees('An agent is done')
+  await browser.press('Open Dinner')
+  await browser.sees('It needs Norish')
+  await browser.sees('Made-up data')
+  await browser.press('Configure')
   await browser.sees('Your bus stop')
+  await browser.sees('What we eat')
   assert.deepEqual(browser.errors(), [])
 })

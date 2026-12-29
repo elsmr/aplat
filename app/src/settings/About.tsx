@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Facts, Section, State, Tag } from 'aplat-design'
 import { ask, useAplat, useNewest } from '../api.ts'
-import { Command } from '../parts/Command.tsx'
+import { Terminal } from '../parts/Command.tsx'
 import { when } from '../words.ts'
 import type { Answers } from '../words.ts'
 
@@ -14,7 +14,7 @@ type Versions = Answers['GET newest']
 const Update = ({ newest }: { newest: string }) => (
   <Section title={`Aplat ${newest} is there`}>
     <p className="max-w-[62ch]"><a href="/settings/backup" className="link">Download a backup</a> first. Then type this in the folder with compose.yml:</p>
-    <Command text={UPDATE} />
+    <Terminal lines={[{ command: UPDATE }]} />
   </Section>
 )
 

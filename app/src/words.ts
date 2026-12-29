@@ -1,4 +1,4 @@
-import type { Connection, Dashboard, Job, Need, Offer, Origin, Screen, Uses, Version } from '../../server/src/api.ts'
+import type { Connection, Dashboard, Need, Offer, Origin, Screen, Uses, Version } from '../../server/src/api.ts'
 
 export type * from '../../server/src/api.ts'
 
@@ -43,37 +43,29 @@ export const isWrong = ({ isOnline, lastSeen, troubles }: Pick<Screen, 'isOnline
 export const showsOf = (screen: Screen, dashboards: readonly Pick<Dashboard, 'id' | 'name'>[]) =>
   (screen.dashboard ? `${dashboards.find(({ id }) => id === screen.dashboard)?.name ?? screen.dashboard}${screen.dashboards.length > 1 ? ` and ${screen.dashboards.length - 1} more` : ''}` : screen.hasUrl ? 'Shows a page of your own' : 'Nothing on it yet')
 
-/** The names of the screens that show this version now. `newest` is the newest there is. */
-export const shownOn = (screens: readonly Screen[], dashboard: string, version: string | null, newest: string | null) =>
-  screens.filter((screen) => screen.dashboard === dashboard && (screen.olderVersion ?? newest) === version).map(({ name }) => name)
+/** The screens that still have an older version of it: what an agent makes only comes there when someone says so. */
+export const behindOn = (screens: readonly Screen[], dashboard: string) => screens.filter((screen) => screen.dashboard === dashboard && screen.olderVersion !== null)
 
-/** What someone asked for, and the version that came of it, or the one before while nothing came yet. `version` is null when there is none at all. */
-export type Turn = { id: string, version: string | null, said: string, at: string | number | null, by: string | null, reply: string | null, job: Job | null }
-const saidOf = ({ asked, text }: Version) => asked ?? (text.startsWith('Changed') ? 'Changed by hand' : text.startsWith('Back') ? 'Back to an older version' : text.startsWith('Put') ? 'Put back' : 'Saved')
+/** Who began a dashboard that comes with Aplat, or brought one of others, as the server writes it. */
+const [APLAT, OTHERS] = ['Aplat', 'Someone else']
+/** One change of a dashboard, with the version that came of it. */
+export type Change = { version: string, said: string, at: string, by: string | null }
+const saidOf = ({ asked, text, by }: Version, isFirst: boolean) =>
+  (isFirst && (by === APLAT || by === OTHERS) ? 'As it was installed' : by === OTHERS ? 'Another version' : asked ?? (text.startsWith('Changed') ? 'Changed by hand' : text.startsWith('Back') ? 'Back to an older version' : text.startsWith('Put') ? 'Put back' : 'Saved'))
 /** What is left of a dashboard at the moment that it was deleted. */
 const isNothing = ({ asked, text }: Version) => asked === null && text.startsWith('Deleted ')
-/** The oldest first. An agent saves often for one wish, and those are one turn. A `job` that is not over is the last one, with what it saved. */
-export const turnsOf = (all: readonly Version[], job: Job | null): Turn[] => {
-  const versions = all.filter((one) => !isNothing(one))
-  const isOfJob = ({ at, by }: Version) => job !== null && !job.isOver && by === job.by && new Date(at).getTime() >= job.startedAt - 1000
-  const [mine, before] = [versions.filter(isOfJob), versions.filter((one) => !isOfJob(one)).toReversed()]
-  const turns = before.reduce<Turn[]>((all, one) => {
-    const last = all.at(-1)
-    const isSame = last && one.asked !== null && last.said === one.asked && last.by === one.by
-    const turn = { id: isSame ? last.id : one.version, version: one.version, said: saidOf(one), at: one.at, by: one.by, reply: one.reply ?? (isSame ? last.reply : null), job: null }
-    return isSame ? [...all.slice(0, -1), turn] : [...all, turn]
-  }, [])
-  if (!job || job.isOver) return turns
-  return [...turns, { id: job.id, version: mine[0]?.version ?? turns.at(-1)?.version ?? null, said: job.said ?? 'Your agent makes something', at: job.startedAt, by: job.by, reply: mine[0]?.reply ?? null, job }]
-}
+/** The newest first. An agent saves often for one wish, and those are one change. */
+export const changesOf = (versions: readonly Version[]): Change[] => versions.filter((one) => !isNothing(one)).toReversed().reduce<Change[]>((all, one, i) => {
+  const [last, said] = [all[0], saidOf(one, i === 0)]
+  const next = { version: one.version, said, at: one.at, by: one.by === APLAT || one.by === OTHERS ? null : one.by }
+  return last && one.asked !== null && last.said === said && last.by === next.by ? [next, ...all.slice(1)] : [next, ...all]
+}, [])
 
 /** What a page takes from apps. It is whole without those in `optional`. */
 export type Takes = { uses: Uses, optional: readonly string[] }
 const notThere = (ids: readonly string[], connections: readonly Pick<Connection, 'id'>[]) => ids.filter((id) => !connections.some((one) => one.id === id))
 /** The ids of apps that it cannot do without and that are not connected. */
 export const missingIn = ({ uses, optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(Object.keys(uses).filter((id) => !optional.includes(id)), connections)
-/** Those that it can do without, but could do more with. */
-export const extraIn = ({ optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(optional, connections)
 
 /** As people say it: "github.com/ada/walls, folder kitchen, as it was at 1a2b3c4". */
 export const placeOf = ({ address, folder, commit, version }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, ${version ?? `as it was at ${commit.slice(0, 7)}`}` })
@@ -81,11 +73,17 @@ export const placeOf = ({ address, folder, commit, version }: Origin) => ({ name
 const NOTHING = 'nothing'
 const keyOf = ({ from, id }: Pick<Offer, 'from' | 'id'>) => `${from} ${id}`
 const nameOfNeed = ({ name, ask }: Pick<Need, 'name' | 'ask'>) => ask ?? name.replace(/[.-]/g, ' ').replace(/^./, (first) => first.toUpperCase())
-/** What a person may choose for each need that a page can do without, when the home has something that fits. What is chosen stays in it, also while its app is away. */
-export const choosableIn = (needs: readonly Need[], offers: Readonly<Record<string, readonly Offer[]>>) => needs.filter(({ optional, many }) => optional && !many).flatMap((need) => {
+/** Whoever chooses a scene knows that it is there to start. */
+const RIGHTS: Record<string, string | null> = { switch: 'switch it', dim: 'dim it', start: null, tick: 'tick things off', recipe: 'show recipes' }
+/** What a person may choose for each need, when the home has something that fits, and for those that it cannot do without also when it has not. What is chosen stays in it, also while its app is offline. */
+export const choosableIn = (needs: readonly Need[], offers: Readonly<Record<string, readonly Offer[]>>) => needs.filter(({ many }) => !many).flatMap((need) => {
   const all = offers[need.name] ?? []
   const those = need.now && !all.some((one) => keyOf(one) === keyOf(need.now!)) ? [need.now, ...all] : all
-  return those.length ? [{ name: need.name, label: nameOfNeed(need), value: need.now ? keyOf(need.now) : NOTHING, options: [{ value: NOTHING, label: 'Nothing' }, ...those.map((one) => ({ value: keyOf(one), label: one.label }))] }] : []
+  const does = need.can.map((right) => (right in RIGHTS ? RIGHTS[right] : right)).filter((one) => one !== null)
+  return those.length || !need.optional ? [{
+    name: need.name, label: nameOfNeed(need), value: need.now ? keyOf(need.now) : NOTHING, may: does.length ? `It may ${listOf(does)}` : null,
+    options: [{ value: NOTHING, label: those.length ? (need.optional ? 'Nothing' : 'Choose') : 'Nothing fits yet' }, ...those.map((one) => ({ value: keyOf(one), label: one.label }))],
+  }] : []
 })
 /** What the server is asked for each of them that is another one now. */
 export const changedIn = (rows: ReturnType<typeof choosableIn>, values: Readonly<Record<string, string>>) => rows.filter(({ name, value }) => values[name] && values[name] !== value).map(({ name }) => {
@@ -101,19 +99,6 @@ export const withStart = (text: string) => {
   if (/^https?:\/\//i.test(address)) return address
   return `${/^(localhost|[\w-]+\.local|\d+\.\d+\.\d+\.\d+)([:/]|$)|:\d+/i.test(address) ? 'http' : 'https'}://${address}`
 }
-
-const WAYS: Record<Turn['id'], string> = { states: 'read', call_service: 'switch something' }
-/** What was only pretended, like "ha call_service", in words. */
-export const pretendedOf = (all: readonly string[], nameOf: (app: string) => string) => {
-  const last = all.at(-1)
-  if (!last) return null
-  const [app, action] = last.split(' ')
-  return `Only pretended: ${nameOf(app)} would ${WAYS[action] ?? action.replaceAll('_', ' ')}`
-}
-
-/** Whether what a preview shows is real, for the apps whose data on it is made up. */
-export const dataOf = (madeUp: readonly string[], isAll: boolean) =>
-  (madeUp.length ? `The data of ${listOf(madeUp)} is made up${isAll ? '' : ', the rest is real'}.` : 'Real data.')
 
 /** Who made it, in one or two words for a tag. */
 export const makerOf = ({ madeBy, author, from }: Pick<Dashboard, 'madeBy' | 'author' | 'from'>) => ({

@@ -47,7 +47,7 @@ export const Screen = ({ screen, picture, alt = `What ${screen.name} shows`, wit
       className={cn('block w-fit shrink-0 ring-1', bare ? 'bg-(--kit-paper) ring-border' : screen.housing === 'dark' ? 'bg-(--kit-housing) ring-(--kit-housing)' : 'bg-(--kit-house) ring-(--kit-house-line)', bare && 'overflow-hidden rounded-sm', className)}
     >
       {typeof picture === 'string'
-        ? <img src={picture} alt={alt} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block max-w-none bg-(--kit-paper) object-cover" />
+        ? <img src={picture} alt={alt} draggable={false} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block max-w-none bg-(--kit-paper) object-cover" />
         : <span style={{ width: inch(glass[0]), height: inch(glass[1]) }} className="block overflow-hidden bg-(--kit-paper) text-(--kit-ink)">{picture}</span>}
     </span>
   )

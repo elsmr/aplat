@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Ask, Field, Form, notify, Page, ready, Section, State } from 'aplat-design'
+import { Field, Form, notify, Page, ready, Search, Section, State } from 'aplat-design'
 import { useCatalog, useChange, useConnections, useDashboards } from '../api.ts'
 import { Connect, Connected } from '../parts/Connect.tsx'
 import { Help } from '../parts/Help.tsx'
@@ -46,7 +46,7 @@ export function DataPage() {
   return (
     <Page title="Data" className="gap-4 md:pt-4.5 md:pb-7">
       <Lost queries={[connections]} />
-      <Ask label="Search apps, or paste an API or MCP address" value={text} onChange={setText} />
+      <Search label="Search apps, or paste an API or MCP address" value={text} onChange={setText} />
       <div className="flex flex-col gap-10 md:gap-13">
         {isAddress(text) ? <ByAddress key={text} text={text} onDone={() => setText('')} />
           : words.length ? <State query={ready(found)} what="apps" empty={{ title: 'Not in the catalog', body: 'If it has an API or an MCP server, paste its address.' }}>{list}</State>

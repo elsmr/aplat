@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from 'aplat-design'
 
 /** Browsers have a clipboard only at https and on the computer of Aplat itself. Elsewhere the old way still works, from something selected. */
@@ -12,10 +13,18 @@ export const copy = async (text: string) => {
   if (!isCopied) throw new Error('Your browser does not copy here. Select the words yourself.')
 }
 
-/** Words or a command to take somewhere else. */
-export const Command = ({ text }: { text: string }) => (
-  <div className="flex w-full gap-2.5 max-md:flex-col">
-    <code className="min-w-0 flex-1 rounded-lg border border-input bg-surface px-3.5 py-2.5 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{text}</code>
-    <Button label="Copy" intent="primary" onClick={() => copy(text)} done="Copied" />
+/** The sign of the focus is white on it, also on a light page. */
+const box = 'rounded-xl bg-(--kit-code) py-1.5 pr-1.5 pl-4 font-mono text-xs text-white [--kit-focus:#fff]'
+const Copy = ({ name, text }: { name: string, text: string }) => <Button label="Copy" icon="copy" iconOnly name={name} intent="quiet" done="Copied" onClick={() => copy(text)} className="self-start hover:bg-white/15" />
+const Row = ({ command, note }: { command: string, note?: string }) => (
+  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+    <code className="overflow-x-auto whitespace-nowrap"><span aria-hidden className="mr-2.5 text-white/60 select-none">$</span>{command}</code><Copy name={command} text={command} />
+    {note && <p className="col-span-full -mt-1 pb-2 font-sans text-white/70">{note}</p>}
   </div>
+)
+/** What someone types in a terminal, each line with a way to copy it. */
+export const Terminal = ({ lines }: { lines: readonly { command: string, note?: string }[] }) => <div className={box}>{lines.map((line) => <Row key={line.command} {...line} />)}</div>
+/** Words to give to somebody else. Without a `text` they are not whole yet, and cannot be copied. */
+export const Words = ({ name, text, children }: { name: string, text: string | null, children: ReactNode }) => (
+  <div className={`${box} grid grid-cols-[minmax(0,1fr)_auto] gap-x-2`}><p className="py-2.5 whitespace-pre-wrap text-white/80 wrap-anywhere **:[b]:font-normal **:[b]:text-white">{children}</p>{text !== null && <Copy name={name} text={text} />}</div>
 )

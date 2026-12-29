@@ -18,7 +18,7 @@ function One({ dashboard, screens }: { dashboard: Dashboard, screens: readonly S
 export function DashboardsPage() {
   const [dashboards, screens] = [useDashboards(), useScreens().data]
   return (
-    <Page title="Dashboards" actions={<><Button label="Create" icon="build" href="/dashboards/by/agent" /><Button label="Install" icon="add" intent="primary" href="/dashboards/by/others" /></>}>
+    <Page title="Dashboards" actions={<><Button label="Create" icon="build" href="/dashboards/by/you" /><Button label="Install" icon="add" intent="primary" href="/dashboards/by/others" /></>}>
       <Lost queries={[dashboards]} />
       <State query={kept(dashboards)} what="dashboards" empty={{ title: 'Nothing here yet', body: 'Install one that is ready, or create your own.' }}>
         {(all) => screens && <Cards label="Dashboards">{all.map((one) => <li key={one.id}><One dashboard={one} screens={screens} /></li>)}</Cards>}

@@ -1,10 +1,11 @@
+import { useId } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
 import { Select } from '@base-ui/react/select'
 import { cn } from 'cn'
 import { Check, ChevronDown } from 'lucide-react'
 import { box } from './Field.tsx'
 
-type Shared = { id: string; onBlur: () => void; 'aria-invalid': boolean; 'aria-required': boolean; 'aria-describedby'?: string }
+type Shared = { id: string; onBlur?: () => void; 'aria-invalid'?: boolean; 'aria-required'?: boolean; 'aria-describedby'?: string; 'aria-labelledby'?: string }
 type Props = { shared: Shared; label: string; options: { value: string; label: string; hint?: string }[]; value: string; onChange: (value: string) => void }
 
 const moves = 'origin-(--transform-origin) duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95'
@@ -58,3 +59,9 @@ const Searchable = ({ shared, label, options, value, onChange }: Props) => (
     </Combobox.Portal>
   </Combobox.Root>
 )
+
+/** A choice by itself, that counts at once. In a Form it is a Field of type "select". */
+export const Dropdown = ({ label, options, value, onChange, className }: { /** Only for a screen reader. */ label: string; options: Props['options']; value: string; onChange: (value: string) => void; className?: string }) => {
+  const id = useId()
+  return <span className={cn('inline-flex max-w-full *:w-auto', className)}><span id={`${id}-label`} className="sr-only w-px!">{label}</span><Choose shared={{ id, 'aria-labelledby': `${id}-label ${id}` }} label={label} options={options} value={value} onChange={onChange} /></span>
+}

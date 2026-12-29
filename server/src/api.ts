@@ -60,8 +60,8 @@ export type Release = { version: string | null, commit: string }
 export type Example = { id: string, name: string, about: string, uses: Uses, optional: readonly string[], ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 export type Deleted = { id: string, name: string, at: string }
-/** `said` is null while an agent works that nobody asked here, and `handOver` is what the person gives to their own agent. */
-export type Job = { id: string, said: string | null, dashboard: string | null, screen: string | null, handOver: string | null, by: string | null, steps: readonly string[], startedAt: number, lastAt: number, isOver: boolean }
+/** What an agent does, `by` name. `said` is what it was asked, in its own words, and `dashboard` is null until it writes one. */
+export type Job = { id: string, said: string | null, dashboard: string | null, by: string, steps: readonly string[], startedAt: number, lastAt: number, isOver: boolean }
 export type App = {
   id: string, name: string, what: string, isPopular: boolean, connect: string, address: string, docs: string
   key: { label: string, help: string } | null, connection: string | null
@@ -116,7 +116,6 @@ export type Answers = {
   'POST connections': Connecting
   'POST signed-in': { title: string }
   'GET work': { agent: { name: string, at: number } | null, jobs: readonly Job[] }
-  'POST work': Job
   'POST previews': { id: string }
   /** `pretended` are calls like "ha call_service", `madeUp` the apps whose data on it is not real. */
   'GET previews/id': { pretended: readonly string[], madeUp: readonly string[] }

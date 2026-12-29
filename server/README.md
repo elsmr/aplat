@@ -192,7 +192,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `POST /api/dashboards/<id>/way` | how its preview is, see Try a dashboard |
 | `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0` |
 | `POST /api/previews` | opens one to try: `{ "dashboard": "month", "version": "...", "way": "look" }` and the size as above. `GET /previews/<its id>.png?after=0` waits for the next picture and gives its number in `x-number`, `POST /api/previews/<its id>` with `{ "phase": "down", "x": 10, "y": 10 }` is a finger. It closes when nobody looks |
-| `GET /api/work`, `POST /api/work` | what agents do now, and what someone asks for: `{ "said": "Larger", "dashboard": "month" }`. Its `handOver` is what to give to the own agent. An agent that calls `start` hears of it too |
+| `GET /api/work` | what agents do now, step by step, for the page where one builds |
 
 What you change in the folder yourself is kept as a version of its own at the next save, when the versions are listed or when a screen opens it. A screen opens it after a save, when you choose the dashboard for it again after a problem, and by itself only while the version before does not work.
 

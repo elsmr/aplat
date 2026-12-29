@@ -22,10 +22,9 @@ A sheet of paper lying on a flat area of ink: you see the paper only because the
 
 ## On pages where people work
 
-- Start with the thing itself. A title only where it says something the page does not show already.
+- The title says what it is, tags beside it how it is, and at the end of that line stands what one can do. Then the thing itself.
 - Say what is true now in plain words: "On Kitchen now", "This needs Norish".
-- Where people say what they want is one wide white field. Its button turns black when there is something to send.
-- What the agent needs is asked where the person is, not on another page.
+- Looking at a dashboard, choosing for it and building it are three pages. What one of them needs is asked there.
 
 ## In dark
 
@@ -33,7 +32,7 @@ The page is dark grey, fields are lighter than it, and the main button is white.
 
 ## From page to page
 
-1. What is on both pages moves: a screen, its picture, and an example that becomes a dashboard. Give both the same `moves`.
+1. What is on both pages moves: a screen, or the picture of a dashboard. Give both the same `moves`.
 2. All the rest fades, and the line on top stays where it is.
 3. Moving takes `--kit-enter` (420 ms), fading `--kit-base` (220 ms), both with `--kit-ease`. In a list of apps only the rows move.
 4. Going back is the same way in reverse. What you come from has to be in sight, so scroll to it first.
@@ -41,6 +40,6 @@ The page is dark grey, fields are lighter than it, and the main button is white.
 
 ## Never
 
-- Cats and other drawings around a dashboard. They belong on it.
+- Cats and other drawings around a dashboard. They belong on it, or where there is nothing yet.
 - A black bar, a coloured button, a box in a box. Colour only says that something failed.
 - Capitals for labels, dots between facts, arrows after links.

@@ -4,9 +4,9 @@ import { startAplat } from './aplat.ts'
 import { openBrowser } from './browser.ts'
 import { cutOut, isWhite, openScreen } from './screen.ts'
 
-/** The first step of the example, with the button "Next step". */
-const STEP = { x: 80, y: 260, width: 1712, height: 240 }
-const NEXT = [1550, 380] as const
+/** Of Home, where it greets, and its button "Apps". */
+const GREETING = { x: 80, y: 660, width: 800, height: 160 }
+const APPS = [1348, 1200] as const
 
 test('from a new Aplat, that the first browser gets without a code, to a dashboard that hears a finger', async () => {
   await using aplat = await startAplat({ isNew: true })
@@ -34,13 +34,14 @@ test('from a new Aplat, that the first browser gets without a code, to a dashboa
 
   await browser.press('Dashboards')
   await browser.press('Install')
-  await browser.press('Install, Dinner in time')
+  await browser.press('Install, Home')
+  await browser.press('Not on a screen')
   await browser.press('Show on Kitchen')
-  const dinner = await screen.shows('the example', (glass) => !glass.equals(hello) && !isWhite(cutOut(glass, STEP)))
-  await browser.sees('On Kitchen now')
+  const home = await screen.shows('the dashboard', (glass) => !glass.equals(hello) && !isWhite(cutOut(glass, GREETING)))
+  await browser.sees('Home is on Kitchen')
 
-  await screen.tap(...NEXT)
-  await screen.shows('the next step', (glass) => !cutOut(glass, STEP).equals(cutOut(dinner, STEP)))
+  await screen.tap(...APPS)
+  await screen.shows('its next page', (glass) => !cutOut(glass, GREETING).equals(cutOut(home, GREETING)))
 
   await browser.press('Settings')
   await browser.press('Access')

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Appearance, AppLogo, Ask, Button, Card, Cards, columns, Connection, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, PageTitle, Popover, ready, Row, Screen, Section, Segmented, Shelf, Sortable, Stage, State, Status, Tabs, Tag, Talk } from '../components/index.ts'
+import { Alert, Appearance, AppLogo, Button, Card, Cards, Connection, Dropdown, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, Popover, ready, Row, Screen, Search, Section, Segmented, Shelf, Sortable, State, Status, Steps, Tabs, Tag } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import homeAssistant from '../logos/home-assistant.svg'
 import spotify from '../logos/spotify.svg'
@@ -32,23 +32,15 @@ function Choosing() {
   return (
     <>
       <Part name="Segmented" use="One choice out of a few, all visible."><Segmented label="It turns" value={every} onChange={setEvery} options={[{ value: '0', label: 'By hand' }, { value: '10', label: 'Every 10 minutes', hint: 'as now' }, { value: '60', label: 'Every hour' }]} /></Part>
+      <Part name="Dropdown" use="One choice out of many, outside a form."><Dropdown label="It turns" value={every} onChange={setEvery} options={[{ value: '0', label: 'By hand' }, { value: '10', label: 'Every 10 minutes' }, { value: '60', label: 'Every hour' }]} /></Part>
       <Part name="Sortable" use="A list that someone puts in order, by dragging or with the arrow keys."><div className="w-full max-w-lg"><Sortable label="Order" items={order.map((id) => ({ id, name: id }))} onSort={sort}>{(id) => id}</Sortable></div></Part>
     </>
   )
 }
 
-function Talking() {
-  const [open, setOpen] = useState('3')
-  return (
-    <Talk
-      open={open} onOpen={setOpen} className="max-w-md"
-      turns={[
-        { id: '1', said: 'The time and the date, and below it this month', when: 'Thursday, Claude Code', reply: 'It turns at midnight by itself.', children: <Button label="Go back to this" intent="primary" onClick={say('This is the newest again')} /> },
-        { id: '2', said: 'Show the numbers of the weeks', when: '10:26, on Kitchen now', reply: 'They are on the left, small and grey.' },
-        { id: '3', said: 'Larger numbers, and the birthdays', when: '10:40', isWorking: true, steps: ['Looking at your screens', 'Changing the page', 'Looking at it on Kitchen'] },
-      ]}
-    />
-  )
+function Finding() {
+  const [text, find] = useState('')
+  return <Search label="Search apps" value={text} onChange={find} className="w-full" />
 }
 
 /** All of the kit on one page. A new component gets a Part here. */
@@ -79,9 +71,8 @@ export const Kit = () => (
         <Popover label="More" icon="more" iconOnly align="start" items={[{ label: 'View source', href: 'https://github.com/elsmr/aplat' }, { label: 'Delete', icon: 'delete', confirm: 'Its versions stay, so you can put it back.', onClick: say('It is deleted') }]} />
       </div>
     </Part>
-    <Part name="Ask" use="Where someone says what they want in their own words, or finds something while they type.">
-      <Ask label="Say what it should show, and when" send="Make it" onSend={notify} className="w-full" /><Ask label="What should change?" send="Send" value="Larger numbers" onStop={say('Stopped')} className="w-full" />
-    </Part>
+    <Part name="Search" use="Finds things while someone types."><Finding /></Part>
+    <Part name="Steps" use="What to do, one after the other."><Steps items={[{ title: 'Give this to your agent', content: <p>Any agent will do.</p> }, { title: 'Watch it here', content: <p>It says what it does.</p> }]} /></Part>
     <Part name="Form and Field" use="Values with a name. Sent together, or each change by itself with autosave. In rows for settings.">
       <div className="grid w-full gap-x-16 gap-y-8 md:grid-cols-2">
         <Form submit="Add screen" done="It is there" values={{ shades: '16', across: 1200, inches: 9.7 }} onSubmit={() => {}}>
@@ -110,7 +101,6 @@ export const Kit = () => (
     </Part>
     <Part name="Shelf" use="All screens of a home, each leading to its page. Many of them scroll sideways."><Shelf screens={all} className="w-screen" /></Part>
     <Part name="Card and Cards" use="Dashboards side by side."><div className="w-full"><Cards><li><Card title="Month" picture={month} href="/"><Tag>Built in</Tag>On 1 screen</Card></li><li><Card title="Only when it matters" picture={glance} action={<Button label="Install" onClick={say('It is there')} />} /></li></Cards></div></Part>
-    <Part name="Talk" use="What someone asked an agent for, where each turn is a version to look at."><Talking /></Part>
     <Part name="Connection and AppLogo" use="An app that brings data, to connect or to end that.">
       <Connection name="Spotify" logo={spotify} what="What is playing, playlists" action={{ label: 'Connect', onClick: say('Spotify is connected') }} />
       <Connection name="Home Assistant" logo={homeAssistant} what="Lights, doors, climate, energy" isConnected action={{ label: 'Disconnect', confirm: 'Its key is deleted here.', onClick: say('Home Assistant is disconnected') }} />
@@ -127,17 +117,5 @@ export const Kit = () => (
         <State query={ready([])} what="apps" empty={{ title: 'Nothing yet', body: 'Time and date work without anything.' }}>{() => null}</State>
       </div>
     </Part>
-    <Part name="App, Page and Stage" use="The frames. App is around this page, and this page is a Page. Stage is as high as the window.">
-      <div className="flex gap-5.5"><Button label="See a Stage" href="/screens/add" /></div>
-    </Part>
   </Page>
-)
-
-export const OneStage = () => (
-  <Stage title="Month">
-    <div className={columns}>
-      <div className="flex min-h-0 flex-col gap-5"><PageTitle /><Talking /><Button label="Back to the kit" href="/" /></div>
-      <div className="@container"><Screen screen={kitchen} picture={month} within={['100cqw', 'var(--high)']} /></div>
-    </div>
-  </Stage>
 )

@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Answers, Screen, Shape } from './words.ts'
+import type { Answers, Dashboard, Screen, Shape } from './words.ts'
 
 const OFTEN = 3000
 const SOMETIMES = 15_000
@@ -21,7 +21,7 @@ const isThere = ({ id, isOnline }: Screen) => id !== 'pretend' || isOnline
 export const useScreens = () => useQuery({ queryKey: ['screens'], queryFn: () => ask<Answers['GET screens']>('screens').then((all) => all.filter(isThere)), refetchInterval: OFTEN, ...always })
 export const useDashboards = () => useQuery({ queryKey: ['dashboards'], queryFn: () => ask<Answers['GET dashboards']>('dashboards'), refetchInterval: SOMETIMES, ...always })
 export const useDeleted = () => useQuery({ queryKey: ['deleted'], queryFn: () => ask<Answers['GET deleted']>('deleted'), ...always })
-export const useVersions = (id: string | null) => useQuery({ queryKey: ['versions', id], queryFn: () => ask<Answers['GET dashboards/id/versions']>(`dashboards/${id}/versions`), enabled: id !== null, refetchInterval: SOMETIMES, ...always })
+export const useVersions = (id: string) => useQuery({ queryKey: ['versions', id], queryFn: () => ask<Answers['GET dashboards/id/versions']>(`dashboards/${id}/versions`), refetchInterval: SOMETIMES, ...always })
 export const useExamples = () => useQuery({ queryKey: ['examples'], queryFn: () => ask<Answers['GET examples']>('examples'), staleTime: Infinity, ...always })
 export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () => ask<Answers['GET catalog']>('catalog'), staleTime: SOMETIMES, ...always })
 export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => ask<Answers['GET connections']>('connections').then((all) => all.connections), refetchInterval: OFTEN, ...always })
@@ -32,10 +32,12 @@ export const useAplat = () => useQuery({ queryKey: ['aplat'], queryFn: () => ask
 /** The server asks at most once a day, so this may be asked by every page. */
 export const useNewest = () => useQuery({ queryKey: ['newest'], queryFn: () => ask<Answers['GET newest']>('newest'), staleTime: 60 * 60_000, networkMode: 'always' })
 export const useReport = () => useQuery({ queryKey: ['report'], queryFn: () => ask<Answers['GET report']>('report'), staleTime: Infinity, gcTime: 0, ...always, refetchOnWindowFocus: false })
+/** Asks its repository. */
+export const useReleases = ({ id, version }: Pick<Dashboard, 'id' | 'version'>) => useQuery({ queryKey: ['releases', id, version], queryFn: () => ask<Answers['GET dashboards/id/releases']>(`dashboards/${id}/releases`), staleTime: SOMETIMES, placeholderData: (before) => before, ...always })
 /** What agents do, while someone looks. */
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Answers['GET work']>('work'), refetchInterval: 1500, ...always })
 /** Asks the apps, which can take a while. */
-export const useChoices = (id: string, version: string | null) => useQuery({ queryKey: ['choices', id, version], queryFn: () => ask<Answers['GET dashboards/id/choices']>(`dashboards/${id}/choices`), staleTime: SOMETIMES, ...always })
+export const useChoices = (id: string, version: string) => useQuery({ queryKey: ['choices', id, version], queryFn: () => ask<Answers['GET dashboards/id/choices']>(`dashboards/${id}/choices`), staleTime: SOMETIMES, placeholderData: (before) => before, ...always })
 export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey: ['offers', id], queryFn: () => ask<Answers['GET dashboards/id/offers']>(`dashboards/${id}/offers`), enabled: isWanted, ...always })
 
 /** Gives a copy to Aplat. The file goes as it is, because it can be larger than the memory for a text. */
@@ -64,7 +66,8 @@ export const useChange = () => {
   return <T>(path: string, body: object = {}, method = 'POST') => ask<T>(path, body, method).finally(refresh)
 }
 
-const asText = (blob: Blob) => new Promise<string>((resolve, reject) => {
+/** As the address of a picture or file, with all of it inside. */
+export const asText = (blob: Blob) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader()
   reader.onload = () => resolve(reader.result as string)
   reader.onerror = () => reject(reader.error)
