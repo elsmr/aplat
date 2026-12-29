@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, shapeOf } from './hardware.ts'
-import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, isAddress, isWrong, issueFor, makerOf, missingIn, placeOf, stateOfConnection, when, withStart } from './words.ts'
+import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, hostOf, isAddress, isWrong, issueFor, makerOf, missingIn, placeOf, stateOfConnection, when, withStart } from './words.ts'
 import type { Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
@@ -109,4 +109,8 @@ test('an app that is offline says so once, with the reason', () => {
   const says = (problem: string | null) => stateOfConnection({ state: 'away', awaySince: null, problem })
   assert.deepEqual(['Home Assistant is offline: connection lost.', 'Home Assistant is offline.', 'It wants another key.', null].map(says), ['Offline: connection lost', 'Offline', 'Offline: It wants another key', 'Offline'])
   assert.equal(stateOfConnection({ state: 'works', awaySince: null, problem: null }), null)
+})
+
+test('the Home Assistant around Aplat has no address that says something', () => {
+  assert.deepEqual(['http://supervisor/core', 'http://192.168.0.5:8123/', null].map(hostOf), ['This Home Assistant', '192.168.0.5:8123', null])
 })

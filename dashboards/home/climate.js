@@ -62,7 +62,7 @@ export const climate = (app) => {
         app.set({ airUntil })
         try {
           await app.keep('air', airUntil)
-          await app.act(name, 'mode', 'high')
+          return await app.act(name, 'mode', 'high')
         } catch (error) {
           app.keep('air', null)
           app.set({ airUntil: null })

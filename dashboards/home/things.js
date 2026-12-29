@@ -87,17 +87,42 @@ export const conditionOf = (status, battery, now) => {
     awayName: away.length === 0 ? null : away.length === 1 ? away[0].name : `${away.length} apps`,
   }
 }
+/** In place of an error, for what was asked without one and did not happen. */
+export const SAID_YES = 'said yes'
 /** Why something did not work, for someone who just touched it. `thing` is its name on the page. */
 export const reasonOf = (message, thing, status) => {
   const app = status?.apps.find(({ things }) => things.includes(thing))
   if (app?.isAway || /is offline|no answer|not answer|no connection/i.test(message)) return `No answer from ${app?.name ?? 'the app'}`
   if (/switched off/i.test(message)) return 'Changes are switched off in Aplat'
+  if (message === SAID_YES) return `${app?.name ?? 'The app'} said yes, but it is still as before`
   return `${app?.name ?? 'The app'} refused it`
 }
 
 /** Which field of a thing shows what `act` did, and with what, or null when nothing does. What only says that it is on never says whether it plays. */
 export const changeOf = (what, value, state = null) => (state === 'on' && ['play', 'pause'].includes(what) ? null : { set: ['target', value], mode: ['mode', value], volume: ['volume', value], play: ['state', 'playing'], pause: ['state', 'paused'], on: ['state', 'on'], off: ['state', 'off'] }[what] ?? null)
 const FIELDS = ['target', 'mode', 'volume', 'state']
+/** What a wish under this key is about, as it is now. Undefined when nobody can tell. */
+export const valueOf = (things, key) => {
+  const [name, field] = key.split(' ')
+  const { kind, isThere, oldSince, level, isDimmable, startedAt, [field]: value } = things[name] ?? {}
+  if (!isThere || oldSince) return undefined
+  if (kind === 'light') return isDimmable === false && level > 0 ? 100 : level
+  if (kind === 'scene') return startedAt ?? undefined
+  return ['climate', 'fan', 'media'].includes(kind) ? value : undefined
+}
+/** Lamps and speakers round what they are asked. */
+const isSame = (thing, field, a, b) => a === b || ((thing.kind === 'light' || field === 'volume') && [a, b].every(Number.isFinite) && isClose(a, b))
+/**
+ * Whether a thing is as it was `before` and not as was asked. `before` also has what was asked just before this, because of two presses only the first may come through.
+ * One that has something else is on its way, or somebody changed it meanwhile.
+ */
+export const isUnchanged = (things, key, { value, before }) => {
+  const [name, field] = key.split(' ')
+  const [thing, now] = [things[name], valueOf(things, key)]
+  if (now === undefined) return false
+  const wanted = thing.kind === 'light' && thing.isDimmable === false && value > 0 ? 100 : value
+  return !isSame(thing, field, now, wanted) && before.some((one) => isSame(thing, field, now, one))
+}
 /** Levels by the name of the lamp. A wish for a group is one for each of its lamps too, and the newest wins. */
 const lampWishes = (things, wishes) => {
   const under = (name, above = []) => [name, ...(things[name]?.members ?? []).filter((one) => things[one] && ![name, ...above].includes(one)).flatMap((one) => under(one, [...above, name]))]

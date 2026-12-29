@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 import { connect, viewOf } from '../../../server/src/things/allowed.ts'
 import { nameOfMany } from '../../../server/src/things/kinds.ts'
-import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, withWishes } from '../things.js'
+import { MOODS, ageOf, batteryOf, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, isUnchanged, levelAt, levelOfAll, levelsFor, messageOf, reasonOf, valueOf, withWishes } from '../things.js'
 
 const { needs } = readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const now = new Date('2026-12-24T14:52')
@@ -329,4 +329,20 @@ test('what the server makes of the needs of this page is what the page draws', (
   const { things } = viewOf(connect(needs, new Map(), new Map(), found).allowed, new Map([['house', { isAway: false, at: now, things: made }]]), true)
   const { rooms, zones, outside } = homeOf(inPlaces(things).things, now)
   assert.deepEqual([rooms[0].name, rooms[0].rows[0].label, rooms[0].rows[0].canChange, zones[0].canSet, outside.degrees], ['Kitchen', 'Counter', true, true, 4])
+})
+
+test('what said yes and is as before did not change, and what is on its way or was changed by somebody else is not told', () => {
+  const things = (more) => ({
+    air: thing('fan', { mode: 'low', modes: ['low', 'medium', 'high'] }), heat: thing('climate', { target: 20 }), music: thing('media', { state: 'paused', volume: 30 }),
+    lamp: light(40), plug: light(0, { isDimmable: false }), 'mood.tv': thing('scene', { startedAt: '2026-12-28T20:00:00Z' }), 'mood.new': thing('scene', { startedAt: null }), ...more,
+  })
+  const told = (key, value, more = {}, earlier = []) => isUnchanged(things(more), key, { value, before: [valueOf(things(), key), ...earlier] })
+  assert.deepEqual([told('air mode', 'medium'), told('heat target', 21), told('music state', 'playing'), told('lamp', 80), told('plug', 50), told('mood.tv', 'now')], Array(6).fill(true), 'as before')
+  assert.deepEqual([
+    told('air mode', 'medium', { air: thing('fan', { mode: 'medium' }) }), told('lamp', 80, { lamp: light(79) }), told('plug', 50, { plug: light(100, { isDimmable: false }) }), told('lamp', 40),
+    told('mood.tv', 'now', { 'mood.tv': thing('scene', { startedAt: '2026-12-28T21:00:00Z' }) }),
+  ], Array(5).fill(false), 'as asked')
+  assert.deepEqual([told('air mode', 'medium', { air: thing('fan', { mode: 'high' }) }), told('lamp', 80, { lamp: light(60) })], [false, false], 'somebody else, or on its way')
+  assert.equal(told('air mode', 'high', { air: thing('fan', { mode: 'medium' }) }, ['medium']), true, 'only the first of two presses came through')
+  assert.deepEqual([told('mood.new', 'now'), told('lamp', 80, { lamp: light(40, { isThere: false }) }), told('lamp', 80, { lamp: undefined }), told('groceries 3', true)], Array(4).fill(false), 'nobody can tell')
 })

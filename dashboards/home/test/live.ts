@@ -11,7 +11,7 @@ import { app } from 'electron'
 import { connectTo } from '../../../server/src/connections/home-assistant/follow.ts'
 import { serve } from '../../../server/src/server.ts'
 import { readSettings } from '../../../server/src/settings.ts'
-import { TOKEN, pretendHome } from '../../../server/test/pretend-home.ts'
+import { TOKEN, ZONE, pretendHome } from '../../../server/test/pretend-home.ts'
 
 const MANY = Array.from({ length: 15 }, (_, i) => `living.lamp${i + 1}`)
 const LAMPS = [...MANY, 'living.tree', 'kitchen.counter', 'kitchen.table', 'kitchen.ceiling', 'bedroom.bedside', 'bedroom.ceiling']
@@ -49,28 +49,30 @@ const start = async () => {
   cpSync(fileURLToPath(new URL('..', import.meta.url)), `${folder}/dashboards/home`, { recursive: true })
   const about = JSON.parse(readFileSync(`${folder}/dashboards/home/package.json`, 'utf8'))
   const each = (of: (name: string) => object) => Object.fromEntries(ALL.map((name) => [name, of(name)]))
-  writeFileSync(`${folder}/dashboards/home/package.json`, JSON.stringify({ ...about, aplat: { ...about.aplat, things: { ...each(() => ({ kind: 'light', can: ['dim'] })), air: { kind: 'fan', can: ['mode'] } } } }))
+  writeFileSync(`${folder}/dashboards/home/package.json`, JSON.stringify({ ...about, aplat: { ...about.aplat, things: { ...each(() => ({ kind: 'light', can: ['dim'] })), air: { kind: 'fan', can: ['mode'] }, 'bedroom.heating': { kind: 'climate', can: ['set'] }, 'mood.tv': { kind: 'scene', can: ['start'] } } } }))
   writeFileSync(`${folder}/ha.json`, JSON.stringify({ url: home.url, token: TOKEN }))
   home.set('fan.air', 'on', { friendly_name: 'Air', preset_mode: 'High', preset_modes: ['Auto', 'Low', 'High'], supported_features: 8 })
+  home.set('climate.bedroom', 'auto', { ...ZONE, friendly_name: 'Bedroom heating' })
+  home.set('scene.tv', '2026-12-28T20:00:00+00:00', { friendly_name: 'TV' })
   /** Someone chose High for half an hour, and then the server was off for longer than that. */
   writeFileSync(`${folder}/screens.json.pockets`, JSON.stringify({ wall: { home: { air: { end: Date.now() - 60_000, before: 'low', minutes: 30 } } } }))
   const settings = JSON.stringify({
     port, screens: [{ id: 'wall', name: 'Wall', key: randomBytes(32).toString('hex'), dashboard: 'home' }], mayChange: true,
     connections: { ha: { kind: 'home-assistant', access: `${folder}/ha.json` } },
-    things: { ...each((name) => ({ from: 'ha', id: idOf(name), can: ['dim'] })), air: { from: 'ha', id: 'fan.air', can: ['mode'] } }, dashboards: { home: { ...each((name) => ({ thing: name, can: ['dim'] })), air: { thing: 'air', can: ['mode'] } } },
+    things: { ...each((name) => ({ from: 'ha', id: idOf(name), can: ['dim'] })), air: { from: 'ha', id: 'fan.air', can: ['mode'] }, tv: { from: 'ha', id: 'scene.tv', can: ['start'] }, heat: { from: 'ha', id: 'climate.bedroom', can: ['set'] } }, dashboards: { home: { ...each((name) => ({ thing: name, can: ['dim'] })), air: { thing: 'air', can: ['mode'] }, 'mood.tv': { thing: 'tv', can: ['start'] }, 'bedroom.heating': { thing: 'heat', can: ['set'] } } },
   })
   writeFileSync(`${folder}/screens.json`, settings)
   const { screens: [wall] } = await serve(readSettings(settings, folder), `${folder}/screens.json`)
 
-  const ofFan = ({ target }: { target?: unknown }) => (target as { entity_id?: string })?.entity_id === 'fan.air'
+  const isFor = (kind: string) => ({ target }: { target?: unknown }) => String((target as { entity_id?: string })?.entity_id).startsWith(`${kind}.`)
   const calls = () => home.heard.filter(({ type }) => type === 'call_service')
-  const orders = () => calls().filter((one) => !ofFan(one))
+  const orders = () => calls().filter(isFor('light'))
   let done = 0
   setInterval(() => {
     for (const { service, service_data: data, target } of orders().slice(done)) {
       done++
       const name = ALL.find((one) => idOf(one) === (target as { entity_id: string }).entity_id)!
-      show(name, service === 'turn_off' ? 0 : (data as { brightness_pct: number }).brightness_pct)
+      if (!home.deaf.has(idOf(name))) show(name, service === 'turn_off' ? 0 : (data as { brightness_pct: number }).brightness_pct)
     }
   }, 5)
 
@@ -83,7 +85,7 @@ const start = async () => {
   }
   const tapAt = async (x: number, y: number) => { wall.touch(at(x, y)); await wait(40); wall.touch([]); await wait(200) }
   return {
-    home, inPage, middle, orders, tapAt, airOrders: () => calls().filter(ofFan), pockets: () => JSON.parse(readFileSync(`${folder}/screens.json.pockets`, 'utf8')).wall.home, touch: wall.touch, at,
+    home, inPage, middle, orders, tapAt, airOrders: () => calls().filter(isFor('fan')), pockets: () => JSON.parse(readFileSync(`${folder}/screens.json.pockets`, 'utf8')).wall.home, touch: wall.touch, at,
     tap: async (what: string) => { const { x, y } = await middle(what); await tapAt(x, y) },
     /** Upwards, from so far above the lower end to so far past the upper one. */
     drag: async (what: string, from: number, past: number, ms: number) => {
@@ -130,9 +132,67 @@ const run = async () => {
   assert.equal(airOrders().length, 1)
   console.log('ok: High for a while that was over before the server started again is set back at once')
 
+  const problem = () => inPage(`document.querySelector('.problem')?.textContent ?? null`)
+  /** Longer than a thing has to do what it said yes to. */
+  const SETTLED = 6500
+  await wait(SETTLED)
+  assert.equal(await problem(), null, 'nobody asked for that with a finger')
+  await hold('.dock [data-arg=Apps]')
+  await hold('[data-hold="Air"]')
+  assert.equal(await title(), 'Ventilation')
+  const strength = () => inPage(`document.querySelector('.about h1').textContent`)
+  const [HIGH, LOW] = ['.strengths button:nth-child(1)', '.strengths button:nth-child(2)']
+  home.deaf.add('fan.air')
+  await tap(HIGH)
+  assert.deepEqual([await strength(), await problem()], ['High', null], 'at once as asked')
+  await until('the wall says that nothing came of it', async () => await problem() !== null, SETTLED)
+  assert.match(await problem(), /The ventilation did not change.*Home Assistant said yes, but it is still as before/)
+  assert.equal(await strength(), 'Low')
+  const [tip, high] = [await middle('.tip'), await middle(HIGH)]
+  assert.ok(Math.abs(tip.x - high.x) < 5, 'at the finger')
+  const air = (mode: string) => home.set('fan.air', 'on', { friendly_name: 'Air', preset_mode: mode, preset_modes: ['Auto', 'Low', 'High'], supported_features: 8 })
+  air('High')
+  await until('it goes when the ventilation did it after all', async () => await problem() === null, 2000)
+  await tap(LOW)
+  air('Auto')
+  await wait(SETTLED)
+  assert.deepEqual([await strength(), await problem()], ['Auto', null], 'somebody else chose that')
+  await tap(LOW)
+  await tap('[data-back]')
+  await until('it says so on another page too', async () => /ventilation did not change/.test(await problem() ?? ''), SETTLED)
+  assert.equal(await inPage(`document.querySelector('.tip')`), null, 'without a finger to point at')
+  await tap('.problem')
+
+  await hold('[data-hold^="Heat:"]')
+  home.deaf.add('climate.bedroom')
+  const aim = () => inPage(`document.querySelector('.aim').textContent`)
+  const cold = await aim()
+  await tap('.steps button:nth-child(2)')
+  const warm = await aim()
+  assert.notEqual(warm, cold)
+  await wait(SETTLED)
+  assert.deepEqual([await aim(), await problem()], [warm, null], 'heating may take longer')
+  await goTo('kitchen')
+  await set(Object.fromEntries(KITCHEN.map((name) => [name, 40])))
+  home.deaf.add(idOf('kitchen.table'))
+  const all = await middle('[data-slide="light:kitchen"]')
+  await tapAt(all.x, all.top + 10)
+  await until('one lamp did not hear it', async () => /Table did not change.*said yes/.test(await problem() ?? ''), SETTLED)
+  home.deaf.clear()
+  while (await title() !== 'Home') await tap('[data-back]')
+  await tap('.dock [data-arg=Scenes]')
+  await tap('[data-do=setMood][data-arg=TV]')
+  await until('the scene did not start', async () => /TV did not start.*said yes/.test(await problem() ?? ''), SETTLED)
+  await tap('.problem')
+  await until('heating is told too, after longer', async () => /The heating did not change.*said yes/.test(await problem() ?? ''), 30_000)
+  await tap('.problem')
+  await set(Object.fromEntries(KITCHEN.map((name) => [name, 0])))
+  console.log('ok: what said yes and did nothing is told at the finger, and not what is slow or what somebody else changed')
+
+  const untouched = orders().length
   await goTo('kitchen')
   assert.equal(await title(), 'Kitchen')
-  assert.equal(orders().length, 0)
+  assert.equal(orders().length, untouched)
   console.log('ok: a held finger opens the room and changes no lamp')
 
   await set(Object.fromEntries(KITCHEN.map((name) => [name, 40])))

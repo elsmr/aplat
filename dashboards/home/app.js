@@ -1,4 +1,4 @@
-import { calmEnergy, changeOf, conditionOf, homeOf, inPlaces, isClose, levelAt, levelsFor, reasonOf, withWishes } from './things.js'
+import { SAID_YES, calmEnergy, changeOf, conditionOf, homeOf, inPlaces, isClose, isUnchanged, levelAt, levelsFor, reasonOf, valueOf, withWishes } from './things.js'
 import { batteryMark, connectionMark, html, icon, leads, on, opens, overText, overTexts, plural, textOf, ticking } from './parts.js'
 import { VIEWS, answersOf } from './views.js'
 import { dock, onlyRead } from './home.js'
@@ -29,8 +29,10 @@ const keep = (name, value) => aplat?.keep?.(name, value)?.catch(console.error)
 const LEAVING = 60_000
 /** Something needs a moment to tell what it did. Until then the page shows what was asked. */
 const SETTLE = 1000
-/** A lamp that brightens slowly says every level on the way, and heating tells it after seconds. One that never says what was asked shows after this what it has. */
+/** A lamp that brightens slowly says every level on the way, and heating tells it after seconds. One that never says what was asked shows after this what it has, and that it did not change. */
 const SLOW_SETTLE = 6000
+/** A valve on a battery only listens now and then. */
+const HEAT_SETTLE = 30_000
 /** Between two orders while a finger moves. More would be refused in a room with many lamps, and the last order is the one that counts. */
 const SEND_EVERY = 300
 /** After a finger lifts, for as long as it can still turn out to be one of a gesture. */
@@ -51,7 +53,7 @@ const KEY_STEP = 5
 const START = 'Home'
 
 let things = {}
-/** What was asked and is not there yet: `{ value }` by the name of a light, by "list item", or by "thing field". */
+/** What was asked and is not there yet: `{ value, before }` by the name of a light, by "list item", or by "thing field". */
 let wishes = {}
 /** What each lamp had when it was last on. */
 let lastLevels = {}
@@ -65,7 +67,7 @@ let home = homeOf({}, new Date())
 let calm = null
 let condition = conditionOf(null, null, new Date())
 let state = {
-  /** What did not work and why, and where the finger was: `{ title, reason, spot, end }`. */
+  /** What did not work and why, and where the finger was: `{ title, reason, spot, end, late }`. `spot` is null when that page is gone, and `late` are the wishes that nothing came of. */
   problem: null,
   /** Pages on top of Home, the last one is shown. A page is a name, or a name and what it is about: `Light:kitchen`. */
   stack: [],
@@ -112,10 +114,13 @@ const corner = () => {
 /** What did not work, at the finger that asked for it. */
 const problem = () => {
   if (!state.problem) return ''
-  const { title, reason, spot: { x, top, bottom } } = state.problem
+  const { title, reason, spot } = state.problem
+  const bubble = (look, style) => html`<button class="problem ${look}" data-problem="off" style="${style}">${icon('circle-alert', 72)}<span><b>${title}</b>${reason}</span></button>`
+  if (!spot) return bubble('below', 'left:80px;top:220px')
+  const { x, top, bottom } = spot
   const isBelow = top < 420
   const side = x < 936 ? `left:${between(80, x - 160, 900)}px` : `right:${between(80, 1872 - x - 160, 900)}px`
-  return html`<button class="problem ${isBelow ? 'below' : 'above'}" data-problem="off" style="${side};${isBelow ? `top:${bottom + 30}px` : `bottom:${1404 - top + 30}px`}">${icon('circle-alert', 72)}<span><b>${title}</b>${reason}</span></button>
+  return html`${bubble(isBelow ? 'below' : 'above', `${side};${isBelow ? `top:${bottom + 30}px` : `bottom:${1404 - top + 30}px`}`)}
     <i class="tip ${isBelow ? 'below' : 'above'}" style="left:${between(130, x, 1742) - 24}px;${isBelow ? `top:${bottom + 8}px` : `bottom:${1404 - top + 8}px`}"></i>`
 }
 
@@ -175,21 +180,27 @@ const set = (change) => { state = { ...state, ...change }; draw() }
 /** Where the last finger landed, and how high the thing under it is. */
 let touched = { x: 936, top: 1092, bottom: 1292 }
 /** `error` is what the home said, `thing` what it was about. */
-const failed = (title, error, thing, spot) => set({ problem: { title, reason: reasonOf(error, atHome(thing), status), spot, end: Date.now() + PROBLEM_STAYS } })
-/** Says at the finger what did not work. */
+const failed = (title, error, thing, spot, late = []) => set({ problem: { title, reason: reasonOf(error, atHome(thing), status), spot: spot.page === state.stack.at(-1) ? spot : null, end: Date.now() + PROBLEM_STAYS, late } })
+const spotNow = () => ({ ...touched, page: state.stack.at(-1) })
+/** Says at the finger what did not work, also when it was only a yes. */
 const trying = async (work, title, thing) => {
-  const spot = touched
+  const spot = spotNow()
   try {
-    await work()
+    const late = await (await work())?.late
+    if (late) failed(title, SAID_YES, thing, spot, [late])
   } catch (error) {
     console.error(error)
     failed(title, error.message, thing, spot)
   }
 }
 
-/** Shows it at once and asks for it. Fails with the reason when nothing newer was asked meanwhile. */
+/**
+ * Shows it at once and asks for it. Fails with the reason when nothing newer was asked meanwhile.
+ * `late` in what it gives comes after `settle`: null, or the key and the wish when nothing came of it.
+ */
 const wish = async (key, value, ask, settle = SETTLE) => {
-  const one = { value }
+  const earlier = wishes[key]
+  const one = { value, before: [valueOf(things, key), ...(earlier ? [earlier.value, ...(earlier.before ?? [])] : [])].filter((each) => each !== undefined) }
   const drop = () => { if (wishes[key] === one) wishes = Object.fromEntries(Object.entries(wishes).filter(([other]) => other !== key)) }
   /** The newest last, because a group and its lamps can both be asked. */
   const { [key]: _, ...others } = wishes
@@ -198,7 +209,14 @@ const wish = async (key, value, ask, settle = SETTLE) => {
   try {
     await ask()
     one.isDone = true
-    setTimeout(() => { drop(); draw() }, settle)
+    return { late: new Promise((resolve) => {
+      setTimeout(() => {
+        const isLate = wishes[key] === one && isUnchanged(things, key, one)
+        drop()
+        draw()
+        resolve(isLate ? [key, one] : null)
+      }, settle)
+    }) }
   } catch (error) {
     const isNewest = wishes[key] === one
     drop()
@@ -209,15 +227,19 @@ const wish = async (key, value, ask, settle = SETTLE) => {
 const act = (name, what, value) => {
   const change = changeOf(what, value, things[name]?.state)
   const ask = () => source.act(name, what, value)
-  return change ? wish(`${name} ${change[0]}`, change[1], ask, SLOW_SETTLE) : ask()
+  return change ? wish(`${name} ${change[0]}`, change[1], ask, things[name]?.kind === 'climate' ? HEAT_SETTLE : SLOW_SETTLE) : ask()
 }
 /** Takes levels by the name of the lamp. `isSure` asks also for what the lamp has already, as far as we know. So does one that nobody heard of for a while. `who` is for the words when it fails. */
 const dim = async (levels, isSure = false, who = null) => {
-  const spot = touched
+  const spot = spotNow()
   const changed = Object.keys(levels).map(home.lightNamed).filter(({ name, level, oldSince }) => (isSure || oldSince || levels[name] !== level))
   const asked = changed.map(({ name }) => wish(name, levels[name], () => source.act(name, 'dim', levels[name]), SLOW_SETTLE))
-  const refused = (await Promise.allSettled(asked)).flatMap(({ reason }, i) => (reason ? [{ ...changed[i], error: reason.message }] : []))
-  if (refused.length) failed(`${refused.length === 1 ? refused[0].label : who && refused.length === changed.length ? who : plural(refused.length, 'lamp')} did not change`, refused[0].error, refused[0].name, spot)
+  const title = (some) => `${some.length === 1 ? some[0].label : who && some.length === changed.length ? who : plural(some.length, 'lamp')} did not change`
+  const answers = await Promise.allSettled(asked)
+  const refused = answers.flatMap(({ reason }, i) => (reason ? [{ ...changed[i], error: reason.message }] : []))
+  if (refused.length) failed(title(refused), refused[0].error, refused[0].name, spot)
+  const late = (await Promise.all(answers.map(({ value }) => value?.late))).flatMap((one, i) => (one ? [{ ...changed[i], one }] : []))
+  if (late.length) failed(title(late), SAID_YES, late[0].name, spot, late.map(({ one }) => one))
 }
 const levelsNow = (lamps) => Object.fromEntries(lamps.map(({ name, level }) => [name, level]))
 /** All off, or each as it was when it was last on. */
@@ -231,7 +253,7 @@ const setMood = (name) => {
   const mood = home.moods.find((one) => one.name === name)
   if (!mood?.scene) return dim(mood?.levels ?? {})
   const { key } = mood.scene
-  return trying(() => wish(key, new Date().toISOString(), () => source.act(key, 'start', true)), `${name} did not start`, key)
+  return trying(() => wish(key, new Date().toISOString(), () => source.act(key, 'start', true), SLOW_SETTLE), `${name} did not start`, key)
 }
 const leave = (what) => {
   if (what === 'start') return set({ stack: [], leaving: state.leaving ?? { end: Date.now() + LEAVING, before: null } })
@@ -464,9 +486,13 @@ const isThere = (key, { value, isDone }) => {
   const [name, field] = key.split(' ')
   return ['climate', 'fan', 'media'].includes(things[name]?.kind) && things[name][field] === value
 }
+/** Somebody or something else changed it since, and that is what counts. */
+const isMoved = (key, { value, before, isDone }) => isDone && before?.length > 0 && ['climate', 'scene'].includes(things[key.split(' ')[0]]?.kind) && valueOf(things, key) !== undefined && !isUnchanged(things, key, { value, before })
 source?.listen((newest) => {
   ({ names, things } = inPlaces(newest.things))
-  wishes = Object.fromEntries(Object.entries(wishes).filter(([key, one]) => !isThere(key, one)))
+  wishes = Object.fromEntries(Object.entries(wishes).filter(([key, one]) => !isThere(key, one) && !isMoved(key, one)))
+  // A slow one that came after all.
+  if (state.problem?.late.length && state.problem.late.every(([key, one]) => !isUnchanged(things, key, one))) state = { ...state, problem: null }
   lastLevels = { ...lastLevels, ...Object.fromEntries(Object.entries(things).filter(([name, { kind, level }]) => kind === 'light' && level > 0 && !(name in wishes)).map(([name, { level }]) => [name, level])) }
   draw()
 })
