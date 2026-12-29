@@ -36,4 +36,4 @@ const pretend = (): Plugin => ({
   },
 })
 
-export default defineConfig({ plugins: [pretend()], build: { target: 'esnext' } })
+export default defineConfig({ plugins: [pretend()], build: { target: 'esnext', license: { fileName: 'licenses.txt' } } })
