@@ -1,6 +1,6 @@
 import type { Asking } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
-import { choicesFitting } from '../dashboards/dashboard.ts'
+import { choicesFitting, chosenIn } from '../dashboards/dashboard.ts'
 import type { Dashboard, Picked } from '../dashboards/dashboard.ts'
 
 /**
@@ -69,13 +69,7 @@ export const guarded = <T extends Asking>(actions: T, starts: Uses, who?: string
 
 /** What someone chose to be started, by connection. An example in the file is not a choice. */
 export const startsIn = ({ choices, uses }: Pick<Dashboard, 'choices' | 'uses'>, text: string | null): Readonly<Record<string, readonly Picked[]>> => {
-  const chosen = (() => {
-    try {
-      return choicesFitting(choices, JSON.parse(text ?? '{}'))
-    } catch {
-      return {}
-    }
-  })()
+  const chosen = choicesFitting(choices, chosenIn(text))
   const all = Object.entries(chosen).flatMap(([name, value]) => {
     const choice = choices[name]
     if (!('from' in choice) || !uses[choice.from[0]]?.includes('call_service')) return []

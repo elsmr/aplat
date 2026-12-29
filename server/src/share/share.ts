@@ -2,7 +2,9 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Actions } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
 import type { Dashboard as Told, Origin, Release, Share, Updated } from '../api.ts'
-import { ABOUT, CHOSEN, OLD_ABOUT, OWN, fromOld, isDashboard, isOwn, isPackage, readChosen } from '../dashboards/dashboard.ts'
+import * as v from 'valibot'
+import { readJson } from '../contract.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, readChosen } from '../dashboards/dashboard.ts'
 import type { Changes, Dashboard } from '../dashboards/dashboard.ts'
 import { OTHERS, oneAtATime, typed } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
@@ -58,13 +60,9 @@ const need = (ok: unknown, message: string) => {
 const textIn = (files: Files, path: string) => files.get(path)?.toString() ?? ''
 const withFile = (files: Files, path: string, text: string): Files => new Map([...files, [path, Buffer.from(text)]])
 const without = (files: Files, isGone: (path: string) => boolean): Files => new Map([...files].filter(([path]) => !isGone(path)))
-const parse = (text: string | undefined) => {
-  try {
-    return JSON.parse(text ?? '{}')
-  } catch {
-    return {}
-  }
-}
+/** To change one field and leave all others as they are, also those that we do not know. */
+const WHOLE = v.looseObject({ aplat: v.looseObject({ connections: v.optional(v.record(v.string(), v.looseObject({})), {}) }) })
+
 /** Where a browser shows the files of an origin. Only GitHub says the same everywhere, elsewhere it is the repository. */
 export const sourceOf = ({ address, folder, version, commit }: Origin) => {
   const start = address.replace(/\.git$/, '')
@@ -113,8 +111,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   /** Only asks when it matters. */
   const countFor = async (needs: Dashboard['needs']) => (Object.keys(everyIn(needs)).length ? count() : {})
   /** What it was called by its maker, or the first number behind that which nobody has. */
-  const freeName = async ({ files, dashboard }: Package) => {
-    const called = String(parse(textIn(files, ABOUT)).name ?? dashboard.name).replace(/^@[^/]*\//, '').replace(/^aplat-/, '')
+  const freeName = async ({ dashboard }: Package) => {
+    const called = (dashboard.called ?? dashboard.name).replace(/^@[^/]*\//, '').replace(/^aplat-/, '')
     const start = called.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '') || 'shared'
     const isFree = async (name: string) => isDashboard(name) && !(await store.versions(name)).length && !hasRights(name)
     for (let i = 1; ; i++) if (await isFree(i === 1 ? start : `${start}-${i}`)) return i === 1 ? start : `${start}-${i}`
@@ -174,7 +172,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     const [{ files: old }, own] = [await store.open(name), await store.ownOf(name)]
     const placeOf = (path: string) => (isOwn(path) ? path : `${OWN}${path}`)
     const moved = (value: unknown) => (Array.isArray(value) ? value.map((one) => (own.includes(one) ? placeOf(one) : one)) : value)
-    const chosen = Object.fromEntries(Object.entries(Object(parse(old.get(CHOSEN)?.toString()))).map(([choice, value]) => [choice, moved(value)]))
+    const chosen = Object.fromEntries(Object.entries(chosenIn(old.get(CHOSEN)?.toString())).map(([choice, value]) => [choice, moved(value)]))
     const kept = own.flatMap((path) => { const bytes = old.get(path); return bytes && path !== CHOSEN ? [[placeOf(path), bytes] as const] : [] })
     return new Map([...files, ...kept, ...(old.has(CHOSEN) ? [[CHOSEN, Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`)] as const] : [])])
   }
@@ -252,8 +250,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     const own = ['index.html', ABOUT, OLD_ABOUT, CHOSEN]
     const uses = join(page.uses, grants.of(block, part.uses))
     const text = String(to.files.get(ABOUT) ?? '')
-    const about = JSON.parse(isPackage(text) ? text : fromOld(name, String(to.files.get(OLD_ABOUT))))
-    const connections = { ...Object.fromEntries(Object.entries(uses).map(([app, actions]) => [app, { ...about.aplat.connections?.[app], actions }])) }
+    const about = readJson(WHOLE, isPackage(text) ? text : fromOld(name, String(to.files.get(OLD_ABOUT))))
+    const connections = { ...Object.fromEntries(Object.entries(uses).map(([app, actions]) => [app, { ...about.aplat.connections[app], actions }])) }
     const parts = [...from.files].flatMap(([path, bytes]) => (own.includes(path) || !bytes ? [] : [[`blocks/${block}/${path}`, bytes] as const]))
     const files: Files = new Map([...parts, [ABOUT, Buffer.from(`${JSON.stringify({ ...about, aplat: { ...about.aplat, connections } }, null, 2)}\n`)]])
     const said = { address: `./blocks/${block}/${part.block}`, code: String(from.files.get(part.block)) }
@@ -273,10 +271,10 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   const whence = async (id: string, dashboard: Dashboard | null): Promise<Whence> => {
     const [from, by] = [(await takenFrom(id))?.origin ?? null, await store.begunBy(id)]
     const madeBy = from || by === OTHERS ? 'others' : by === APLAT ? 'aplat' : 'you'
-    const { directory } = Object(madeBy === 'aplat' ? parse((await store.file(id, ABOUT))?.bytes.toString()).repository : null)
+    const directory = madeBy === 'aplat' ? dashboard?.directory : null
     return {
       from, madeBy, author: dashboard?.author ?? null, wantsMore: await wantsMore(id),
-      source: from ? sourceOf(from) : typeof directory === 'string' ? sourceOf({ address: OURS, folder: directory, commit: 'main' }) : null,
+      source: from ? sourceOf(from) : directory ? sourceOf({ address: OURS, folder: directory, commit: 'main' }) : null,
       release: from ? from.version ?? null : dashboard?.release ? `v${dashboard.release}` : null, update: from && updates.of(id, from.commit),
     }
   }

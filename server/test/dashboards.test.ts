@@ -5,14 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { choicesFor, fromOld, readChanges, readChosen, readPackage, usualOf } from '../src/dashboards/dashboard.ts'
+import { SCHEMA_FILE, schemaForEditors } from '../src/dashboards/schema.ts'
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
-import { MAIL } from '../src/messages/messages.ts'
 import type { Panel } from '../src/panels/panel.ts'
 import type { Screen } from '../src/settings.ts'
 import type { Allowed } from '../src/things/allowed.ts'
-import { ACTIONS } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
 
 const folder = () => mkdtempSync(`${tmpdir()}/dashboards-`)
@@ -137,17 +136,17 @@ test('nothing outside the folder is read or written, and the repository around i
 test('a package says what the dashboard needs, and nothing is needed that it does not say', () => {
   const read = (aplat: object, more = {}) => readPackage(JSON.stringify({ ...more, aplat: { title: 'Clock', ...aplat } }))
   assert.deepEqual(read({ things: { lamp: { kind: 'light', can: ['dim'], required: true }, sky: { kind: 'weather', many: true } } }, { description: 'The time.', version: '1.2.0', author: 'Ada <ada@example.org> (https://example.org)' }), {
-    name: 'Clock', about: 'The time.', author: 'Ada', release: '1.2.0', alone: [''], block: null, choices: {}, uses: {}, optional: [], messages: [],
+    name: 'Clock', about: 'The time.', author: 'Ada', release: '1.2.0', called: null, directory: null, alone: [''], block: null, choices: {}, uses: {}, optional: [], messages: [],
     needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: true, many: true } },
   })
   const { uses, optional } = read({ connections: { ha: { actions: ['states'] }, norish: { actions: ['get_recipe'], required: true } } })
   assert.deepEqual([uses, optional], [{ ha: ['states'], norish: ['get_recipe'] }, ['ha']])
   assert.deepEqual([read({}, { author: { name: 'Bo', email: 'bo@example.org' } }).author, read({}, { author: 5 }).author, read({ later: 'a field of a newer Aplat' }).name], ['Bo', null, 'Clock'])
   const wrong = [
-    { things: [] }, { things: { Lamp: { kind: 'light' } } }, { things: { a: { kind: 'toString' } } }, { things: { a: { kind: 'cover', can: ['open'] } } }, { things: { all: { kind: 'light', many: true, required: true } } }, { messages: 'read' }, { messages: ['open'] },
+    { things: ['lamp'] }, { things: { Lamp: { kind: 'light' } } }, { things: { a: { kind: 'toString' } } }, { things: { a: { kind: 'cover', can: ['open'] } } }, { things: { all: { kind: 'light', many: true, required: true } } }, { messages: 'read' }, { messages: ['open'] },
     { connections: ['ha'] }, { connections: { ha: ['states'] } }, { connections: { ha: { actions: 'states' } } }, { connections: { ha: { actions: [], required: 'yes' } } }, { block: '../bus.js' }, { title: '' }, ...['week', ['', '', '', ''], ['//elsewhere'], ['http://elsewhere'], [1]].map((alone) => ({ alone })),
   ]
-  for (const one of wrong) assert.throws(() => read(one), /package\.json|"things"/, JSON.stringify(one))
+  for (const one of wrong) assert.throws(() => read(one), /^Error: In package\.json: [^]*(title|connections|things|messages|alone|block)/, JSON.stringify(one))
   for (const text of ['', 'null', '{}', '{ "aplat": true }', '{ "aplat": {}, "description": 5 }']) assert.throws(() => readPackage(text), /package\.json/, text)
 })
 
@@ -155,7 +154,7 @@ test('the form from before says the same in the new one', () => {
   const all = { ask: 'Calendars', none: 'All of them', from: ['ha', 'states', {}], many: true, example: [{ id: 'calendar.ada', name: 'Ada' }] }
   const old = oldJson({ about: 'The time.', ask: 'What Jo asked', demo: '?demo', title: 'Not this', connections: { bank: { actions: ['pay'] } }, things: {}, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], needs: { film: { kind: 'scene', ask: 'For the film' }, sky: { kind: 'weather', optional: true }, lights: { kind: 'light', many: true, optional: true } }, choices: { all }, messages: ['read'], alone: ['', '?page=week'], block: 'bus.js' })
   assert.deepEqual(readPackage(fromOld('clock', old)), {
-    name: 'Clock', about: 'The time.', author: null, release: null, alone: ['', '?page=week'], block: 'bus.js', choices: { all }, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], messages: ['read'],
+    name: 'Clock', about: 'The time.', author: null, release: null, called: 'aplat-clock', directory: null, alone: ['', '?page=week'], block: 'bus.js', choices: { all }, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], messages: ['read'],
     needs: { film: { kind: 'scene', can: [], ask: 'For the film', optional: false }, sky: { kind: 'weather', can: [], optional: true }, lights: { kind: 'light', can: [], optional: true, many: true } },
   })
   assert.ok(!fromOld('clock', old).includes('Jo'))
@@ -274,7 +273,7 @@ test('a dashboard says what someone chooses, and only that can be chosen', () =>
   assert.deepEqual(Object.values(choices).map((one) => usualOf(one)), ['24 hours', [], 'Harbour', [ada], ada])
   const chosen = { hours: '12 hours', photos: ['photos/a.jpg'], stop: 'Mill', people: [ada, ada], bins: ada }
   assert.deepEqual(readChosen(choices, chosen), chosen)
-  for (const wrong of [{ hours: 'noon' }, { photos: ['../a.jpg'] }, { stop: '' }, { people: ada }, { people: [] }, { bins: [ada] }, { bins: 'x' }, { toString: 'x' }, []]) assert.throws(() => readChosen(choices, wrong), JSON.stringify(wrong))
+  for (const wrong of [{ hours: 'noon' }, { photos: ['../a.jpg'] }, { stop: '' }, { people: ada }, { people: [] }, { bins: [ada] }, { bins: 'x' }, { toString: 'x' }, 'x', null]) assert.throws(() => readChosen(choices, wrong), JSON.stringify(wrong))
   for (const wrong of [{ ask: 'x' }, { of: ['a', 'b'] }, { ask: 'x', of: ['a'] }, { ask: 'x', files: 'any' }, { ask: 'x', from: ['ha'] }, { ask: 'x', of: ['a', 'b'], files: 'image' }]) assert.throws(() => readPackage(json({ choices: { wrong } })), JSON.stringify(wrong))
 })
 
@@ -321,10 +320,10 @@ test('dashboards from before go on as they are, with versions, choices and what 
   assert.deepEqual((await store.deleted()).map(({ id }) => id), ['clock'])
 })
 
-test('the schema for editors knows what the reader knows, and all our packages fit it', () => {
+test('the schema for editors is made from the one that reads, and all our packages fit it', () => {
+  assert.equal(readFileSync(SCHEMA_FILE, 'utf8'), schemaForEditors(), 'run: node server/src/dashboards/schema.ts')
   const root = new URL('../../', import.meta.url)
   const { properties: { aplat: { properties: fields } } } = JSON.parse(readFileSync(new URL('kit/package.schema.json', root), 'utf8'))
-  assert.deepEqual([fields.things.additionalProperties.properties.kind.enum.toSorted(), fields.messages.items.enum], [Object.keys(ACTIONS).toSorted(), MAIL])
   const inEach = (part: string) => Object.keys(fields[part].additionalProperties.properties)
   for (const folder of ['dashboards/home', ...readdirSync(new URL('kit/examples', root), { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => `kit/examples/${name}`)]) {
     const { aplat, repository, $schema } = JSON.parse(readFileSync(new URL(`${folder}/package.json`, root), 'utf8'))

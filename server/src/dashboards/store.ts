@@ -4,7 +4,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { ABOUT, CHOSEN, OLD_ABOUT, OWN, fromOld, isDashboard, isOwn, isPackage, picturesIn, readPackage } from './dashboard.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, picturesIn, readPackage } from './dashboard.ts'
 import type { Changes, Dashboard } from './dashboard.ts'
 import type { Origin } from '../api.ts'
 import type { Lost } from '../screens/round.ts'
@@ -262,7 +262,7 @@ export const openStore = (root: string) => {
     const { choices } = await read(name).catch(() => ({ choices: {} }))
     const pictures = [...now.keys()].filter((path) => isPicture(path) && !isOwn(within(path)))
     if (!pictures.length || !Object.values(choices).some((one) => 'files' in one)) return own.map(within)
-    const chosen = picturesIn(choices, await newestFile(name, CHOSEN).then((text) => JSON.parse(String(text ?? '{}'))).catch(() => ({})))
+    const chosen = picturesIn(choices, chosenIn((await newestFile(name, CHOSEN))?.toString()))
     const came = all[cameIn(all)]
     const theirs = came ? await contentsOf('ls-tree', '-r', '-z', came.version, '--', name) : new Map()
     return [...own, ...pictures.filter((path) => theirs.get(path) !== now.get(path) && (within(path).startsWith(OLD_PICTURES) || chosen.includes(within(path))))].map(within)
