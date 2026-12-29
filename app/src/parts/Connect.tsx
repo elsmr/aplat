@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Connection as Row, Field, Form } from 'aplat-design'
-import type { Action } from 'etikit/behaviour'
+import type { Action } from 'aplat-design'
 import { useChange } from '../api.ts'
 import { logoOf } from '../logos.ts'
 import { when, withStart } from '../words.ts'

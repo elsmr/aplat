@@ -1,4 +1,4 @@
-import { cn } from 'etikit/behaviour'
+import { cn } from 'cn'
 
 /** What an agent did, the last is what it does now. As in Talk of the design system. */
 export const StepList = ({ steps }: { steps: readonly string[] }) => (

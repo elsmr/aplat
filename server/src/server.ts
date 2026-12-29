@@ -180,11 +180,11 @@ const readApp = async (address: string) => {
   const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
-    throw new Error('The app is not built yet. Run "npm install" and "npm run build" in the folder "app".')
+    throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
   })
   return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
 }
-/** What `npm run build` made in the folder "installer". Null for all else. */
+/** What `bun run build` made in the folder "installer". Null for all else. */
 const readInstaller = async (address: string) => {
   const name = address === '/' ? 'index.html' : address.match(/^\/(((assets|firmware)\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
   const bytes = name && await readFile(new URL(`../../installer/dist/${name}`, import.meta.url)).catch(() => null)
