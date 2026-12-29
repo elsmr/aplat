@@ -8,6 +8,7 @@ import { withIds } from '../src/actions/catalog.ts'
 import { norish } from '../src/connections/norish/source.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { openStore } from '../src/dashboards/store.ts'
+import { FORM } from '../src/form.ts'
 import { openManager } from '../src/manager.ts'
 import { readSettings } from '../src/settings.ts'
 import type { Owned } from '../src/settings.ts'
@@ -84,7 +85,7 @@ test('a connection is tried, saved with its secret apart, changed and removed', 
     { name: 'house', id: 'ha', title: 'Home Assistant', kind: 'home-assistant', state: 'unused', awaySince: null, problem: null, fields: { url: `${house.url}/` }, things: [], usedBy: [] })
   const secret = `${folder}/screens.json.house.secret`
   assert.deepEqual([saved(), statSync(secret).mode & 0o777, JSON.parse(readFileSync(secret, 'utf8'))],
-    [{ port: 1, screens: [], mine: 'stays', connections: { house: { kind: 'home-assistant', access: 'screens.json.house.secret' } } }, 0o600, { url: house.url, token: TOKEN }])
+    [{ form: FORM, port: 1, screens: [], mine: 'stays', connections: { house: { kind: 'home-assistant', access: 'screens.json.house.secret' } } }, 0o600, { url: house.url, token: TOKEN }])
   assert.match((await add({ url: house.url, token: TOKEN })).body.problem, /already is a connection/)
 
   assert.equal((await call('POST', 'connections/house', { fields: { url: `${house.url}/`, token: '' } })).code, 200)

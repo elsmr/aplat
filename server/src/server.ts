@@ -29,9 +29,11 @@ import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
 import type { Area, Greys, Picture } from './areas.ts'
+import type { Answers } from './api.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
+import { giveCopy, listBefore, takeCopy } from './copy.ts'
 import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import type { Dashboard } from './dashboards/dashboard.ts'
 import { judgeOnce, openGuarded } from './dashboards/guard.ts'
@@ -58,6 +60,7 @@ import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
+import { openNewest } from './newest.ts'
 import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
@@ -182,7 +185,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|aplat|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
@@ -872,8 +875,8 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[], proved: () => v
   socket.send(challenge(nonce))
 }
 
-/** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, isNew, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
+/** `file` is where the settings came from. The dashboards are in a folder next to it. `restart` ends the program where something starts it again. */
+export const serve = async ({ port, isNew, asksForVersions, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string, restart: (() => void) | null = null) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
@@ -1119,6 +1122,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
     installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ strangers: pictures.strangers() }),
     reach: reach.tell,
+    newest: openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() }),
     invite: pictures.invite,
     owned: () => owned,
     own: (next, changed) => {
@@ -1265,6 +1269,20 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
       }
       const shared = await answerShared(sharing, request.method!, request.url!, () => text(request))
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
+      if (request.url === '/api/copy' && request.method === 'GET') return await giveCopy(file, store, response)
+      if (request.url === '/api/copy' && request.method === 'POST') {
+        try {
+          const told = await takeCopy(file, request.iterator({ destroyOnReturn: false }), { port, me: guest ? door.knownAs(request.headers) : null })
+          log('server', `A copy waits for the next start, with ${told.screens.length} screens and ${told.dashboards.length} dashboards`)
+          answer(200, 'application/json', JSON.stringify({ ...told, restarts: restart !== null } satisfies Answers['POST copy']))
+          if (restart) response.once('close', restart)
+          return
+        } catch (error) {
+          request.resume()
+          return answer(400, 'application/json', JSON.stringify({ problem: (error as Error).message }))
+        }
+      }
+      if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), before: await listBefore(file) } satisfies Answers['GET aplat']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
         const { code, body } = await door.manage(request.method!, request.url, given, request.headers) ?? await manage(request.method!, request.url, given)

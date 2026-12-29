@@ -6,6 +6,7 @@ import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
+import { FORM } from './form.ts'
 import { MAIL } from './messages/messages.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Buttons, Chosen, Panel } from './panels/panel.ts'
@@ -39,7 +40,7 @@ export type Owned = { things: ThingsSettings, rights: Rights, mail: ReadonlyMap<
 /** Who may send messages: these connections, and other apps, each with a key. `answer` is the address that hears what was seen. */
 export type Senders = { from: readonly string[], apps: readonly { name: string, key: Buffer, answer: string | null }[] }
 /** `sensors` are the connections that hear what the screens measure. */
-export type Settings = { port: number, /** Nobody set it up yet, so the first browser may have it. Only in a file that Aplat made itself. */ isNew: boolean, screens: readonly Screen[], pretend: Screen | null, messages: Senders, sensors: readonly string[] } & Owned
+export type Settings = { port: number, /** Nobody set it up yet, so the first browser may have it. Only in a file that Aplat made itself. */ isNew: boolean, /** Whether it looks for a newer Aplat. */ asksForVersions: boolean, screens: readonly Screen[], pretend: Screen | null, messages: Senders, sensors: readonly string[] } & Owned
 
 export const SOURCES: readonly Source[] = [homeAssistant, norish, openMeteo, calendar]
 /** Any app at an address. They have actions, but no things. */
@@ -192,8 +193,10 @@ const readMail = (messages: unknown): Owned['mail'] => new Map(Object.entries(Ob
 
 /** Reads the text of screens.json, with the files that it names in `folder`. Errors say what to change and never show a key. */
 export const readSettings = (text: string, folder = '.'): Settings => {
-  const { port, screens, isNew = false, ...more } = parse(text)
+  const { form = FORM, port, screens, isNew = false, asksForVersions = true, ...more } = parse(text)
+  need(form === FORM, '"form" says how this file is written, and only Aplat changes it.')
   need(typeof isNew === 'boolean', '"isNew" must be true or false.')
+  need(typeof asksForVersions === 'boolean', '"asksForVersions" must be true or false.')
   need(Number.isInteger(port) && port > 0 && port < 65536, '"port" must be a number, like 4180.')
   need(Array.isArray(screens), '"screens" must be a list. It may be empty.')
   const list = screens.map((screen: unknown, i: number) => readScreen(Object(screen), i))
@@ -207,11 +210,11 @@ export const readSettings = (text: string, folder = '.'): Settings => {
   const pretend = readPretend(more.pretend)
   const things = readThings(more, folder)
   need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, isNew: isNew && !list.length && !Object.keys(more).length, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
+  return { port, isNew: isNew && !list.length && !Object.keys(more).length, asksForVersions, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), mail: readMail(more.messages) }
 }
 
 /** Whatever changed, it is not new any more. */
-const textOf = (settings: object) => `${JSON.stringify({ ...settings, isNew: undefined }, null, 2)}\n`
+const textOf = (settings: object) => `${JSON.stringify({ form: FORM, ...settings, isNew: undefined }, null, 2)}\n`
 
 type Round = { dashboard?: string | null, dashboards?: readonly string[], turns?: Turns | null }
 /** A `dashboard` that is not in the list yet comes at its end. A list of one is written as only a `dashboard`. */
@@ -252,6 +255,9 @@ export const removeScreen = (text: string, id: string) => {
   const { screens, ...settings } = parse(text)
   return textOf({ ...settings, screens: screens.filter((one: { id: string }) => one.id !== id) })
 }
+
+/** Asking is usual, so only not asking is written down. */
+export const changeAsking = (text: string, asks: boolean) => textOf({ ...parse(text), asksForVersions: asks ? undefined : false })
 
 /** `any`, because this is what is in the file. Whoever changes it reads the whole file again with `readSettings` before it is kept. */
 type Json = Readonly<Record<string, any>>
