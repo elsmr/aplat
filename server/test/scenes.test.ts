@@ -4,7 +4,8 @@ import type { Asking } from '../src/actions/actions.ts'
 import { Gone, openScenes } from '../src/actions/scenes.ts'
 
 const scene = (id: string, name: string, has?: readonly string[]) => ({ entity_id: id, state: 'x', attributes: { friendly_name: name, entity_id: has } })
-const ALL = [scene('scene.night', 'Night', ['light.a', 'lock.front']), scene('scene.film', 'Film', ['light.a']), scene('scene.leave', 'Leave', ['alarm_control_panel.home']), scene('scene.hue', 'Aurora')]
+const ALL = [scene('scene.night', 'Night', ['light.a', 'lock.front']), scene('scene.film', 'Film', ['light.a']), scene('scene.leave', 'Leave', ['alarm_control_panel.home']), scene('scene.hue', 'Aurora'), scene('scene.away', 'Away', ['light.a', 'group.outside'])]
+const GROUPS = [scene('group.outside', 'Outside', ['cover.a', 'group.doors']), scene('group.doors', 'Doors', ['group.outside', 'lock.front'])]
 
 const open = () => {
   const [does, looks] = [{ name: 'call_service', what: '', input: {}, changes: true }, { name: 'states', what: '', input: {}, changes: false }]
@@ -13,7 +14,7 @@ const open = () => {
   const actions: Asking = {
     list: async () => [{ id: 'ha', name: '', isConnected: true, actions: [does, looks], problem: null }, { id: 'hut', name: '', isConnected: true, actions: [], problem: 'It is away.' }, { id: 'todoist', name: '', isConnected: true, actions: [looks], problem: null }],
     call: async (app, action, input) => {
-      if (action === 'states') return answers.home()
+      if (action === 'states') return Object(input).kind === 'group' ? GROUPS : answers.home()
       heard.push([app, input])
       return answers.does()
     },
@@ -33,7 +34,7 @@ test('a scene starts once while it is under way, and what is gone or got a lock 
   assert.deepEqual(await Promise.all([scenes.start(film), scenes.start(film)]), [true, false])
   assert.equal(await scenes.start(film), true)
   assert.deepEqual(heard, Array(2).fill(['ha', { domain: 'scene', service: 'turn_on', target: { entity_id: 'scene.film' } }]))
-  for (const one of [{ ...film, id: 'scene.night' }, { ...film, id: 'scene.leave' }, { ...film, id: 'lock.front' }, { ...film, from: 'cabin' }]) await assert.rejects(scenes.start(one), Gone)
+  for (const one of [{ ...film, id: 'scene.night' }, { ...film, id: 'scene.leave' }, { ...film, id: 'scene.away' }, { ...film, id: 'lock.front' }, { ...film, from: 'cabin' }]) await assert.rejects(scenes.start(one), Gone)
   answers.home = () => [scene('scene.film', 'Film', ['light.a', 'LOCK.front'])]
   await assert.rejects(scenes.start(film), Gone)
   answers.home = () => [scene('lock.front', 'Front door')]
