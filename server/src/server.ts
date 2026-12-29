@@ -1198,7 +1198,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const isLive = ({ id, panel }: OpenScreen) => id !== pretend?.id && panel.listens === 'always'
   const ownSender = { name: 'Aplat', picture: async () => { throw new Error('There is none.') }, seen: async () => {} }
   const hideCode = () => desk.withdraw(ownSender, 'code')
+  const codeScreens = () => all.filter((one) => isLive(one) && one.state().isOnline)
   const door = openDoor({
+    screens: () => codeScreens().map((one) => one.state().name),
     kept: keptIn(devicesFileOf(file)),
     keep: (all) => keep(devicesFileOf(file), all),
     isNew,
@@ -1208,9 +1210,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       hideCode()
       if (!code) return log('server', 'A new browser can open Aplat now')
       log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`)
-      const live = all.filter(isLive)
+      const live = codeScreens()
       if (!live.length) return
-      desk.send(ownSender, { title: code, text: 'The code for a new browser. Did you not ask? Then do nothing.', level: 'now', tag: 'code', screens: live.map(({ id }) => id) })
+      desk.send(ownSender, { title: code, text: 'The code for a new device. Did you not ask? Then do nothing.', level: 'now', tag: 'code', screens: live.map(({ id }) => id) })
       setTimeout(hideCode, CODE_SHOWS).unref()
     },
   })

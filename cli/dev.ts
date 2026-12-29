@@ -128,7 +128,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
 
   const listen = async (at: number, left: number): Promise<void> => {
     server.listen(at, '127.0.0.1')
-    const problem = await Promise.race([once(server, 'listening').then(() => null), once(server, 'error').then(([error]) => error as NodeJS.ErrnoException)])
+    const problem = await once(server, 'listening').then(() => null, (error: NodeJS.ErrnoException) => error)
     if (!problem) return
     if (problem.code !== 'EADDRINUSE') throw problem
     if (!left) throw new Error(`Something else uses port ${at}. Take another one: aplat dev --port 5000`)

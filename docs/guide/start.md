@@ -98,7 +98,7 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 
 ## Others in your home
 
-Someone else opens the same address on their own phone or computer. They press "Show me a code" and type what your screens then show for a minute. After that their browser can do all that yours can.
+Someone else opens the same address on their own phone or computer. Your screens then show a code for a minute, and they type it there. After that their browser can do all that yours can.
 
 **Who has access**, small at the bottom of every page, shows all browsers and agents that can open your Aplat. Yours says "This browser". Remove anyone you do not know.
 

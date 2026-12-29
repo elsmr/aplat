@@ -5,10 +5,10 @@ import { openDoor } from '../src/door.ts'
 const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Safari/604.1'
 const START = Date.parse('2026-12-27T18:00:00Z')
 
-const open = (kept: unknown = null) => {
+const open = (kept: unknown = null, screens: readonly string[] = ['Kitchen']) => {
   const told: (string | null)[] = []
   const saved: any[] = []
-  const door = openDoor({ isNew: false, begun: async () => {}, owned: () => {}, kept, keep: async (all) => { saved.push(all) }, tell: (code) => { told.push(code) } })
+  const door = openDoor({ isNew: false, begun: async () => {}, owned: () => {}, screens: () => screens, kept, keep: async (all) => { saved.push(all) }, tell: (code) => { told.push(code) } })
   const ask = (method: string, path: string, body = '', headers = {}) => door.answer({ method, path, body, from: '192.168.0.20', headers: { accept: 'text/html', 'user-agent': PHONE, ...headers } })
   return { door, told, saved, ask, type: (code: string) => ask('POST', '/door', new URLSearchParams({ code }).toString()) }
 }
@@ -16,8 +16,9 @@ const cookieOf = (answer: { more?: Record<string, string> }) => answer.more!['se
 
 test('a code opens it once, for a browser that is known from then on, also after a restart', async () => {
   const { door, told, saved, ask, type } = open()
-  assert.deepEqual([(await ask('GET', '/')).code, (await ask('GET', '/api/screens', '', { accept: '*/*' })).code, told.length], [401, 401, 0])
-  await ask('POST', '/door/code')
+  for (const headers of [{ accept: '*/*' }, { 'sec-purpose': 'prefetch' }]) assert.equal((await ask('GET', '/', '', headers)).code, 401)
+  assert.equal(told.length, 0)
+  assert.equal((await ask('GET', '/')).code, 401)
   const code = told[0]!
   assert.match(code, /^[A-Z]{4}-[A-Z]{4}$/)
   const entered = await type(` ${code.toLowerCase().replace('-', ' ')} `)
@@ -42,9 +43,10 @@ test('a code ends after ten minutes, is told at most once a minute, and nobody c
   const { told, ask, type } = open()
   assert.equal((await type('')).code, 401, 'no code opens it before anybody asked')
   await ask('POST', '/door/code')
-  await ask('POST', '/door/code')
   assert.equal(told.length, 1)
   t.mock.timers.setTime(START + 61_000)
+  await ask('GET', '/')
+  assert.equal(told.length, 1, 'a page that is open does not show it again and again')
   await ask('POST', '/door/code')
   assert.deepEqual([told.length, told[1]], [2, told[0]])
   for (let i = 0; i < 10; i++) assert.equal((await type('BBBBBBBB')).code, 401)
@@ -53,6 +55,13 @@ test('a code ends after ten minutes, is told at most once a minute, and nobody c
   assert.equal((await type(told[0]!)).code, 401)
   await ask('POST', '/door/code')
   assert.notEqual(told.at(-1), told[0])
+})
+
+test('the page says where the code is, and with no screen how one finds the log', async () => {
+  const pageWith = async (...screens: string[]) => (await open(null, screens).ask('GET', '/')).body
+  assert.match(await pageWith('Kitchen'), /<h1>Look at your screen Kitchen<\/h1><p role="status">It shows a code for a minute/)
+  assert.match(await pageWith('Hall', 'Kitchen', '<b>'), />Hall, Kitchen and &#60;b&#62; show a code/)
+  assert.match(await pageWith(), /The code is in the log of Aplat\.[^]*docker compose logs/)
 })
 
 test('the key of an agent is another one than that of a browser', async () => {

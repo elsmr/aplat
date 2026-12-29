@@ -53,24 +53,40 @@ const isFromHome = ({ host = '', forwarded, 'x-forwarded-for': passedOn, 'x-real
 
 const HTML = 'text/html; charset=utf-8'
 export const POLICY = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
-const CODE = `<form method="post" action="/door"><label>Code <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label> <button>Open</button></form>
-<form method="post" action="/door/code"><button>Show me a code</button></form>`
+const CODE = `<form method="post" action="/door"><label>Code <input name="code" required autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BCDF-GHJK"></label> <button class="first">Open</button></form>
+<p>Why? Aplat can switch things in your home, so not everyone on your Wi-Fi may open it. You do this once on each device.</p>
+<form method="post" action="/door/code"><button>Show the code again</button></form>`
+/** Without a screen it is only in the log, and people find that only when they know how Aplat runs. */
+const IN_LOG = 'The code is in the log of Aplat. With Docker you see it with <code>docker compose logs --tail 50</code>, on the computer that Aplat runs on, in the folder <code>aplat</code>.'
+const escaped = (text: string) => text.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)
+/** What to look for. It is no real code. */
+const GLASS = '<div class="glass" aria-hidden="true">Code for a new device<b>BCDF-GHJK</b></div>'
+/** Where somebody finds the code. `screens` are the names of those that can show it. */
+const whereFor = (screens: readonly string[]) => {
+  const [first, ...others] = screens.map(escaped)
+  if (!first) return { glass: '', title: 'Aplat needs a code', said: `${IN_LOG} Type it here to use Aplat on this device.` }
+  const names = others.length ? `${[first, ...others.slice(0, -1)].join(', ')} and ${others.at(-1)}` : first
+  return { glass: GLASS, title: others.length ? 'Look at one of your screens' : `Look at your screen ${first}`, said: `${others.length ? `${names} show` : 'It shows'} a code for a minute. Type it here to use Aplat on this device.` }
+}
 const FIRST = '<form method="post" action="/door/first"><button>Start</button></form>'
 /** A page of Aplat without the app. */
-export const plainPage = (title: string, said: string, forms = '') => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aplat</title>
+export const plainPage = (title: string, said: string, forms = '', beside = '') => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aplat</title>
 <style>
-  :root { color-scheme: light dark }
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box; font: 17px/1.5 system-ui, sans-serif }
-  main { max-width: 26em } h1 { font-size: 1.6em; line-height: 1.2; margin: 0 } form { margin: 20px 0 0 }
-  input, button { font: inherit; height: 48px; box-sizing: border-box; border: 1px solid; border-radius: 10px; padding: 0 16px; background: none; color: inherit }
-  input { width: 10em; letter-spacing: .1em; text-transform: uppercase }
+  :root { color-scheme: light dark; --ground: light-dark(#eee, #222); --text: light-dark(#000, #fff) }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box; font: 17px/1.5 system-ui, sans-serif; background: var(--ground); color: var(--text) }
+  main { max-width: 28em } h1 { font-size: 1.6em; line-height: 1.2; margin: 0 } form { margin: 20px 0 0 }
+  input, button { font: inherit; height: 48px; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 0 16px; background: none; color: inherit }
+  .first { background: var(--text); color: var(--ground); font-weight: 650 } main > p { max-width: 28em }
+  .glass { background: #dfe0d9; color: #414141; border: 14px solid light-dark(#dcdcdc, #4a4a4a); border-radius: 6px; aspect-ratio: 4 / 3; width: min(22em, 100%); box-sizing: border-box; display: grid; place-content: center; text-align: center } .glass b { font-size: 1.8em; letter-spacing: .04em }
+  @media (min-width: 900px) { body:has(.glass) { grid-template-columns: 28em 22em; gap: 56px; align-items: center } }
+  input { width: 11em; letter-spacing: .1em; text-transform: uppercase }
 </style>
 <main><h1>${title}</h1><p role="status">${said}</p>
-${forms}</main>`
+${forms}</main>${beside}`
 
-/** Lets in who is not at the computer of the server: with a code that only somebody at home can see, and then with a key that stays in their browser. `tell` shows a code, or takes it away with null.
+/** Lets in who is not at the computer of the server: with a code that only somebody at home can see, and then with a key that stays in their browser. `tell` shows a code, or takes it away with null, and `screens` are the names of those that can show one now.
  * The first browser of an Aplat that `isNew` needs no code. `begun` writes down that it is not new any more, and `owned` hears who it is. */
-export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unknown, keep: (all: readonly Known[]) => Promise<void>, tell: (code: string | null) => void, isNew: boolean, begun: () => Promise<void>, owned: (name: string) => void }) => {
+export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned }: { kept: unknown, keep: (all: readonly Known[]) => Promise<void>, tell: (code: string | null) => void, screens: () => readonly string[], isNew: boolean, begun: () => Promise<void>, owned: (name: string) => void }) => {
   let known: readonly Known[] = Array.isArray(kept) ? kept : []
   let code: { text: string, until: number, toldAt: number } | null = null
   let tries: readonly number[] = []
@@ -107,9 +123,10 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
     return isKnown(keyIn(headers), 'agent') ? 'agent' : null
   }
 
+  const isAsked = () => code !== null && code.until >= Date.now()
   const ask = () => {
     const now = Date.now()
-    if (!code || code.until < now) code = { text: newCode(), until: now + CODE_LASTS, toldAt: -Infinity }
+    if (!code || !isAsked()) code = { text: newCode(), until: now + CODE_LASTS, toldAt: -Infinity }
     if (now - code.toldAt < MINUTE) return
     code = { ...code, toldAt: now }
     tell(readable(code.text))
@@ -128,7 +145,13 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
   }
 
   const problem = (status: number, text: string): Answer => ({ code: status, type: 'application/json', body: JSON.stringify({ problem: text }) })
-  const show = (status: number, said: string): Answer => ({ code: status, type: HTML, body: plainPage('Is this your Aplat?', said, CODE), more: POLICY })
+  /** With the code on the screens already, so nobody has to ask for it. `problem` is what was wrong with what somebody did before. */
+  const show = (status: number, problem = '', name?: string): Answer => {
+    // Once for each code, or a page that somebody left open would light up the screens all day.
+    if (!isAsked()) ask()
+    const { title, said, glass } = whereFor(screens())
+    return { code: status, type: HTML, body: plainPage(name ?? title, problem ? `<strong>${problem}</strong> ${said}` : said, CODE, glass), more: POLICY }
+  }
   const cookieFor = (key: string) => ({ 'set-cookie': `${COOKIE}=${key}; Path=/; Max-Age=${COOKIE_LASTS}; HttpOnly; SameSite=Lax` })
   const letIn = (key: string): Answer => ({ code: 303, type: HTML, body: '', more: { location: '/', ...cookieFor(key) } })
 
@@ -168,7 +191,7 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
       }
       if (route === 'POST /door/code') {
         ask()
-        return show(200, 'The code is on your screens for a minute, and in the log of Aplat.')
+        return show(200)
       }
       if (route === 'POST /door') {
         try {
@@ -180,9 +203,10 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
       }
       if (method === 'GET' && headers.accept?.includes('text/html') && isFree) {
         if (isFromHome(headers, from)) return offer('It is yours when you start it here. This browser can then open it, and every other one needs a code.')
-        return show(401, 'This Aplat is new. Open it by its number, like http://192.168.0.5:4180, and you need no code.')
+        return show(401, 'Open it by its number, like http://192.168.0.5:4180, and you need no code.', 'This Aplat is new')
       }
-      if (method === 'GET' && headers.accept?.includes('text/html')) return show(401, 'Then type its code once. After that this browser can open it.')
+      // A browser that only loads it ahead has nobody who looks at a screen.
+      if (method === 'GET' && headers.accept?.includes('text/html') && !headers['sec-purpose']) return show(401)
       return problem(401, 'Open Aplat in this browser and type the code first.')
     },
     /** The commands under `/api/devices`, for who is in. Null for any other. `isThis` is the browser that asks. */

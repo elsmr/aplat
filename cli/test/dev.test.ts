@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { request } from 'node:http'
+import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { after, test } from 'node:test'
 import { readPackage } from '../../server/src/dashboards/dashboard.ts'
@@ -78,6 +79,15 @@ test('it gives only this folder, and only to this computer', async () => {
   for (const path of ['/../secret/key.txt', '/%2e%2e/secret/key.txt', '/..%2fsecret/key.txt', '/aplat/emulator/..%2fserver/src/main.ts', '/kit/..%2fLICENSE']) assert.equal((await dev.get(path)).code, 404, path)
   assert.equal((await dev.get('/', { host: 'evil.example' })).code, 403)
   assert.equal((await dev.get('/', { origin: 'https://evil.example' })).code, 403)
+})
+
+test('a port that is taken is said in words', async () => {
+  create('four')
+  const other = createServer().listen(0, '127.0.0.1')
+  await once(other, 'listening')
+  const { port } = other.address() as { port: number }
+  await assert.rejects(startDev('four', { port: String(port), say: () => {} }), /Something else uses port \d+/)
+  other.close()
 })
 
 test('it says what is wrong in the package, again after each save', async () => {
