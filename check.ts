@@ -11,6 +11,8 @@ import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 
 const ROOT = import.meta.dirname
+const NODE = 26
+if (Number(process.versions.node.split('.')[0]) < NODE) throw new Error(`This needs Node ${NODE}, and here is ${process.versions.node} (${process.execPath}).`)
 const MOST_LINES = 12
 const tsc = (folder: string) => ({ in: folder, run: ['node_modules/.bin/tsc', '--incremental', '--tsBuildInfoFile', `${ROOT}/.check/${folder}.tsbuildinfo`] })
 const rust = (folder: string) => ({ in: folder, run: ['bash', '-c', 'cargo fmt --check && cargo clippy --all-targets --quiet --message-format short -- -D warnings && cargo test --quiet'] })

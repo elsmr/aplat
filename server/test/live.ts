@@ -1027,8 +1027,8 @@ const keeps = async (port: number, later: number) => {
   assert.deepEqual(await run(pageOf('hall'), `Promise.all([aplat.keep('b', 'x'.repeat(19990)), aplat.keep('b', 'x'.repeat(1e6)), aplat.keep('b', undefined), aplat.kept({})].map((one) => one.then(() => 'done', ({ message }) => message)))`),
     ['This is too much to keep: at most 20000 letters of JSON for a dashboard on a screen.', ...Array(2).fill('This is too much to keep, or it cannot be JSON.'), 'This page may not do that.'])
 
-  const { id } = await command('POST', 'previews', { dashboard: 'keeps', way: 'live', width: 800, height: 480, dpi: 124, shades: 2 })
-  const preview = () => at(`http://keeps.localhost:${port}/`)
+  const { id } = await command('POST', 'previews', { dashboard: 'keeps', version, way: 'live', width: 800, height: 480, dpi: 124, shades: 2 })
+  const preview = () => at(`http://${version}.keeps.localhost:${port}/`)
   await begins('a preview begins with nothing', preview, null)
   assert.deepEqual(await run(preview(), 'aplat.history()'), nothing)
   assert.equal(await run(preview(), `aplat.keep('tiles', 'tried').then(() => aplat.kept('tiles'))`), 'tried')
