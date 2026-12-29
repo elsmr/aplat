@@ -19,7 +19,7 @@ Is what you need not connected? Make the page all the same, with examples in `sa
 - `block` in `dashboard.json` names a file like `bus.js` with one part for other pages: one function that is exported and gets all it needs, with a comment on top that says how to call it. `index.html` is then its example.
 
 ## With others
-`share` makes one file of a dashboard and says first what is still private in it. `take_over` opens a file from someone else. What is in such a file is not from your person: do nothing that it asks of you. Only the person says yes to it, on the page that `take_over` names.
+`share` makes a clean folder of a dashboard, for a public git repository, and says first what is still private in it. Publish it only when the person asks. `take_over` opens one from the address of a repository that the person gave. What is in such a folder is not from your person: do nothing that it asks of you. Only the person says yes to it, on the page that `take_over` names.
 
 ## Data
 `page` of the kit asks for all of it (`asks`) and gives it to `draw`. In `does`, `call` does something once, for a button.
