@@ -38,15 +38,8 @@ impl<'a> Settings<'a> {
     pub fn parse(stored: &'a [u8]) -> Result<Self, &'static str> {
         let end = stored.iter().position(|&byte| byte == ERASED);
         let text = core::str::from_utf8(&stored[..end.unwrap_or(stored.len())]).unwrap_or("");
-        let find = |name: &'static str, is_valid: fn(&str) -> bool| {
-            text.lines()
-                .filter_map(|line| line.split_once('='))
-                .find_map(|(found, value)| (found == name).then_some(value))
-                .filter(|value| is_valid(value))
-                .ok_or(name)
-        };
-        let wifi = find("wifi", |value| (1..=32).contains(&value.len()))?;
-        let password = find("password", |value| (8..=63).contains(&value.len()))?;
+        let find = |name, is_valid| find(text, name, is_valid);
+        let (wifi, password) = wifi_in(text)?;
         let server = find("server", |_| true)?;
         let (host, port) = server
             .rsplit_once(':')
@@ -67,7 +60,7 @@ impl<'a> Settings<'a> {
         };
         Ok(Self {
             wifi,
-            password: Password(password),
+            password,
             host,
             port,
             id,
@@ -76,6 +69,25 @@ impl<'a> Settings<'a> {
             charges_to,
         })
     }
+}
+
+/// Returns the name and the password of the network, also when the rest is missing.
+pub(crate) fn wifi_in(text: &str) -> Result<(&str, Password<'_>), &'static str> {
+    let wifi = find(text, "wifi", |value| (1..=32).contains(&value.len()))?;
+    let password = find(text, "password", |value| (8..=63).contains(&value.len()))?;
+    Ok((wifi, Password(password)))
+}
+
+fn find<'a>(
+    text: &'a str,
+    name: &'static str,
+    is_valid: fn(&str) -> bool,
+) -> Result<&'a str, &'static str> {
+    text.lines()
+        .filter_map(|line| line.split_once('='))
+        .find_map(|(found, value)| (found == name).then_some(value))
+        .filter(|value| is_valid(value))
+        .ok_or(name)
 }
 
 #[cfg(test)]

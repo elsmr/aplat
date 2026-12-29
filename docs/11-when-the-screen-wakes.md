@@ -17,7 +17,7 @@ So an agent writes nothing new. Someone else dims a lamp: `every` is 30 to 60 se
 
 ## 2. The server decides the next moment
 
-A new message `rest`: come back at this moment, keep the ear or not, turn to stored page n at moment t. It is the earliest of: data that a known change needs, `every` of what is shown while someone is home and awake, 4 hours. Before people get up or come home it is that moment. After a start the screen tries to connect twice before it sleeps, so that someone who sets it up sees what happens. A TRMNL or Kindle gets the same moment as its `refresh_rate`, which is fixed today (`picture.ts`).
+A new message `rest`: come back at this moment, keep the ear or not, turn to stored page n at moment t. It is the earliest of: data that a known change needs, `every` of what is shown while someone is home and awake, 4 hours. Before people get up or come home it is that moment. After a start the screen tries to connect twice before it sleeps, so that someone who sets it up sees what happens. When Aplat is not there it searches for it (docs/10), which keeps the radio on for 35 s, about 1.2 mAh at 120 mA [calc]. So on a battery it does that four times in the first half hour and then once an hour. A TRMNL or Kindle gets the same moment as its `refresh_rate`, which is fixed today (`picture.ts`).
 
 A made up weekday, `node docs/11-simulation.mjs`: 11 known changes, 48 slow, 70 of lamps and doors, 4 urgent. Late in minutes, average / worst, while someone is home and awake:
 

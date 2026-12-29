@@ -19,11 +19,13 @@
 mod air;
 pub mod alone;
 mod battery;
+pub mod cable;
 pub mod charger;
 mod from_server;
 mod key;
 mod notice;
 mod release;
+mod search;
 mod settings;
 mod sound;
 mod tap;
@@ -35,8 +37,9 @@ pub use air::Air;
 pub use battery::{Battery, Gauge, Holding, Level, Nap, Power, may_start};
 pub use from_server::{FromServer, Invalid, Look, MAX_BITS, MAX_FROM_SERVER, Picture};
 pub use key::{Key, Nonce, Proof};
-pub use notice::{Notice, Trouble, notice};
+pub use notice::{Notice, Tries, Trouble, Troubles};
 pub use release::{PART_BYTES, Release, SEALED_BYTES, Verdict};
+pub use search::{AT_ONCE, Network, Next, Search, who_has};
 pub use settings::{MAX_SETTINGS, Settings};
 pub use sound::{Heard, MOST_PARTS, Note, Part, Sound, Ticks, click};
 pub use tap::Taps;
@@ -51,7 +54,7 @@ pub const HEIGHT: u16 = 1404;
 /// * `failures` - attempts to connect since it last worked
 ///
 /// Returns how many seconds to wait before the next one.
-pub fn pause_after(failures: u32) -> u64 {
+fn pause_after(failures: u32) -> u64 {
     match failures {
         0..=3 => 1 << failures,
         _ => 10,

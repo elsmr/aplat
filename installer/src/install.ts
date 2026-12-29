@@ -4,17 +4,21 @@
  * Nothing in here writes to a log. The settings hold a password and a key, and so does the copy of the old ones.
  */
 import { ESPLoader, HardReset, Transport, WebUSBSerialPort } from 'esptool-js'
-import { TABLE, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, wifiOn } from './parts.ts'
+import { LOG, answersIn, openCable, wifiTroubleIn } from './cable.ts'
+import type { Cable } from './cable.ts'
+import { TABLE, checkedWifi, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, wifiOn } from './parts.ts'
 import type { Given, Link, Part, Runs, Wifi } from './parts.ts'
 import { Stuck } from './stuck.ts'
 import type { Reached } from './stuck.ts'
 
+export { openCable } from './cable.ts'
+export type { Cable, Network, Ready } from './cable.ts'
 export type { Given, Link, Runs, Wifi } from './parts.ts'
 export { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK } from './stuck.ts'
 export type { Reached, Why } from './stuck.ts'
 
 export type Way = 'serial' | 'usb'
-export type Step = 'find' | 'copy' | 'write' | 'start' | 'join'
+export type Step = 'find' | 'copy' | 'write' | 'start' | 'join' | 'reach'
 /** `done` goes from 0 to 1 in every step. */
 export type Tell = (progress: { step: Step, done: number }) => void
 export type Found = {
@@ -30,8 +34,8 @@ export type Work = {
   image: Uint8Array
   /** What `look` gave, also for the next try after a `Stuck`. */
   found: Found
-  /** Only when the screen knows none, or the person wants another one. */
-  wifi?: Wifi
+  /** What a person typed, instead of the one that the screen knows. Null: leave it out, and ask for it over the cable. */
+  wifi?: Wifi | null
   link: Link
   /** The person said that it is an E1003, when `look` found `unknown`. */
   isSure?: boolean
@@ -49,13 +53,11 @@ const TRIES = TRIES_AT_EACH * SPEEDS.length
 /** The four blocks that the helper sends without waiting, so that one answer is enough to end a damaged piece. */
 const READ_AT_ONCE = 0x4000
 const WRITE_AT_ONCE = 0x10000
-/** How fast our firmware writes its log, `LOG_BAUD` in `firmware/src/board.rs`. */
-const LOG = 460_800
 const ENOUGH_TO_KNOW_IT = 0x10000
 const ANSWERS_WITHIN = 5_000
 const STARTS_WITHIN = 15_000
-/** Twice what the screen itself waits for the Wi-Fi, because the first try can fail in a good Wi-Fi. */
-const JOINS_WITHIN = 45_000
+/** A screen that does not find Aplat at its address looks for it in the whole network, which takes about a minute. */
+const JOINS_WITHIN = 90_000
 /** Instead of 100 seconds, because a lost end of a block looks like this too. */
 const SILENCE = 1_000
 
@@ -276,13 +278,13 @@ const listen = async <Result>({ transport }: ESPLoader, within: number, find: (l
   }
 }
 
-const start = async (loader: ESPLoader, tell: Tell) => {
+const start = async (loader: ESPLoader, tell: Tell, hasWifi: boolean) => {
   tell({ step: 'start', done: 0 })
   loader.transport.flushInput()
   await loader.after()
   const version = await listen(loader, STARTS_WITHIN, (log) => log.match(/BOOT \w+, version ([^\r\n\x1b]+)[\r\n\x1b]/)?.[1] ?? null, (done) => tell({ step: 'start', done }))
   tell({ step: 'start', done: 1 })
-  if (version === null) return { version, reached: null }
+  if (version === null || !hasWifi) return { version, reached: null }
   tell({ step: 'join', done: 0 })
   const reached = await listen(loader, JOINS_WITHIN, reachedIn, (done) => tell({ step: 'join', done }))
   tell({ step: 'join', done: 1 })
@@ -290,18 +292,55 @@ const start = async (loader: ESPLoader, tell: Tell) => {
 }
 
 const reasonFor = (lost: string): Reached => (lost === 'NoWifi' ? 'no-wifi' : ['Refused', 'WrongKey'].includes(lost) ? 'refused' : 'no-server')
+/** Firmware that speaks over the cable also looks for Aplat at other addresses before it gives up. */
+const isLooking = (log: string) => answersIn(log).some((words) => words.startsWith('ready ')) && !/knocks at[^]*no connection/.test(log)
 /** The firmware says `connected` only after both sides proved the key. */
 export const reachedIn = (log: string): Reached | null => {
   if (/- connected\b/.test(log)) return 'server'
   if (/ is empty\b/.test(log)) return 'empty'
+  const wifi = wifiTroubleIn(log)
+  if (wifi) return wifi
   const lost = [...log.matchAll(/no connection: (\w+)/g)]
-  return lost.length > 1 ? reasonFor(lost.at(-1)![1]) : null
+  if (lost.length < 2) return null
+  const reason = reasonFor(lost.at(-1)![1])
+  return reason === 'no-server' && isLooking(log) ? null : reason
 }
 
-/** Writes everything and waits until it runs. After any `Stuck` it can start again, also with another port. */
-export const install = async (port: SerialPort, { image, found, wifi, link, isSure = false }: Work, tell: Tell = () => {}): Promise<{ version: string, reached: Reached }> => {
+/**
+ * Tells a screen that has our firmware where its Aplat is, and if needed another Wi-Fi. It first tries the Wi-Fi: when that
+ * does not work, it says why and nothing has changed.
+ */
+export const connectBy = async (cable: Cable, { link, wifi }: { link: Link, wifi?: Wifi }, tell: Tell = () => {}): Promise<Reached> => {
+  tell({ step: 'join', done: 0 })
+  if (!await cable.set({ ...(wifi && checkedWifi(wifi)), server: link.server, id: link.id, key: link.key })) throw new Stuck('not-kept')
+  const trouble = await cable.join((done) => tell({ step: 'join', done }))
+  if (trouble) return trouble
+  if (!await cable.keep()) throw new Stuck('not-kept')
+  tell({ step: 'reach', done: 0 })
+  return await cable.start(JOINS_WITHIN, reachedIn, (done) => tell({ step: 'reach', done })) ?? 'no-server'
+}
+
+/** The conversation with a screen that has our firmware. Null when other software runs there, or an older version of ours. */
+export const greet = async (port: SerialPort, hellos?: number) => {
+  const cable = await openCable(port)
+  try {
+    const ready = await cable.hello(hellos)
+    if (ready) return { cable, ready }
+  } catch (cause) {
+    await cable.close()
+    throw cause
+  }
+  await cable.close()
+  return null
+}
+
+/**
+ * Writes everything and waits until it runs. After any `Stuck` it can start again, also with another port. `reached` is null
+ * when the screen has no Wi-Fi yet.
+ */
+export const install = async (port: SerialPort, { image, found, wifi = wifiOn(found.copy), link, isSure = false }: Work, tell: Tell = () => {}): Promise<{ version: string, reached: Reached | null }> => {
   if (found.runs === 'unknown' && !isSure) throw new Stuck('unsure')
-  const parts = await partsOf(image, { server: link.server, id: link.id, key: link.key, hasBattery: hasBatteryOn(found.copy), wifi: wifi ?? wifiOn(found.copy) ?? { name: '', password: '' } })
+  const parts = await partsOf(image, { server: link.server, id: link.id, key: link.key, hasBattery: hasBatteryOn(found.copy), wifi })
   return over(port, async (line) => {
     if (await line.sure((loader) => loader.chip.readMac(loader)) !== found.mac) throw new Stuck('another')
 
@@ -310,10 +349,10 @@ export const install = async (port: SerialPort, { image, found, wifi, link, isSu
 
     const loader = line.loader()
     await loader.transport.changeBaudrate(LOG)
-    const first = await start(loader, tell)
+    const first = await start(loader, tell, wifi !== null)
     /** The log has no checksum, so a missing line can be a lost byte. Starting once more shows it. */
-    const { version, reached } = first.reached ? first : await start(loader, tell)
+    const { version, reached } = first.reached || (first.version && !wifi) ? first : await start(loader, tell, wifi !== null)
     if (version === null) throw new Stuck('not-running')
-    return { version, reached: reached ?? 'no-server' }
+    return { version, reached: wifi ? reached ?? 'no-server' : null }
   })
 }

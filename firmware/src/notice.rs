@@ -22,7 +22,12 @@ pub fn parts(notice: Notice) -> impl Iterator<Item = Picture<'static>> {
         Notice::Setup => include_bytes!("../notices/setup.areas"),
         Notice::Connecting => include_bytes!("../notices/connecting.areas"),
         Notice::Wifi => include_bytes!("../notices/wifi.areas"),
+        Notice::NotFound => include_bytes!("../notices/notfound.areas"),
+        Notice::Security => include_bytes!("../notices/security.areas"),
+        Notice::Password => include_bytes!("../notices/password.areas"),
+        Notice::NoAddress => include_bytes!("../notices/noaddress.areas"),
         Notice::Server => include_bytes!("../notices/server.areas"),
+        Notice::Stranger => include_bytes!("../notices/stranger.areas"),
     };
     core::iter::from_fn(move || {
         let (&size, rest) = packed.split_first_chunk()?;
