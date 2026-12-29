@@ -19,6 +19,16 @@ export const noScreen = { panel: { width: E1003.width, height: E1003.height, dpi
 export const LIGHT = 1.73
 /** Of a screen whose glass nobody described it is that of an e-reader. */
 export const glassOf = ({ model }: Pick<Screen, 'model'>): Emulated['glass'] => Object.entries<Device | Emulated>(devices).flatMap(([name, device]) => (name === model && 'glass' in device ? [device.glass] : []))[0] ?? devices['kindle-paperwhite-3'].glass
+/** This kind of screen for the emulator, only its glass. One that hangs on its side has its columns the other way, and there the smallest step will do. */
+export const emulatedOf = ({ model, panel }: Pick<Screen, 'model' | 'panel'>): Emulated => {
+  const { width, height, dpi } = panel
+  const device = deviceOf({ model, panel })
+  const isAsBuilt = device.width === width && device.height === height
+  return {
+    ...device, width, height, dpi, ...(!isAsBuilt && { columns: { step: 8, from: 'left' }, rows: { step: 8 } }), glass: glassOf({ model }),
+    frame: { width: width / dpi * 25.4, height: height / dpi * 25.4, left: 0, top: 0, radius: 0, colour: [0, 0, 0] },
+  }
+}
 export const tonesOf = (screen: Pick<Screen, 'model'>): Tones => {
   const [paper, ink] = [glassOf(screen).paper, glassOf(screen).ink].map((colour) => onMonitor(colour, LIGHT) as unknown as Tones['paper'])
   return { paper, ink }

@@ -22,10 +22,10 @@ const LEFT = 45_000
 const LONGEST_WAIT = 20_000
 const LEAST_BETWEEN = 80
 
-/** A list never reads half a picture. */
+/** A list never reads half a picture, and nobody else reads any: it has what somebody saw of the home. */
 const writeWhole = async (path: string, bytes: Buffer) => {
   const coming = `${path}.${randomUUID()}.new`
-  await writeFile(coming, bytes)
+  await writeFile(coming, bytes, { mode: 0o600 })
   await rename(coming, path)
 }
 
@@ -69,7 +69,7 @@ export const openDrawings = ({ look, folder, newest }: Kept) => {
   }
   const save = async (saved: Saved, panel: Panel, picture: Buffer) => {
     if (await newest(saved.id) !== saved.version) return
-    await mkdir(folder, { recursive: true })
+    await mkdir(folder, { recursive: true, mode: 0o700 })
     await writeWhole(join(folder, nameOf(saved, panel)), picture)
     await tidy(saved)
   }

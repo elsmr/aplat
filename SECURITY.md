@@ -16,6 +16,7 @@ A released version asks GitHub at most once a day, while someone has Aplat open,
 | What was there before an update, or before you put back a copy | in a folder beside it, with your keys in it. You can delete it |
 | Browsers and agents that may come in | only a hash of their key |
 | Your dashboards, with all their versions | |
+| A picture of the newest version of each, for the lists | with what it showed of your home then, in files that only the user of the server can read. Not in a backup |
 | What answers of your apps look like, to make up data | names of fields, lengths, rounded numbers and words like `open`. Not what was in them |
 | When a screen was away, its battery and its Wi-Fi | 30 days |
 | What someone says to a screen | not kept. It becomes text on the server |

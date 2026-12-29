@@ -29,14 +29,11 @@ test('a press on the preview happens in Live, and in Demo only there', async (t)
   const glassIs = (colour: 'black' | 'white') => browser.run(`new Promise((done, fail) => {
     const end = performance.now() + 15_000
     const look = async () => {
-      const image = document.querySelector('img[alt="What it shows"]')
-      await image?.decode().catch(() => {})
-      const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
-      const pen = canvas.getContext('2d')
-      if (image?.naturalWidth > 100) pen.drawImage(image, image.naturalWidth / 2, image.naturalHeight / 2, 1, 1, 0, 0, 1, 1)
-      const [light, , , isThere] = pen.getImageData(0, 0, 1, 1).data
-      const { x, y, width, height } = image?.getBoundingClientRect() ?? {}
-      if (isThere && light === ${colour === 'black' ? 0 : 255}) return done({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) })
+      const glass = document.querySelector('canvas[aria-label="What it shows"]')
+      const { opacity } = glass ? getComputedStyle(glass.parentElement.parentElement) : {}
+      const [light] = glass?.getContext('2d').getImageData(glass.width / 2, glass.height / 2, 1, 1).data ?? []
+      const { x, y, width, height } = glass?.getBoundingClientRect() ?? {}
+      if (opacity === '1' && (light < 100 ? 'black' : 'white') === '${colour}') return done({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) })
       if (performance.now() > end) return fail(new Error('The glass is not ${colour}: ' + document.body.innerText))
       setTimeout(look, 30)
     }

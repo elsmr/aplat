@@ -77,13 +77,15 @@ export const asText = (blob: Blob) => new Promise<string>((resolve, reject) => {
   reader.onerror = () => reject(reader.error)
   reader.readAsDataURL(blob)
 })
-export const load = async (address: string) => {
+/** `number` counts the pictures of a preview. */
+export const loadPicture = async (address: string) => {
   const answer = await reach(address)
   // An answer that nobody reads keeps its connection, and a browser has only six.
   const blob = await answer.blob()
   if (!answer.ok) throw new Error('There is no picture yet.')
-  return { src: await asText(blob), number: Number(answer.headers.get('x-number') ?? 0) }
+  return { blob, number: Number(answer.headers.get('x-number') ?? 0) }
 }
+const load = async (address: string) => ({ src: await asText((await loadPicture(address)).blob) })
 
 export const sizeIn = ({ width, height, dpi, shades, touch, isLive }: Shape) => ({ width, height, dpi, shades, touch: Number(touch), live: Number(isLive) })
 /** White paper, until there is a picture. */

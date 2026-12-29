@@ -187,7 +187,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `DELETE /api/dashboards/<id>` | takes it off its screens and out of sight. Its versions stay, and so does its name: `GET /api/deleted` lists those, and `POST /api/dashboards/<id>/put-back` brings one back, also to its place on each screen for which nobody chose something else since |
 | `GET /api/examples`, `POST /api/dashboards` | Home and the examples of the kit, and `{ "example": "month" }` to start a dashboard from one. One that can change all things of a kind, like Home, sets `mayChange` to `true`, unless it is in the settings already |
 | `GET /api/dashboards/<id>/choices` | what there is to choose for it, what is chosen, and what the apps have for it |
-| `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0` |
+| `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0`. Each version is drawn once for each kind of screen, and is then in the folder `screens.json.pictures`. They go when the home gets another app or thing, and those of older versions with the next one |
 | `POST /api/previews` | opens one to try: `{ "dashboard": "month", "version": "...", "way": "look" }` and the size as above. `GET /previews/<its id>.png?after=0` waits for the next picture and gives its number in `x-number`, `POST /api/previews/<its id>` with `{ "phase": "down", "x": 10, "y": 10 }` is a finger. It closes when nobody looks |
 | `GET /api/work` | what agents do now, step by step, for the page where one builds |
 
