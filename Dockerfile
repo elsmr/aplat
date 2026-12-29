@@ -34,7 +34,7 @@ COPY app/dist app/dist
 COPY installer/dist installer/dist
 COPY server server
 USER aplat
-ENV HOME=/tmp
+ENV HOME=/tmp APLAT_CONTAINER=yes
 VOLUME /data
 EXPOSE 4180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["healthy"]

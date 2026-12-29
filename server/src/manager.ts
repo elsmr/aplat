@@ -33,6 +33,7 @@ import { rightsOf } from './things/kinds.ts'
 import type { Field, Need, Source } from './things/kinds.ts'
 import { replace, secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
+import type { openReach } from './reach.ts'
 import { readRelease } from './update.ts'
 
 type Parts = {
@@ -49,10 +50,11 @@ type Parts = {
   /** Opens a new screen, or one again whose shape changed. */
   put: (screen: Screen) => void
   take: (id: string) => void
-  /** Where devices at home reach this server, and those that asked for a key and are not in the settings. */
-  /** The address of the installer that this server has itself, null when it was not built. */
-  ownInstaller: () => Promise<string | null>
-  near: () => { address: string, strangers: readonly string[] }
+  /** The address of the page that installs over USB, when the settings have none. Null when there is none at all. */
+  installer: () => Promise<string | null>
+  /** Devices that asked for a key and are not in the settings. */
+  near: () => { strangers: readonly string[] }
+  reach: ReturnType<typeof openReach>['tell']
   /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
@@ -163,7 +165,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, ownInstaller, near, invite, work, previews, rehearsals, wantsMore }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -218,7 +220,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const screen = read(text).screens.find((one) => one.id === id)
     if (screen?.panel.joins !== 'cable') throw new Error('Our own software is not for this screen.')
     const { installer } = parse(text)
-    return { installer: isWebPage(installer) ? installer : await ownInstaller(), given: { server: near().address, id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
+    return { installer: isWebPage(installer) ? installer : await usualInstaller(), given: { id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
@@ -567,6 +569,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
+    if (`${method} ${pathname}` === 'GET /api/reach') return reach(searchParams.get('from'), searchParams.get('address'))
     if (`${method} ${pathname}` === 'POST /api/signed-in') {
       const { signIn, address } = parse(body)
       return signIns.finish(answerIn(address, signIn))

@@ -25,7 +25,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 
 | | |
 |---|---|
-| Another address | When Aplat tells screens a wrong address, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
+| Another address | A container does not see its own address in your home. Aplat finds it out from your browser and your screens, and asks when it cannot. To say it once for all, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
 | Update | `git pull`, then all that is under Start again. The volume stays |
 | Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
 | Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |

@@ -16,7 +16,7 @@ export const ask = async <T>(path: string, body?: object, method = body ? 'POST'
   return said
 }
 
-type Near = { address: string, strangers: string[], firmware: string | null }
+type Near = { strangers: string[], firmware: string | null }
 type Work = { agent: { name: string, at: number } | null, jobs: Job[] }
 export type Choice = { ask: string, of?: string[], files?: 'image', from?: unknown, many?: boolean, example?: unknown }
 export type Picked = { id: string, name: string }
