@@ -36,14 +36,15 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 ## Research
 
 - [Hardware](docs/01-hardware.md): wiring, connectors, flashing, backup, touch
-- [Modos, Glider, Caster](docs/02-modos.md): how 60 Hz works, moving the panel, prices
-- [Fast refresh without an FPGA](docs/03-fast-refresh.md): timings and limits
-- [Web UI](docs/04-web-ui.md): kits, streaming, rules for 1-bit UI
 - [IT8951 firmware](docs/05-it8951-firmware.md): why it runs one update at a time, and a way around it
-- [60 Hz on an ESP32](docs/06-60hz-on-an-esp32.md): smarter algorithms for driving the panel directly
 - [Ghosting and waveforms](docs/07-ghosting-and-waveforms.md): what the chip's own tables do, and ideas to beat them
 - [When the screen wakes](docs/11-when-the-screen-wakes.md): one design for cable and battery, and who draws the clock
 - [Safe updates](docs/08-safe-updates.md): new versions over Wi-Fi, and going back by itself
 - [Trying the driver on the device](docs/09-driver-on-the-device.md): which tests, in which order, and what to look at
+- Old notes on other hardware: [Glider and Caster](docs/research/02-modos.md), [limits without an FPGA](docs/research/03-fast-refresh.md), [web pages on e-ink](docs/research/04-web-ui.md), [60 Hz on an ESP32](docs/research/06-60hz-on-an-esp32.md)
 
-Paths in these files that start with a project name point to source clones in `.scratch/research/src/`, which is not in git.
+## Licence and security
+
+[MIT](LICENSE). What others made is in [THIRD-PARTY.md](THIRD-PARTY.md). Aplat holds the keys of your apps: [SECURITY.md](SECURITY.md) says what it keeps, what a page can do, and how to report a problem.
+
+Aplat is not made or checked by Seeed, nor by the makers of the apps that it shows.

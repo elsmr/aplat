@@ -3,7 +3,7 @@
 Sources: `SCH pN` = Seeed schematic v1.0 (2025-12-25), page N of 8, read as rendered images: https://files.seeedstudio.com/wiki/reterminal_e10xx/img/e1003/202004522_reTerminal_E1003_V1.0_SCH_251231.pdf
 `ITE pN` = IT8951 D-version datasheet V0.2.4.3, PDF page N: https://files.waveshare.com/upload/1/18/IT8951_D_V0.2.4.3_20170728.pdf
 `EINK pN` = ED103TC2 formal spec V1.0, PDF page N: https://files.pine64.org/doc/quartz64/Eink%20P-511-828-V1_ED103TC2%20Formal%20Spec%20V1.0_20190514.pdf
-Local paths are under `.scratch/research/src/hw/`. Nothing here was tested on a device. The schematic is v1.0; your board revision is unverified.
+A name with a path, like `FastEPD/src/FastEPD.h`, is a file in the project of that name, as it was then: [Seeed_GFX](https://github.com/Seeed-Studio/Seeed_GFX), [ESPHome](https://github.com/esphome/esphome), [FastEPD](https://github.com/bitbank2/FastEPD), [M5EPD](https://github.com/m5stack/M5EPD), [epdiy](https://github.com/vroland/epdiy), [reterminal-e1003-rs](https://github.com/andymac4182/reterminal-e1003-rs), [oshw](https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D). Most of this is read and not tested on a device. The schematic is v1.0; your board revision is unverified.
 
 ## Bottom line
 - The ESP32-S3 reaches the IT8951 over 4-wire SPI only. Spec max is 24 MHz. On E1003, 20 MHz corrupts frames on some units; 10 MHz is the proven setting.
