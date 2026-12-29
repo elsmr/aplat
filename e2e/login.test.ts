@@ -109,6 +109,8 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
 
   assert.match(await command.run('dashboard', 'publish', 'lamps'), /lamps is in your Aplat[^]*waits for your yes: .*\/shared\/lamps/)
   assert.match(await command.run('dashboard', 'list'), /^lamps +Lamps$/m)
+  const grantsOf = async () => (await aplat.ask('dashboards')).find(({ id }: { id: string }) => id === 'lamps').wantsMore
+  assert.equal(await grantsOf(), true, 'it has nothing before the yes')
   assert.match(await command.run('screen', 'show', 'kitchen', 'lamps'), /kitchen shows it now/)
   assert.match(await command.run('screen', 'list'), /^kitchen +Kitchen  shows lamps$/m)
   assert.match(await command.run('dashboard', 'copy', 'lamps', 'Lamps upstairs'), /as lamps-upstairs/)
