@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { openVisit } from './actions/visit.ts'
@@ -74,6 +76,11 @@ type Press = { kind: 'press', which: keyof typeof KEYS }
 const isEmptyNow = async (panel: Panel, page: WebContents) => isEmpty(inShades(panel, 0, (await page.capturePage()).toBitmap()).pixels)
 /** An error that nobody caught, or a script that is not there. */
 const isThrown = (message: string, file: string) => message.startsWith('Uncaught ') || (message.startsWith('Failed to load') && /\.m?js$/.test(file))
+
+setFlagsFromString('--expose-gc')
+const collect: (how: { type: 'minor' }) => void = runInNewContext('gc')
+/** Each new picture is a copy of the whole page, 10 MB, that stays until V8 happens to clean up. This takes about 1 ms, once the picture is on its way. */
+const forgetPictures = () => { setImmediate(collect, { type: 'minor' }) }
 
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
@@ -279,6 +286,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
       page.invalidate()
     }
     page.on('paint', (_, dirty, image) => {
+      forgetPictures()
       const size = image.getSize()
       if (state !== 'open' || isLeaving || size.width !== panel.width || size.height !== panel.height) return
       const x = isWhole ? dirty.x & ~15 : 0
