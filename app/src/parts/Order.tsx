@@ -1,6 +1,6 @@
 import { Button, Section, Segmented } from 'aplat-design'
 import { useChange, useDrawing } from '../api.ts'
-import { deviceOf } from '../hardware.ts'
+import { deviceOf, turnsOn } from '../hardware.ts'
 import type { Dashboard, Screen } from '../words.ts'
 
 const TURNS = [{ value: '0', label: 'By hand' }, { value: '10', label: 'Every 10 minutes' }, { value: '30', label: 'Every half hour' }, { value: '60', label: 'Every hour' }]
@@ -30,12 +30,11 @@ function One({ screen, id, dashboard, i }: { screen: Screen, id: string, dashboa
 export function Order({ screen, dashboards }: { screen: Screen, dashboards: readonly Dashboard[] }) {
   const change = useChange()
   const { id, turns } = screen
-  const { parts } = deviceOf(screen)
   const others = dashboards.filter((one) => !one.problem && !screen.dashboards.includes(one.id))
   const every = turns && 'every' in turns ? String(turns.every) : '0'
   const options = turns && 'from' in turns ? [...TURNS, { value: 'from', label: 'At times of the day' }] : TURNS.some(({ value }) => value === every) ? TURNS : [...TURNS, { value: every, label: `Every ${every} minutes` }]
   return (
-    <Section title={`On ${screen.name}`} body={screen.dashboards.length > 1 && parts.some((part) => part.kind === 'button' && part.id === 'right') ? 'Its left and right button, or two fingers, go to the next one.' : undefined}>
+    <Section title={`On ${screen.name}`} body={(screen.dashboards.length > 1 && turnsOn(deviceOf(screen).parts, screen)) || undefined}>
       <ol>{screen.dashboards.map((one, i) => <One key={one} id={one} i={i} screen={screen} dashboard={dashboards.find((dashboard) => dashboard.id === one)} />)}</ol>
       {screen.dashboards.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-5.5 gap-y-2">

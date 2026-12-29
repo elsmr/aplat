@@ -30,8 +30,9 @@ test('a code opens it once, for a browser that is known from then on, also after
 
   const again = open(saved.at(-1)).door
   assert.equal(again.who({ cookie }), 'browser')
-  const { id, name } = ((await again.manage('GET', '/api/devices', ''))!.body as { id: string, name: string }[])[0]
-  assert.equal(name, 'Safari on iPhone')
+  const listFor = async (headers: { cookie?: string }) => (await again.manage('GET', '/api/devices', '', headers))!.body as { id: string, name: string, isThis: boolean }[]
+  const [{ id, name, isThis }] = await listFor({ cookie })
+  assert.deepEqual([name, isThis, (await listFor({}))[0].isThis], ['Safari on iPhone', true, false])
   await again.manage('DELETE', `/api/devices/${id}`, '')
   assert.equal(again.who({ cookie }), null)
 })

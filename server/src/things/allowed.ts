@@ -61,7 +61,7 @@ export const connect = (needs: Readonly<Record<string, Need>>, rights: ReadonlyM
   const named = all.flatMap(({ name, given }) => (given ? [[name, given] as const] : []))
   const isNamed = (one: Found) => named.some(([, { from, id }]) => from === one.from && id === one.id)
   const others = found.filter((one) => !isNamed(one))
-  const every = all.filter(({ many }) => many).flatMap(({ name, kind, can }) => others.filter((one) => one.kind === kind).map(({ from, id }) => [nameOfMany(name, { from, id }), { from, id, kind, can }] as const))
+  const every = all.filter((one) => 'many' in one).flatMap(({ name, kind, can }) => others.filter((one) => one.kind === kind).map(({ from, id }) => [nameOfMany(name, { from, id }), { from, id, kind, can }] as const))
   return {
     allowed: new Map([...named, ...every]) as Allowed,
     needs: all.map(({ given, ...need }) => need),

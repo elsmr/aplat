@@ -3,9 +3,10 @@ import { readdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
-import type { Answers, Sent } from './api.ts'
+import type { Answers, Origin, Sent } from './api.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
+import type { Scenes } from './actions/scenes.ts'
 import { filesOf, listExamples } from './app/examples.ts'
 import { panelIn } from './app/preview.ts'
 import type { openPreviews } from './app/preview.ts'
@@ -46,6 +47,7 @@ type Parts = {
   connected: (dashboard: string, needs: Readonly<Record<string, Need>>) => Pick<ReturnType<typeof connect>, 'needs'>
   home: Pick<Things, 'now' | 'stateOf' | 'offer'>
   actions: Pick<Actions, 'list'>
+  scenes: Pick<Scenes, 'list' | 'check'>
   owned: () => Owned
   /** Uses this from now on. `changed` is the connection that got another secret. */
   own: (next: Owned, changed?: string) => void
@@ -64,6 +66,8 @@ type Parts = {
   previews: ReturnType<typeof openPreviews>
   /** Whether a dashboard from someone else waits for another yes. */
   wantsMore: (id: string) => Promise<boolean>
+  /** The repository that it was taken from, null for one of our own. */
+  fromOf?: (id: string) => Origin | null
 }
 
 /** What a connection that sends messages has to remember. Secret. */
@@ -175,7 +179,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore, fromOf = () => null }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -195,6 +199,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     put(next!)
   })
   const changeAll = async (id: string, { turn, touch, mac, ...more }: Record<string, unknown>) => {
+    for (const one of Object.values(Object(more.buttons)).map(Object)) if (one.does === 'scene') await scenes.check(one)
     const shape = Object.fromEntries(Object.entries({ turn, touch, mac }).filter(([, value]) => value !== undefined))
     if (Object.keys(shape).length) await reshape(id, shape)
     return Object.keys(more).length || !Object.keys(shape).length ? change(id, more) : stateOf(id)
@@ -234,9 +239,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard, dashboards, turns, pinch, ...more }: Values) => inTurn(async () => {
-    const wanted = { name, dashboard, dashboards, turns, pinch, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
-    if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch" or a setting of one of its parts, like "click".')
+  const change = (id: string, { name, dashboard, dashboards, turns, pinch, buttons, ...more }: Values) => inTurn(async () => {
+    const wanted = { name, dashboard, dashboards, turns, pinch, buttons: buttons === undefined ? undefined : { ...stateOf(id).buttons, ...Object(buttons) }, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
+    if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch", "buttons" or a setting of one of its parts, like "click".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
@@ -490,7 +495,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const all = things()
     return connected(id, needs).needs.map((one) => {
       const now = all.find(({ name }) => name === one.thing)
-      return { ...one, now: now ? { from: now.from, id: now.id, label: now.label } : null, suggestion: one.many || now ? null : suggestionFor(one, all) }
+      return { ...one, now: now ? { from: now.from, id: now.id, label: now.label } : null, suggestion: 'many' in one || now ? null : suggestionFor(one, all) }
     })
   }
   /** Connects only the needs that are named. Null lets go of one. */
@@ -585,7 +590,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id), from: fromOf(id) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
@@ -595,7 +600,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
       const { signIn, address } = parse(body)
       return signIns.finish(answerIn(address, signIn)) satisfies Promise<Answers['POST signed-in']>
     }
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted|scenes)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return sent(screens.map((screen) => screen.state())) satisfies Answers['GET screens']
     if (route === 'POST screens') return add(parse(body)).then(sent) satisfies Promise<Answers['POST screens']>
@@ -616,6 +621,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'DELETE dashboards/id') return removeDashboard(id)
     if (route === 'POST dashboards/id/put-back') return putBack(id)
+    if (route === 'GET scenes') return scenes.list() satisfies Promise<Answers['GET scenes']>
     if (route === 'GET deleted') return store.deleted() satisfies Promise<Answers['GET deleted']>
     if (route === 'POST dashboards') return startFrom(String(parse(body).example)) satisfies Promise<Answers['POST dashboards']>
     if (route === 'GET dashboards/id/choices') return choicesOf(id) satisfies Promise<Answers['GET dashboards/id/choices']>
