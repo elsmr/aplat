@@ -7,15 +7,12 @@ export const mode = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'script', children: readFileSync(new URL('./mode.js', import.meta.url), 'utf8'), injectTo: 'head-prepend' }],
 })
 
-/** Where the built app has the licences of what others made. */
-export const LICENSES = 'assets/licenses.txt'
-const NO_CODE = ['./fonts/OFL.txt', './node_modules/tailwindcss/LICENSE', './node_modules/tw-animate-css/LICENSE', './logos/README.md']
-/** Vite only finds the licences of code. This adds those of the styles, the typeface and the logos. */
-export const licenses = (): Plugin => ({
+/** Writes the licences of what others made into `fileName` of the build. Vite only finds those of code, so `others` has the files, from here, of the styles, typefaces and pictures that a page uses. */
+export const licenses = (fileName: string, others: readonly string[]): Plugin => ({
   name: 'aplat-licenses',
-  enforce: 'post',
-  generateBundle: { order: 'post', handler(_, { [LICENSES]: file }) {
+  config: () => ({ build: { license: { fileName } } }),
+  generateBundle: { order: 'post', handler(_, { [fileName]: file }) {
     if (file?.type !== 'asset') throw new Error('Vite made no file with licences.')
-    file.source = [file.source, ...NO_CODE.map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))].join('\n---\n\n')
+    file.source = [file.source, ...others.map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'))].join('\n---\n\n')
   } },
 })
