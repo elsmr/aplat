@@ -102,7 +102,7 @@ export const startAplat = async (settings: object = {}) => {
     return JSON.parse(text)
   }
   return {
-    port, folder, file, news, until, says, lines, codeAfter, at, get, ask, stop,
+    port, folder, file, news, until, says, lines, codeAfter, at, get, ask,
     /** Without a goodbye, as when the power is gone. */
     startAgain: async () => {
       await stop()

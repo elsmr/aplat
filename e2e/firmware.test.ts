@@ -25,6 +25,7 @@ test('a screen refuses a firmware with a wrong signature, and takes the right on
   const release = (key: typeof owner.privateKey) => writeFileSync(`${aplat.file}.firmware`, seal(image, 2000, NEW, key))
 
   let got = Buffer.alloc(0)
+  let isHalfway = false
   /** What the firmware does with an offer and its parts, see `protocol/src/release.rs`. */
   const hears = (data: Buffer) => {
     if (data[0] === 13) {
@@ -35,7 +36,9 @@ test('a screen refuses a firmware with a wrong signature, and takes the right on
     if (data[0] !== 14) return []
     assert.equal(data.readUInt32LE(1), got.length)
     got = Buffer.concat([got, data.subarray(5)])
-    return [wants(got.length)]
+    const isNow = !isHalfway && got.length > image.length / 2
+    isHalfway ||= isNow
+    return isNow ? [] : [wants(got.length)]
   }
   using screen = await addScreen(aplat, 'Kitchen', { firmware: OLD, hears })
   const { version } = await aplat.ask('dashboards/door', { version: null, files: files('Door', box(1)) })
@@ -53,10 +56,12 @@ test('a screen refuses a firmware with a wrong signature, and takes the right on
 
   release(owner.privateKey)
   await browser.press('Try again')
-  await aplat.says(/Version two 2026-01-02 10:00: starting/)
-  assert.ok(got.equals(image))
+  await aplat.until('half of it is there', () => isHalfway)
   await aplat.ask('dashboards/door', { version, files: files('Door', box(2)) })
   await screen.shows('a change meanwhile', hasBox(2))
+  screen.send(wants(got.length))
+  await aplat.says(/Version two 2026-01-02 10:00: starting/)
+  assert.ok(got.equals(image))
 
   screen.startAgain(NEW)
   await aplat.says(/Version two 2026-01-02 10:00: trial/)
