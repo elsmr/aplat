@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import './temp.ts'
-import { seal } from '../../firmware/sign.ts'
+import { publicHalf, seal, wrongKey } from '../../firmware/sign.ts'
 import { partsOf } from '../../installer/src/parts.ts'
 import { openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
@@ -26,6 +26,16 @@ const start = (speaks = 4, firmware = 'old') => {
   updates.connect({ speaks, firmware })
   return { log, updates, stepOf: () => updates.state().update?.step }
 }
+
+test('only a firmware that screens take now, and that takes the next one, is signed', () => {
+  const [old, other] = [privateKey, generateKeyPairSync('ed25519').privateKey]
+  const [now, next] = [publicHalf(old), publicHalf(other)]
+  const knows = (pub: Buffer) => Buffer.concat([body, pub, body])
+  assert.equal(wrongKey(knows(now), { key: old, known: now, next: now }), null)
+  assert.equal(wrongKey(knows(next), { key: old, known: now, next }), null, 'the one version that brings another key')
+  assert.match(wrongKey(knows(next), { key: other, known: now, next })!, /not the key that the screens know/)
+  assert.match(wrongKey(knows(now), { key: other, known: next, next })!, /another owner\.pub/)
+})
 
 test('what is signed is the image, its size, its time and its version', () => {
   const { version, sealed, image: found } = readRelease(file)

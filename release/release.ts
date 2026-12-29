@@ -1,15 +1,16 @@
 /**
- * Makes a release of Aplat.
+ * Makes a release of Aplat. `.github/workflows/release.yml` does it for a tag, with these same steps.
  *
- *     node release/release.ts 1.4.0             says what it would do, and does nothing
- *     node release/release.ts 1.4.0 --trial     does all that stays on this computer, with a key that is only for this, in release/out
+ *     node release/release.ts 1.4.0             says what happens, and does nothing
+ *     node release/release.ts 1.4.0 --number    writes the number in the files that have it, for the commit that gets the tag
+ *     node release/release.ts 1.4.0 --trial     does all that can be done on this computer, with a key that is only for this, in release/out
  *         --without-checks                      not the checks, which take ten minutes
- *
- * It never signs with the key of the owner, and never tags, pushes or publishes. Those steps are only said, for the owner to do.
+ *     node release/release.ts 1.4.0 --look      for the workflow: whether this tag can be a release
+ *     node release/release.ts 1.4.0 --do sign   for the workflow: one step
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { isNewer } from '../server/src/newest.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -18,6 +19,7 @@ const OUT = join(ROOT, 'release/out')
 const COPY = join(OUT, 'aplat')
 const IMAGE = 'ghcr.io/elsmr/aplat'
 const ARCHES = ['arm64', 'amd64'] as const
+const ARCH = process.arch === 'x64' ? 'amd64' : 'arm64'
 
 /** Every file with the number of the release in it. package.json has it for all, the others need one of their own. */
 export const NUMBERED: Readonly<Record<string, RegExp>> = {
@@ -28,35 +30,45 @@ const setNumber = (root: string, version: string) => {
   for (const [file, at] of Object.entries(NUMBERED)) writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replace(at, (_, start: string, _old, end: string) => `${start}${version}${end}`))
 }
 
-export type Step = { what: string, /** Lines for bash, in the copy. */ run: readonly string[], /** `docker` only when that runs, `checks` can be left out, and `owner` is never done here. */ only?: 'docker' | 'checks' | 'owner', /** The owner signs. A trial does it with a key of its own. */ isSigned?: boolean }
-/** `before` is the last release, null for the first. */
-export const stepsFor = (version: string, before: string | null): readonly Step[] => {
-  const tagOf = (kind: string, arch: string) => `${kind}:${version}-${arch}`
-  const both = (line: (kind: string, target: string, arch: string) => string) => ARCHES.flatMap((arch) => [['aplat', 'aplat'], ['aplat-home-assistant', 'home-assistant']].map(([kind, target]) => line(kind, target, arch)))
-  const old = before && `${IMAGE}:${before}`
+/** `docker` only where that runs, `checks` can be left out of a trial, and what goes to others only happens on `github`. */
+export type Step = { name: string, what: string, /** Lines for bash. */ run: readonly string[], only?: 'docker' | 'checks' | 'github' }
+const KINDS = { aplat: 'aplat', 'aplat-home-assistant': 'home-assistant' }
+/** `before` is the last release, null for the first. Each image is built and tried on a computer of its own kind. */
+export const stepsFor = (version: string, before: string | null, arch: string): readonly Step[] => {
+  const each = (line: (image: string, target: string) => string) => Object.entries(KINDS).map(([kind, target]) => line(kind, target))
+  const own = `aplat:${version}-${arch}`
+  const changes = before ? `git log --no-merges --format='- %s' v${before}..HEAD` : `echo 'The first release.'`
   return [
-    { what: 'Get all that the parts need', run: ['pnpm install --frozen-lockfile --prefer-offline'] },
-    { what: 'Check everything', run: ['node check.ts all'], only: 'checks' },
-    { what: 'Build the app and the installer', run: ['(cd app && pnpm build)', '(cd installer && pnpm build)'] },
+    { name: 'check', what: 'Check everything', run: ['pnpm install --frozen-lockfile --prefer-offline', 'node check.ts all'], only: 'checks' },
+    { name: 'parts', what: 'Build the app and the installer', run: ['pnpm install --frozen-lockfile --prefer-offline', '(cd app && pnpm build)', '(cd installer && pnpm build)'] },
+    { name: 'firmware', what: 'Build the firmware, for Wi-Fi and for the cable. The key is not here', run: [`(cd firmware && RELEASE=${version} IMAGE=target/${version}.bin LATER=yes SIGN=aplat.firmware ./run screen)`] },
+    { name: 'sign', what: 'Sign it, when the owner said yes', run: ['cd firmware', `[ "$(sed -n 2p target/screen.version)" = ${version} ]`, `node sign.ts target/screen.bin "$(sed -n 1p target/screen.version)" ${version} aplat.firmware`] },
     {
-      what: 'Build the firmware and sign it, before the image that has it in it. The installer gets the same one', isSigned: true,
-      run: [`mkdir -p installer/dist/firmware`, `(cd firmware && RELEASE=${version} IMAGE=../installer/dist/firmware/${version}.bin SIGN=aplat.firmware ./run screen)`],
+      name: 'image', what: 'Build the images, with that firmware in them', only: 'docker',
+      run: each((kind, target) => `docker build --target ${target} --build-arg VERSION=${version} --build-arg FIRMWARE=needed --label org.opencontainers.image.source=https://github.com/elsmr/aplat -t ${kind}:${version}-${arch} .`),
     },
-    { what: 'Build the images, for ARM and Intel', run: both((kind, target, arch) => `docker build --platform linux/${arch} --target ${target} --build-arg VERSION=${version} --build-arg FIRMWARE=needed -t ${tagOf(kind, arch)} .`), only: 'docker' },
-    { what: `Start the image, use it, go on with the data of ${before ?? 'itself'}, and go back`, run: [`docker/try ${tagOf('aplat', 'arm64')} ${old ?? tagOf('aplat', 'arm64')}`], only: 'docker' },
-    { what: 'Measure size, memory, processor and a tap, next to the release before', run: [`node release/numbers.ts ${tagOf('aplat', 'arm64')} ${version}`], only: 'docker' },
-    { what: 'Give it its number', run: [`git commit -am 'Aplat ${version}'`, `git tag -s v${version} -m 'Aplat ${version}'`, `git push origin main v${version}`], only: 'owner' },
-    { what: 'Put the images where people get them, not yet as the newest', run: [...both((kind, _, arch) => `docker tag ${tagOf(kind, arch)} ghcr.io/elsmr/${tagOf(kind, arch)} && docker push ghcr.io/elsmr/${tagOf(kind, arch)}`), ...['aplat', 'aplat-home-assistant'].map((kind) => `docker buildx imagetools create -t ghcr.io/elsmr/${kind}:${version} ${ARCHES.map((arch) => `ghcr.io/elsmr/${tagOf(kind, arch)}`).join(' ')}`)], only: 'owner' },
-    { what: 'Put the installer on its page, with the firmware of all releases: an older Aplat asks for its own', run: [`for one in $(git tag --list 'v*.*.*' | grep -vx v${version}); do gh release download $one --pattern '*.bin' --dir installer/dist/firmware; done`, `npx wrangler pages deploy installer/dist --project-name aplat`], only: 'owner' },
+    { name: 'try', what: `Start the image, use it, go on with the data of ${before ?? 'itself'}, and go back`, run: [`docker/try ${own} ${before ? `${IMAGE}:${before}` : own}`], only: 'docker' },
+    { name: 'measure', what: 'Measure size, memory, processor and a tap, beside the release before', run: ['mkdir -p release/out', `node release/numbers.ts ${own} ${before ? `${IMAGE}:${before}` : 'none'} release/out/numbers-${arch}.md`], only: 'docker' },
+    { name: 'push', what: 'Put the images where people get them. Nobody hears of them yet', run: each((kind) => `docker tag ${kind}:${version}-${arch} ghcr.io/elsmr/${kind}:${version}-${arch} && docker push ghcr.io/elsmr/${kind}:${version}-${arch}`), only: 'github' },
     {
-      what: 'Tell everybody. From here on each Aplat says that there is a newer one, so this comes last',
-      run: [`docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`, `gh release create v${version} --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt installer/dist/firmware/${version}.bin`], only: 'owner',
+      name: 'publish', what: 'Tell everybody: the installer first, and last the release, because then each Aplat says that there is a newer one', only: 'github',
+      run: [
+        ...each((kind) => `docker buildx imagetools create -t ghcr.io/elsmr/${kind}:${version} ${ARCHES.map((one) => `ghcr.io/elsmr/${kind}:${version}-${one}`).join(' ')}`),
+        `release/page installer/dist firmware/target/${version}.bin firmware/target/${version}.licenses.txt`,
+        `{ ${changes}; for one in ${ARCHES.join(' ')}; do printf '\\n## On %s\\n\\n' $one; cat release/out/numbers-$one.md; done; } > release/out/notes.md`,
+        `docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`,
+        `gh release create v${version} --verify-tag --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt firmware/target/${version}.bin`,
+        // Only now, because Home Assistant reads there which version there is.
+        `git push origin HEAD:main || echo 'The branch main has something else by now. Merge v${version} into it.'`,
+      ],
     },
   ]
 }
 
 const git = (...args: string[]) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim()
-const lastRelease = () => git('tag', '--list', 'v*.*.*', '--sort=-v:refname').split('\n').map((tag) => tag.slice(1)).find((one) => isNewer(one, '0.0.0')) ?? null
+/** On GitHub it says itself which one was the last: a tag can be of a release that failed. */
+const lastRelease = (version: string | undefined) => (process.env.BEFORE !== undefined ? process.env.BEFORE || null
+  : git('tag', '--list', 'v*.*.*', '--sort=-v:refname').split('\n').map((tag) => tag.slice(1)).find((one) => one !== version && isNewer(one, '0.0.0')) ?? null)
 /** Null when this can be the number of the next release. */
 export const wrongWith = (version: string | undefined, before: string | null): string | null => {
   if (!version || !/^(0|[1-9]\d{0,5})(\.(0|[1-9]\d{0,5})){2}$/.test(version)) return 'Give the number of the release, like 1.4.0.'
@@ -76,36 +88,52 @@ const trialKey = () => {
   return env
 }
 
-const main = (args: readonly string[]) => {
-  const [version] = args
-  const before = lastRelease()
-  const wrong = wrongWith(version, before)
-  if (wrong) throw new Error(wrong)
-  const isTrial = args.includes('--trial')
-  const dirty = git('status', '--porcelain')
-  const steps = stepsFor(version, before)
-  const say = ({ what, run, only, isSigned }: Step, how: string) => console.log(`\n${how} ${what}${only === 'owner' ? ' (only the owner)' : isSigned ? ' (with the key of the owner, or of the trial)' : ''}\n${run.map((line) => `    ${line}`).join('\n')}`)
-  console.log(`Aplat ${version}, from ${git('log', '-1', '--format=%h %s')}. The release before: ${before ?? 'none'}.${dirty ? '\nNot committed, so not in it:\n' + dirty : ''}`)
-  if (!isTrial) {
-    steps.forEach((step, i) => say(step, `${i + 1}.`))
-    return console.log('\nNothing was done. With --trial all but the steps of the owner are done, with a key that is only for that.')
-  }
+/** What the workflow asks before all else. */
+const look = (version: string, before: string | null) => {
+  const other = numbersIn(ROOT).find(([, number]) => number !== version)
+  if (other) throw new Error(`${other[0]} says ${other[1]}, and the tag says ${version}. Write it with --number, commit that, and make the tag again.`)
+  if (spawnSync('git', ['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], { cwd: ROOT }).status !== 0) throw new Error('This tag does not have all of main in it.')
+  console.log(`version=${version}\nbefore=${before ?? ''}`)
+}
+const doStep = ({ what, run, only }: Step, cwd: string, env = process.env) => {
+  if (only === 'github' && process.env.GITHUB_ACTIONS !== 'true') throw new Error('This goes to others, so only the workflow does it.')
+  console.log(`\n→ ${what}\n${run.map((line) => `    ${line}`).join('\n')}`)
+  const began = performance.now()
+  const { status } = spawnSync('bash', ['-euo', 'pipefail', '-c', run.join('\n')], { cwd, env, stdio: 'inherit' })
+  if (status !== 0) throw new Error(`This went wrong, so the release stops here: ${what}.`)
+  console.log(`✔ ${((performance.now() - began) / 1000).toFixed(0)} s`)
+}
+const say = ({ what, run, only }: Step) => console.log(`\n- ${what}${only === 'github' ? ' (only on GitHub)' : ''}\n${run.map((line) => `    ${line}`).join('\n')}`)
+
+const tryOut = (version: string, steps: readonly Step[], hasChecks: boolean) => {
   makeCopy(version)
   const env = trialKey()
   const hasDocker = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0
-  const left = steps.filter(({ only }) => only === 'owner' || (only === 'docker' && !hasDocker) || (only === 'checks' && args.includes('--without-checks')))
-  for (const step of steps) {
-    if (left.includes(step)) continue
-    say(step, '→')
-    const began = performance.now()
-    const { status } = spawnSync('bash', ['-euo', 'pipefail', '-c', step.run.join('\n')], { cwd: COPY, env, stdio: 'inherit' })
-    if (status !== 0) throw new Error(`This went wrong, so the release stops here: ${step.what}.`)
-    console.log(`✔ ${((performance.now() - began) / 1000).toFixed(0)} s`)
-  }
-  for (const [from, to] of [['installer/dist', 'installer'], ['firmware/aplat.firmware', 'aplat.firmware'], ['firmware/aplat.licenses.txt', 'aplat.licenses.txt'], ['release/out/notes.md', 'notes.md']]) if (existsSync(join(COPY, from))) cpSync(join(COPY, from), join(OUT, to), { recursive: true })
+  const left = steps.filter(({ only }) => only === 'github' || (only === 'docker' && !hasDocker) || (only === 'checks' && !hasChecks))
+  for (const step of steps) if (!left.includes(step)) doStep(step, COPY, env)
+  for (const from of ['installer/dist', 'firmware/aplat.firmware', 'firmware/aplat.licenses.txt', `firmware/target/${version}.bin`, `release/out/numbers-${ARCH}.md`]) if (existsSync(join(COPY, from))) cpSync(join(COPY, from), join(OUT, from === 'installer/dist' ? 'installer' : basename(from)), { recursive: true })
   rmSync(COPY, { recursive: true, force: true })
   console.log(`\nThis is a trial: no real screen takes this firmware. It is in ${OUT}.\nNOT done:`)
-  for (const step of left) say(step, '-')
+  left.forEach(say)
+}
+
+const main = ([version, how, name, ...more]: readonly string[]) => {
+  const before = lastRelease(version)
+  const wrong = wrongWith(version, before)
+  if (wrong) throw new Error(wrong)
+  const steps = stepsFor(version, before, ARCH)
+  if (how === '--look') return look(version, before)
+  if (how === '--number') return setNumber(ROOT, version)
+  if (how === '--do') {
+    const step = steps.find((one) => one.name === name)
+    if (!step) throw new Error(`There is no step "${name}", only: ${steps.map((one) => one.name).join(', ')}.`)
+    return doStep(step, ROOT)
+  }
+  const dirty = git('status', '--short')
+  console.log(`Aplat ${version}, from ${git('log', '-1', '--format=%h %s')}. The release before: ${before ?? 'none'}.${dirty ? `\nNot committed, so not in it:\n${dirty}` : ''}`)
+  if (how === '--trial') return tryOut(version, steps, ![name, ...more].includes('--without-checks'))
+  steps.forEach(say)
+  console.log(`\nNothing was done. To make it a release, the owner does this, and says yes on GitHub when it asks:\n    node release/release.ts ${version} --number\n    git commit -am 'Aplat ${version}'\n    git tag -s v${version} -m 'Aplat ${version}'\n    git push origin v${version}`)
 }
 if (import.meta.main) {
   try {

@@ -42,6 +42,32 @@ The bootloader, the partition table and the settings are never changed over Wi-F
 
 It is in `~/.config/aplat/firmware.pem`, only on the computer where you build and only for you to read. Its public half is `firmware/owner.pub`, which is built into the firmware. **Keep a copy**, for example in your password manager. `node sign.ts new-key` in `firmware/` made both, and never writes over a key.
 
+### The key of the releases
+
+Releases are signed on GitHub, with a key of their own that is only there: `SIGNING_KEY` in the environment `release`, and a copy with the owner. `.github/workflows/release.yml` gets it in one job that builds nothing, and only after the owner said yes to that release.
+
+- **When it is lost:** screens go on, but take no new version any more. Make a new key, and every screen needs the cable once, with the installer.
+- **When it is stolen:** whoever has it can make firmware that every screen takes. They still have to get it into the Aplat of somebody, because a screen asks only that. So act at once: say no to every release that waits, delete the secret, and release a version with a new key, as below. A screen that has that version is safe. One that has not still takes what the thief signs.
+
+GitHub needs this, once:
+
+1. An environment `release`: the owner has to say yes, only tags like `v*` may use it, and admins cannot go past it. The owner may say yes to a release of their own. In it the secret `SIGNING_KEY`, the text of the file with the private key.
+2. A rule for tags like `v*`: only the owner makes, moves or deletes one.
+3. After the first release, both packages `aplat` and `aplat-home-assistant` are made public by hand, and Cloudflare shows the branch `page` at aplat.elsmr.dev.
+
+`node release/release.ts 1.4.0` says all steps, and with `--trial` it does those that this computer can, with a key that is only for that.
+
+### Another key
+
+A screen takes only what is signed with the key that it knows, and then knows the one that was built in. So the version in between is signed with the old key and has the new one in it. In `firmware/`, with the new public half in `owner.pub` already:
+
+```sh
+git show <commit with the old key>:firmware/owner.pub > target/known.pub
+KNOWN=target/known.pub SIGN=../server/screens.json.firmware ./run screen
+```
+
+`sign.ts` refuses every other mix: a key that the screens do not know, or a firmware that knows another key than `owner.pub`. Not tried on a screen yet. If a screen misses this version, it needs the cable once.
+
 ## Giving a screen a new version
 
 In bash, in `firmware/`. `SETTINGS` is the file that the server reads, `hall` the id of the screen:

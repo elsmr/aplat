@@ -1,20 +1,15 @@
 /**
- * node release/numbers.ts <image> <version> [--accept]
+ * node release/numbers.ts <image> <image of the release before, or none> <file>
  *
- * Measures an image with 1 and 5 screens, and writes the text of the release: what changed, and the numbers next to those of the release before, which are in
- * numbers.json. It fails when something became much worse, unless somebody accepts that.
+ * Measures both here, one after the other, with 1 and 5 screens, and writes the numbers side by side in a file. It fails when the new one takes much more,
+ * unless ACCEPT is the name of that image.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readJson, v } from '../server/src/contract.ts'
 
-const HERE = import.meta.dirname
-const FILE = join(HERE, 'numbers.json')
-const MEASURED = v.object({ size: v.number(), rest: v.number(), touched: v.number(), processor: v.number(), tap: v.number() })
+export type Measured = Readonly<Record<'size' | 'rest' | 'touched' | 'processor' | 'tap', number>>
 /** By how many screens there were. */
-const KEPT = v.object({ version: v.string(), numbers: v.record(v.string(), MEASURED) })
-export type Measured = v.InferOutput<typeof MEASURED>
 type All = Readonly<Record<string, Measured>>
 
 /** `most` is how much worse it may become. A tap and the processor are never twice the same. */
@@ -38,14 +33,14 @@ export const tableOf = (now: All, before: { version: string, numbers: All } | nu
 }
 
 if (import.meta.main) {
-  const [image, version, accept] = process.argv.slice(2)
-  const before = existsSync(FILE) ? readJson(KEPT, readFileSync(FILE, 'utf8')) : null
-  const measure = (screens: string) => { const said = execFileSync(join(HERE, '../docker/measure'), [image, screens], { encoding: 'utf8' }); console.log(said); return readMeasured(said) }
-  const numbers = Object.fromEntries(['1', '5'].map((screens) => [screens, measure(screens)]))
-  const changes = execFileSync('git', ['log', '--no-merges', '--format=- %s', ...(before ? [`v${before.version}..HEAD`] : ['-1'])], { cwd: HERE, encoding: 'utf8' })
-  mkdirSync(join(HERE, 'out'), { recursive: true })
-  writeFileSync(join(HERE, 'out/notes.md'), `${changes}\n## What it takes\n\n${tableOf(numbers, before)}\n`)
-  const problems = worse(numbers, before?.numbers ?? null)
-  if (problems.length && accept !== '--accept') throw new Error(`This release takes much more than ${before!.version}. Look why, or say --accept.\n${problems.join('\n')}`)
-  writeFileSync(FILE, `${JSON.stringify({ version, numbers }, null, 2)}\n`)
+  const [image, before, file] = process.argv.slice(2)
+  const measure = (one: string): All => Object.fromEntries(['1', '5'].map((screens) => {
+    const said = execFileSync(join(import.meta.dirname, '../docker/measure'), [one, screens], { encoding: 'utf8' })
+    console.log(said)
+    return [screens, readMeasured(said)]
+  }))
+  const [old, now] = [before === 'none' ? null : { version: before, numbers: measure(before) }, measure(image)]
+  writeFileSync(file, `${tableOf(now, old)}\n`)
+  const problems = worse(now, old?.numbers ?? null)
+  if (problems.length && process.env.ACCEPT !== image) throw new Error(`This takes much more than ${before}. Look why.\n${problems.join('\n')}`)
 }
