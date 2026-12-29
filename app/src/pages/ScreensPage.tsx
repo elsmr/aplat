@@ -30,7 +30,6 @@ function NoScreens() {
     >
       <Make title="Make something new" />
       <Examples title="Or start from one of these" />
-      <Help />
     </ScreenPage>
   )
 }
@@ -63,7 +62,6 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
     >
       <Make title="Make something new" />
       <Examples title="Or start from one of these" />
-      {!isWrong(screen) && <Help />}
     </ScreenPage>
   )
 }
@@ -84,7 +82,6 @@ function ManyScreens({ screens, dashboards }: { screens: readonly Screen[], dash
       {screens.some(isWrong) && <Help />}
       <Make title="Make something new" />
       <Examples title="Or start from one of these" />
-      {!screens.some(isWrong) && <Help />}
     </Page>
   )
 }

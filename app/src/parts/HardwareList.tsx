@@ -1,8 +1,8 @@
 import { Field, Form, Section } from 'aplat-design'
 import { cn } from 'cn'
 import type { Setting } from '../../../devices/devices.ts'
-import { useChange } from '../api.ts'
-import { deviceOf, partsOf } from '../hardware.ts'
+import { useChange, useDashboards, useScenes } from '../api.ts'
+import { choicesOf, deviceOf, partsOf } from '../hardware.ts'
 import type { Screen } from '../words.ts'
 
 /** A form is a container, and one of those has no width of its own. */
@@ -27,15 +27,28 @@ function One({ screen, part, setting }: { screen: Screen, part: string, setting:
   )
 }
 
+/** What a button does, saved as soon as someone chooses. */
+function OneButton({ screen, id, name }: { screen: Screen, id: string, name: string }) {
+  const change = useChange()
+  const [dashboards, scenes] = [useDashboards().data ?? [], useScenes().data]
+  const { value, options, problem } = choicesOf(screen.buttons[id], screen, dashboards, scenes)
+  return (
+    <Form autosave values={{ [id]: value }} onSubmit={(all) => change(`screens/${screen.id}`, { buttons: { [id]: options.find((one) => one.value === all[id])!.does } })} className={form}>
+      <Field name={id} label={name} hint={problem ?? undefined} type="select" options={options} className="w-64 max-w-full [&>label]:sr-only md:[&>p]:text-right" />
+    </Form>
+  )
+}
+
 /** A browser cannot play what a buzzer does. */
 const isPretend = ({ id }: Screen) => id === 'pretend'
 /** What is in a screen, what each part says now, and what can be set. What there is comes from the catalog of devices. */
 export const HardwareList = ({ screen }: { screen: Screen }) => (
   <Section title="Hardware">
     <ul>
-      {partsOf(deviceOf(screen), screen).filter(({ kind }) => kind !== 'buzzer' || !isPretend(screen)).map(({ name, says, settings = [] }) => (
+      {partsOf(deviceOf(screen), screen).filter(({ kind }) => kind !== 'buzzer' || !isPretend(screen)).map(({ name, says, settings = [], ...part }) => (
         <li key={name} className="flex min-h-14 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b py-2 leading-snug">
           <p className="flex flex-wrap items-baseline gap-x-3"><span className="font-medium">{name}</span>{says && <span className="text-[0.94em] text-muted-foreground">{says}</span>}</p>
+          {part.kind === 'button' && <OneButton screen={screen} id={part.id} name={name} />}
           {settings.length > 0 && <div className="contents md:flex md:flex-wrap md:items-center md:justify-end md:gap-x-8 md:gap-y-2">{settings.filter(({ needs }) => !needs || screen[needs]).map((setting) => <One key={setting.name} screen={screen} part={name} setting={setting} />)}</div>}
         </li>
       ))}

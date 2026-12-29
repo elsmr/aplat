@@ -19,6 +19,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `touch` of a screen | `false` when nobody should press things on it. Pages then leave out their buttons |
 | `installer` | the address of the page that puts Aplat on a screen over USB, when that is elsewhere. Without it the server gives out what `bun run build` made in `../installer`, which works only in a browser on the same computer |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
+| `buttons` of a screen | what its buttons do, like `{ "left": { "does": "scene", "from": "house", "id": "scene.film", "name": "Film" }, "green": { "does": "dashboard", "id": "food" } }`. Others are `previous`, `next`, `clean` and `nothing`. `from` is one of the `connections`. What is not in it is as usual: left and right turn, green cleans. Without the server it is always as usual |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
 | `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. Nobody knows the right number, so leave it out until you compared: then the values are called those of the device. `0` means compared, and right |
 | `keyboard` of a screen | `AZERTY` or `QWERTY`, which is usual |
@@ -52,7 +53,7 @@ While the page loads there is no picture, only the answer 503. The key of such a
 
 ## When something does not work
 
-The app has "Make a report" under Screens: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
+The app has "Something is wrong" at the end of every page: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
 
 It takes only what is in a list of what may: versions, models of screens, kinds of connections, numbers, states, and ids that everybody has, like those of the examples and the apps in the catalog. All else is `…`, and screens, dashboards and connections have a number for a name. Of the log it has the last 200 lines, that the server keeps in memory, so none from before it started. Each is compared with the sentences in our own source, and only those words go in, with `…` for what was filled in: `The calendar "…" is away: The calendar does not answer.` So a new line in the log can never give away a name. `src/report.ts` and `src/lately.ts` do this.
 
@@ -80,7 +81,7 @@ For any other browser ask for a code. It is in the log and for a minute on the s
 
 | Command | What it does |
 |---|---|
-| `GET /api/devices` | who came in: `id`, `name`, `kind` (`browser` or `agent`), `since` |
+| `GET /api/devices` | who came in: `id`, `name`, `kind` (`browser` or `agent`), `since`, and `isThis` for the browser that asks |
 | `POST /api/devices` | `{ "name": "Claude Code" }` makes a `key` for an agent, which is shown only this once. It opens nothing but `/mcp` |
 | `DELETE /api/devices/<id>` | lets it in no more |
 
@@ -95,7 +96,7 @@ For any other browser ask for a code. It is in the log and for a minute on the s
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - **Three fingers up** take the screen to the first page of its first dashboard. The keyboard and a message that covers the page go away with it. A page that says `preventDefault` to that `gesture` keeps it for itself. Without the server the screen goes to the first page that it keeps.
 - A trial: with `"pinch": true` at a screen, three or more fingers that come together go Home too. Every hand of three or more then writes a line in the log that begins with `Pinch:`, with the numbers of fingers, how far they were from their middle, and their sizes. `POST /api/screens/<id>` with `{ "pinch": true }` or `null` changes it at once. How it does on the glass is not known yet.
-- The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
+- The buttons that turn, usually left and right, arrive as ArrowLeft and ArrowRight. The green one is not for pages: it closes the message that covers the screen, or else cleans the whole screen against traces, unless someone chose something else for it (`buttons` of a screen).
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
 - In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
 - `charger` in `/api/screens` is what a screen last told its charger: `limit` in volts, whether that was `written`, was there already (`right`) or was not taken (`off`, then it does not charge), and its registers before and after, in hex.
@@ -146,14 +147,15 @@ These commands work on the computer that runs the server, and in a browser that 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `buttons` (what each does), `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
 | `POST /api/screens` | a new one: `{ "name": "Hall", "model": "trmnl" }`, and `turn`, `size`, `mac` or a `key` of 64 hex digits. It is there at once, with nothing on it |
 | `DELETE /api/screens/<id>` | takes it out of the settings. Its dashboards stay |
 | `POST /api/screens/<id>/invite` | a short `path`, like `/k7m2qp`, that leads a browser to the picture of this screen. It works for ten minutes after the last time that someone asked for it here |
 | `POST /api/screens/<id>/installer` | what the installer has to know about a new reTerminal, with its key |
 | `GET /api/reach?from=<the address in the browser>` | `address`, where a screen reaches this server, or null when nobody knows, and `isProven` when the server found itself there. With `address=<what someone typed>` it checks that one, and says why when no screen can ever use it |
 | `GET /api/near` | `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
-| `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm` and `keyboard`, which work at once |
+| `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm`, `keyboard` and `buttons`, which work at once. Buttons that you do not name stay as they are |
+| `GET /api/scenes` | what a button can start: for each connection with scenes a list of `id` and `name`, or `null` while it is away. One that has a lock or an alarm in it is not there, and never starts |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `optional`, `version`, `needs` with the `problem` of each and what is chosen for it in `now`, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -175,7 +177,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 { "id": "kitchen", "dashboards": ["home", "week", "cook"], "turns": { "every": 10 } }
 ```
 
-- The left and right button and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
+- The left and right button, unless they do something else, and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
 - `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, but not from 23:00 to 06:00, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
 - A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
 - `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.

@@ -17,7 +17,7 @@ body:
     id: report
     attributes:
       label: The report of Aplat
-      description: In the app at the bottom of "Screens", "Make a report". It says which versions, screens and connections there are and what the log said lately, without anything of your home. Read it before you paste it. Does Aplat not start? Then write what the terminal or `docker compose logs --tail 50` says, and take names and addresses out of it yourself.
+      description: In the app, at the end of every page: "Something is wrong". It says which versions, screens and connections there are and what the log said lately, without anything of your home. Read it before you paste it. Does Aplat not start? Then write what the terminal or `docker compose logs --tail 50` says, and take names and addresses out of it yourself.
       render: text
     validations:
       required: true

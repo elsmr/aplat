@@ -28,7 +28,7 @@ test('someone makes a report of a home where much goes wrong, and it says what b
   assert.match(text, /\n {2}1: reterminal-e1003, 1872 by 1404,.* shows dashboard 1 of 1, dashboard 1: .+\n/)
   assert.match(text, /\nConnections\n {2}1: home-assistant, ha, away, since /)
   assert.match(text, / ago, connection 1: Home Assistant is away: /)
-  assert.match(text, / ago, screen 1: "…" has an error: …\n/)
+  assert.match(text, / ago, screen 1: "…" does not work\. …\n/)
   assert.doesNotMatch(text, /noor|dentist|lamp|192\.168|127\.0\.0\.1|made-up|localhost/i)
   assert.ok(!text.includes(String(home.port)) && !text.includes(TOKEN) && !text.includes(aplat.folder))
   assert.deepEqual(browser.errors(), [])

@@ -8,7 +8,7 @@ const PLACE = 'https://github.com/elsmr/aplat/issues/new?template=problem.yml'
 export function ReportPage() {
   const report = useReport()
   return (
-    <Page title="Something does not work" body="This is what somebody who helps has to know. Read it first: names, addresses, keys and data of your home are not in it, and “…” stands where one was. Nothing is sent from here." back={{ label: 'Screens', href: '/' }} className="gap-8 md:pt-4.5 md:pb-7 [&>*]:max-w-4xl">
+    <Page title="Something is wrong" body="This is what somebody who helps has to know. Read it first: names, addresses, keys and data of your home are not in it, and “…” stands where one was. Nothing is sent from here." back={{ label: 'Screens', href: '/' }} className="gap-8 md:pt-4.5 md:pb-7 [&>*]:max-w-4xl">
       <State query={report} what="report" lines={8}>
         {({ text }) => (
           <>

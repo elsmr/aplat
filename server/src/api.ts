@@ -2,7 +2,7 @@
  * What `/api` answers, for the server and for the app. Only types: the server checks with `satisfies` that it gives this, and the app
  * reads nothing else, so what changes on one side stops the other from building.
  */
-import type { Chosen } from '../../devices/devices.ts'
+import type { Buttons, Chosen } from '../../devices/devices.ts'
 
 /** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */
 export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? { [K in keyof T]: Sent<T[K]> } : T
@@ -20,6 +20,8 @@ export type Screen = Chosen & {
   troubles: Readonly<Record<string, string>>
   isOnline: boolean, lastSeen: string | null, firmware: string | null, update: Update | null
   battery: { power: 'battery' | 'charging' | 'full' | 'usb' | 'none', percent: number | null } | null
+  /** What each does, also when that is as usual. */
+  buttons: Buttons
   /** What its thermometer says, `isRoom` when that is corrected for the warmth of the device. */
   air: { celsius: number, humidity: number, isRoom: boolean } | null
 }
@@ -73,6 +75,9 @@ export type Share = { left: readonly string[], unchecked: readonly string[] } & 
   | { folder: string, goes: readonly string[], texts: readonly string[], words: readonly string[], seen: readonly Seen[] })
 export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
 
+/** The scenes that a button can start, by connection. Null for a home that is away. */
+export type Scenes = Readonly<Record<string, readonly Picked[] | null>>
+
 /** Where a screen reaches Aplat. It speaks plain http to a number and a port, and asks the router for a name. */
 export type Reach = { /** Null when nobody knows, and then the person has to say it. */ address: string | null, /** Aplat found itself there. */ isProven: boolean, /** More where it did: a computer can have several, and some only count in itself or in a VPN. */ others: readonly string[] }
 
@@ -89,6 +94,7 @@ export type Answers = {
   'GET dashboards/id/versions': readonly Version[]
   'GET dashboards/id/choices': Choices
   'GET dashboards/id/offers': Readonly<Record<string, readonly Offer[]>>
+  'GET scenes': Scenes
   'GET deleted': readonly Deleted[]
   'GET examples': readonly Example[]
   'GET catalog': readonly App[]
@@ -105,6 +111,7 @@ export type Answers = {
   'POST share/id': Share
   /** For someone who helps, without anything of the home. */
   'GET report': { text: string }
-  'GET devices': readonly Device[]
+  /** `isThis` is the browser that asks. */
+  'GET devices': readonly (Device & { isThis: boolean })[]
   'POST devices': Device & { key: string }
 }

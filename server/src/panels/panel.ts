@@ -1,7 +1,7 @@
 import { devices, known as emulated } from '../../../devices/devices.ts'
-import type { Chosen, Device, Model, Part, Setting } from '../../../devices/devices.ts'
+import type { Buttons, Chosen, Device, Does, Model, Part, Setting } from '../../../devices/devices.ts'
 
-export type { Chosen, Size } from '../../../devices/devices.ts'
+export type { Buttons, Chosen, Does, Size } from '../../../devices/devices.ts'
 /** A device as a page sees it: turned like its screen, and with `touch` 'none' where that is switched off. */
 export type Panel = Device & { touch: 'many' | 'one' | 'none' }
 
@@ -45,3 +45,27 @@ export const chosenFor = (who: string, { parts }: Pick<Device, 'parts'>, given: 
     return [name, value]
   })) as Chosen
 }
+
+const PLAIN = ['previous', 'next', 'clean', 'nothing']
+const readDoes = (given: unknown): Does | null => {
+  const { does, from, id, name } = Object(given)
+  if (PLAIN.includes(does)) return { does }
+  if (does === 'dashboard' && typeof id === 'string') return { does, id }
+  const isScene = does === 'scene' && [from, id, name].every((one) => typeof one === 'string') && /^scene\.[a-z0-9_]+$/.test(id)
+  return isScene ? { does, from, id, name } : null
+}
+const buttonsIn = ({ parts }: Pick<Device, 'parts'>) => parts.filter((part) => part.kind === 'button')
+/** What each button of a device does, checked. One that nobody chose something for does what is usual. */
+export const buttonsFor = (who: string, device: Pick<Device, 'parts'>, given: unknown = {}): Buttons => {
+  const all = buttonsIn(device)
+  const known = all.map(({ id }) => id)
+  const isRight = typeof given === 'object' && given !== null && Object.keys(given).every((id) => known.includes(id))
+  if (!isRight) throw new Error(known.length ? `"buttons" of ${who} must be a list with some of: ${known.join(', ')}.` : `Leave out "buttons" of ${who}, because it has none that we know.`)
+  return Object.fromEntries(all.map(({ id, usual }) => {
+    const does = Object.hasOwn(given, id) ? readDoes((given as Record<string, unknown>)[id]) : usual
+    if (!does) throw new Error(`The button "${id}" of ${who} must be like { "does": "next" }, with one of: ${PLAIN.join(', ')}. Or { "does": "dashboard", "id": "home" }, or { "does": "scene", "from": "house", "id": "scene.film", "name": "Film" }.`)
+    return [id, does]
+  }))
+}
+/** Without touch there is no other way to close a message. */
+export const closesMessages = (device: Pick<Device, 'parts'>, button: string) => buttonsIn(device).some(({ id, usual }) => id === button && usual.does === 'clean')
