@@ -177,9 +177,9 @@ test('commands change the file in one step and only the screens concerned, and n
   }
   const things = { connections: new Map(), allowed: new Map(), mayChange: false }
   const manage = openManager({
-    file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen), connected: (_, needs) => connect(needs, new Map(), new Map()),
-    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), rehearsals: { wayOf: () => 'look', choose: () => 'look' }, wantsMore: async () => false, own: () => {},
-  })
+    file, store: openStore(join(root, 'dashboards')), screens: ['a', 'b'].map(screen) as object as Parameters<typeof openManager>[0]['screens'], connected: (_, needs) => connect(needs, new Map(), new Map()),
+    home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, wantsMore: async () => false, own: () => {},
+  } as Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const post = async (path: string, body: object) => {
     const answer = await manage('POST', `/api/${path}`, JSON.stringify(body))
     return { code: answer.code, body: Object(answer.body) }

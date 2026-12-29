@@ -66,7 +66,7 @@ const run = async () => {
       return send.call(this, data)
     })(WebSocket.prototype.send); 0`)
 
-  const inPage = (code: string) => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)
+  const inPage = async (code: string): Promise<any> => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)
   const told = async () => { await wait(60); return inPage('told.splice(0)') }
   const at = (what: string): Promise<number> => inPage(`document.querySelector('.${what}').${what === 'strip' ? 'scrollLeft' : 'scrollTop'}`)
   const touch = (...spots: Spot[]) => screen.touch(spots.map(([x, y], id) => ({ id, x, y, size: 20 })))

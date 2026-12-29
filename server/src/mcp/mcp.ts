@@ -2,6 +2,8 @@ import type { IncomingHttpHeaders } from 'node:http'
 
 export type Content = { type: 'text', text: string } | { type: 'image', data: string, mimeType: string }
 type Field = { type: 'string' | 'number' | 'boolean' | 'object', description: string }
+/** `any`, because `check` has looked whether each has the type of its field. */
+export type Input = Readonly<Record<string, any>>
 /** `client` is the name that the agent gives itself. Fails with a sentence that says what to do. */
 export type Tool = {
   name: string
@@ -9,7 +11,7 @@ export type Tool = {
   fields: Readonly<Record<string, Field>>
   required?: readonly string[]
   isReadOnly: boolean
-  run: (input: Record<string, any>, client: string | null) => Promise<readonly Content[]>
+  run: (input: Input, client: string | null) => Promise<readonly Content[]>
 }
 type Answer = { code: number, body: object | null, more?: Record<string, string> }
 

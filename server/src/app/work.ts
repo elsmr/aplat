@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Tool } from '../mcp/mcp.ts'
+import type { Input, Tool } from '../mcp/mcp.ts'
 
 /** What someone asked for in the app. `dashboard` is null for a new one, `screen` is where it should go. */
 export type Asked = { id: string, said: string, dashboard: string | null, screen: string | null }
@@ -34,7 +34,7 @@ export const ownAgent: Maker = {
 export const isWorking = ({ isOver, lastAt, by }: Job, now: number) => !isOver && now - lastAt < (by ? THINKS : WAITS)
 
 /** What an agent does, in the words of the person. Null for what is not worth a word. */
-export const stepFor = (tool: string, input: Record<string, any>, nameOf: { screen: (id: string) => string, app: (id: string) => string }): string | null => {
+export const stepFor = (tool: string, input: Input, nameOf: { screen: (id: string) => string, app: (id: string) => string }): string | null => {
   const size = input.screen ? `on ${nameOf.screen(input.screen)}` : input.width ? `in ${input.width} by ${input.height}` : ''
   return {
     start: 'Reading how Aplat works', kit: input.example ? `Reading the example ${input.example}` : 'Reading the examples', screens: 'Looking at your screens',
@@ -62,7 +62,7 @@ export const openWork = ({ maker, nameOf, now = Date.now }: Parts) => {
   const step = (id: string, text: string | null) => change(id, ({ steps }) => ({ lastAt: now(), steps: text === null || steps.at(-1) === text ? steps : [...steps, text] }))
   const fresh = (asked: Omit<Job, 'handOver' | 'by' | 'steps' | 'startedAt' | 'lastAt' | 'isOver'>): Job => ({ ...asked, handOver: null, by: null, steps: [], startedAt: now(), lastAt: now(), isOver: false })
 
-  const heard = (tool: string, input: Record<string, any>, by: string | null) => {
+  const heard = (tool: string, input: Input, by: string | null) => {
     const text = stepFor(tool, input, nameOf)
     const known = jobFor(jobs, input.dashboard, by, now())
     if (!known && !['start', 'write_dashboard'].includes(tool)) return null

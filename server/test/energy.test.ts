@@ -20,7 +20,7 @@ test('the owner filled in the meters, in the old way or the new one', () => {
 })
 
 test('what is asked becomes whole hours, days or months, never in the future', () => {
-  const span = (input: object) => { const { starts, until } = spanOf(input, NOW); return [starts.length, starts[0], until] }
+  const span = (input: Record<string, unknown>) => { const { starts, until } = spanOf(input, NOW); return [starts.length, starts[0], until] }
   assert.deepEqual(span({ period: 'hour' }), [13, new Date(2026, 11, 27), new Date(2026, 11, 27, 13)])
   assert.deepEqual(span({}), [30, new Date(2026, 10, 28), new Date(2026, 11, 28)])
   assert.deepEqual(span({ period: 'month' }), [12, new Date(2026, 0, 1), new Date(2027, 0, 1)])

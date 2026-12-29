@@ -159,7 +159,7 @@ export const norish: Source<null> = {
     const changed = (id: string) => { for (const one of watching) if (one.id === id) one.changed() }
 
     /** The same for everybody who asks it, while it is not older than `age`. */
-    const read = (path: string, age: number, most: number, { body, make = (answer) => answer }: { body?: object, make?: (answer: any) => unknown } = {}) =>
+    const read = (path: string, age: number, most: number, { body, make = (answer) => answer }: { body?: object, make?: (answer: unknown) => unknown } = {}) =>
       kept.get(`${path}${body ? JSON.stringify(body) : ''}`, age, async () => make(await api(path, { ...request(most, body), method: 'POST' })))
     const readPlanned = (start: string, end: string, age: number, most: number) => read(`/planned-recipes?${new URLSearchParams({ start, end, include: 'notes' })}`, age, most)
     const pathOf = (recipe: unknown) => `/recipes/${encodeURIComponent(String(recipe))}`
@@ -170,8 +170,9 @@ export const norish: Source<null> = {
     const forgetOlder = (list: unknown) => {
       const { recipes } = Object(list)
       for (const { id, version, updatedAt } of Array.isArray(recipes) ? recipes.map(Object) : []) {
-        const known = kept.last(pathOf(id))
-        if (known && (known.version !== version || known.updatedAt !== updatedAt)) kept.forget(pathOf(id))
+        const last = kept.last(pathOf(id))
+        const known = Object(last)
+        if (last && (known.version !== version || known.updatedAt !== updatedAt)) kept.forget(pathOf(id))
       }
       return list
     }

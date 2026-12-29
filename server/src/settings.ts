@@ -250,6 +250,7 @@ export const removeScreen = (text: string, id: string) => {
   return textOf({ ...settings, screens: screens.filter((one: { id: string }) => one.id !== id) })
 }
 
+/** `any`, because this is what is in the file. Whoever changes it reads the whole file again with `readSettings` before it is kept. */
 type Json = Readonly<Record<string, any>>
 /** The text of screens.json with other connections, things, or what dashboards get and do. All else stays. */
 export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, mayChange?: unknown }) => object) => {

@@ -55,7 +55,7 @@ export const openLook = (open: Open): Look => {
       const isRestless = !isCalm()
       const contents = page.contents()
       if (!contents) throw new Error(['The page did not open.', ...errors].join('\n'))
-      const found: Found = await inTime(contents.mainFrame.executeJavaScript(`(${measure})(${smallestText(panel) - 0.5})`))
+      const found = await inTime(contents.mainFrame.executeJavaScript(`(${measure})(${smallestText(panel) - 0.5})`) as Promise<Found>)
       const { size, bits, pixels } = inShades(panel, 0, (await inTime(contents.capturePage())).toBitmap())
       return {
         picture: png(size, pixels, bits),
