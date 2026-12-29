@@ -88,7 +88,7 @@ test('the numbers stand beside those of the release before, and one that became 
   const now = readMeasured(SAID)
   assert.deepEqual(now, { size: 165, rest: 280, touched: 285, processor: 0.3, tap: 6.4 })
   assert.match(tableOf({ 1: now }, { version: '1.3.0', numbers: { 1: { ...now, rest: 250 } } }), /\| Memory at rest \| 280 MB \(250\) \|[^]*In brackets: 1\.3\.0/)
-  assert.deepEqual([worse({ 1: now }, null), worse({ 1: now }, { 1: { ...now, tap: 5 } })], [[], []])
+  assert.deepEqual([worse({ 1: now }, null), worse({ 1: now }, { 1: { ...now, tap: 2, processor: 0 } })], [[], []])
   assert.deepEqual(worse({ 1: now }, { 1: { ...now, rest: 250 } }), ['Memory at rest with 1 screen: 280 MB, and it was 250.'])
   assert.throws(() => readMeasured('Error'), /did not say/)
 })
