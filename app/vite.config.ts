@@ -10,6 +10,8 @@ const proxy = { target: server, changeOrigin: true, headers: { origin: server } 
 const OTHERS = ['fonts/OFL.txt', 'node_modules/tailwindcss/LICENSE', 'node_modules/tw-animate-css/LICENSE', 'logos/README.md']
 
 export default defineConfig({
+  // Inside Home Assistant the pages are under a longer address.
+  base: './',
   // What follows a page on the glass is that of `aplat dev`, and there the kit stands at the root.
   resolve: { alias: { '/kit/picture.js': fileURLToPath(new URL('../kit/picture.js', import.meta.url)) } },
   plugins: [react(), tailwindcss(), mode(), licenses('assets/licenses.txt', OTHERS)],

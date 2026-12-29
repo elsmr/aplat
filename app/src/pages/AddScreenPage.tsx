@@ -67,11 +67,11 @@ export function AddScreenPage() {
     const { id } = await change<Answers['POST screens']>('screens', { name: name || room, model: model.model, ...(model.model === 'other' && { size: { ...size, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }) })
     // One that hears fingers and shows changes at once begins with Home. For the others that is too much.
     if (model.joins === 'cable') await change(`screens/${id}`, { dashboard: home ?? (await change<Answers['POST dashboards']>('dashboards', { example: HOME })).id })
-    void go(`/screens/${id}`, true)
+    void go(`screens/${id}`, true)
   }
   const number = '[&_label]:sr-only w-26'
   return (
-    <Page title="Add a screen" back={{ label: 'Screens', href: '/' }}>
+    <Page title="Add a screen" back={{ label: 'Screens', href: './' }}>
       <div className="grid items-start gap-x-14 gap-y-7.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <Form<Filled> submit="Add" values={usual} onChange={fill} onSubmit={add} className="max-w-none flex-row flex-wrap items-start gap-3 [&>:not(:nth-last-child(-n+2))]:basis-full">
           <div>

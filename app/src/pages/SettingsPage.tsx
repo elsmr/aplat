@@ -24,7 +24,7 @@ export function SettingsPage() {
     <Page title="Settings">
       <div className="grid gap-x-14 gap-y-6 md:grid-cols-[13.75rem_minmax(0,40rem)]">
         <nav aria-label="Settings"><ul className="flex flex-col gap-0.5">{parts.map(({ id, name, icon }) => (
-          <li key={id}><Anchor href={`/settings/${id}`} aria-current={id === open.id ? 'page' : undefined} className={cn('flex min-h-10.5 items-center gap-2.5 rounded-lg px-3 font-medium hover:bg-(--kit-selected)', id === open.id && 'bg-(--kit-selected)')}><Icon name={icon} />{name}</Anchor></li>
+          <li key={id}><Anchor href={`settings/${id}`} aria-current={id === open.id ? 'page' : undefined} className={cn('flex min-h-10.5 items-center gap-2.5 rounded-lg px-3 font-medium hover:bg-(--kit-selected)', id === open.id && 'bg-(--kit-selected)')}><Icon name={icon} />{name}</Anchor></li>
         ))}</ul></nav>
         <div className="min-w-0 md:pt-1.5"><open.Part /></div>
       </div>

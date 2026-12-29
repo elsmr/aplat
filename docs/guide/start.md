@@ -12,7 +12,7 @@ Both computers and the screen are in the same home network.
 
 ### With Home Assistant
 
-<!-- FILL IN (INK-135): add, install and start Aplat as an app in Home Assistant OS, without a terminal. -->
+<!-- FILL IN (INK-135, after the image and this repository are public). The button: https://my.home-assistant.io/redirect/supervisor_app/?app=230fa21a_aplat&repository_url=https%3A%2F%2Fgithub.com%2Felsmr%2Faplat, then Install, Start, Show in sidebar, Open. Then go on at 3. -->
 **Not there yet.** Later you add Aplat to Home Assistant OS like any other app, without a terminal. For now, take the way with Docker. It works with your Home Assistant all the same.
 
 ### With Docker

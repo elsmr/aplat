@@ -13,7 +13,7 @@ function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, sugge
   const device = hardware.find(({ model }) => model === seen[0]?.screen)
   const agree = async () => {
     const { dashboard } = await change<Answers['POST shared/id']>(`shared/${id}`, { ...(isNew && !isPart && { name: suggested }), mark })
-    void go(`/dashboards/${dashboard}`, true)
+    void go(`dashboards/${dashboard}`, true)
   }
   return (
     <div className="grid items-start gap-x-14 gap-y-8.5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -23,7 +23,7 @@ function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, sugge
         <Section title={isNew && !updates ? 'If you say yes' : 'It asks for more than before'}>
           <ul className="ml-5 list-disc space-y-1.5">{words.map((one) => <li key={one}>{one}</li>)}</ul>
           <p className="text-muted-foreground">If it ever wants more than this, you are asked again.</p>
-          <div className="flex flex-wrap items-center gap-2"><Button label={!isNew ? 'Yes, it may' : updates ? 'Yes, update it' : 'Yes, install it'} intent="primary" onClick={agree} /><Button label="No" href={updates ? `/dashboards/${updates}` : isNew ? '/dashboards' : `/dashboards/${id}`} /></div>
+          <div className="flex flex-wrap items-center gap-2"><Button label={!isNew ? 'Yes, it may' : updates ? 'Yes, update it' : 'Yes, install it'} intent="primary" onClick={agree} /><Button label="No" href={updates ? `dashboards/${updates}` : isNew ? 'dashboards' : `dashboards/${id}`} /></div>
         </Section>
       </div>
     </div>
@@ -33,7 +33,7 @@ function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, sugge
 /** Agents and the log name these pages by their short address, and the menu marks a page by where it is. */
 export function MovedPage() {
   const { id } = useParams<{ id?: string }>()
-  useEffect(() => { void go(id ? `/dashboards/shared/${id}` : '/dashboards/by/others', true) }, [id])
+  useEffect(() => { void go(id ? `dashboards/shared/${id}` : 'dashboards/by/others', true) }, [id])
   return null
 }
 
@@ -42,7 +42,7 @@ export function AskedPage() {
   const { id } = useParams<{ id: string }>()
   const asked = useQuery({ queryKey: ['shared', id], queryFn: () => ask<Answers['GET shared/id']>(`shared/${id}`), retry: false, networkMode: 'always' })
   return (
-    <Page title={asked.data?.name ?? 'Something from someone else'} body={asked.data?.about} back={{ label: 'Dashboards', href: '/dashboards' }}>
+    <Page title={asked.data?.name ?? 'Something from someone else'} body={asked.data?.about} back={{ label: 'Dashboards', href: 'dashboards' }}>
       <State query={asked} what="dashboard">{(all) => <Asks key={all.mark} asked={all} />}</State>
     </Page>
   )

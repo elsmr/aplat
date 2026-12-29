@@ -19,9 +19,9 @@ function Data({ dashboard: { id } }: { dashboard: Dashboard }) {
   const change = useChange()
   const [links, catalog] = [useLinks(id).data, useCatalog().data ?? []]
   if (!links?.length) return null
-  const take = (app: string, connection: string) => (connection === ANOTHER ? go('/data/connect') : change(`dashboards/${id}/connections`, { [app]: connection === NONE ? null : connection }))
+  const take = (app: string, connection: string) => (connection === ANOTHER ? go('data/connect') : change(`dashboards/${id}/connections`, { [app]: connection === NONE ? null : connection }))
   return (
-    <Section title="Data" actions={<a href="/data" className="link text-xs">All connections</a>} className="gap-3">
+    <Section title="Data" actions={<a href="data" className="link text-xs">All connections</a>} className="gap-3">
       <List>
         {links.map(({ app: appId, name, options, connection }) => {
           const app = catalog.find((one) => one.id === appId)
@@ -29,7 +29,7 @@ function Data({ dashboard: { id } }: { dashboard: Dashboard }) {
           const isOffline = options.some((one) => one.connection === connection && ['away', 'signed-out'].includes(one.state))
           return (
             <Row key={appId} before={<AppLogo src={logoOf(appId)} />} title={name} note={options.length ? isOffline ? 'Offline' : undefined : 'Not in the catalog'}>
-              {!options.length ? <Button label="Connect" name={name} href="/data/connect" className="self-center" />
+              {!options.length ? <Button label="Connect" name={name} href="data/connect" className="self-center" />
                 : <Dropdown label={`Which ${name}`} value={connection ?? NONE} onChange={(next) => { void take(appId, next) }} options={[...options.map((one) => ({ value: one.connection, label: one.title })), { value: NONE, label: 'Do not use' }, { value: ANOTHER, label: 'Connect another…' }]} />}
             </Row>
           )
@@ -108,7 +108,7 @@ function Configure({ dashboard, screens }: { dashboard: Dashboard, screens: read
   const { screen } = useKind(screens)
   const picture = useDrawing(problem ? null : `${version}.${id}`, screen.panel)
   return (
-    <Page title={`Configure ${name}`} back={{ label: name, href: `/dashboards/${id}` }}>
+    <Page title={`Configure ${name}`} back={{ label: name, href: `dashboards/${id}` }}>
       <div className="grid items-start gap-x-14 gap-y-8.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <div className="flex min-w-0 flex-col gap-8.5 max-lg:order-2">
           {version && Object.keys(choices).length > 0 && <Choices dashboard={id} version={version} />}

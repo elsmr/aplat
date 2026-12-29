@@ -8,6 +8,7 @@ import { oneAtATime } from './dashboards/store.ts'
 import { asked } from './requests.ts'
 import { isNameOfAplat } from './names.ts'
 import { isHomeNumber } from './reach.ts'
+import { isApp } from './supervisor.ts'
 
 const MINUTE = 60_000
 /** Nobody takes one for another, and they make no words. */
@@ -75,7 +76,8 @@ const CODE = `<form method="post" action="/door"><label>Code <input name="code" 
 <p>Why? Aplat can switch things in your home, so not everyone on your Wi-Fi may open it. You do this once on each device.</p>
 <form method="post" action="/door/code"><button>Show the code again</button></form>`
 /** Without a screen it is only in the log, and people find that only when they know how Aplat runs. */
-const IN_LOG = 'The code is in the log of Aplat. With Docker you see it with <code>docker compose logs --tail 50</code>, on the computer that Aplat runs on, in the folder <code>aplat</code>.'
+const IN_LOG = isApp ? 'In Home Assistant you open Aplat without a code, in the menu at the side. For this address the code is in the log: in Home Assistant, Settings, Apps, Aplat, Log.'
+  : 'The code is in the log of Aplat. With Docker you see it with <code>docker compose logs --tail 50</code>, on the computer that Aplat runs on, in the folder <code>aplat</code>.'
 const escaped = (text: string) => text.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)
 /** What to look for. It is no real code. */
 const GLASS = '<div class="glass" aria-hidden="true">Code for a new device<b>BCDF-GHJK</b></div>'

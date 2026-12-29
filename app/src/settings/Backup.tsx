@@ -12,7 +12,7 @@ function Restore({ startedAt }: { startedAt: string }) {
   const restore = async () => {
     const next = await putBack(file!)
     setTaken(next)
-    if (next.restarts) void nextStart(startedAt).then(() => { if (!next.broken.length) location.assign('/') })
+    if (next.restarts) void nextStart(startedAt).then(() => { if (!next.broken.length) location.assign('./') })
   }
   return (
     <Section title="Restore">
@@ -20,7 +20,7 @@ function Restore({ startedAt }: { startedAt: string }) {
         <>
           <Status className="text-base text-foreground">{taken.restarts ? 'Aplat starts again with the backup. That takes a moment.' : 'The backup is ready. Stop Aplat and start it again, then it has everything of the backup.'}</Status>
           {taken.broken.length > 0 && <Status tone="danger">{`These came along, but cannot be shown: ${listOf(taken.broken)}.`}</Status>}
-          {taken.restarts && taken.broken.length > 0 && <Button label="Go to your screens" onClick={() => location.assign('/')} />}
+          {taken.restarts && taken.broken.length > 0 && <Button label="Go to your screens" onClick={() => location.assign('./')} />}
         </>
       ) : (
         <>
@@ -48,7 +48,7 @@ export function Backup() {
     <div className="flex flex-col gap-8.5">
       <Section title="Backup">
         <p className="max-w-[62ch]">Your screens, dashboards and connections in one file. It has your keys in it, so keep it safe.</p>
-        <Button label="Download a backup" icon="download" intent="primary" onClick={() => location.assign('/api/copy')} />
+        <Button label="Download a backup" icon="download" intent="primary" onClick={() => location.assign('api/copy')} />
       </Section>
       {aplat && <Restore startedAt={aplat.startedAt} />}
       {aplat && aplat.before.length > 0 && <Before before={aplat.before} />}

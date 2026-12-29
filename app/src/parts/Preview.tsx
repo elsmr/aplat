@@ -35,7 +35,7 @@ const useLive = ({ id, version }: Shown, { panel }: Kind, way: Way, draw: (pictu
       while (!isGone) {
         try {
           opened.current ??= (await ask<Answers['POST previews']>('previews', { dashboard: id, version, way, ...JSON.parse(size) })).id
-          const next = await loadPicture(`/previews/${opened.current}.png?after=${after}`)
+          const next = await loadPicture(`previews/${opened.current}.png?after=${after}`)
           if (isGone || !next.number) continue
           after = next.number
           await draw(next.blob)

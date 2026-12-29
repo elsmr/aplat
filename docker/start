@@ -1,0 +1,6 @@
+#!/bin/bash
+# start <command>: in Home Assistant, that has no user for an app. Gives /data to our user and becomes that user, without any way back.
+set -eu
+# What links lead to stays as it is: pages of others are in here.
+chown -hR 1000:1000 /data
+exec setpriv --reuid 1000 --regid 1000 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"

@@ -10,7 +10,7 @@ export const useUpdate = ({ id, name, version }: Pick<Dashboard, 'id' | 'name' |
   const [waiting, wait] = useState<{ to: string | undefined } | null>(null)
   const update = async (to?: string, isSure = false): Promise<void> => {
     const answer = await change<Answers['POST dashboards/id/update']>(`dashboards/${id}/update`, { version, to, isSure })
-    if ('asks' in answer) return go(`/dashboards/shared/${answer.asks}`)
+    if ('asks' in answer) return go(`dashboards/shared/${answer.asks}`)
     if ('isChanged' in answer) return wait({ to })
     wait(null)
     notify(`${name} is another version now`)

@@ -83,7 +83,7 @@ function Settings({ screen, dashboards }: { screen: Screen, dashboards: readonly
         {screen.every !== null && <Field name="every" label="New picture every" type="number" min={1} max={1440} unit="minutes" />}
         {settings.filter(({ needs }) => !needs || screen[needs]).map((setting) => <One key={setting.name} setting={setting} />)}
       </Form>
-      {!isPretend(screen) && <Button label="Remove this screen" icon="delete" intent="quiet" confirm="It keeps its last picture. Its dashboards stay here." done={`${name} is removed`} onClick={() => change(`screens/${id}`, {}, 'DELETE').then(() => go('/', true))} className="-ml-2.5" />}
+      {!isPretend(screen) && <Button label="Remove this screen" icon="delete" intent="quiet" confirm="It keeps its last picture. Its dashboards stay here." done={`${name} is removed`} onClick={() => change(`screens/${id}`, {}, 'DELETE').then(() => go('./', true))} className="-ml-2.5" />}
     </Section>
   )
 }

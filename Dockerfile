@@ -34,7 +34,7 @@ COPY docker/collect /collect
 COPY --from=parts /app /app
 RUN sh /collect /out /app/server/node_modules/electron/dist
 
-FROM scratch
+FROM scratch AS aplat
 COPY --from=system /out /
 WORKDIR /app
 COPY LICENSE THIRD-PARTY.md ./
@@ -58,3 +58,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["healthy"]
 # Without a size for the screen that is not there, windows are one pixel large. The process of its own that Chromium has for the network is in no sandbox on Linux,
 # so it guards nothing here.
 ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--enable-features=NetworkServiceInProcess2", "--log-level=3"]
+
+# The app for Home Assistant, `docker build --target home-assistant`. There /data belongs to root, so it begins as root.
+FROM aplat AS home-assistant
+ARG VERSION=dev
+USER root
+ENV APLAT_VERSION=$VERSION
+COPY docker/start /usr/local/bin/start
+LABEL io.hass.type=app io.hass.version=$VERSION io.hass.arch="aarch64|amd64"
+ENTRYPOINT ["start", "tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--enable-features=NetworkServiceInProcess2", "--log-level=3"]
+
+# What one gets without a target.
+FROM aplat

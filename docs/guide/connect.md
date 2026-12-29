@@ -10,6 +10,8 @@ Aplat keeps the keys on your own computer and never shows them again. A dashboar
 
 For lamps, heating, sensors, music, energy and more.
 
+Does Aplat run as an app in Home Assistant? Then it is connected already, and you make no token. It can do what an admin can.
+
 1. In Home Assistant, click your name at the bottom left, then **Security**. At the bottom, under "Long-lived access tokens", press **Create token** and copy it. You see it only once.
 
    A token can do all that its user can. To give your screens less, make a user of their own in Home Assistant first, one that is not an administrator, sign in as that user and make the token there.

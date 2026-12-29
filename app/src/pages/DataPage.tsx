@@ -28,7 +28,7 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
           <p className="font-medium wrap-anywhere">{title}</p>
           <p className="text-xs text-muted-foreground">
             {[stateOfConnection(connection) ?? (calendars.length ? listOf(calendars) : hostOf(fields.url)), users.length ? 'Used by ' : usedBy.length ? null : 'Not used yet'].filter(Boolean).join('. ')}
-            {users.length > 0 && <>{users.map((one, i) => <span key={one.id}>{i > 0 && ', '}<a href={`/dashboards/${one.id}/configure`} className="link">{one.name}</a></span>)}</>}
+            {users.length > 0 && <>{users.map((one, i) => <span key={one.id}>{i > 0 && ', '}<a href={`dashboards/${one.id}/configure`} className="link">{one.name}</a></span>)}</>}
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
@@ -54,7 +54,7 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
 export function DataPage() {
   const [catalog, connections, dashboards] = [useCatalog().data ?? [], useConnections(), useDashboards().data ?? []]
   return (
-    <Page title="Data" actions={<Button label="Connect" icon="add" intent="primary" href="/data/connect" />}>
+    <Page title="Data" actions={<Button label="Connect" icon="add" intent="primary" href="data/connect" />}>
       <Lost queries={[connections]} />
       <State query={kept(connections)} what="apps" empty={{ title: 'Nothing is connected yet', body: 'Time, date and your own pictures work without anything.' }}>
         {(all) => <List label="Connected" className="max-w-215">{all.map((one) => <One key={one.name} connection={one} app={appOf(one, catalog)} dashboards={dashboards} />)}</List>}

@@ -1,4 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BASE } from './moving.ts'
 import type { Answers, Dashboard, Screen, Shape } from './words.ts'
 
 const OFTEN = 3000
@@ -10,7 +11,7 @@ const reach = (address: string, options?: RequestInit) =>
   fetch(address, options).catch(() => { throw new Error('Aplat does not answer. Check that it is on.') })
 
 export const ask = async <T>(path: string, body?: object, method = body ? 'POST' : 'GET'): Promise<T> => {
-  const answer = await reach(`/api/${path}`, { method, body: body && JSON.stringify(body) })
+  const answer = await reach(`api/${path}`, { method, body: body && JSON.stringify(body) })
   const said = await answer.json().catch(() => null)
   if (!answer.ok || said === null) throw new Error(said?.problem ?? 'Aplat does not answer as it should. Try again in a moment.')
   return said
@@ -29,6 +30,11 @@ export const useConnections = () => useQuery({ queryKey: ['connections'], queryF
 export const useScenes = () => useQuery({ queryKey: ['scenes'], queryFn: () => ask<Answers['GET scenes']>('scenes'), refetchInterval: SOMETIMES, ...always })
 export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<Answers['GET near']>('near'), refetchInterval: OFTEN, ...always })
 export const useAplat = () => useQuery({ queryKey: ['aplat'], queryFn: () => ask<Answers['GET aplat']>('aplat'), ...always })
+/** Where agents and terminals find this Aplat. Inside Home Assistant the bar of the browser has the address of that, so there the server says it. */
+export const useAddress = () => {
+  const { data } = useQuery({ queryKey: ['address'], queryFn: () => ask<Answers['GET reach']>(`reach?${new URLSearchParams({ from: location.origin })}`), enabled: BASE !== '', ...always })
+  return BASE === '' ? location.origin : `http://${data?.address ?? `${location.hostname}:4180`}`
+}
 /** The server asks at most once a day, so this may be asked by every page. */
 export const useNewest = () => useQuery({ queryKey: ['newest'], queryFn: () => ask<Answers['GET newest']>('newest'), staleTime: 60 * 60_000, networkMode: 'always' })
 export const useReport = () => useQuery({ queryKey: ['report'], queryFn: () => ask<Answers['GET report']>('report'), staleTime: Infinity, gcTime: 0, ...always, refetchOnWindowFocus: false })
@@ -44,7 +50,7 @@ export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey:
 
 /** Gives a copy to Aplat. The file goes as it is, because it can be larger than the memory for a text. */
 export const putBack = async (copy: File): Promise<Answers['POST copy']> => {
-  const answer = await reach('/api/copy', { method: 'POST', body: copy })
+  const answer = await reach('api/copy', { method: 'POST', body: copy })
   const said = await answer.json().catch(() => null)
   if (!answer.ok || said === null) throw new Error(said?.problem ?? 'Aplat does not answer as it should. Try again in a moment.')
   return said
@@ -95,9 +101,9 @@ export const PAPER = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/sv
 
 /** What a dashboard or an example looks like at this size. `what` is its id, with a version or `_example` and a dot in front. */
 export const useDrawing = (what: string | null, shape: Shape) => {
-  const address = `/drawings/${what}.png?${new URLSearchParams(Object.entries(sizeIn(shape)).map(([name, value]) => [name, String(value)]))}`
+  const address = `drawings/${what}.png?${new URLSearchParams(Object.entries(sizeIn(shape)).map(([name, value]) => [name, String(value)]))}`
   return useQuery({ queryKey: ['drawing', address], queryFn: () => load(address), enabled: what !== null, staleTime: 5 * 60_000, retry: 1, networkMode: 'always' }).data?.src ?? PAPER
 }
 /** What is on each of these screens now. */
 export const useGlass = (screens: readonly Pick<Screen, 'id' | 'dashboard'>[]) =>
-  useQueries({ queries: screens.map(({ id, dashboard }) => ({ queryKey: ['glass', id, dashboard], queryFn: () => load(`/screens/${id}/page.png`), refetchInterval: OFTEN, retry: false, ...always })) }).map(({ data }) => data?.src ?? PAPER)
+  useQueries({ queries: screens.map(({ id, dashboard }) => ({ queryKey: ['glass', id, dashboard], queryFn: () => load(`screens/${id}/page.png`), refetchInterval: OFTEN, retry: false, ...always })) }).map(({ data }) => data?.src ?? PAPER)

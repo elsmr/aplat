@@ -18,13 +18,13 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
   const { id, name } = screen
   const isNew = isWaiting(screen) && id !== 'pretend'
   const drawn = <div className="@container"><Drawn screen={drawingOf(screen)} picture={picture} moves={`screen-${id}`} within={['100cqw', '34rem']} /></div>
-  const remove = { label: 'Remove this screen', icon: 'delete', confirm: 'Its dashboards stay here.', done: `${name} is removed`, onClick: () => change(`screens/${id}`, {}, 'DELETE').then(() => go('/', true)) } as const
+  const remove = { label: 'Remove this screen', icon: 'delete', confirm: 'Its dashboards stay here.', done: `${name} is removed`, onClick: () => change(`screens/${id}`, {}, 'DELETE').then(() => go('./', true)) } as const
   return (
     <Page
-      title={name} back={{ label: 'Screens', href: '/' }} actions={isNew && <Popover label="More" icon="more" iconOnly items={[remove]} />}
+      title={name} back={{ label: 'Screens', href: './' }} actions={isNew && <Popover label="More" icon="more" iconOnly items={[remove]} />}
       tags={<><Tag look={screen.isOnline ? 'plain' : 'line'}>{awayOf(screen) ?? 'Connected'}</Tag>{canUpdate(screen, newest) && <Tag look="ink">Update</Tag>}</>}
     >
-      {Object.values(screen.troubles).map((trouble) => <Alert key={trouble} tone="danger" title={trouble} action={{ label: 'Report a problem', href: '/settings/report' }} />)}
+      {Object.values(screen.troubles).map((trouble) => <Alert key={trouble} tone="danger" title={trouble} action={{ label: 'Report a problem', href: 'settings/report' }} />)}
       {isNew && <div className={`${two} lg:grid-cols-2`}><FirstStep screen={screen} shows={dashboards.find((one) => one.id === screen.dashboard)?.name ?? null} />{drawn}</div>}
       {isNew ? (deviceOf(screen).joins !== 'cable' || !screen.dashboard) && <Shows screen={screen} dashboards={dashboards} /> : (
         <Tabs
@@ -46,5 +46,5 @@ export function ScreenPage() {
   // Without the dashboards it has their ids and not their names.
   if (screen && !dashboards.isPending) return <><Lost queries={[screens]} /><OneScreen key={id} screen={screen} dashboards={dashboards.data ?? []} /></>
   const query = { ...kept(screens), data: undefined, ...(screens.data && !screen && { error: new Error('There is no such screen.'), isPending: false }) }
-  return <Page title="Screen" back={{ label: 'Screens', href: '/' }}><State query={query} what="screen">{() => null}</State></Page>
+  return <Page title="Screen" back={{ label: 'Screens', href: './' }}><State query={query} what="screen">{() => null}</State></Page>
 }
