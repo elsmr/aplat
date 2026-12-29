@@ -84,4 +84,4 @@ Not published yet. `docker build --target home-assistant --build-arg VERSION=0.1
 - After a backup is put back, Aplat asks Home Assistant to start it again.
 - Home Assistant switches Docker's list off for all its apps. The sandbox of Chromium works all the same: tried on 29 December 2026 on Home Assistant OS 18.4 for ARM, emulated. Without a sandbox Aplat does not start.
 
-A real device, Intel and the way through Nabu Casa were not tried.
+The Supervisor there installs, starts and restarts the app, and calls it healthy. It keeps out who is no admin. Core was not in that trial, so nobody has signed in through a real Home Assistant yet. A real device, Intel and the way through Nabu Casa were not tried either.

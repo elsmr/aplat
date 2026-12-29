@@ -4,8 +4,9 @@ import { basename, dirname, resolve } from 'node:path'
 
 /** Home Assistant gives this to an app that it runs, another one at each start. */
 const TOKEN = process.env.SUPERVISOR_TOKEN
-// What we start, like git, has no use for it.
+// What we start, like git, has no use for it. It is there under an older name too.
 delete process.env.SUPERVISOR_TOKEN
+delete process.env.HASSIO_TOKEN
 
 /** Aplat runs as an app in Home Assistant. */
 export const isApp = TOKEN !== undefined
