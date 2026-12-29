@@ -55,7 +55,7 @@ import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
-import { numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
+import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
 import { withDots } from './screens/dots.ts'
@@ -994,7 +994,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
   const knocker = openKnocker()
-  const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, numbersOf, knock: knocker.knock })
+  const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, isContainer, numbersOf, knock: knocker.knock })
   const pictures = openPictures([], log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: OpenScreen) => {
@@ -1157,7 +1157,8 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
       response.writeHead(code, { 'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
     const { origin, host, 'sec-fetch-site': site } = request.headers
-    const isFromOtherPage = ![undefined, `http://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
+    // With https there is a proxy in front, that speaks http to us.
+    const isFromOtherPage = ![undefined, `http://${host}`, `https://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
     const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
@@ -1185,8 +1186,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         return file ? answer(200, file.type, file.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
       }
       if (isLocal(request, port, [hostOf(HELLO)])) return answer(200, 'text/html; charset=utf-8', HELLO_PAGE, { 'content-security-policy': POLICY })
-      const isUs = knocker.answer(request.url)
-      if (isUs) return answer(200, 'text/plain', isUs)
+      if (knocker.hear(request.url)) return answer(204, 'text/plain', '')
       const picture = await pictures.answer(request)
       // Who only asks for a key has not proved anything.
       if (picture?.code === 200 && !request.url?.startsWith('/api/setup')) reach.heard(request.headers.host, 80)

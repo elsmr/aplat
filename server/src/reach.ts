@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { createSocket } from 'node:dgram'
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIPv4 } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 
 /** Where a screen reaches Aplat. It speaks plain http to a number and a port, and asks the router for a name. */
-export type Reach = { /** Null when nobody knows, and then the person has to say it. */ address: string | null, /** Aplat found itself there. */ isProven: boolean }
+export type Reach = { /** Null when nobody knows, and then the person has to say it. */ address: string | null, /** Aplat found itself there. */ isProven: boolean, /** More where it did: a computer can have several, and some only count in itself or in a VPN. */ others: readonly string[] }
 
 const LIKE = 'like 192.168.0.5:4180'
 /** Of a name in the settings of a screen. */
@@ -28,73 +29,97 @@ export const readAddress = (typed: string, port: number): string => {
   return `${host}:${wanted}`
 }
 
-/** What a browser has in its bar can be a name, or a proxy with another port. `numbers` are those of its name. */
-export const guessesFrom = (page: URL | null, numbers: readonly string[], port: number): string[] => {
-  const ports = page?.protocol === 'http:' ? [Number(page.port || 80), port] : [port]
-  return [...new Set(numbers.flatMap((number) => ports.map((one) => `${number}:${one}`)))].filter(isAtHome)
+/** What a browser has in its bar can be a name, or a proxy with another port, so the port of Aplat itself goes first. `numbers` are those of its name. */
+const guessesFrom = (page: URL, numbers: readonly string[], port: number) => {
+  const ports = page.protocol === 'http:' ? [port, Number(page.port || 80)] : [port]
+  return numbers.flatMap((number) => ports.map((one) => `${number}:${one}`))
 }
 
 type Parts = {
   port: number
   /** What somebody set by hand. Nothing else counts then. */
   fixed: string | undefined
-  /** The numbers of this computer, and none where those mean nothing in the home, as in a container. */
-  own: () => readonly string[]
+  /** The numbers of this computer, the one with which it goes out first. */
+  own: () => Promise<readonly string[]>
+  /** Then those numbers mean nothing in the home. */
+  isContainer: boolean
   numbersOf: (name: string) => Promise<readonly string[]>
   /** Whether this Aplat answers there. */
   knock: (address: string) => Promise<boolean>
 }
-export const openReach = ({ port, fixed, own, numbersOf, knock }: Parts) => {
-  let used: string | null = null
+export const openReach = ({ port, fixed, own, isContainer, numbersOf, knock }: Parts) => {
+  let used: { address: string, isWhole: boolean } | null = null
   const best = async (from: string | null): Promise<Reach> => {
-    if (fixed) return { address: readAddress(fixed, port), isProven: true }
     const page = from !== null && URL.canParse(from) ? new URL(from) : null
     const isNumber = page !== null && isIPv4(page.hostname)
-    const seen = guessesFrom(page, page ? (isNumber ? [page.hostname] : await numbersOf(page.hostname)) : [], port)
-    const all = [...new Set([...(used ? [used] : []), ...seen, ...own().map((one) => `${one}:${port}`).filter(isAtHome)])]
-    const answers = await Promise.all(all.map(knock))
-    const proven = all.find((_, i) => answers[i])
-    // A router can keep a computer from reaching itself. What this browser reached is right all the same.
-    return { address: proven ?? (isNumber && page.protocol === 'http:' ? seen[0] : used) ?? null, isProven: proven !== undefined }
+    const [mine, named] = await Promise.all([own(), !page ? [] : isNumber ? [page.hostname] : numbersOf(page.hostname)])
+    const all = [used?.address, ...(isContainer ? [] : mine.map((one) => `${one}:${port}`)), ...(page ? guessesFrom(page, named, port) : [])]
+      .filter((one) => one !== undefined).filter(isAtHome).filter((one) => !isContainer || !mine.includes(one.split(':')[0]))
+    const places = [...new Set(all)]
+    const answers = await Promise.all(places.map(knock))
+    const [proven, ...others] = places.filter((_, i) => answers[i])
+    if (proven) return { address: proven, isProven: true, others }
+    // A router can keep a computer from reaching itself. What this browser or a screen reached is right all the same.
+    const seen = isNumber && page.protocol === 'http:' ? `${page.hostname}:${page.port || 80}` : null
+    return { address: seen && isAtHome(seen) ? seen : used?.isWhole ? used.address : null, isProven: false, others: [] }
   }
   return {
-    /** The header `host` of a screen that proved who it is. `usual` is the port when it says none: our own software leaves it out, others mean 80. */
-    heard: (host: string | undefined, usual = port) => {
-      const address = host && (host.includes(':') ? host : `${host}:${usual}`)
-      if (address && isAtHome(address)) used = address
+    /** The header `host` of a screen that proved who it is. Our own software leaves out the port, and then it is only a guess. Others mean 80. */
+    heard: (host: string | undefined, usual?: number) => {
+      if (!host) return
+      const isWhole = usual !== undefined || host.includes(':')
+      const address = host.includes(':') ? host : `${host}:${usual ?? port}`
+      if (isAtHome(address) && (isWhole || used?.address.split(':')[0] !== host)) used = { address, isWhole }
     },
     /** `from` is the address in the browser, `typed` what someone wants instead. */
     tell: async (from: string | null, typed: string | null): Promise<Reach> => {
-      if (typed === null) return best(from)
-      const address = readAddress(typed, port)
-      return { address, isProven: await knock(address) }
+      const said = typed ?? fixed
+      if (!said) return typed === null ? best(from) : { address: readAddress(typed, port), isProven: false, others: [] }
+      const address = readAddress(said, port)
+      return { address, isProven: await knock(address), others: [] }
     },
   }
 }
 
-export const ownNumbers = () => (process.env.APLAT_CONTAINER ? [] : Object.values(networkInterfaces()).flatMap((all) => all ?? []).filter(({ family, internal }) => family === 'IPv4' && !internal).map(({ address }) => address))
+export const isContainer = Boolean(process.env.APLAT_CONTAINER)
+/** The number with which this computer goes out. Nothing is sent for that: it only asks the system for the way to an address that nobody has. */
+const outgoing = () => new Promise<string | null>((resolve) => {
+  const socket = createSocket('udp4')
+  const end = (number: string | null) => { socket.close(); resolve(number) }
+  socket.once('error', () => end(null))
+  socket.connect(9, '192.0.2.1', () => end(socket.address().address))
+})
+export const ownNumbers = async () => {
+  const all = Object.values(networkInterfaces()).flatMap((some) => some ?? []).filter(({ family, internal }) => family === 'IPv4' && !internal).map(({ address }) => address)
+  const first = await outgoing()
+  return [...all.filter((one) => one === first), ...all.filter((one) => one !== first)]
+}
 /** A name that nobody knows can take five seconds. */
 export const numbersOf = async (name: string) =>
   (await Promise.race([lookup(name, { all: true, family: 4 }), wait(MOST_FOR_KNOCK, [])]).catch(() => [])).map(({ address }) => address)
 
-const HERE = 'This is Aplat'
-/** Aplat knocks at an address with a word that only it knows, and hears whether that comes out here. */
+/** Aplat knocks at an address with a word that only it knows, and hears whether that comes out here. What the other side answers says nothing. */
 export const openKnocker = () => {
-  let words: readonly string[] = []
+  let words: ReadonlyMap<string, boolean> = new Map()
   return {
     knock: async (address: string) => {
       const word = randomUUID()
-      words = [...words, word]
+      words = new Map([...words, [word, false]])
       try {
-        const answer = await fetch(`http://${address}/reach/${word}`, { redirect: 'manual', signal: AbortSignal.timeout(MOST_FOR_KNOCK) })
-        return answer.ok && await answer.text() === HERE
+        await (await fetch(`http://${address}/reach/${word}`, { redirect: 'manual', signal: AbortSignal.timeout(MOST_FOR_KNOCK) })).body?.cancel()
       } catch {
-        return false
-      } finally {
-        words = words.filter((one) => one !== word)
+        // Then nobody is there, and the word was not heard.
       }
+      const isHeard = words.get(word) === true
+      words = new Map([...words].filter(([one]) => one !== word))
+      return isHeard
     },
-    /** Null for any other address. */
-    answer: (path: string | undefined) => (words.some((word) => path === `/reach/${word}`) ? HERE : null),
+    /** Whether this was one of our words. */
+    hear: (path: string | undefined) => {
+      const word = path?.match(/^\/reach\/([0-9a-f-]{36})$/)?.[1]
+      if (!word || !words.has(word)) return false
+      words = new Map([...words, [word, true]])
+      return true
+    },
   }
 }

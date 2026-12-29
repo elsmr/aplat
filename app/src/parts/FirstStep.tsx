@@ -11,30 +11,33 @@ const Steps = ({ children }: { children: readonly React.ReactNode[] }) => (
 const Address = ({ children }: { children: string }) => <b className="font-medium break-all select-all">{children}</b>
 
 const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
-type Reach = { address: string | null, isProven: boolean }
+type Reach = { address: string | null, isProven: boolean, others: string[] }
 /** Long enough to type a number. */
 const PAUSE = 500
+/** After something went wrong, like a server that was away. */
+const AGAIN = 5000
 /** Where the screen reaches Aplat. The server says what it knows, and what is wrong with what someone typed. */
 const useReach = () => {
   const [typed, type] = useState<string>()
   const [asked, settle] = useState<string>()
   useEffect(() => { const timer = setTimeout(() => settle(typed), PAUSE); return () => clearTimeout(timer) }, [typed])
   const query = new URLSearchParams({ from: location.origin, ...(asked !== undefined && { address: asked }) })
-  const { data, error } = useQuery({ queryKey: ['reach', asked], queryFn: () => ask<Reach>(`reach?${query}`), retry: false, networkMode: 'always' })
+  const { data, error } = useQuery({ queryKey: ['reach', asked], queryFn: () => ask<Reach>(`reach?${query}`), retry: false, refetchInterval: ({ state }) => (state.error ? AGAIN : false), networkMode: 'always' })
   const isSettled = typed === asked && Boolean(data ?? error)
-  return { shown: typed ?? data?.address ?? '', type, address: isSettled && !error ? data?.address ?? null : null, isProven: data?.isProven ?? false, isSettled, error }
+  return { shown: typed ?? data?.address ?? '', type, address: isSettled && !error ? data?.address ?? null : null, isProven: data?.isProven ?? false, others: data?.others ?? [], isSettled, error }
 }
 
 /** Shows the address, so that someone can see and change it, and what follows only once there is one. */
 function Reached({ name, children }: { name: string, children: (address: string | null) => React.ReactNode }) {
-  const { shown, type, address, isProven, isSettled, error } = useReach()
+  const { shown, type, address, isProven, others, isSettled, error } = useReach()
   return (
     <>
       <div className="flex max-w-[62ch] flex-col gap-1">
         <label className="flex flex-col gap-1 self-start text-xs text-muted-foreground">{name} looks for Aplat at<input value={shown} onChange={(event) => type(event.target.value)} placeholder="192.168.0.5:4180" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} className="h-(--control-h) w-58 rounded-lg border bg-surface px-3 text-base text-foreground outline-ring aria-invalid:border-danger" /></label>
-        <Status tone={error ? 'danger' : 'neutral'}>{!isSettled ? undefined : error ? error.message
+        <Status tone={error ? 'danger' : 'neutral'}>{!isSettled ? 'Looking' : error ? error.message
           : !address ? 'Aplat does not know its own number in your home. It is that of the computer that it runs on, and your router shows it in its list of devices. The port is usually 4180.'
-          : isProven ? undefined : 'Aplat did not find itself there. Look whether the number is right. If it is, go on.'}</Status>
+          : isProven ? undefined : `Aplat did not find itself at ${address}. Look whether the number and the port are right. If they are, go on.`}</Status>
+        {others.length > 0 && <div className="flex flex-wrap items-center gap-x-5.5 text-sm"><span className="text-muted-foreground">It also answers at</span>{others.map((one) => <Button key={one} label={one} intent="quiet" onClick={() => type(one)} />)}</div>}
       </div>
       {children(address)}
     </>
@@ -42,8 +45,8 @@ function Reached({ name, children }: { name: string, children: (address: string 
 }
 
 type Given = { id: string, key: string, version: string }
-/** A phone or a tablet has no USB for this. Whether this browser can use a cable only the page that installs can know: browsers hide that from a page without https. */
-const isPhone = matchMedia('(hover: none) and (pointer: coarse)').matches
+/** These cannot use a cable for this. An iPad says that it is a Mac. Whether this browser can use a cable only the page that installs can know: browsers hide that from a page without https. */
+const isPhone = /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 /** The installer asks its opener once for what the screen has to know. The key goes only to that window and only to its exact origin. */
 const answerOnce = (page: Window, origin: string, given: Given & { server: string }) => {
   const hear = (event: MessageEvent) => {
@@ -61,13 +64,15 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
   const stop = useRef(() => {})
   const [isOpen, setOpen] = useState(false)
   useEffect(() => () => stop.current(), [])
-  if (isPhone) return <Alert title="Open Aplat on a computer for this" body={`${name} gets its software over a USB cable, and a phone cannot do that. Use Chrome or Edge there.`} />
+  if (isPhone) return <Alert title="Open Aplat on a computer for this" body={`${name} gets its software over a USB cable, and this device cannot do that. Use Chrome or Edge there.`} />
   if (error) return <Alert tone="danger" title={error.message} />
   if (!data) return null
   if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with bun run build in the folder “installer”. A public one comes later." />
   const { installer, given } = data
+  // Else the key could go to whatever has that address on this computer.
+  if (!isHere && installer.includes('.localhost')) return <Alert title="This works only on the computer that runs Aplat" body={`Open http://localhost:${new URL(installer).port} there, with the screen on its cable.`} />
   const open = (server: string | null) => {
-    if (!server) throw new Error('Say first where the screen finds Aplat.')
+    if (!server) throw new Error('There is no address for the screen yet. Look at what stands below it.')
     stop.current()
     const page = window.open(installer)
     if (!page) throw new Error('Your browser did not open the page. Allow this address to open windows, then try again.')
@@ -81,7 +86,6 @@ function ByCable({ screen: { id, name } }: { screen: Screen }) {
         <>Open the installer and follow it there. It puts Aplat on {name} in the place of the software that is on it now, and takes over the Wi-Fi if the screen knows one.</>,
         `Come back here. ${name} shows up by itself.`,
       ]}</Steps>
-      {!isHere && installer.includes('.localhost') && <Alert title="This works only on the computer that runs Aplat" body="Open this page there, with the screen on its cable." />}
       <Reached name={name}>{(address) => <Button label={isOpen ? 'Open the installer again' : 'Open the installer'} intent="primary" onClick={() => open(address)} className="self-start" />}</Reached>
     </>
   )
