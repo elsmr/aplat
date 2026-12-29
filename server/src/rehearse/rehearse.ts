@@ -15,7 +15,7 @@ export type Pretended = { connection: string, action: string, input: unknown, at
 export type Trial = Asking & {
   /** What would have happened, the newest last. */
   pretended: () => readonly Pretended[]
-  /** The questions that got an answer which is not real, like "norish list_groceries". */
+  /** The questions whose last answer is not real, like "norish list_groceries". */
   madeUp: () => readonly string[]
 }
 /** `state` is only for made-up data. The same `seed` gives the same data. */
@@ -35,7 +35,13 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
   const at = typeof samples.at === 'string' ? samples.at : null
   /** Made-up answers belong to the moment of the examples when both are on one page, else a page would mix two days. */
   const now = (way === 'made-up' && at && Date.parse(at)) || Date.now()
-  const madeUp = new Set<string>()
+  const madeUp = new Map<string, string>()
+  const keyOf = (connection: string, action: string, input: unknown) => JSON.stringify([connection, action, input])
+  const isMadeUp = <T>(connection: string, action: string, input: unknown, answer: T): T => {
+    madeUp.set(keyOf(connection, action, input), `${connection} ${action}`)
+    return answer
+  }
+  const isReal = (connection: string, action: string, input: unknown) => { madeUp.delete(keyOf(connection, action, input)) }
   const again = new Set<{ connection: string, tell: () => void }>()
   let done: readonly (Pretended & { shows?: KnownAction['shows'] })[] = []
 
@@ -46,11 +52,10 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
   const made = (connection: string, action: string, input: unknown, known: KnownAction | null) => {
     if (state === 'away') throw new Error(`"${connection}" does not answer.`)
     const sample = sampleFor(samples, connection, action, input)
-    if (way === 'live') return sample
+    if (way === 'live') return sample === undefined ? sample : isMadeUp(connection, action, input, sample)
     const shape = shapeFor(connection, action, input, known) ?? (known?.output ? fromSchema(known.output) : null)
     if (sample === undefined && !shape) throw new Error(`Nobody saw an answer of "${action}" of "${connection}" yet, so none can be made up. Put an example in sample.json, or connect the app and ask it once.`)
-    const answer = sample ?? make(shape!, { input, now, seed, topic: `${connection} ${action}`, state })
-    madeUp.add(`${connection} ${action}`)
+    const answer = isMadeUp(connection, action, input, sample ?? make(shape!, { input, now, seed, topic: `${connection} ${action}`, state }))
     return state === 'usual' ? answer : vary(answer, { input, seed, state }, shape)
   }
   const pretend = (connection: string, action: string, input: unknown, known: KnownAction | null) => {
@@ -67,10 +72,12 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
   const call: Asking['call'] = async (connection, action, input = {}) => {
     if (asks) {
       try {
-        return withChanges(connection, action, input, await asks.call(connection, action, input))
+        const answer = await asks.call(connection, action, input)
+        isReal(connection, action, input)
+        return withChanges(connection, action, input, answer)
       } catch (error) {
         const sample = sampleFor(samples, connection, action, input)
-        if (way === 'live' && error instanceof NotConnected && sample !== undefined) return sample
+        if (way === 'live' && error instanceof NotConnected && sample !== undefined) return isMadeUp(connection, action, input, sample)
         if (way === 'live' || !(error instanceof NotConnected || error instanceof MayChange)) throw error
       }
     }
@@ -100,6 +107,7 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
       const mine = ++turn
       const next = news?.isAsked ? news : await newsFor(connection, action, input, news)
       if (mine !== turn) return
+      if (next.isAsked) isReal(connection, action, input)
       newest = next
       one.tell()
     }
@@ -113,5 +121,5 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
     }
   }
 
-  return { list: live.list, call, follow, pretended: () => done.map(({ shows, ...one }) => one), madeUp: () => [...madeUp] }
+  return { list: live.list, call, follow, pretended: () => done.map(({ shows, ...one }) => one), madeUp: () => [...new Set(madeUp.values())] }
 }

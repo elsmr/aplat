@@ -85,7 +85,8 @@ export type Answers = {
   'GET work': { agent: { name: string, at: number } | null, jobs: readonly Job[] }
   'POST work': Job
   'POST previews': { id: string }
-  'GET previews/id': { pretended: readonly string[] }
+  /** `pretended` are calls like "ha call_service", `madeUp` the apps whose data on it is not real. */
+  'GET previews/id': { pretended: readonly string[], madeUp: readonly string[] }
   'GET shared/id': Asked
   'POST shared/id': { dashboard: string }
   'GET devices': readonly Device[]

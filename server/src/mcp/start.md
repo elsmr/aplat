@@ -7,7 +7,7 @@ A dashboard is a small web page that hangs in a home, always on, in black and wh
 2. `screens`: how large they are. `connections`: where the data comes from. `try_action` shows what a real answer looks like: do this before you write code that reads it.
 3. `write_dashboard` with all files. Put in `asked` what the person wanted, in their words, the same in every write for one wish, and in `reply` what you made of it, in one or two short sentences.
 4. `look` at the picture as if you walk by, and hold it next to the example: as light, as calm, one thing that leads. Look at each state that matters: with `state` the data is made up and `empty`, `many`, `long`, `missing` or `away`, with `answers` you give your own. And look at each state in at least two sizes, also when it is for one screen: that screen, and 800 x 480 (or 1872 x 1404 when that screen is small). People move pages between screens. Fix what is wrong or merely fine, and look again.
-5. `show` puts it on a screen. Do that when the person asked for a screen, else say that it is ready. Until then no screen changes.
+5. `show` puts it on a screen. Do that when the person asked for a screen, else use `done`: until one of the two, the app says that you are still at work. Before `show` no screen changes.
 
 Is what you need not connected? Make the page all the same, with examples in `sample.json` under the app that fits best, or under a name of your own. Never write example data into the page itself, so that the real data can take its place. Then tell the person what to connect.
 

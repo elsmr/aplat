@@ -96,6 +96,8 @@ const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tr
     close,
     /** What someone pressed and what was not done, as names of actions. */
     pretended: () => (opened.trial()?.pretended() ?? []).map(({ connection, action }) => `${connection} ${action}`),
+    /** The apps whose data is not real on it now. */
+    madeUp: () => [...new Set((opened.trial()?.madeUp() ?? []).map((one) => one.split(' ')[0]))],
     /** The picture behind `after`, as soon as there is one. Null when nothing changed for a while. */
     next: async (after: number): Promise<Shown | null> => {
       stay()
@@ -129,6 +131,7 @@ export const openPreviews = (open: Open) => {
       return id
     },
     pretended: (id: string) => find(id).pretended(),
+    madeUp: (id: string) => find(id).madeUp(),
     next: (id: string, after: number) => find(id).next(after),
     touch: (id: string, touch: Record<string, unknown>) => find(id).touch(touch),
     stop: (id: string) => all.get(id)?.close(),

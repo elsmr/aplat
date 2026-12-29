@@ -612,7 +612,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (route === 'POST dashboards/id/way') return { way: rehearsals.choose(id, parse(body).way) }
     if (route === 'POST previews') return startPreview(parse(body)) satisfies Answers['POST previews']
     if (route === 'POST previews/id') return { touched: previews.touch(id, parse(body)) ?? id }
-    if (route === 'GET previews/id') return { pretended: previews.pretended(id) } satisfies Answers['GET previews/id']
+    if (route === 'GET previews/id') return { pretended: previews.pretended(id), madeUp: previews.madeUp(id) } satisfies Answers['GET previews/id']
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'DELETE dashboards/id') return removeDashboard(id)
     if (route === 'POST dashboards/id/put-back') return putBack(id)
