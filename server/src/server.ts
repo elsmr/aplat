@@ -76,7 +76,7 @@ import type { Direction } from './screens/round.ts'
 import { actOnPage, glassOf, pictureOnGlass } from './screens/turned.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
-import { openGrants } from './share/grants.ts'
+import { everyIn, openGrants } from './share/grants.ts'
 import { guarded, idsOf, startsIn } from './share/guard.ts'
 import { markedStore } from './share/origin.ts'
 import { secretsIn } from './share/secrets.ts'
@@ -1124,7 +1124,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), lookForUpdates: () => sharing.lookForUpdates(),
+    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), saveCopy: (from, to, save) => (grants.isFromOthers(from) ? grants.giveWith(to, null, grants.keepFor(from, null), [], save) : save()), lookForUpdates: () => sharing.lookForUpdates(),
     put: (screen) => { put(screen); tellHomes() },
     take: (id) => {
       take(id)
@@ -1293,12 +1293,14 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         const told = await answerComputer({
           store: written, changesFor: sharing.changesFor, zip: sharing.zip, isFromOthers: (id) => grants.isFromOthers(id), tools,
           save: async (id, base, changes, next, by) => {
-            if (!grants.isFromOthers(id)) await grants.give(id, {}, [...(base ? [base] : []), ...store.keptOf(id)])
+            const isNew = !grants.isFromOthers(id)
             const chosen = idsOf(startsIn(next, base ? (await store.file(id, CHOSEN))?.bytes.toString() ?? null : null))
-            const isWaiting = [grants.waiting(id, next.uses), grants.waitingEvery(id, next.needs), grants.waitingStarts(id, chosen)].some((all) => Object.keys(all).length > 0)
+            const wanted = isNew ? [next.uses, everyIn(next.needs), chosen] : [grants.waiting(id, next.uses), grants.waitingEvery(id, next.needs), grants.waitingStarts(id, chosen)]
+            const isWaiting = wanted.some((all) => Object.keys(all).length > 0)
             const shown = all.filter((one) => one.state().dashboards.includes(id))
             // What hangs on the wall goes on until somebody said yes and shows this one.
-            const version = await written.save(id, base, changes, { by, ...(isWaiting && { keepFor: shown.map((one) => one.id) }) })
+            const save = () => written.save(id, base, changes, { by, ...(isWaiting && { keepFor: shown.map((one) => one.id) }) })
+            const version = isNew ? await grants.giveWith(id, base, {}, [...(base ? [base] : []), ...store.keptOf(id)], save) : await save()
             if (!isWaiting) for (const one of shown) one.reload(id)
             return { version, isWaiting }
           },

@@ -284,7 +284,7 @@ const updates = async (command: Command, file: string, key: Buffer) => {
   const body = randomBytes(40_000)
   const image = Buffer.concat([body, createHash('sha256').update(body).digest()])
   writeFileSync(`${file}.firmware`, seal(image, 2000, 'new', generateKeyPairSync('ed25519').privateKey))
-  assert.match((await start()).body.problem, /away/)
+  assert.match((await start()).body.problem, /offline/)
 
   const kinds: number[] = []
   const old = knock('left', key, {}, 900, 0, kinds, { firmware: '0.1.0' })
