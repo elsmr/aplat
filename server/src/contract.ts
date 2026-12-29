@@ -14,6 +14,9 @@ export const canMiss = (schema: Any) => schema.type === 'optional' || schema.typ
 /** What is in an `optional`. */
 export const inside = (schema: Any): Any => ('wrapped' in schema ? inside(schema.wrapped as Any) : schema)
 
+/** What valibot expects, as people call it. */
+const KINDS: Readonly<Record<string, string>> = { string: 'a text', number: 'a number', boolean: 'true or false', Array: 'a list', Object: 'a list with names, like { "name": ... }', integer: 'a whole number' }
+
 /** The first thing that is wrong, in a sentence for a person. A schema that has a sentence of its own says that. */
 const sentence = (schema: Any, issue: v.BaseIssue<unknown>): string => {
   const [path, entries] = [pathOf(issue), isObject(schema) ? schema.entries : {}]
@@ -23,7 +26,8 @@ const sentence = (schema: Any, issue: v.BaseIssue<unknown>): string => {
   if (!issue.message.startsWith('Invalid ')) return path.includes('.') ? `${issue.message} That is at "${path}".` : issue.message
   if (issue.kind === 'schema' && ['picklist', 'literal', 'union'].includes(issue.type)) return `"${path}" must be one of: ${String(issue.expected).replace(/^\(|\)$/g, '').replaceAll(' | ', ', ').replaceAll('"', '')}.`
   const [first] = path.split(/[.[]/)
-  const is = `"${path}" must be of the type ${String(issue.expected).toLowerCase()}.`
+  const expected = String(issue.expected)
+  const is = `"${path}" must be ${KINDS[expected] ?? expected}.`
   return first !== path && Object.hasOwn(entries, first) ? `${is} ${about(entries[first])}`.trim() : is
 }
 

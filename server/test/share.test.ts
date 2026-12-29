@@ -82,7 +82,7 @@ test('a zip has the package and nothing of this home, and another Aplat can inst
   assert.deepEqual([theirs.looks.every((one) => JSON.stringify(one) === '[true,{"way":"made-up"}]'), await theirs.store.list()], [true, []])
   await yes(theirs, told.id, told.suggested)
   assert.partialDeepStrictEqual(await theirs.sharing.whence('mornings', await theirs.store.read('mornings')), { madeBy: 'others', from: null, update: null, wantsMore: false })
-  await assert.rejects(theirs.sharing.update('mornings', {}), /not from a repository/)
+  await assert.rejects(theirs.sharing.update('mornings', { version: '' }), /not from a repository/)
 })
 
 test('one from before goes out as a package, without what was asked for or made up', async () => {
@@ -173,7 +173,7 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
     writeFileSync(file, broken)
     assert.throws(() => openGrants(file, async () => {}), /Please correct/)
   }
-  await assert.rejects(sharing.take({}), /address/)
+  assert.match(String((await answerShared(sharing, 'POST', '/api/shared', async () => '{}'))?.body), /Give the ..address/)
 })
 
 test('the words are ours, also when nobody knows an action', async () => {
@@ -629,6 +629,6 @@ test('the list of dashboards asks git no more for those from others, as long as 
   renameSync(`${root}/away`, `${root}/dashboards/.git`)
   const address = [...places.keys()].at(-1)!
   packed({ ...SENT, 'index.html': 'two' }, address)
-  await sharing.update('theirs', { version })
+  await sharing.update('theirs', { version: version! })
   assert.equal(await ask(await store.newest('theirs')), places.get(address)!.release.commit, 'after an update it is the new one')
 })

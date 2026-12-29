@@ -166,7 +166,8 @@ test('from another computer someone pastes the address of the page that did not 
   const [answer, ofOther] = [mine, other].map((one) => backTo(signIn.allow(one)))
   const asked = signIn.heard.paths.length
 
-  for (const wrong of ['', 5, null, 'hello', mine, 'http://127.0.0.1:4180/signed-in', answer.split('&state')[0], `${answer}${'x'.repeat(10_000)}`]) assert.match((await paste(mine, wrong)).problem, /whole address/, String(wrong).slice(0, 80))
+  for (const wrong of [5, null]) assert.match((await paste(mine, wrong)).problem, /"address" must be a text/)
+  for (const wrong of ['', 'hello', mine, 'http://127.0.0.1:4180/signed-in', answer.split('&state')[0], `${answer}${'x'.repeat(10_000)}`]) assert.match((await paste(mine, wrong)).problem, /whole address/, String(wrong).slice(0, 80))
   assert.match((await paste(mine, ofOther)).problem, /another sign-in/)
   assert.match((await paste('no address', answer)).problem, /another sign-in/)
   assert.equal(signIn.heard.paths.length, asked, 'nothing that is pasted is fetched, and no code is used')

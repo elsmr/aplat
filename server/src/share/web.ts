@@ -1,5 +1,6 @@
 import type { Answers, Sent } from '../api.ts'
 import { isDashboard } from '../dashboards/dashboard.ts'
+import { asked } from '../requests.ts'
 import type { Sharing } from './share.ts'
 
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string> }
@@ -21,10 +22,10 @@ export const answerShared = async (sharing: Sharing, method: string, path: strin
       if (what === 'releases') return json(await sharing.releases(own) satisfies Answers['GET dashboards/id/releases'])
       if (id) return json(await sharing.asking(id) as Sent<Awaited<ReturnType<Sharing['asking']>>> satisfies Answers['GET shared/id'])
     }
-    const said = method === 'POST' ? Object(JSON.parse(await body())) : null
-    if (said && what === 'update') return json(await sharing.update(own, said) satisfies Answers['POST dashboards/id/update'])
-    if (said && id) return json({ dashboard: await sharing.agree(id, said) } satisfies Answers['POST shared/id'])
-    if (said && isTaking) return json(await sharing.take(said) as Sent<Awaited<ReturnType<Sharing['take']>>> satisfies Answers['POST shared'])
+    const isPost = method === 'POST'
+    if (isPost && what === 'update') return json(await sharing.update(own, asked('POST dashboards/id/update', await body())) satisfies Answers['POST dashboards/id/update'])
+    if (isPost && id) return json({ dashboard: await sharing.agree(id, asked('POST shared/id', await body())) } satisfies Answers['POST shared/id'])
+    if (isPost && isTaking) return json(await sharing.take(asked('POST shared', await body())) as Sent<Awaited<ReturnType<Sharing['take']>>> satisfies Answers['POST shared'])
     return { code: 404, type: JSON_TYPE, body: '{"problem":"There is no such page."}' }
   } catch (error) {
     return { code: 400, type: JSON_TYPE, body: JSON.stringify({ problem: (error as Error).message }) }

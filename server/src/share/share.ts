@@ -18,6 +18,7 @@ import { isWanted, kindOf } from './package.ts'
 import type { Files, Package } from './package.ts'
 import { secretsOf } from './secrets.ts'
 import { fromRepository, newerOf, releasesOf } from './repository.ts'
+import type { Given } from '../requests.ts'
 import { say } from './words.ts'
 import type { Count } from './words.ts'
 import { openUpdates } from './updates.ts'
@@ -134,9 +135,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     }
   }
   /** From the address of a repository, or from a zip. Nothing is saved and no app is asked. With several in it and no `folder` it only says which. */
-  const take = async ({ address, zip, folder }: { address?: unknown, zip?: unknown, folder?: unknown }) => {
-    if (typeof (address ?? zip) !== 'string' || (folder !== undefined && typeof folder !== 'string')) throw new Error('Give the "address" of a repository or a "zip", and the "folder" when there are several.')
-    const found = typeof address === 'string' ? await repositories.bring(address, folder) : fromZip(Buffer.from(String(zip), 'base64'), folder)
+  const take = async ({ address, zip = '', folder }: Given<'POST shared'>) => {
+    const found = address !== undefined ? await repositories.bring(address, folder) : fromZip(Buffer.from(zip, 'base64'), folder)
     return 'folders' in found ? found : told((await hold(found)).id)
   }
   const choose = async (id: string, given: unknown) => {
@@ -172,7 +172,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   }
 
   /** Only for the person, and only for what they saw: `mark` is that of the words. */
-  const agree = (id: string, { name, mark }: { name?: unknown, mark?: unknown }): Promise<string> => inTurn(async () => {
+  const agree = (id: string, { name, mark }: Given<'POST shared/id'>): Promise<string> => inTurn(async () => {
     const isNew = waiting.has(id)
     const asked = await asking(id)
     need(asked.mark === mark, 'It asks for something else than you saw. Load this page again.')
@@ -211,10 +211,10 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
    * Brings another version. It keeps what someone chose. What it may do stays the same, and when that is not enough it waits for a yes.
    * Changes of the person go only when they say so, and stay in the versions.
    */
-  const update = async (id: string, { version, to, isSure }: { version?: unknown, to?: unknown, isSure?: unknown }): Promise<Updated> => {
+  const update = async (id: string, { version, to, isSure }: Given<'POST dashboards/id/update'>): Promise<Updated> => {
     const { origin, isChanged } = await originOf(id)
     need((await store.versions(id))[0]?.version === version, `"${id}" was changed meanwhile. Load this page again.`)
-    if (isChanged && isSure !== true) return { isChanged: true }
+    if (isChanged && !isSure) return { isChanged: true }
     const all: readonly Release[] = to === undefined && origin.branch ? [] : await repositories.releases(origin)
     const wanted = to === undefined ? await repositories.newer(origin) ?? null : all.find(({ commit }) => commit === to) ?? null
     if (!wanted) throw new Error(to === undefined ? 'There is nothing newer.' : 'Its repository does not have this version.')

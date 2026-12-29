@@ -5,6 +5,8 @@
 import type { Buttons, Chosen } from '../../devices/devices.ts'
 import type { Turns } from './screens/schedule.ts'
 
+export type { Requests } from './requests.ts'
+
 /** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */
 export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? { [K in keyof T]: Sent<T[K]> } : T
 

@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders } from 'node:http'
 import { isIPv4 } from 'node:net'
 import type { Answers, Wish } from './api.ts'
 import { oneAtATime } from './dashboards/store.ts'
+import { asked } from './requests.ts'
 import { isNameOfAplat } from './names.ts'
 import { isHomeNumber } from './reach.ts'
 
@@ -278,10 +279,14 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
       const id = place[1]
       if (method === 'GET' && !id) return { code: 200, body: known.map(({ hash, ...device }) => ({ ...device, isThis: device.kind === 'browser' && hash === hashOf(cookieIn(headers) ?? '') })) satisfies Answers['GET devices'] }
       if (method === 'POST' && !id) {
-        const { name } = Object(JSON.parse(body || '{}'))
-        if (typeof name !== 'string' || !name.trim() || name.length > 60 || isNameOfAplat(name)) return { code: 400, body: { problem: 'Give the agent a "name" of its own, of at most 60 letters.' } }
-        const { key, device } = await add(name.trim(), 'agent')
-        return { code: 200, body: { ...device, key } satisfies Answers['POST devices'] }
+        try {
+          const { name } = asked('POST devices', body || '{}')
+          if (isNameOfAplat(name)) throw new Error('This is the name of Aplat itself. Take another one.')
+          const { key, device } = await add(name, 'agent')
+          return { code: 200, body: { ...device, key } satisfies Answers['POST devices'] }
+        } catch (error) {
+          return { code: 400, body: { problem: (error as Error).message } }
+        }
       }
       if (method === 'DELETE' && known.some((one) => one.id === id)) {
         await forget(id!)
