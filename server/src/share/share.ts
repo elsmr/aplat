@@ -153,7 +153,7 @@ export const openSharing = ({ store, folder, bring = fromRepository, look, actio
       await mkdir(dirname(pathOf(out, path)), { recursive: true })
       await writeFile(pathOf(out, path), bytes)
     }
-    return { folder: out, kind: kindOf(about), demo: about.demo, seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn(samples).filter((text) => !MOMENT.test(text)))], words: say(about, await actions.list()) }
+    return { folder: out, kind: kindOf(about), demo: about.demo, seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn({ ...samples, at: undefined }).filter((text) => text !== 'at' && !MOMENT.test(text)))], words: say(about, await actions.list()) }
   }
 
   const markOf = (words: readonly string[]) => createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 16)

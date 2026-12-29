@@ -24,7 +24,7 @@ export function SharedPage() {
   }
   return (
     <Page title="From someone else" body="Paste the address of a public repository with a dashboard in it, at GitHub or anywhere else. You see it with made-up data first, and nothing at home is asked." back={{ label: 'Dashboards', href: '/dashboards' }} className={calm}>
-      <Form<{ address: string }> submit="Look at it" onSubmit={({ address }) => { setSeveral(undefined); return open(address) }}><Field name="address" label="Its address" hint="Such as https://github.com/ada/walls, or that of a folder in it" maxLength={500} /></Form>
+      <Form<{ address: string }> values={{}} submit="Look at it" onSubmit={({ address }) => { setSeveral(undefined); return open(address) }}><Field name="address" label="Its address" hint="Such as https://github.com/ada/walls, or that of a folder in it" maxLength={500} /></Form>
       {several && <Section title="There are several in it"><ul className="flex flex-col gap-2">{several.folders.map((folder) => <li key={folder}><Button label={folder || 'The one at the start'} onClick={() => open(several.address, folder)} /></li>)}</ul></Section>}
     </Page>
   )
