@@ -1,6 +1,11 @@
 # Start
 
-From the box to the first dashboard. You need:
+From the box to the first dashboard.
+
+<!-- FILL IN (INK-130): this goes at the first release. -->
+**Read this first: Aplat is not released yet.** You can build it yourself and look at everything in your browser. Only who builds firmware too gets it on the screen. [Before the first release](#before-the-first-release) says what is missing.
+
+You need:
 
 - a **reTerminal E1003** and its USB cable
 - **a computer that is always on**, with [Docker](https://docs.docker.com/get-started/get-docker/). Aplat lives there. It needs 1 GB of disk and 400 MB of memory
@@ -32,7 +37,7 @@ Open a terminal on that computer. On a NAS or a small computer without a monitor
 <!-- FILL IN (INK-130): with the public image this is: save compose.yml and docker/seccomp.json, write .env, `docker compose up -d`. Then "Before the first release" goes. -->
 **There is no ready image yet.** Do what stands under [Before the first release](#before-the-first-release), and come back.
 
-**You see** `Started` at the end. After half a minute `docker compose ps` says `healthy`.
+**You see** `Started` at the end. After half a minute `docker compose ps`, typed in the same folder, says `healthy`.
 
 ## 2. Open it
 
@@ -44,7 +49,7 @@ Go to the computer in front of you.
 
 ![A page that says: This Aplat is new. It is yours when you start it here. Below it is a button, Start](pictures/new.png)
 
-**Do this right away.** The first browser that opens a new Aplat gets it, and every later one needs a code. On a Mac or Windows, Docker Desktop hides from Aplat who comes from outside. So press Start before anybody can reach it from the internet.
+**Do this right away.** The first browser that opens a new Aplat gets it, and every later one needs a code. So never let anybody reach it from the internet before that.
 
 **You see** "No screens yet".
 
@@ -64,7 +69,7 @@ Aplat takes the place of the software that is on the screen now. You can [put th
 
 3. **Press "Install"** and follow the page that opens. It asks you to choose the screen in a small list of your browser. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
 
-   Is "Address of this Aplat" open below the button? Then Aplat is not sure where the screen can find it. It has to be the same as in the bar of your browser, without `http://`.
+   Is "Address of this Aplat" open below the button? Then Aplat is not sure where the screen can find it. It has to be the number that you found in step 2, with `:4180` behind it, like `192.168.1.10:4180`. Never `localhost`: at that address a screen only finds itself.
 
    <!-- FILL IN (INK-44, hc/setup-page): it opens https://aplat.elsmr.dev/install/. Its pictures: 05-networks, 10-it-works. -->
    **The installer has no address of its own yet**, see [Before the first release](#before-the-first-release).
@@ -125,6 +130,8 @@ git clone https://github.com/elsmr/aplat.git
 cd aplat
 ```
 
+That makes a folder `aplat` and goes into it. Everything below you type there.
+
 Make a file with the name `.env` in that folder, with your own time zone in it. Otherwise the clocks are wrong. [This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has them all, in the column "TZ identifier".
 
 ```
@@ -135,8 +142,8 @@ Then build and start it. The first time takes some minutes:
 
 ```sh
 pnpm install
-(cd app && pnpm build)
-(cd installer && pnpm build)
+pnpm --dir app build
+pnpm --dir installer build
 docker compose up -d --build
 ```
 

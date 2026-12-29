@@ -10,14 +10,14 @@ There is no published image yet, so you build it from this folder's parent. That
 
 ```sh
 pnpm install
-(cd app && pnpm build)
-(cd installer && pnpm build)
+pnpm --dir app build
+pnpm --dir installer build
 docker compose up -d --build
 ```
 
 First write your time zone in a file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, or clocks are wrong.
 
-Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Who has access" after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
+Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Access", in Settings, after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
 ## What is where
 
@@ -80,7 +80,7 @@ Apps that want you to sign in work from any computer. Aplat says what to do when
 Not published yet. `docker build --target home-assistant --build-arg VERSION=0.1.0` makes the image of the app for Home Assistant OS: the same Aplat, that begins as root. `../home-assistant/aplat` says what Home Assistant shows of it, and `../repository.yaml` makes this repository one that people can add there. The version in `config.yaml` is the tag of the image.
 
 - `docker/start` gives `/data` to our user, because Home Assistant makes it as root. Then it becomes that user, without any rights and without a way back.
-- `server/src/supervisor.ts` connects the home by itself, with the token that comes with each start. Who signed in there as an admin is in without a code. That counts only from `172.30.32.2`, where nobody else can be. Port 4180 has its door as always, but nobody gets a new Aplat there with one click.
+- `server/src/supervisor.ts` connects the home by itself, with the token that comes with each start. `docker/start` takes it out of the environment, and it is in no copy. Who signed in there as an admin is in without a code. That counts only from `172.30.32.2`, the number of the Supervisor. Another app in that network could take this number with a trick, because Home Assistant does not forbid it, and then come in here as in every app with ingress. Port 4180 has its door as always, but nobody gets a new Aplat there with one click.
 - After a backup is put back, Aplat asks Home Assistant to start it again.
 - Home Assistant switches Docker's list off for all its apps. The sandbox of Chromium works all the same: tried on 29 December 2026 on Home Assistant OS 18.4 for ARM, emulated. Without a sandbox Aplat does not start.
 

@@ -3,4 +3,8 @@
 set -eu
 # What links lead to stays as it is: pages of others are in here.
 chown -hR 1000:1000 /data
+# Out of the environment, that every process has in its memory. Aplat reads the file and deletes it.
+(umask 077 && printf %s "${SUPERVISOR_TOKEN:-}" >"$APLAT_HOME_TOKEN")
+chown 1000:1000 "$APLAT_HOME_TOKEN"
+unset SUPERVISOR_TOKEN HASSIO_TOKEN
 exec setpriv --reuid 1000 --regid 1000 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"

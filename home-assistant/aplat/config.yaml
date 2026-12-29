@@ -12,8 +12,12 @@ stage: experimental
 init: false
 tmpfs: true
 homeassistant_api: true
+# Without it Home Assistant will give no token some day, and we do not speak over its socket.
+supervisor_api_tcp: true
 ingress: true
 ingress_port: 4180
+# Else a backup of more than 16 MB cannot be put back.
+ingress_stream: true
 panel_icon: mdi:tablet-dashboard
 ports:
   4180/tcp: 4180

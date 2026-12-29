@@ -12,14 +12,13 @@ For lamps, heating, sensors, music, energy and more.
 
 Does Aplat run as an app in Home Assistant? Then it is connected already, and you make no token. It can do what an admin can.
 
-1. In Home Assistant, click your name at the bottom left, then **Security**. At the bottom, under "Long-lived access tokens", press **Create token** and copy it. You see it only once.
+1. **Choose who your screens are.** They get a token, a long key, and it can do all that its user in Home Assistant can. To give them less than you have, make a user for them first, one that is not an administrator, and sign in as that user for the next step. Or go on as yourself.
+2. In Home Assistant, click the name at the bottom left, then **Security**. At the bottom, under "Long-lived access tokens", press **Create token** and copy it. You see it only once.
+3. In Aplat, open **Data** and press **Connect** at the top. Then press **Connect** at Home Assistant.
+4. Type where it is, like `192.168.1.20:8123`. Do you open it as `homeassistant.local`? Aplat may not find that name, so use its number. Your router shows it in its list of devices.
+5. Paste the token and press **Connect**.
 
-   A token can do all that its user can. To give your screens less, make a user of their own in Home Assistant first, one that is not an administrator, sign in as that user and make the token there.
-2. In Aplat, open **Data** and press **Connect** at the top. Then press **Connect** at Home Assistant.
-3. Type where it is, as in your browser, like `192.168.1.20:8123`. Use the number and not a name that ends in `.local`.
-4. Paste the token and press **Connect**.
-
-![Data with Home Assistant open: a field for where it is, and one for the token](pictures/home-assistant.png)
+![Connect an app, with Home Assistant open: a field for where it is, and one for the token](pictures/home-assistant.png)
 
 **You see** Home Assistant in **Data**, with "Connected".
 
@@ -36,7 +35,7 @@ For Google, Apple, Outlook, Nextcloud and any other that gives a secret address 
 3. Press "Where it is in Google", or in Apple or Outlook, and follow the steps there.
 4. Paste the address and press **Connect**.
 
-![Data with Calendar open: a field for whose it is and one for its secret address, and where to find that](pictures/calendar.png)
+![Connect an app, with Calendar open: a field for whose it is and one for its secret address, and where to find that](pictures/calendar.png)
 
 **You see** Calendar in **Data**, with "Connected". For the next person press the three dots there, and "Add a calendar".
 

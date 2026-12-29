@@ -9,11 +9,11 @@ COPY app/package.json app/
 COPY design/package.json design/
 COPY installer/package.json installer/
 COPY server/package.json server/
-# Then away with what only installs Electron, draws on graphics cards or tells of crashes, and all of onnxruntime-web but the one build that Node loads.
+# Then away with the compiler of TypeScript, that valibot asks for and nobody uses here, with what only installs Electron, draws on graphics cards or tells of crashes, and all of onnxruntime-web but the one build that Node loads.
 RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
   && pnpm install --filter screen-server --prod --frozen-lockfile --os linux --cpu $arch --libc glibc \
   && ELECTRON_INSTALL_ARCH=$arch node server/node_modules/electron/install.js \
-  && rm -r node_modules/.pnpm/@electron* node_modules/.pnpm/@types* node_modules/.pnpm/undici* \
+  && rm -r node_modules/.pnpm/typescript@* node_modules/.pnpm/@electron* node_modules/.pnpm/@types* node_modules/.pnpm/undici* \
   && find -L server/node_modules/electron/dist \( -name 'libvulkan*' -o -name '*swiftshader*' -o -name 'chrome_crashpad*' -o -name chrome-sandbox -o -path '*/locales/*' ! -name en-US.pak \) -type f -delete \
   && find -L server/node_modules/onnxruntime-web/dist -type f ! -name ort.node.min.mjs ! -name 'ort-wasm-simd-threaded.mjs' ! -name 'ort-wasm-simd-threaded.wasm' -delete \
   && find node_modules/.pnpm -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
@@ -65,6 +65,7 @@ ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server"
 FROM aplat AS home-assistant
 ARG VERSION=dev
 USER root
+ENV APLAT_HOME_TOKEN=/tmp/home-token
 COPY docker/start /usr/local/bin/start
 LABEL io.hass.type=app io.hass.version=$VERSION io.hass.arch="aarch64|amd64"
 ENTRYPOINT ["start", "tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--enable-features=NetworkServiceInProcess2", "--log-level=3"]
