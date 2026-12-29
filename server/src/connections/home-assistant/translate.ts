@@ -77,14 +77,19 @@ const heatingOf = (state: string, attributes: Entity['attributes']) => {
   }
 }
 
+/** The bits in which Home Assistant says what a media player can do. */
+const FEATURES = { pause: 1, volume: 4, next: 32, on: 128, off: 256, volume_up: 1024, volume_down: 1024, play: 16384 }
+const doneBy = (features: number) => Object.entries(FEATURES).filter(([, bit]) => features & bit).map(([what]) => what)
+
 /** Only the fields that a page needs. Other attributes can hold secrets, like the address of a picture. */
 const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data: HomeData): Thing => {
   const isThere = !['unavailable', 'unknown'].includes(state)
-  const common = { label: textOf(attributes.friendly_name), isThere, oldSince: null }
+  const place = data.places.get(id)
+  const common = { label: textOf(attributes.friendly_name), isThere, oldSince: null, area: place?.area || null, floor: place?.floor ?? null }
   switch (kind) {
     case 'light': return {
       kind, ...common, isOn: state === 'on', level: state === 'on' ? percent(attributes.brightness, 255) ?? 100 : 0, isDimmable: isDimmable(attributes),
-      area: data.places.get(id)?.area || null, floor: data.places.get(id)?.floor ?? null, members: membersOf(attributes), others: 0,
+      members: membersOf(attributes), others: 0,
     }
     case 'cover': return { kind, ...common, state: wordOf(WORDS.cover, state), position: numberOf(attributes.current_position) }
     case 'climate': return { kind, ...common, state: wordOf(WORDS.climate, state), current: numberOf(attributes.current_temperature), ...heatingOf(state, attributes) }
@@ -92,7 +97,7 @@ const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data
       const presets = presetsOf(WORDS.fan, attributes)
       return { kind, ...common, isOn: state === 'on', mode: [...presets].find(isOnPreset(attributes))?.[0] ?? null, modes: [...presets.keys()] }
     }
-    case 'media': return { kind, ...common, state: wordOf(WORDS.media, state), title: textOf(attributes.media_title), volume: percent(attributes.volume_level, 1) }
+    case 'media': return { kind, ...common, state: wordOf(WORDS.media, state), title: textOf(attributes.media_title), volume: percent(attributes.volume_level, 1), isTv: attributes.device_class === 'tv', ...(typeof attributes.supported_features === 'number' && { does: doneBy(attributes.supported_features) }) }
     case 'sensor': return { kind, ...common, state: !isThere ? null : state.trim() && Number.isFinite(Number(state)) ? Number(state) : state, unit: textOf(attributes.unit_of_measurement) }
     case 'weather': return {
       kind, ...common, oldSince: oldSince(data.daily[id], data.hourly[id]),

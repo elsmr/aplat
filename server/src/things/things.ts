@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { setTimeout as wait } from 'node:timers/promises'
-import { questionFor, viewOf, wishFor } from './allowed.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { foundIn, questionFor, viewOf, wishFor } from './allowed.ts'
 import type { Allowed, View, Wish } from './allowed.ts'
 import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
-import type { Connection, News, Screens, SecretFile, Source } from './kinds.ts'
+import type { Connection, Kind, ManyKind, News, Offered, Screens, SecretFile, Source } from './kinds.ts'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }
@@ -20,6 +21,11 @@ const MOST_PICTURES_WAITING = 100
 const TOGETHER = 50
 /** After a connection is opened again, pages keep what they had until all of it had the time to arrive. */
 const SETTLING = 3000
+/** A home does not tell when it has something new. */
+const BETWEEN_LOOKS = 3_600_000
+const LOOK_AGAIN = 30_000
+/** A page that starts again wants the same, so nothing stops at once. */
+const LINGERS = 30_000
 /** For signing in and one answer, with a person who waits for it. */
 const MOST_FOR_TRYING = 15_000
 
@@ -121,15 +127,22 @@ export type Home = Pick<Things, 'visit' | 'act'>
 
 /** All things for all pages: what they may see, and what they may change. `screensFor` is what a connection may do for the screens. */
 export const openThings = (first: ThingsSettings, say: (who: string, text: string) => void, screensFor: (name: string) => Screens = () => ({})) => {
-  const listeners = new Set<() => void>()
+  /** With the kinds that each wants all of. */
+  const listeners = new Map<() => void, readonly ManyKind[]>()
   let current = first
   let opened: ReadonlyMap<string, Opened> = new Map()
   let news: ReadonlyMap<string, News> = new Map()
   let soon: NodeJS.Timeout | undefined
+  /** What each connection has, as it said last, and the kinds of which some page that is open wants all. */
+  let offered: ReadonlyMap<string, readonly Offered[]> = new Map()
+  let sought: ReadonlySet<ManyKind> = new Set()
+  let found = foundIn(offered, sought)
+  /** Those that are asked now, or did not answer just now. */
+  const looking = new Set<string>()
 
   const tell = () => {
     soon = undefined
-    for (const listener of listeners) listener()
+    for (const listener of listeners.keys()) listener()
   }
   const tellSoon = () => { soon ??= setTimeout(tell, TOGETHER) }
 
@@ -143,7 +156,12 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       tellSoon()
     }
     if (isSettling) setTimeout(() => { isSettling = false; publish() }, SETTLING)
-    const hear = (newest: News) => { self.latest = newest; publish() }
+    const hear = (newest: News) => {
+      const isBack = self.latest?.isAway && !newest.isAway
+      self.latest = newest
+      publish()
+      if (isBack && !self.isClosed) lookIn([name])
+    }
     const tellLog = (text: string) => {
       if (self.isClosed) return
       self.said = text
@@ -167,9 +185,12 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   const become = (next: ThingsSettings, changed?: string) => {
     const before = opened
     current = next
+    offered = new Map([...offered].filter(([name]) => next.connections.has(name) && name !== changed))
+    found = foundIn(offered, sought)
+    if (changed) looking.delete(changed)
     opened = new Map([...next.connections].map(([name, one]) => {
       const like = JSON.stringify([one.source.kind, one.settings, one.access])
-      const wanted = [...new Set([...next.allowed.values()].filter(({ from }) => from === name).map(({ id }) => id))]
+      const wanted = [...new Set([...next.allowed.values(), ...found].filter(({ from }) => from === name).map(({ id }) => id))]
       const old = before.get(name)
       const isSame = old?.like === like && name !== changed
       if (old && isSame && wanted.length === old.wanted.length && wanted.every((id) => old.wanted.includes(id))) return [name, old]
@@ -184,8 +205,9 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     for (const [name, old] of before) if (!opened.has(name)) close(old)
     news = new Map([...news].filter(([name]) => opened.get(name)?.wanted.length))
     tellSoon()
+    const unseen = [...next.connections.keys()].filter((name) => !offered.has(name))
+    if (unseen.length) lookIn(unseen)
   }
-  become(first)
 
   /** Whether a connection works. One that nothing is chosen from is not followed, so nobody knows. */
   const stateOf = (name: string): { state: 'works' | 'away' | 'starting' | 'unused', awaySince: Date | null, problem: string | null } => {
@@ -201,6 +223,36 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     const { source, settings, access } = current.connections.get(name)!
     return inTime(source.list(settings, accessIn(access)), MOST_FOR_TRYING)
   }
+  /** Asks what is there, when some page wants all of a kind, and follows what is new. One that does not answer is asked again, and what it had stays. */
+  const lookIn = async (names: readonly string[], isAnyway = false) => {
+    if (!sought.size && !isAnyway) return
+    const free = names.filter((name) => !looking.has(name) && current.connections.get(name)?.source.hasThings !== false)
+    free.forEach((name) => looking.add(name))
+    const all = await Promise.all(free.map(async (name) => [name, await offer(name).catch(() => null)] as const))
+    all.filter(([, those]) => those).forEach(([name]) => looking.delete(name))
+    const answers = all.flatMap(([name, those]) => (those && current.connections.has(name) ? [[name, those.filter(({ isHidden }) => !isHidden)] as const] : []))
+    offered = new Map([...offered, ...answers])
+    if (!isDeepStrictEqual(foundIn(offered, sought), found)) become(current)
+    const silent = all.filter(([, those]) => !those).map(([name]) => name)
+    if (silent.length) setTimeout(() => { silent.forEach((name) => looking.delete(name)); lookIn(silent) }, LOOK_AGAIN).unref()
+  }
+  /** Follows all of the kinds that open pages want, and nothing that nobody looks at. */
+  const seek = () => {
+    const next = new Set([...listeners.values()].flat())
+    const isMore = [...next].some((kind) => !sought.has(kind))
+    if (!isMore && next.size === sought.size) return
+    sought = next
+    become(current)
+    if (isMore) lookIn([...current.connections.keys()])
+  }
+  /** How many things of each kind there are now, null while some connection never said what it has. */
+  const count = async (): Promise<Readonly<Partial<Record<Kind, number>>> | null> => {
+    await lookIn([...current.connections.keys()], true)
+    if ([...current.connections].some(([name, { source }]) => source.hasThings !== false && !offered.has(name))) return null
+    return Object.fromEntries(Object.entries(Object.groupBy([...offered.values()].flat(), ({ kind }) => kind)).map(([kind, all = []]) => [kind, all.length]))
+  }
+  setInterval(() => lookIn([...current.connections.keys()]), BETWEEN_LOOKS).unref()
+  become(first)
 
   const connectionOf = (name: unknown, from: string): Connection => {
     const { connection, latest } = opened.get(from) ?? {}
@@ -219,8 +271,8 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     return known
   }
 
-  /** `allowedNow` is asked every time, because the owner can change it while a page is open. */
-  const pagesWith = (allowedNow: () => Allowed) => ({
+  /** `allowedNow` is asked every time, because the owner can change it while a page is open. Of the kinds in `many` it wants all, for as long as it listens. */
+  const pagesWith = (allowedNow: () => Allowed, many: readonly ManyKind[] = []) => ({
     now: () => viewOf(allowedNow(), news, current.mayChange),
     /** For one page. It can load only the pictures that something it got has named. */
     visit: () => {
@@ -242,10 +294,15 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
             for (const [name, thing] of Object.entries(newest.things)) remember(name, allowed.get(name)!.from, thing)
             listener(newest)
           }
-          listeners.add(hear)
+          listeners.set(hear, many)
           if (listeners.size === 1) tellListening(true)
+          seek()
           hear()
-          return () => { if (listeners.delete(hear) && !listeners.size) tellListening(false) }
+          return () => {
+            if (!listeners.delete(hear)) return
+            if (!listeners.size) tellListening(false)
+            if (many.length) setTimeout(seek, LINGERS).unref()
+          }
         },
         /** Someone looks at it now. */
         fresh: (name: unknown) => {
@@ -296,5 +353,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       }
     },
   })
-  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer, offers }
+  return { ...pagesWith(() => current.allowed), /** The same for pages that may see and change other things, or less. */ only: pagesWith, become, stateOf, offer, offers, count,
+    /** What there is of the kinds that open pages want all of. */
+    found: () => found }
 }

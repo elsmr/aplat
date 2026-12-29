@@ -51,7 +51,7 @@ export const climate = (app) => {
     state: { airUntil: app.kept?.('air', ({ end, before, minutes }) => [end, minutes].every(Number.isFinite) && before in AIR) ?? null, speaker: null, isEnding: false },
     apps: () => [(app.home.zones.length > 0 || app.home.air) && ['Climate', 'thermometer'], app.home.speakers.length > 0 && ['Music', 'music']].filter(Boolean),
     /** For the dock, the tiles and Controls. */
-    says: () => ({ zone: app.home.zones.find(({ name }) => name.startsWith('living.')) ?? app.home.zones[0] ?? null, speaker: speaker(), air: app.home.air && airText() }),
+    says: () => ({ zone: app.home.zones.find(({ room }) => /^living/i.test(room)) ?? app.home.zones[0] ?? null, speaker: speaker(), air: app.home.air && airText() }),
     does: {
       chooseSpeaker: (name) => app.set({ speaker: name }),
       /** High for some minutes, then what it was. It is kept, so that a page that starts again still ends it. */

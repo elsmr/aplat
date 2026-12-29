@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
-import { readAllowed } from '../src/things/allowed.ts'
+import { connect, readAllowed } from '../src/things/allowed.ts'
 import type { Connection, News, Source } from '../src/things/kinds.ts'
 import { oneByOne, openThings } from '../src/things/things.ts'
 
@@ -145,4 +145,54 @@ test('a wish without an answer fails and lets the next one go, and only so many 
   await wait(50)
   const many = await Promise.allSettled(Array.from({ length: 30 }, () => press(false)))
   assert.equal(many.filter(({ status }) => status === 'rejected').length, 9)
+})
+
+test('everything of a kind is followed while a page wants it and no longer, also what comes later, and a source that was away is asked again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const settled = async () => { for (let i = 0; i < 5; i++) { await new Promise(setImmediate); t.mock.timers.tick(60) } }
+  let ids: string[] | null = null
+  let news: (news: News) => void = () => {}
+  const tell = (wanted: readonly string[], isAway = false) => news({ isAway, at: new Date(), things: Object.fromEntries(wanted.map((id) => [id, light])) })
+  const house: Source = {
+    ...source((_, _secret, wanted, hear) => {
+      news = hear
+      tell(wanted)
+      return { act: async () => {}, want: (next) => tell(next), close: () => {} }
+    }),
+    list: async () => {
+      asked++
+      if (!ids) throw new Error('away')
+      return ids.map((id) => ({ id, kind: 'light', label: id, ...(id === 'hidden' && { isHidden: true }) }))
+    },
+  }
+  let asked = 0
+  const things = openThings({ connections: new Map([['house', { source: house, settings: null, access: null }]]), allowed: new Map(), mayChange: true }, () => {})
+  const names = () => things.found().map(({ id }) => id)
+  await settled()
+  assert.equal(asked, 0, 'nobody looks')
+  const page = things.only(() => connect({ lights: { kind: 'light', can: [], optional: true, many: true } }, new Map(), new Map(), things.found()).allowed, ['light'])
+  const stop = page.visit().listen(() => {})
+  await settled()
+  assert.deepEqual([names(), await things.count()], [[], null])
+  ids = ['one', 'hidden']
+  t.mock.timers.tick(30_000)
+  await settled()
+  assert.deepEqual([names(), things.stateOf('house').state], [['one'], 'works'])
+  ids = ['one', 'two']
+  tell(['one'], true)
+  tell(['one'])
+  await settled()
+  assert.deepEqual([names(), await things.count()], [['one', 'two'], { light: 2 }])
+  assert.deepEqual(Object.keys(page.now().things), ['lights/house/one', 'lights/house/two'])
+  stop()
+  const again = page.visit().listen(() => {})
+  t.mock.timers.tick(30_000)
+  await settled()
+  assert.equal(things.stateOf('house').state, 'works', 'a page that starts again finds all of it')
+  again()
+  t.mock.timers.tick(30_000)
+  const before = asked
+  t.mock.timers.tick(3_600_000)
+  await settled()
+  assert.deepEqual([names(), things.stateOf('house').state, asked], [[], 'unused', before], 'nobody looks any more')
 })

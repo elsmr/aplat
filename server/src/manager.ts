@@ -290,7 +290,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (!known) throw new Error(`There is no example "${example}".`)
     const taken = [...await store.list(), ...await store.deleted()].map(({ id }) => id)
     const id = [example, ...taken.map((_, i) => `${example}-${i + 2}`)].find((one) => !taken.includes(one))!
-    return { id, version: await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about }) }
+    const version = await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about })
+    const { needs } = await store.read(id)
+    /** Whoever switched it off by hand keeps it so. */
+    if (Object.values(needs).some(({ many, can }) => many && can.length)) await changeOwned(({ mayChange = true }) => ({ mayChange }))
+    return { id, version }
   }
   const backTo = async (id: string, to: unknown) => {
     const { asked } = (await store.versions(id)).find(({ version }) => version === to) ?? {}
@@ -472,7 +476,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   const needsOf = (id: string, needs: Readonly<Record<string, Need>>) => {
     const all = things()
-    return connected(id, needs).needs.map((one) => ({ ...one, suggestion: all.some(({ name }) => name === one.thing) ? null : suggestionFor(one, all) }))
+    return connected(id, needs).needs.map((one) => ({ ...one, suggestion: one.many || all.some(({ name }) => name === one.thing) ? null : suggestionFor(one, all) }))
   }
   /** Connects only the needs that are named. Null lets go of one. */
   const connectNeeds = async (id: string, wishes: Record<string, unknown>) => {
@@ -482,6 +486,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
       const known = owned().things.allowed
       const given = Object.entries(wishes).map(([name, wish]) => {
         need(Object.hasOwn(needs, name), `"${id}" has no need "${name}".`)
+        need(!needs[name].many, `"${name}" of "${id}" gets everything of its kind by itself.`)
         if (wish === null) return [name, undefined]
         const { thing, can = [] } = Object(wish)
         const found = known.get(thing)
@@ -508,6 +513,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const { needs } = await store.read(id)
     const wish = typeof name === 'string' && Object.hasOwn(needs, name) ? needs[name] : null
     if (!wish) throw new Error(`"${id}" has no need "${name}".`)
+    need(!wish.many, `"${name}" of "${id}" gets everything of its kind by itself.`)
     const offer = (await offered(String(from))).find((one) => one.id === thing)
     if (offer?.kind !== wish.kind) throw new Error(`"${from}" does not offer this.`)
     await changeOwned((settings) => {

@@ -56,8 +56,8 @@ let things = {
     state: RAIN[new Date().getHours()] ? 'rainy' : isDayTime() ? 'partlycloudy' : 'clear-night', temperature: 4, unit: '°C', ...forecast(RAIN),
   }),
   'sun.rise': sensor(next('08:45'), null), 'sun.set': sensor(next('16:38'), null),
-  'calendar.1': thing('calendar', { events: [event('Fetch the bread', at(0, '16:00')), event('Dinner for six', at(0, '18:30'), at(0, '22:00')), event('Lunch at Nora\'s', at(1, '12:00'))] }, 'Sam'),
-  'calendar.2': thing('calendar', {
+  'agenda.sam': thing('calendar', { events: [event('Fetch the bread', at(0, '16:00')), event('Dinner for six', at(0, '18:30'), at(0, '22:00')), event('Lunch at Nora\'s', at(1, '12:00'))] }, 'Sam'),
+  'agenda.robin': thing('calendar', {
     events: [event('Dinner for six', at(0, '18:30'), at(0, '22:00')), event('Call with Lisbon', at(0, '21:00')), event('Christmas', day(1), day(2)), event('Walk on the beach', at(2, '10:30')), event('Film with Sam', at(2, '19:00'))],
   }, 'Robin'),
   groceries: thing('list', { items: [...['Arborio rice', 'Mushrooms', 'Parmesan', 'Oat milk', 'Lemons', 'Coffee beans'], ...Array.from({ length: Number(asked.get('items') ?? 0) }, (_, i) => `Something else ${i + 1}`)].map((text, i) => ({ id: String(i), text, group: null, done: i === 0 })) }),
