@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import type { Asking, Listed } from '../src/actions/actions.ts'
@@ -466,7 +466,7 @@ test('the list only reads, and one that git cannot read takes no other with it',
   writeFileSync(`${root}/dashboards/.git/index.lock`, '')
   assert.deepEqual([await list(), headOf()], before)
   assert.deepEqual(before[0], [['own', 'you'], ['theirs', 'others']])
-  const broken = openSharing({ ...parts, store: { ...store, takenFrom: async () => { throw new Error('Git could not do this') } } })
+  const broken = openSharing({ ...parts, store: { ...store, originOf: async () => { throw new Error('Git could not do this') } } })
   assert.deepEqual([(await broken.whence('theirs', null)).madeBy, (await broken.whence('own', null)).madeBy], ['others', 'you'])
 })
 
@@ -615,4 +615,20 @@ test('what one does before the yes leaves the page on the wall as it is, and goi
   assert.deepEqual([grants.of('board', all, next), grants.of('board', all, published)], [all, {}])
   await post('dashboards/board/back', { version: next, to: published })
   assert.deepEqual([(await wall())[0], grants.waits('board')], ['mine, changed', true], 'one that waited waits again, and does not come to the screen')
+})
+
+test('the list of dashboards asks git no more for those from others, as long as nothing was saved', async () => {
+  const { root, store, sharing } = home()
+  await yes({ sharing }, (await take({ sharing }, packed(SENT))).id, 'theirs')
+  const [{ version }] = await store.list()
+  const ask = async (of: string | null) => (await sharing.whence('theirs', null, of)).from?.commit
+  const first = await ask(version)
+  assert.ok(first)
+  renameSync(`${root}/dashboards/.git`, `${root}/away`)
+  assert.equal(await ask(version), first)
+  renameSync(`${root}/away`, `${root}/dashboards/.git`)
+  const address = [...places.keys()].at(-1)!
+  packed({ ...SENT, 'index.html': 'two' }, address)
+  await sharing.update('theirs', { version })
+  assert.equal(await ask(await store.newest('theirs')), places.get(address)!.release.commit, 'after an update it is the new one')
 })

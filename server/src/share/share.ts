@@ -31,7 +31,7 @@ type Waiting = Package & { seen: readonly Seen[], into: Into | null, origin: Ori
 type Into = { name: string, base: unknown, by: string | null }
 type Repositories = { bring: typeof fromRepository, newer: typeof newerOf, releases: typeof releasesOf }
 type Parts = {
-  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'idsOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'begunBy' | 'list'>
+  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'idsOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'originOf' | 'begunBy' | 'list'>
   repositories?: Repositories
   look: Look
   actions: Pick<Actions, 'list'>
@@ -252,13 +252,15 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   /** Whether a dashboard of this home waits for another yes. */
   const wantsMore = async (id: string) => grants.isFromOthers(id) && asking(id).then(() => true, () => false)
 
+  /** Only where it is from, that the list asks all the time. */
+  const cameFrom = async (id: string, version?: string | null) => (grants.isFromOthers(id) ? await store.originOf(id, version) ?? grants.fromOf(id) : null)
   const updates = openUpdates({
     newer: (origin) => repositories.newer(origin), mayAsk,
-    installed: async () => new Map((await Promise.all((await store.list()).map(async ({ id }) => [id, await takenFrom(id).then((taken) => taken?.origin, () => null)] as const))).flatMap(([id, origin]) => (origin ? [[id, origin] as const] : []))),
+    installed: async () => new Map((await Promise.all((await store.list()).map(async ({ id, version }) => [id, await cameFrom(id, version).catch(() => null)] as const))).flatMap(([id, origin]) => (origin ? [[id, origin] as const] : []))),
   })
   /** Who made a dashboard of this home, where it is from, and whether there is a newer one. */
-  const whence = async (id: string, dashboard: Dashboard | null): Promise<Whence> => {
-    const [from, by] = [(await takenFrom(id))?.origin ?? null, await store.begunBy(id)]
+  const whence = async (id: string, dashboard: Dashboard | null, version?: string | null): Promise<Whence> => {
+    const [from, by] = [await cameFrom(id, version), await store.begunBy(id)]
     const madeBy = from || by === OTHERS ? 'others' : by === APLAT ? 'aplat' : 'you'
     const directory = madeBy === 'aplat' ? dashboard?.directory : null
     return {
@@ -272,7 +274,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   const asKnown = (id: string): Whence => ({ from: grants.fromOf(id), madeBy: grants.isFromOthers(id) ? 'others' : 'you', author: null, source: null, release: null, update: null, wantsMore: false })
 
   return {
-    whence: (id: string, dashboard: Dashboard | null) => whence(id, dashboard).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
+    /** `version` is the newest, when that is known. */
+    whence: (id: string, dashboard: Dashboard | null, version?: string | null) => whence(id, dashboard, version).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
     /** What to save for another version of the package here. What the person chose and added stays. */
     changesFor: store.changesTo,
     /** What came from others and nobody said yes to yet. */

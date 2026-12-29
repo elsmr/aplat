@@ -165,6 +165,8 @@ export const openStore = (root: string) => {
   let failing: ReadonlyMap<string, string | null> = new Map()
   /** Who made the first version of each. */
   let begun: ReadonlyMap<string, string | null> = new Map()
+  /** Where the files of each came from, as of a version. The list of dashboards asks it every few seconds. */
+  let origins: ReadonlyMap<string, { version: string, origin: Origin | null }> = new Map()
   const versionOn = (key: string) => failing.get(key) ?? kept.get(key)
 
   /** The files of a version, or of any other tree, by their path in the dashboard. */
@@ -565,6 +567,17 @@ export const openStore = (root: string) => {
       const but = exceptOwn(name, await oldPictures(name))
       const changed = [await git('diff', '--name-only', came.version, '--', name, ...but), await git('ls-files', '--others', '--', name, ...but)]
       return { origin, isChanged: changed.some(Boolean) }
+    }),
+    /** Only the repository, for the list. `version` is the newest, when that is known. */
+    originOf: (name: string, version: string | null = null) => inTurn(async (): Promise<Origin | null> => {
+      await known(name)
+      const last = version ?? await newest(name)
+      const before = origins.get(name)
+      if (!last || before?.version === last) return before?.origin ?? null
+      const all = await versions(name)
+      const origin = all[cameIn(all)]?.from ?? null
+      origins = new Map([...origins, [name, { version: last, origin }]])
+      return origin
     }),
     /** Who made its first version, as they called themselves. Null for a person. */
     begunBy: (name: string) => inTurn(async () => {

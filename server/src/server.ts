@@ -1179,7 +1179,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), waits: (id, version) => grants.waits(id, version), saveCopy: (from, to, save) => (grants.isFromOthers(from) ? grants.giveWith(to, null, grants.keepFor(from, null), [], save) : save()), lookForUpdates: () => sharing.lookForUpdates(),
+    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (...one) => sharing.whence(...one), waits: (id, version) => grants.waits(id, version), saveCopy: (from, to, save) => (grants.isFromOthers(from) ? grants.giveWith(to, null, grants.keepFor(from, null), [], save) : save()), lookForUpdates: () => sharing.lookForUpdates(),
     put: (screen) => { put(screen); tellHomes() },
     take: (id) => {
       take(id)
