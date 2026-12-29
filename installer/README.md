@@ -5,7 +5,7 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 - `src/install.ts`: the steps, for any page: `ways`, `choose`, `greet`, `look`, `install`, `connectBy`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
 - `src/cable.ts`: what the page and our firmware say to each other.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
-- `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `bun one-file.ts` makes one file of it, for another computer.
+- `index.html`, `page.ts` and `page.css`: the page. It takes the colours, the typeface and the logo as files from `design/`, and has no components, to stay small. On each step one title and one black button lead. `usb.html`: can this browser talk to the screen at all (INK-76)? `bun one-file.ts` makes one file of it, for another computer.
 
 ## What it does
 
