@@ -1,4 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
+import * as v from 'valibot'
+import { LOOSELY } from '../../contract.ts'
 import { LIST_EVENTS, answerOf, spanOf, today } from '../../things/appointments.ts'
 import { bytesOf } from '../../things/kinds.ts'
 import type { Source, Thing } from '../../things/kinds.ts'
@@ -19,7 +21,7 @@ type Known = { calendar: Calendar, etag: string | null, at: Date }
 
 /** Errors never show an address: whoever has it can read the calendar. */
 const addressesIn = (secret: unknown): [who: string, address: URL][] => {
-  const all = Object.entries(Object(Object(secret).calendars))
+  const all = Object.entries(v.parse(LOOSELY, v.parse(LOOSELY, secret).calendars))
   if (!all.length || all.length > MOST_CALENDARS) throw new Error(`Give 1 to ${MOST_CALENDARS} calendars, each with a name and its address.`)
   return all.map(([who, given]) => {
     const text = String(given).trim().replace(/^webcals?:/i, 'https:')

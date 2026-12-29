@@ -1,11 +1,20 @@
 import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import * as oauth from 'oauth4webapi'
+import * as v from 'valibot'
+import { LOOSELY, maybe, readJson } from '../../contract.ts'
 import { bytesOf } from '../../things/kinds.ts'
 import type { SecretFile } from '../../things/kinds.ts'
 
 /** What a sign-in gave. It is in the secret file of its connection. Without `access` it is over. */
-export type SignedIn = { home: string, resource: string, server: oauth.AuthorizationServer, client: oauth.Client, access: string | null, refresh: string | null }
+/** The types are those of the library, and it reads the rest of them. */
+const SERVER = v.custom<oauth.AuthorizationServer>((one) => v.is(v.object({ issuer: v.string(), token_endpoint: v.optional(v.string()) }), one))
+const CLIENT = v.custom<oauth.Client>((one) => v.is(v.object({ client_id: v.string() }), one))
+const SIGNED_IN = v.looseObject({
+  home: v.string(), resource: v.string(), server: SERVER, client: CLIENT,
+  access: v.nullable(v.string()), refresh: v.optional(v.nullable(v.string()), null),
+})
+export type SignedIn = Pick<v.InferOutput<typeof SIGNED_IN>, 'home' | 'resource' | 'server' | 'client' | 'access' | 'refresh'>
 /** The app at `url` refused us. `challenge` is its header `www-authenticate`, which says where to sign in. */
 export type Wants = { url: string, challenge: string }
 /** What to ask for, when that is not what the app says by itself. */
@@ -52,22 +61,31 @@ const inWords = async <T>(work: Promise<T>): Promise<T> => work.catch((error) =>
 })
 
 const said = (challenge: string, name: string) => challenge.match(new RegExp(`\\b${name}="?([^",]+)`, 'i'))?.[1].trim()
-const isPartOf = (url: string, resource: unknown) => {
+const isPartOf = (url: string, resource: unknown): resource is string => {
   if (typeof resource !== 'string' || !URL.canParse(resource)) return false
   const [part, whole] = [new URL(url), new URL(resource)]
   return part.origin === whole.origin && `${part.pathname}/`.startsWith(`${whole.pathname.replace(/\/+$/, '')}/`)
 }
 
+const LIST = maybe(v.array(v.string()))
+const RESOURCE = v.object({ resource: v.optional(v.unknown()), authorization_servers: LIST, scopes_supported: LIST })
+const aboutIn = (text: string) => {
+  try {
+    return readJson(RESOURCE, text)
+  } catch {
+    return null
+  }
+}
 /** What the app says about itself. Null when it says nothing, as older ones do. */
 const readResource = async ({ url, challenge }: Wants) => {
   const { origin, pathname } = new URL(url)
   const usual = `${origin}/.well-known/oauth-protected-resource`
   for (const place of new Set([said(challenge, 'resource_metadata') ?? usual, `${usual}${pathname.replace(/\/+$/, '')}`, usual])) {
     const answer = await fetchFrom(origin)(place)
-    const found = answer.ok ? Object(await answer.json().catch(() => null)) : {}
-    if (found.resource === undefined) continue
+    const found = answer.ok ? aboutIn(await answer.text()) : null
+    if (found?.resource === undefined) continue
     if (!isPartOf(url, found.resource)) throw new Error('The app says that it is another app, so Aplat does not sign in.')
-    return found as oauth.ResourceServer
+    return { ...found, resource: found.resource }
   }
   return null
 }
@@ -155,7 +173,13 @@ export const openSignIns = <T>() => {
   return { start, finish }
 }
 
-export const signInOf = (secret: unknown): SignedIn | null => Object(secret).signIn ?? null
+/** One that cannot be read is over, so that the person signs in again. */
+export const signInOf = (secret: unknown): SignedIn | null => {
+  const { signIn = null } = v.parse(LOOSELY, secret)
+  if (signIn === null) return null
+  const told = v.safeParse(SIGNED_IN, signIn)
+  return told.success ? told.output : { home: '', resource: '', server: { issuer: '' }, client: { client_id: '' }, access: null, refresh: null }
+}
 /** Null while it is good, or when nobody signed in. */
 export const problemOf = (secret: unknown) => (signInOf(secret)?.access === null ? OVER : null)
 
