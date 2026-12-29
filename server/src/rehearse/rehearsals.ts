@@ -1,7 +1,9 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { Live } from '../actions/actions.ts'
+import type { Uses } from '../actions/visit.ts'
+import { knows } from '../../../kit/demo/demo.js'
 import type { KnownAction } from '../things/kinds.ts'
-import { rehearse } from './rehearse.ts'
+import { formOf, rehearse } from './rehearse.ts'
 import type { How, ShapeFor } from './rehearse.ts'
 import { isObject, learn, merge } from './shape.ts'
 import type { Shape } from './shape.ts'
@@ -82,5 +84,10 @@ export const openRehearsals = ({ live, kept, keep, nameOf }: Parts) => {
       return next
     },
     open: (how: How) => rehearse(live(), shapeFor, how),
+    /** For a page in Demo: answers of the actions that Demo does not know, in the form that is known of them. No app is asked. */
+    formsFor: async (uses: Uses): Promise<Readonly<Record<string, object>>> => Object.fromEntries(await Promise.all(Object.entries(uses).map(async ([app, actions]) => {
+      const all = await Promise.all(actions.filter((action) => !knows(app, action)).map(async (action) => [action, formOf(app, action, {}, await live().known(app, action, false), shapeFor)] as const))
+      return [app, Object.fromEntries(all.filter(([, answer]) => answer !== undefined))] as const
+    }))),
   }
 }

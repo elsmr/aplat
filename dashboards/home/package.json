@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-home",
+  "version": "1.0.0",
+  "description": "What matters at this moment, and every room of your home. It can switch your lamps, heating and music.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/home" },
+  "aplat": {
+    "title": "Home",
+    "ask": "Show what matters now, and let me switch the lamps, heating and music of every room.",
+    "connections": {
+      "ha": { "actions": ["energy_history"] },
+      "norish": { "actions": ["get_planned_recipes", "search_recipes", "get_recipe", "get_picture", "plan_recipe", "unplan_recipe", "add_grocery"] }
+    },
+    "things": {
+      "lights": { "kind": "light", "can": ["dim"], "many": true },
+      "blinds": { "kind": "cover", "many": true },
+      "heating": { "kind": "climate", "can": ["set", "mode"], "many": true },
+      "fans": { "kind": "fan", "can": ["mode"], "many": true },
+      "music": { "kind": "media", "can": ["play", "pause", "next", "volume", "on", "off", "volume_up", "volume_down"], "many": true },
+      "weather": { "kind": "weather", "many": true },
+      "calendars": { "kind": "calendar", "many": true },
+      "groceries": { "kind": "list", "can": ["tick"], "many": true },
+      "meals": { "kind": "meals", "many": true },
+      "mood.morning": { "ask": "The scene for the morning", "kind": "scene", "can": ["start"] },
+      "mood.cooking": { "ask": "The scene for cooking", "kind": "scene", "can": ["start"] },
+      "mood.dining": { "ask": "The scene for dinner", "kind": "scene", "can": ["start"] },
+      "mood.tv": { "ask": "The scene for watching TV", "kind": "scene", "can": ["start"] },
+      "mood.bed": { "ask": "The scene for going to bed", "kind": "scene", "can": ["start"] },
+      "sun.rise": { "ask": "When the sun comes up next", "kind": "sensor" },
+      "sun.set": { "ask": "When the sun goes down next", "kind": "sensor" },
+      "energy.sun.now": { "ask": "What the sun gives now, in watts", "kind": "sensor" },
+      "energy.grid.in": { "ask": "What comes from the grid now, in watts", "kind": "sensor" },
+      "energy.grid.out": { "ask": "What goes to the grid now, in watts", "kind": "sensor" },
+      "energy.use.now": { "ask": "What the home uses now, in watts", "kind": "sensor" }
+    },
+    "choices": {
+      "dinner": { "ask": "When you eat", "of": ["19:00", "17:00", "17:30", "18:00", "18:30", "19:30", "20:00", "20:30"] },
+      "calendars": { "ask": "Calendars", "none": "All of them", "from": ["ha", "states", { "kind": "calendar" }], "many": true },
+      "energyFrom": { "ask": "Meters of what comes from the grid", "none": "As in the energy dashboard of Home Assistant", "from": ["ha", "states", { "kind": "sensor" }], "many": true },
+      "energySun": { "ask": "Meters of the sun", "none": "As in the energy dashboard of Home Assistant", "from": ["ha", "states", { "kind": "sensor" }], "many": true },
+      "energyTo": { "ask": "Meters of what goes to the grid", "none": "As in the energy dashboard of Home Assistant", "from": ["ha", "states", { "kind": "sensor" }], "many": true }
+    },
+    "alone": ["", "?page=Calendar", "?page=Food"],
+    "messages": ["read", "seen"]
+  }
+}

@@ -1,6 +1,0 @@
-{
-  "name": "At my desk",
-  "about": "How long until the next meeting, who waits for you and what you promised this week.",
-  "ask": "How long until my next meeting and what I should read before it. Under that, pull requests waiting for me and what I promised this week.",
-  "uses": { "google-calendar": ["list_events"], "github": ["search_pull_requests"], "linear": ["list_issues"] }
-}

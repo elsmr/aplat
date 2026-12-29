@@ -1,13 +1,13 @@
+import { openHouse } from '../../../kit/demo/house.js'
+import { APPS } from '../../../kit/demo/apps.js'
 import { MayChange, NotConnected, cannotFollow, effectOf } from '../actions/actions.ts'
 import type { Asking, Live, News } from '../actions/actions.ts'
-import { sampleFor } from '../actions/visit.ts'
-import type { Samples } from '../actions/visit.ts'
 import type { KnownAction } from '../things/kinds.ts'
 import { reasonOf } from '../things/things.ts'
-import { make, vary } from './make.ts'
+import { make } from './make.ts'
 import { fromSchema } from './shape.ts'
 import type { Shape } from './shape.ts'
-import type { State, Way } from './ways.ts'
+import type { Way } from './ways.ts'
 
 /** A call that was not done. */
 export type Pretended = { connection: string, action: string, input: unknown, at: string }
@@ -18,29 +18,34 @@ export type Trial = Asking & {
   /** The questions whose last answer is not real, like "norish list_groceries". */
   madeUp: () => readonly string[]
 }
-/** `state` is only for made-up data. The same `seed` gives the same data. */
-export type How = { way: Way, samples?: Samples, state?: State, seed?: string }
+/** Demo is not here: it is in the page itself, and asks nobody. See `kit/demo`. */
+export type How = { way: Exclude<Way, 'made-up'> }
 /** What earlier answers looked like, or null. */
 export type ShapeFor = (connection: string, action: string, input: unknown, known: KnownAction | null) => Shape | null
+type Ask = (input: unknown, now: Date) => unknown
 
 const MOST_REMEMBERED = 200
 
+/** An answer in the form that is known of it. Undefined when nobody knows one. */
+export const formOf = (connection: string, action: string, input: unknown, known: KnownAction | null, shapeFor: ShapeFor): unknown => {
+  const shape = shapeFor(connection, action, input, known) ?? (known?.output ? fromSchema(known.output) : null)
+  return shape ? make(shape, { input, now: Date.now(), seed: '1', topic: `${connection} ${action}` }) : undefined
+}
+
 /**
- * All actions for one page, or for one try. Live, only the examples stand in for an app that is not connected. In the other two
- * ways a change never reaches an app: `live.looking` refuses it, and with made-up data nothing is asked at all. What is pretended
- * is seen in later answers where the app says what its changes do, until this is thrown away.
+ * All actions for one page, or for one try. Live they are the real ones. Who only looks gets real answers too, but a change never reaches an
+ * app: `live.looking` refuses it. What is pretended is seen in later answers where the app says what its changes do, until this is thrown
+ * away. An app that is not connected then answers from the home of Demo.
  */
-export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, state = 'usual', seed = '1' }: How): Trial => {
-  const asks = { live, look: live.looking, 'made-up': null }[way]
-  const at = typeof samples.at === 'string' ? samples.at : null
-  /** Made-up answers belong to the moment of the examples when both are on one page, else a page would mix two days. */
-  const now = (way === 'made-up' && at && Date.parse(at)) || Date.now()
+export const rehearse = (live: Live, shapeFor: ShapeFor, { way }: How): Trial => {
+  if (way === 'live') return { list: live.list, call: live.call, follow: live.follow, pretended: () => [], madeUp: () => [] }
+  const house = openHouse(() => new Date())
+  const inDemo = (connection: string, action: string): Ask | null => {
+    const app = { ...APPS, ...house.apps } as unknown as Readonly<Record<string, Readonly<Record<string, Ask>>>>
+    return Object.hasOwn(app, connection) && Object.hasOwn(app[connection], action) ? app[connection][action] : null
+  }
   const madeUp = new Map<string, string>()
   const keyOf = (connection: string, action: string, input: unknown) => JSON.stringify([connection, action, input])
-  const isMadeUp = <T>(connection: string, action: string, input: unknown, answer: T): T => {
-    madeUp.set(keyOf(connection, action, input), `${connection} ${action}`)
-    return answer
-  }
   const isReal = (connection: string, action: string, input: unknown) => { madeUp.delete(keyOf(connection, action, input)) }
   const again = new Set<{ connection: string, tell: () => void }>()
   let done: readonly (Pretended & { shows?: KnownAction['shows'] })[] = []
@@ -50,70 +55,61 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
 
   /** Fails with what to do when there is nothing to make it from. */
   const made = (connection: string, action: string, input: unknown, known: KnownAction | null) => {
-    if (state === 'away') throw new Error(`"${connection}" does not answer.`)
-    const sample = sampleFor(samples, connection, action, input)
-    if (way === 'live') return sample === undefined ? sample : isMadeUp(connection, action, input, sample)
-    const shape = shapeFor(connection, action, input, known) ?? (known?.output ? fromSchema(known.output) : null)
-    if (sample === undefined && !shape) throw new Error(`Nobody saw an answer of "${action}" of "${connection}" yet, so none can be made up. Put an example in sample.json, or connect the app and ask it once.`)
-    const answer = isMadeUp(connection, action, input, sample ?? make(shape!, { input, now, seed, topic: `${connection} ${action}`, state }))
-    return state === 'usual' ? answer : vary(answer, { input, seed, state }, shape)
+    const answer = inDemo(connection, action)?.(input, new Date()) ?? formOf(connection, action, input, known, shapeFor)
+    if (answer === undefined) throw new Error(`Nobody saw an answer of "${action}" of "${connection}" yet, so none can be made up. Connect the app and ask it once.`)
+    madeUp.set(keyOf(connection, action, input), `${connection} ${action}`)
+    return answer
   }
-  const pretend = (connection: string, action: string, input: unknown, known: KnownAction | null) => {
-    if (state === 'away') throw new Error(`"${connection}" does not answer.`)
-    done = [...done, { connection, action, input, at: new Date().toISOString(), shows: known?.shows }].slice(-MOST_REMEMBERED)
+  const pretend = (connection: string, action: string, input: unknown, known: KnownAction | null, isThere: boolean) => {
+    const answer = isThere ? undefined : inDemo(connection, action)?.(input, new Date())
+    done = [...done, { connection, action, input, at: new Date().toISOString(), shows: isThere ? known?.shows : undefined }].slice(-MOST_REMEMBERED)
     for (const one of again) if (one.connection === connection) one.tell()
-    const sample = sampleFor(samples, connection, action, input)
-    return sample ?? (known?.output ? make(fromSchema(known.output), { input, now, seed, topic: `${connection} ${action}`, state: 'usual' }) : null)
+    return answer ?? (known?.output ? make(fromSchema(known.output), { input, now: Date.now(), seed: '1', topic: `${connection} ${action}` }) : null)
   }
-  /** Of an app that nobody can ask now, what has an example or was seen before is a question. */
+  /** Of an app that nobody can ask now, what was seen before is a question. */
   const isQuestion = (connection: string, action: string, input: unknown, known: KnownAction | null) =>
-    (known ? effectOf(known, input) === 'looks' : sampleFor(samples, connection, action, input) !== undefined || shapeFor(connection, action, input, null) !== null)
+    (known ? effectOf(known, input) === 'looks' : inDemo(connection, action) !== null || shapeFor(connection, action, input, null) !== null)
 
   const call: Asking['call'] = async (connection, action, input = {}) => {
-    if (asks) {
-      try {
-        const answer = await asks.call(connection, action, input)
-        isReal(connection, action, input)
-        return withChanges(connection, action, input, answer)
-      } catch (error) {
-        const sample = sampleFor(samples, connection, action, input)
-        if (way === 'live' && error instanceof NotConnected && sample !== undefined) return isMadeUp(connection, action, input, sample)
-        if (way === 'live' || !(error instanceof NotConnected || error instanceof MayChange)) throw error
-      }
+    const isThere = await live.looking.call(connection, action, input).then((answer) => ({ answer }), (error) => {
+      if (error instanceof NotConnected) return false
+      if (error instanceof MayChange) return true
+      throw error
+    })
+    if (typeof isThere === 'object') {
+      isReal(connection, action, input)
+      return withChanges(connection, action, input, isThere.answer)
     }
     const known = await live.known(connection, action)
-    if (!isQuestion(connection, action, input, known)) return pretend(connection, action, input, known)
-    return withChanges(connection, action, input, made(connection, action, input, known))
+    return isQuestion(connection, action, input, known) ? made(connection, action, input, known) : pretend(connection, action, input, known, isThere)
   }
 
   /** What stands in for the news of an app that was not asked. */
-  const newsFor = async (connection: string, action: string, input: unknown, news: News | null): Promise<News> => {
+  const newsFor = async (connection: string, action: string, input: unknown, news: News): Promise<News> => {
     const known = await live.known(connection, action)
     try {
       if (known && effectOf(known, input) === 'changes') throw new Error(cannotFollow(action))
-      const answer = made(connection, action, input, known)
-      if (answer !== undefined) return { answer, problem: null, at: at ?? new Date(now).toISOString(), isSample: true, isAsked: false }
+      return { answer: made(connection, action, input, known), problem: null, at: new Date().toISOString(), isSample: true, isAsked: false }
     } catch (error) {
-      return { answer: null, problem: [news?.problem, reasonOf(error)].filter(Boolean).join(' '), at: null, isSample: false, isAsked: false }
+      return { answer: null, problem: [news.problem, reasonOf(error)].filter(Boolean).join(' '), at: null, isSample: false, isAsked: false }
     }
-    return news!
   }
   const follow: Asking['follow'] = (connection, action, input = {}, how, hear) => {
-    let newest: News | null = null
+    let [last, newest]: (News | null)[] = [null, null]
     let turn = 0
     let isOver = false
-    const one = { connection, tell: () => { if (newest && !isOver) hear({ ...newest, answer: withChanges(connection, action, input, newest.answer) }) } }
-    const take = async (news: News | null) => {
+    const take = async (news: News) => {
       const mine = ++turn
-      const next = news?.isAsked ? news : await newsFor(connection, action, input, news)
-      if (mine !== turn) return
+      last = news
+      const next = news.isAsked ? news : await newsFor(connection, action, input, news)
+      if (mine !== turn || isOver) return
       if (next.isAsked) isReal(connection, action, input)
       newest = next
-      one.tell()
+      hear({ ...next, answer: next.isSample ? next.answer : withChanges(connection, action, input, next.answer) })
     }
+    const one = { connection, tell: () => { if (newest && last) void take(last) } }
     again.add(one)
-    const end = asks ? asks.follow(connection, action, input, how, take) : () => {}
-    if (!asks) void take(null)
+    const end = live.looking.follow(connection, action, input, how, take)
     return () => {
       isOver = true
       again.delete(one)

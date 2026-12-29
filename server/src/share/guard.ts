@@ -1,6 +1,6 @@
 import type { Asking } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
-import { readChosen } from '../dashboards/dashboard.ts'
+import { choicesFitting } from '../dashboards/dashboard.ts'
 import type { Dashboard, Picked } from '../dashboards/dashboard.ts'
 
 /**
@@ -70,7 +70,7 @@ export const guarded = <T extends Asking>(actions: T, starts: Uses): T => {
 export const startsIn = ({ choices, uses }: Pick<Dashboard, 'choices' | 'uses'>, text: string | null): Readonly<Record<string, readonly Picked[]>> => {
   const chosen = (() => {
     try {
-      return readChosen(choices, JSON.parse(text ?? '{}'))
+      return choicesFitting(choices, JSON.parse(text ?? '{}'))
     } catch {
       return {}
     }

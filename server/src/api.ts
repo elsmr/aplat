@@ -40,9 +40,21 @@ export type Dashboard = {
   wantsMore: boolean
   /** Null for one of our own. */
   from: Origin | null
+  /** `aplat` when it began as one that comes with Aplat, `others` when it was installed. */
+  madeBy: 'aplat' | 'you' | 'others'
+  /** The name in its package.json, null when that has none. */
+  author: string | null
+  /** Where a browser can see what it is made of. Null for one of our own. */
+  source: string | null
+  /** The version for people, like "v1.2.0". Null when nobody gave it one. */
+  release: string | null
+  /** A newer one in its repository, as of the last look. Null when there is none. */
+  update: Release | null
 }
-/** A public repository of someone else, and the commit that was taken. `folder` is "" for the repository itself. */
-export type Origin = { address: string, folder: string, commit: string }
+/** A public repository of someone else, and the commit that was taken. `folder` is "" for the repository itself. `version` is the tag, null or left out without one. `branch` is there when somebody chose another than the main one, or one commit. `tree` is what git calls the contents of the folder. */
+export type Origin = { address: string, folder: string, commit: string, version?: string | null, branch?: string | null, tree?: string }
+/** A version of a dashboard in its repository. `version` is null for the newest commit of one without tags. */
+export type Release = { version: string | null, commit: string }
 export type Example = { id: string, name: string, about: string, uses: Uses, optional: readonly string[], ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 export type Deleted = { id: string, name: string, at: string }
@@ -63,16 +75,16 @@ export type Choice = { ask: string, of?: readonly string[], files?: 'image', fro
 export type Picked = { id: string, name: string }
 export type Choices = { choices: Readonly<Record<string, Choice>>, chosen: Readonly<Record<string, unknown>>, offers: Readonly<Record<string, readonly Picked[] | null>> }
 /** Something from someone else that waits for a yes to its `words`, which have this `mark`. */
-export type Asked = { id: string, name: string, about: string, words: readonly string[], mark: string, isNew: boolean, isPart: boolean, from: Origin | null, /** What was not taken, because no page can have it. */ left: readonly string[], seen: readonly Seen[] }
+export type Asked = { id: string, name: string, about: string, words: readonly string[], mark: string, isNew: boolean, isPart: boolean, from: Origin | null, author: string | null, source: string | null, release: string | null, /** A name for it here, that is free. */ suggested: string, /** The dashboard that this is a newer version of. */ updates: string | null, /** What was not taken, because no page can have it. */ left: readonly string[], seen: readonly Seen[] }
 export type Seen = { screen: string, picture: string }
-/** A repository with several dashboards. One of its `folders` has to be chosen. */
-export type Several = { address: string, folders: readonly string[] }
-/** Something in a dashboard that may be only of this home. A key or an address never `canStay`. */
-export type Found = { path: string, line: number, text: string, why: string, canStay: boolean }
-/** The `folder` that was made for others, or null with what is in the way. `left` stays here, and nobody could compare the examples of `unchecked` with real data. */
-export type Share = { left: readonly string[], unchecked: readonly string[] } & (
-  | { folder: null, found: readonly Found[], missing: readonly string[] }
-  | { folder: string, goes: readonly string[], texts: readonly string[], words: readonly string[], seen: readonly Seen[] })
+/** A repository or zip with several dashboards. One of its `folders` has to be chosen, by its `folder`. */
+export type Several = { address: string, folders: readonly { folder: string, name: string, about: string }[] }
+/** Something in a dashboard that others should maybe not see. A key is not whole here. */
+export type Found = { path: string, line: number, text: string, what: 'key' | 'mail' | 'computer' }
+/** `file` is the address of the zip. What was `found` stops nobody. */
+export type Share = { file: string, found: readonly Found[] }
+/** After a press on "Update": it is done, it wants more than before and waits for a yes at `shared/<asks>`, or the person changed it and has to say `isSure` first. */
+export type Updated = { version: string } | { asks: string } | { isChanged: true }
 export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
 
 /** The scenes that a button can start, by connection. Null for a home that is away. */
@@ -106,10 +118,15 @@ export type Answers = {
   'POST previews': { id: string }
   /** `pretended` are calls like "ha call_service", `madeUp` the apps whose data on it is not real. */
   'GET previews/id': { pretended: readonly string[], madeUp: readonly string[] }
+  /** With an `address`, or with a `zip` as base64, and the `folder` when there are several. */
   'POST shared': { id: string } | Several
   'GET shared/id': Asked
   'POST shared/id': { dashboard: string }
-  'POST share/id': Share
+  'GET share/id': Share
+  /** The newest first. `now` is the commit of what is here, null when nobody knows. */
+  'GET dashboards/id/releases': { now: string | null, all: readonly Release[] }
+  /** With `to`, one of the releases by its commit, else the newest. */
+  'POST dashboards/id/update': Updated
   /** `newest` is null when there is none newer than this one, or when nobody asked. `own` is null for an Aplat that somebody built. */
   'GET newest': { own: string | null, newest: string | null, asks: boolean }
   /** `before` are the folders beside the settings with the files from before an update or a copy. */

@@ -26,8 +26,8 @@ export type Asking = Actions & {
 export type Live = Asking & {
   /** The same, but whatever may change something fails with `MayChange` before the app hears of it. */
   looking: Asking
-  /** What is known about an action, also of an app that is not connected. Null when it is not there, or when the app does not say it soon. */
-  known(connection: string, action: string): Promise<KnownAction | null>
+  /** What is known about an action, also of an app that is not connected. Null when it is not there, or when the app does not say it soon. Unless it `mayAsk`, only what was heard before counts. */
+  known(connection: string, action: string, mayAsk?: boolean): Promise<KnownAction | null>
   /** Asks everything again, because other apps are connected now. */
   refresh(): void
 }
@@ -269,9 +269,9 @@ export const openActions = ({ connected, others = () => [], heard = () => {} }: 
   return {
     ...asking(true),
     looking: asking(false),
-    known: async (id, action) => {
+    known: async (id, action, mayAsk = true) => {
       const offer = connected().find((one) => one.id === id)?.offer
-      const all = offer ? latest.get(id) ?? await inTime(actionsOf(id, offer), MOST_FOR_KNOWING).catch(() => []) : others().find((one) => one.id === id)?.actions ?? []
+      const all = offer ? latest.get(id) ?? (!mayAsk ? [] : await inTime(actionsOf(id, offer), MOST_FOR_KNOWING).catch(() => [])) : others().find((one) => one.id === id)?.actions ?? []
       return all.find(({ name }) => name === action) ?? null
     },
     refresh: () => {

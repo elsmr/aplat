@@ -1,18 +1,18 @@
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { Origin, Several } from '../api.ts'
-import { CHOSEN, MOST_BYTES, MOST_FILES, PREVIEW, isForPages, readFolder } from './package.ts'
-import type { Files, Package } from './package.ts'
+import type { Origin, Release, Several } from '../api.ts'
+import { ABOUT } from '../dashboards/dashboard.ts'
+import { MOST_BYTES, MOST_FILES, NONE, folderOf, foldersIn, isWanted, readFolder } from './package.ts'
+import type { Package } from './package.ts'
 
-/** `left` is what no page can have. */
-export type Taken = Package & { origin: Origin, left: readonly string[] }
+/** `left` is what no page can have. One from a zip has no `origin`. */
+export type Taken = Package & { origin: Origin | null, left: readonly string[] }
 type Limits = { ms: number, bytes: number }
 type Entry = { mode: string, oid: string, path: string }
 
 const LIMITS: Limits = { ms: 60_000, bytes: 50_000_000 }
-const MOST_FOLDERS = 100
 const MOST_PARTS = 12
 const WATCH_EVERY = 100
 /** Git hears nothing else of this computer: no settings, helpers or passwords. A home with a certificate of its own can name it. */
@@ -27,7 +27,6 @@ const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)
 }
 const NOT_ONE = 'Paste the address of a public repository, like https://github.com/ada/walls, or of a folder in it.'
-const NONE = 'There is no dashboard at this address: a folder with a dashboard.json and an index.html.'
 const TOO_LARGE = 'This repository is too large to take a dashboard from.'
 
 /** An address as people copy it from their browser. `inside` is the branch and the folder, in one text because both can have slashes. */
@@ -42,12 +41,6 @@ export const readAddress = (given: string): { url: string, inside: string | null
   return { url: address.origin + path, inside: kind === 'blob' ? dirname(decoded!) : decoded }
 }
 
-/** Every folder with a dashboard. Not in what is hidden. */
-const foldersIn = (entries: readonly Entry[]) => {
-  const files = new Set(entries.filter(({ mode }) => mode.startsWith('100')).map(({ path }) => path))
-  return [...files].filter((path) => path === 'dashboard.json' || path.endsWith('/dashboard.json')).map((path) => path.slice(0, -'dashboard.json'.length))
-    .filter((start) => files.has(`${start}index.html`) && !start.split('/').some((part) => part.startsWith('.') || part === 'node_modules')).map((start) => start.replace(/\/$/, ''))
-}
 const entriesIn = (tree: Buffer): Entry[] => tree.toString().split('\0').filter(Boolean).map((line) => {
   const [about, path] = [line.slice(0, line.indexOf('\t')), line.slice(line.indexOf('\t') + 1)]
   const [mode, , oid] = about.split(' ')
@@ -136,43 +129,94 @@ const contentsOf = async (git: Git, url: string, oids: readonly string[]): Promi
   }))
 }
 
-/**
- * A dashboard from a public repository, or the folders to choose from when it has several. Nothing of it is put on the disk as a file
- * or runs: git keeps it packed, and only the contents of ordinary files are read out of that.
- */
-export const fromRepository = async (given: string, chosen?: string, limits = LIMITS): Promise<Taken | Several> => {
-  const { url, inside } = readAddress(given)
-  return inEmpty(limits, async (git) => {
-    const { ref, folder: named } = inside === null ? { ref: 'HEAD', folder: '' } : await placeIn(git, url, inside)
-    await git(['fetch', '-q', '--depth=1', '--no-tags', '--filter=blob:none', url, ref])
-    const commit = (await git(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).toString().trim()
-    const all = entriesIn(await git(['ls-tree', '-r', '-z', commit]))
-    const folders = foldersIn(all).filter((one) => named === '' || one === named || one.startsWith(`${named}/`))
-    const folder = chosen ?? (folders.length === 1 || folders.includes(named) && named !== '' ? folders.find((one) => one === named) ?? folders[0] : undefined)
-    need(folders.length && (folder === undefined || folders.includes(folder)), NONE)
-    if (folder === undefined) return { address: url, folders: folders.slice(0, MOST_FOLDERS) }
-
-    const start = folder && `${folder}/`
-    const own = all.filter(({ path }) => path.startsWith(start)).map((one) => ({ ...one, path: one.path.slice(start.length) }))
-    need(own.every(({ mode }) => mode.startsWith('100')), 'There is a link or another repository in it, and that is never followed.')
-    const isWanted = ({ path }: Entry) => isForPages(path) && path !== CHOSEN && path !== PREVIEW
-    const wanted = own.filter(isWanted)
-    need(wanted.length <= MOST_FILES, `There are too many files in it: at most ${MOST_FILES}.`)
-    const contents = await contentsOf(git, url, [...new Set(wanted.map(({ oid }) => oid))])
-    return { ...readFolder(new Map(wanted.map(({ path, oid }) => [path, contents.get(oid)!]))), origin: { address: url, folder, commit }, left: own.filter((one) => !isWanted(one) && one.path !== PREVIEW).map(({ path }) => path) }
-  }).catch((error) => {
-    if (!(error instanceof GitFailed)) throw error
-    throw new Error(error.isClosed ? 'There is no public repository at this address. One that wants a password does not work here.' : 'This address does not answer as a repository.')
+type Remote = { main: string | null, head: string | null, tags: readonly (Release & { version: string })[] }
+const numbersIn = (version: string) => version.match(/^v?(\d{1,6})(?:\.(\d{1,6}))?(?:\.(\d{1,6}))?$/)?.slice(1).map((one) => Number(one ?? 0)) ?? null
+/** Above 0 when the first is newer. Only tags like v1.2.0 count as versions. */
+const compare = (a: string, b: string) => {
+  const [one, other] = [numbersIn(a) ?? [], numbersIn(b) ?? []]
+  return one.map((number, i) => number - (other[i] ?? 0)).find((by) => by !== 0) ?? 0
+}
+/** The versions of a repository, the newest first, and its main branch. A tag with a text of its own names its commit on a line with ^{}. */
+const remoteOf = async (git: Git, url: string): Promise<Remote> => {
+  const lines = (await git(['ls-remote', '--symref', url, 'HEAD', 'refs/tags/*'])).toString().split('\n').map((line) => line.split('\t'))
+  const commits = new Map(lines.filter(([oid]) => /^[0-9a-f]{40}$/.test(oid)).map(([oid, name]) => [name, oid]))
+  const tags = [...commits].flatMap(([name, oid]) => {
+    const version = name.slice('refs/tags/'.length)
+    return name.startsWith('refs/tags/') && numbersIn(version) ? [{ version, commit: commits.get(`${name}^{}`) ?? oid }] : []
   })
+  return { main: lines.find(([start, name]) => start.startsWith('ref: ') && name === 'HEAD')?.[0].slice('ref: '.length) ?? null, head: commits.get('HEAD') ?? null, tags: tags.toSorted((a, b) => compare(b.version, a.version)) }
+}
+const fetched = async (git: Git, url: string, ref: string) => {
+  await git(['fetch', '-q', '--depth=1', '--no-tags', '--filter=blob:none', url, ref])
+  return (await git(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).toString().trim()
+}
+/** What git calls the contents of a folder: the same as long as nothing in it changed. Null when it is not there. */
+const treeOf = (git: Git, commit: string, folder: string) => git(['rev-parse', '--verify', '-q', `${commit}:${folder}`]).then((oid) => oid.toString().trim(), () => null)
+const inWords = (error: unknown): never => {
+  if (!(error instanceof GitFailed)) throw error
+  throw new Error(error.isClosed ? 'There is no public repository at this address. One that wants a password does not work here.' : 'This address does not answer as a repository.')
 }
 
-/** These files in a folder with this name, as one file to download. */
-export const zipOf = (name: string, files: Files) => inEmpty(LIMITS, async (git, folder) => {
-  const work = join(folder, 'work')
-  for (const [path, bytes] of files) {
-    await mkdir(dirname(join(work, path)), { recursive: true })
-    await writeFile(join(work, path), bytes)
+/**
+ * A dashboard from a public repository, or the folders to choose from when it has several: of `to`, else of the newest version, else as
+ * it is now on the main branch or on that of the address. Nothing of it is put on the disk as a file or runs: git keeps it packed, and only
+ * the contents of ordinary files are read out of that.
+ */
+export const fromRepository = async (given: string, chosen?: string, to?: Release, limits = LIMITS): Promise<Taken | Several> => {
+  const { url, inside } = readAddress(given)
+  return inEmpty(limits, async (git) => {
+    const { main, tags } = await remoteOf(git, url)
+    const place = inside === null ? null : await placeIn(git, url, inside)
+    const named = place?.folder ?? ''
+    /** Whoever copies the address of a folder has the main branch in it, and means the dashboard. */
+    const branch = place && place.ref !== main ? place.ref.replace(/^refs\/(heads|tags)\//, '') : null
+    const take = async (ref: string, version: string | null): Promise<Taken | Several> => {
+      const commit = await fetched(git, url, ref)
+      const all = entriesIn(await git(['ls-tree', '-r', '-z', commit]))
+      const files = new Map(all.filter(({ mode }) => mode.startsWith('100')).map(({ path, oid }) => [path, oid]))
+      const folders = foldersIn([...files.keys()])
+      const aboutOf = (folder: string) => files.get(folder ? `${folder}/${ABOUT}` : ABOUT)!
+      need(folders.length, NONE)
+      const abouts = await contentsOf(git, url, [...new Set(folders.map(aboutOf))])
+      const folder = folderOf(new Map(folders.map((one) => [one, abouts.get(aboutOf(one))!.toString()])), named, chosen)
+      if (typeof folder !== 'string') return { address: url, folders: folder }
+
+      const start = folder && `${folder}/`
+      const own = all.filter(({ path }) => path.startsWith(start)).map((one) => ({ ...one, path: one.path.slice(start.length) }))
+      need(own.every(({ mode }) => mode.startsWith('100')), 'There is a link or another repository in it, and that is never followed.')
+      const wanted = own.filter(({ path }) => isWanted(path))
+      need(wanted.length <= MOST_FILES, `There are too many files in it: at most ${MOST_FILES}.`)
+      const contents = await contentsOf(git, url, [...new Set(wanted.map(({ oid }) => oid))])
+      const tree = await treeOf(git, commit, folder)
+      return {
+        ...readFolder(new Map(wanted.map(({ path, oid }) => [path, contents.get(oid)!]))), left: own.filter(({ path }) => !isWanted(path)).map(({ path }) => path),
+        origin: { address: url, folder, commit, version, ...(branch && { branch }), ...(tree && { tree }) },
+      }
+    }
+    if (to) return take(to.version === null ? to.commit : `refs/tags/${to.version}`, to.version)
+    if (branch) return take(place!.ref, numbersIn(branch) ? branch : null)
+    if (!tags.length) return take('HEAD', null)
+    // One that came after the last version is there too.
+    return take(`refs/tags/${tags[0].version}`, tags[0].version).catch((error) => { if ((error as Error).message === NONE) return take('HEAD', null); throw error })
+  }).catch(inWords)
+}
+
+/** The versions that one can choose, the newest first. Without tags that is only the newest commit. */
+export const releasesOf = async ({ address }: Origin, limits = LIMITS): Promise<readonly Release[]> => inEmpty(limits, async (git) => {
+  const { head, tags } = await remoteOf(git, address)
+  return tags.length ? tags : head ? [{ version: null, commit: head }] : []
+}).catch(inWords)
+
+/** A newer version, when something in the folder of this dashboard is different in it. Who chose one commit or one tag by its address has no newer one. */
+export const newerOf = async ({ address, folder, commit, version = null, branch = null, tree }: Origin, limits = LIMITS): Promise<Release | null> => inEmpty(limits, async (git) => {
+  const { head, tags } = await remoteOf(git, address)
+  const ofBranch = async (): Promise<Release | null> => {
+    const oid = (await git(['ls-remote', address, `refs/heads/${branch}`])).toString().split('\t')[0]
+    return oid ? { version: null, commit: oid } : null
   }
-  await git([`--work-tree=${work}`, 'add', '-A', '-f', work])
-  return git(['archive', '--format=zip', `--prefix=${name}/`, (await git(['write-tree'])).toString().trim()])
-})
+  const newest = branch ? await ofBranch() : tags[0] ?? (head ? { version: null, commit: head } : null)
+  if (!newest || newest.commit === commit || (newest.version && version && compare(newest.version, version) <= 0)) return null
+  const next = await treeOf(git, await fetched(git, address, newest.version ? `refs/tags/${newest.version}` : newest.commit), folder)
+  const before = tree ?? await fetched(git, address, commit).then((known) => treeOf(git, known, folder), () => null)
+  return next === null || next === before ? null : newest
+}).catch(inWords)

@@ -47,9 +47,9 @@ const start = async () => {
   for (const [name, members] of Object.entries(GROUPS)) home.set(idOf(name), 'off', { friendly_name: name, supported_color_modes: ['brightness'], entity_id: members.map(idOf) })
   const [folder, port] = [mkdtempSync(`${tmpdir()}/home-live-`), await freePort()]
   cpSync(fileURLToPath(new URL('..', import.meta.url)), `${folder}/dashboards/home`, { recursive: true })
-  const board = JSON.parse(readFileSync(`${folder}/dashboards/home/dashboard.json`, 'utf8'))
+  const about = JSON.parse(readFileSync(`${folder}/dashboards/home/package.json`, 'utf8'))
   const each = (of: (name: string) => object) => Object.fromEntries(ALL.map((name) => [name, of(name)]))
-  writeFileSync(`${folder}/dashboards/home/dashboard.json`, JSON.stringify({ ...board, needs: { ...each(() => ({ kind: 'light', can: ['dim'], optional: true })), air: { kind: 'fan', can: ['mode'], optional: true } } }))
+  writeFileSync(`${folder}/dashboards/home/package.json`, JSON.stringify({ ...about, aplat: { ...about.aplat, things: { ...each(() => ({ kind: 'light', can: ['dim'] })), air: { kind: 'fan', can: ['mode'] } } } }))
   writeFileSync(`${folder}/ha.json`, JSON.stringify({ url: home.url, token: TOKEN }))
   home.set('fan.air', 'on', { friendly_name: 'Air', preset_mode: 'High', preset_modes: ['Auto', 'Low', 'High'], supported_features: 8 })
   /** Someone chose High for half an hour, and then the server was off for longer than that. */

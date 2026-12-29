@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-desk",
+  "version": "1.0.0",
+  "description": "How long until the next meeting, who waits for you and what you promised this week.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/desk" },
+  "aplat": {
+    "title": "At my desk",
+    "ask": "How long until my next meeting and what I should read before it. Under that, pull requests waiting for me and what I promised this week.",
+    "connections": {
+      "google-calendar": { "actions": ["list_events"] },
+      "github": { "actions": ["search_pull_requests"] },
+      "linear": { "actions": ["list_issues"] }
+    }
+  }
+}

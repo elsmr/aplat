@@ -119,7 +119,7 @@ const LOOK_OF_KEYS = readFileSync(new URL('../../kit/keyboard.css', import.meta.
 const HIGHEST_KEYS = 0.35
 
 /** What a page knows of its screen from the start. */
-const factsOf = (name: string, { width, height, dpi, shades, touch, listens }: Panel) => `--aplat=${encodeURIComponent(JSON.stringify({ name, width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' }))}`
+export const factsOf = (name: string, { width, height, dpi, shades, touch, listens }: Panel) => ({ name, width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' })
 
 const openWindow = (partition: string, { width, height }: Size, isSealed: boolean, preload?: string, facts: readonly string[] = []) => {
   const window = new BrowserWindow({
@@ -270,7 +270,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     const gets = await getsOf()
     if (isClosed) return
     if (!gets && !judge) isHeld = false
-    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined, [...(panel.touch === 'none' ? [] : [`--finger-mm=${panel.dpi / 25.4}`]), ...(gets?.aplat ? [factsOf(name, panel)] : [])])
+    window = openWindow(partition, panel, dashboard !== null, gets ? PRELOAD : undefined, [...(panel.touch === 'none' ? [] : [`--finger-mm=${panel.dpi / 25.4}`]), ...(gets?.aplat ? [`--aplat=${encodeURIComponent(JSON.stringify(factsOf(name, panel)))}`] : [])])
     window.on('closed', () => lost('The page closed itself'))
     listen(window.webContents)
     if (gets) offer(gets, window.webContents)

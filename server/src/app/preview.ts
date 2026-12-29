@@ -7,7 +7,8 @@ import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 import { inShades } from '../screens/picture.ts'
-import type { How, Trial } from '../rehearse/rehearse.ts'
+import type { Trial } from '../rehearse/rehearse.ts'
+import type { Tried } from '../rehearse/ways.ts'
 import type { Act } from '../touch.ts'
 
 /** What to draw: the start of an address, like `cook`, `<version>.cook` or `_example.cook`. */
@@ -56,7 +57,6 @@ export const openDrawings = (look: Look) => {
 }
 
 type Page = { contents: () => WebContents | null, act: (act: Act) => void, trial: () => Trial | null, close: () => void }
-type Tried = Partial<Omit<How, 'samples'>>
 type Open = (slot: string, what: What, panel: Panel, how: Tried, changed: () => void) => Page
 type Shown = { number: number, bytes: Buffer }
 

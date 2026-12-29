@@ -5,7 +5,7 @@ import type { Entity, HomeData } from '../src/connections/home-assistant/data.ts
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.ts'
 import { norish } from '../src/connections/norish/source.ts'
-import { readDashboard } from '../src/dashboards/dashboard.ts'
+import { readPackage } from '../src/dashboards/dashboard.ts'
 import { connect, readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
 import type { News, Source } from '../src/things/kinds.ts'
 import { VENTILATION, ZONE } from './pretend-home.ts'
@@ -151,10 +151,10 @@ test('a scene that was never started is there, and one that is gone is not', () 
 })
 
 test('a page can get all lamps of a home, but never all scenes or sensors, and nothing twice', () => {
-  const asks = (kind: string) => readDashboard(JSON.stringify({ name: 'x', needs: { all: { kind, many: true } } })).needs
+  const asks = (kind: string) => readPackage(JSON.stringify({ aplat: { title: 'x', things: { all: { kind, many: true } } } })).needs
   for (const kind of ['scene', 'sensor', 'lock']) assert.throws(() => asks(kind), /"all"/, kind)
   assert.deepEqual(asks('light'), { all: { kind: 'light', can: [], optional: true, many: true } })
-  const { needs } = readDashboard(JSON.stringify({ name: 'x', needs: { counter: { kind: 'light', can: ['dim'] }, lights: { kind: 'light', can: ['dim'], many: true } } }))
+  const { needs } = readPackage(JSON.stringify({ aplat: { title: 'x', things: { counter: { kind: 'light', can: ['dim'] }, lights: { kind: 'light', can: ['dim'], many: true } } } }))
   const found = [['light.lamp', 'light'], ['light.new', 'light'], ['cover.window', 'cover']].map(([id, kind]) => ({ from: 'home', id, kind: kind as 'light' }))
   const given = connect(needs, new Map([['counter', { thing: 'kitchen.counter', can: ['dim'] }]]), allowed, found)
   assert.deepEqual([...given.allowed].map(([name, { id, can }]) => [name, id, can]), [['counter', 'light.lamp', ['dim']], ['lights/home/light.new', 'light.new', ['dim']]])

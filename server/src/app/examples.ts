@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { isDashboard, readDashboard } from '../dashboards/dashboard.ts'
+import { ABOUT, isDashboard, readPackage } from '../dashboards/dashboard.ts'
 import { TYPES } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
 
@@ -15,27 +14,18 @@ const isTest = (path: string) => path.startsWith('test/')
 const read = (id: string, path: string) =>
   (isDashboard(id) && !isTest(path) && /^[\w-]+(\.[\w-]+)*(\/[\w-]+(\.[\w-]+)*)*$/.test(path) ? readFile(new URL(path, folderOf(id))).catch(() => null) : null)
 const textOf = async (id: string) => {
-  const text = await read(id, 'dashboard.json')
+  const text = await read(id, ABOUT)
   if (!text) throw new Error(`There is no example "${id}".`)
   return text.toString()
 }
 
 /** The examples of the kit and Home, read like dashboards. */
 export const examples: Pick<Store, 'read' | 'file'> = {
-  read: async (id) => readDashboard(await textOf(id)),
+  read: async (id) => readPackage(await textOf(id)),
   file: async (id, path) => {
     const bytes = await read(id, path)
     return bytes && { type: TYPES[extname(path)] ?? 'application/octet-stream', bytes }
   },
-}
-
-/** Where its page shows a home that is made up, for one that would be empty without. */
-export const demoOf = (id: string) => {
-  try {
-    return readDashboard(readFileSync(new URL('dashboard.json', folderOf(id)), 'utf8')).demo
-  } catch {
-    return ''
-  }
 }
 
 /** `ask` is what someone would say to get it. */
@@ -43,7 +33,7 @@ export const listExamples = async () => {
   const folders = (await readdir(KIT, { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
   return Promise.all([HOME, ...folders].map(async (id) => {
     const { name, about, uses, optional } = await examples.read(id)
-    return { id, name, about, uses, optional, ask: String(JSON.parse(await textOf(id)).ask) }
+    return { id, name, about, uses, optional, ask: String(JSON.parse(await textOf(id)).aplat.ask) }
   }))
 }
 

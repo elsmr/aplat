@@ -341,20 +341,19 @@ const apps = async (command: Command, pageOf: (id: string) => WebContents, key: 
   const washing = await pretendMcp()
   const inPage = async (code: string): Promise<any> => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
   await command('dashboards/washing', { version: null, files: {
-    'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['search_recipes'] } }),
-    'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { search_recipes: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
+    'package.json': JSON.stringify({ aplat: { title: 'Washing', alone: ['?kept'], connections: { 'washing-machine': { actions: ['get_washing', 'start_washing'] }, norish: { actions: ['search_recipes'] } } } }),
     'index.html': `<body>Washing<script>told = []; other = []; end = aplat.follow('washing-machine', 'get_washing', {}, (one) => told.push(one), { every: 5 }); aplat.follow('norish', 'search_recipes', {}, (one) => other.push(one)); if (location.search) aplat.call('washing-machine', 'start_washing')</script>`,
   } })
   await command('screens/right', { dashboard: 'washing' })
-  await until('the example is there', () => inPage('told.length === 1 && other.length === 1'))
+  await until('it hears that both are not there', () => inPage('told.length === 1 && other.length === 1'))
   assert.deepEqual(await inPage('[told[0], aplat.screen]'), [
-    { answer: { left: 1 }, problem: null, at: '2026-12-26T09:00:00Z', isSample: true },
+    { answer: null, problem: '"washing-machine" is not connected.', at: null, isSample: false },
     { name: 'right', width: WIDTH, height: HEIGHT, dpi: PANEL.dpi, shades: 2, touch: true, isLive: true },
   ])
-  assert.deepEqual(await inPage('[other[0].isSample, other[0].problem !== null]'), [false, true], 'an app that is connected but away gives no example')
+  assert.equal(await inPage('other[0].problem !== null'), true)
   const { code, body } = await command('connections', { address: washing.origin, key: MCP_KEY })
   assert.deepEqual([code, body.id], [200, 'washing-machine'])
-  await until('the app takes the place of the example, without loading again', () => inPage('told.length === 2 && told[1].answer.left === 40 && !told[1].isSample'))
+  await until('the app is there, without loading again', () => inPage('told.length === 2 && told[1].answer.left === 40 && !told[1].isSample'))
   assert.deepEqual(await inPage(`aplat.call('washing-machine', 'start_washing', { left: 9 })`), { left: 9 })
   await until('the page sees what it changed', () => inPage('told.length === 3 && told[2].answer.left === 9'), 3000)
   assert.equal(washing.machine.starts, 1)
@@ -381,7 +380,7 @@ const strangers = async (command: Command, key: Buffer) => {
   const host = await pretendGit()
   process.env.GIT_SSL_CAINFO = host.ca
   host.commit('ada/theirs', {
-    'dashboard.json': JSON.stringify({ name: 'Theirs', alone: ['?kept'], uses: { ha: ['call_service', 'ask_service'] } }),
+    'package.json': JSON.stringify({ aplat: { title: 'Theirs', alone: ['?kept'], connections: { ha: { actions: ['call_service', 'ask_service'] } } } }),
     'index.html': `<body>Theirs<script type="module">
       const said = await Promise.all(${JSON.stringify(wishes)}.map(([domain, service, entity_id]) => aplat.call('ha', 'call_service', { domain, service, target: { entity_id } }).then(() => 'yes', () => 'no')))
       if (location.search) aplat.call('ha', 'ask_service', { domain: 'calendar', service: 'get_events', target: { entity_id: ['calendar.' + said.join('_')] } })
