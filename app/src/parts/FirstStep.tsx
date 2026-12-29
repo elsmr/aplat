@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Section, Status } from 'aplat-design'
+import { Alert, Button, Status, Steps } from 'aplat-design'
 import { ask, useChange, useNear } from '../api.ts'
 import { deviceOf } from '../hardware.ts'
 import type { Answers, Screen } from '../words.ts'
-
-const Steps = ({ children }: { children: readonly React.ReactNode[] }) => (
-  <ol className="flex max-w-[62ch] flex-col gap-2.5">{children.map((one, i) => <li key={i} className="flex gap-3"><span className="font-medium tabular-nums">{i + 1}</span><div className="min-w-0 flex-1">{one}</div></li>)}</ol>
-)
-const Address = ({ children }: { children: string }) => <b className="font-medium break-all select-all">{children}</b>
 
 const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
 /** Long enough to type a number. */
@@ -26,20 +21,21 @@ const useReach = () => {
   return { shown: typed ?? data?.address ?? '', type, address: isSettled && !error ? data?.address ?? null : null, isProven: data?.isProven ?? false, others: data?.others ?? [], isSettled, error }
 }
 
-/** Shows the address, so that someone can see and change it, and what follows only once there is one. */
-function Reached({ name, children }: { name: string, children: (address: string | null) => React.ReactNode }) {
-  const { shown, type, address, isProven, others, isSettled, error } = useReach()
+/** Where a screen looks for Aplat. Someone only sees it when Aplat could not find itself there, or when they open it. */
+function Address({ name, reach: { shown, type, address, isProven, others, isSettled, error } }: { name: string, reach: ReturnType<typeof useReach> }) {
+  const isUnsure = isSettled && (Boolean(error) || !address || !isProven)
+  const [isOpen, open] = useState(false)
   return (
-    <>
-      <div className="flex max-w-[62ch] flex-col gap-1">
-        <label className="flex flex-col gap-1 self-start text-xs text-muted-foreground">{name} looks for Aplat at<input value={shown} onChange={(event) => type(event.target.value)} placeholder="192.168.0.5:4180" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} className="h-(--control-h) w-58 rounded-lg border border-input bg-surface px-3 text-base text-foreground outline-ring aria-invalid:border-danger" /></label>
+    <details open={isOpen || isUnsure} onToggle={({ currentTarget }) => open(currentTarget.open)} className="max-w-[62ch] text-xs">
+      <summary className="cursor-pointer text-muted-foreground">Address of this Aplat</summary>
+      <div className="flex flex-col gap-1 pt-2.5">
+        <label className="flex flex-col gap-1 self-start text-muted-foreground">{name} looks for it at<input value={shown} onChange={(event) => type(event.target.value)} placeholder="192.168.0.5:4180" autoCapitalize="none" autoComplete="off" spellCheck={false} aria-invalid={Boolean(error)} className="h-(--control-h) w-58 rounded-lg border border-input bg-surface px-3 text-base text-foreground aria-invalid:border-danger" /></label>
         <Status tone={error ? 'danger' : 'neutral'}>{!isSettled ? 'Looking' : error ? error.message
           : !address ? 'Aplat does not know its own number in your home. It is that of the computer that it runs on, and your router shows it in its list of devices. The port is usually 4180.'
           : isProven ? undefined : `Aplat did not find itself at ${address}. Look whether the number and the port are right. If they are, go on.`}</Status>
-        {others.length > 0 && <div className="flex flex-wrap items-center gap-x-5.5 text-sm"><span className="text-muted-foreground">It also answers at</span>{others.map((one) => <Button key={one} label={one} intent="quiet" onClick={() => type(one)} />)}</div>}
+        {others.length > 0 && <div className="flex flex-wrap items-center gap-x-2"><span className="text-muted-foreground">It also answers at</span>{others.map((one) => <Button key={one} label={one} intent="quiet" onClick={() => type(one)} />)}</div>}
       </div>
-      {children(address)}
-    </>
+    </details>
   )
 }
 
@@ -58,77 +54,71 @@ const answerOnce = (page: Window, origin: string, given: Given & { server: strin
   return stop
 }
 
-function ByCable({ screen: { id, name } }: { screen: Screen }) {
+const small = 'max-w-[62ch] text-xs text-muted-foreground'
+function Install({ screen: { id, name }, reach }: { screen: Screen, reach: ReturnType<typeof useReach> }) {
   const { data, error } = useQuery({ queryKey: ['installer', id], queryFn: () => ask<Answers['POST screens/id/installer']>(`screens/${id}/installer`, {}), networkMode: 'always', gcTime: 0 })
   const stop = useRef(() => {})
-  const [isOpen, setOpen] = useState(false)
   useEffect(() => () => stop.current(), [])
-  if (isPhone) return <Alert title="Open Aplat on a computer for this" body={`${name} gets its software over a USB cable, and this device cannot do that. Use Chrome or Edge there.`} />
   if (error) return <Alert tone="danger" title={error.message} />
   if (!data) return null
   if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with pnpm build in the folder “installer”. A public one comes later." />
   const { installer, given } = data
   // Else the key could go to whatever has that address on this computer.
   if (!isHere && installer.includes('.localhost')) return <Alert title="This works only on the computer that runs Aplat" body={`Open http://localhost:${new URL(installer).port} there, with the screen on its cable.`} />
-  const open = (server: string | null) => {
-    if (!server) throw new Error('There is no address for the screen yet. Look at what stands below it.')
+  const open = () => {
+    if (!reach.address) throw new Error('There is no address for the screen yet. Look at what stands below it.')
     stop.current()
     const page = window.open(installer)
     if (!page) throw new Error('Your browser did not open the page. Allow this address to open windows, then try again.')
-    stop.current = answerOnce(page, new URL(installer).origin, { ...given, server })
-    setOpen(true)
+    stop.current = answerOnce(page, new URL(installer).origin, { ...given, server: reach.address })
   }
-  return (
-    <>
-      <Steps>{[
-        'Connect the screen to this computer with a USB cable, and switch it on.',
-        <>Open the installer and follow it there. It puts Aplat on {name} in the place of the software that is on it now, and takes over the Wi-Fi if the screen knows one.</>,
-        `Come back here. ${name} shows up by itself.`,
-      ]}</Steps>
-      <Reached name={name}>{(address) => <Button label={isOpen ? 'Open the installer again' : 'Open the installer'} intent="primary" onClick={() => open(address)} className="self-start" />}</Reached>
-    </>
-  )
+  return <><Button label="Install" icon="download" intent="primary" onClick={open} /><Address name={name} reach={reach} /></>
 }
 
-function Trmnl({ screen }: { screen: Screen }) {
-  const change = useChange()
-  const near = useNear().data
-  return (
-    <Reached name={screen.name}>{(address) => <>
-      <Steps>{[
-        'Let the TRMNL ask for its Wi-Fi, as when it was new. It opens a Wi-Fi of its own. Connect your phone to that.',
-        <>Choose your Wi-Fi there, and as its server enter <Address>{`http://${address ?? '…'}`}</Address></>,
-        'It asks here for its key. Say then that it is yours.',
-      ]}</Steps>
-      {near?.strangers.map((mac) => (
-        <Alert key={mac} title={`A TRMNL asks to come in: ${mac}`} body="Compare it with the number on its back, when there are more in your house." action={{ label: 'This is mine', done: 'It gets its key when it asks again, in a few minutes or when you press its button', onClick: () => change(`screens/${screen.id}`, { mac }) }} />
-      ))}
-    </>}</Reached>
-  )
+const Waiting = ({ name }: { name: string }) => <p role="status" className="flex items-center gap-3 text-xs"><span aria-hidden className="size-2.5 animate-pulse rounded-full bg-foreground" />Waiting for {name}</p>
+const stepsByCable = (screen: Screen, reach: ReturnType<typeof useReach>, shows: string | null) => [
+  { title: 'Plug it in', content: isPhone ? <Alert title="This needs a computer" body={`Open Aplat there in Chrome or Edge. ${screen.name} gets its software over a USB cable, and this device cannot do that.`} /> : <p className={small}>With a USB cable to this computer, and switch it on.</p> },
+  { title: 'Install Aplat on it', content: <><p className={small}>It replaces the software that is on it now, and keeps the Wi-Fi. Only this once: later updates come over Wi-Fi.</p>{!isPhone && <Install screen={screen} reach={reach} />}</> },
+  { title: shows ? `It shows ${shows}` : 'Choose what it shows', content: <Waiting name={screen.name} /> },
+]
+
+const Shown = ({ children }: { children: string }) => <b className="font-medium break-all select-all">{children}</b>
+function useTrmnlSteps(screen: Screen, reach: ReturnType<typeof useReach>) {
+  const [change, near] = [useChange(), useNear().data]
+  return [
+    { title: 'Let it ask for its Wi-Fi', content: <p className={small}>As when it was new. It opens a Wi-Fi of its own. Connect your phone to that.</p> },
+    { title: 'Choose your Wi-Fi there', content: <><p>As its server enter <Shown>{`http://${reach.address ?? '…'}`}</Shown></p><Address name={screen.name} reach={reach} /></> },
+    { title: 'Say that it is yours', content: (
+      <>
+        {near?.strangers.map((mac) => (
+          <Alert key={mac} title={`A TRMNL asks to come in: ${mac}`} body="Compare it with the number on its back, when there are more in your house." action={{ label: 'This is mine', done: 'It gets its key when it asks again, in a few minutes or when you press its button', onClick: () => change(`screens/${screen.id}`, { mac }) }} />
+        ))}
+        <Waiting name={screen.name} />
+      </>
+    ) },
+  ]
 }
 
 /** The short address works for ten minutes after someone last looked at it here. */
 const RENEW = 4 * 60_000
-function ByAddress({ screen: { id, name }, isBrowser }: { screen: Screen, isBrowser: boolean }) {
-  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<Answers['POST screens/id/invite']>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always' })
-  if (!data) return null
-  const shown = (short: string) => (
-    <>
-      {isBrowser
-        ? <><p>Open this address in the browser of the screen:</p><p className="font-heading text-2xl break-all select-all">{short}</p><p className="max-w-[62ch] text-muted-foreground">It works while this page is open. After that the screen gets a new picture every 15 minutes by itself, as long as its browser stays open.</p></>
-        : <><p className="max-w-[62ch]">Let its own software load the picture from this address, again and again. The first answer leads to the address that stays:</p><p className="font-heading text-2xl break-all select-all">{short}</p></>}
-    </>
-  )
-  return <Reached name={name}>{(address) => address && shown(address + data.path)}</Reached>
+function useAddressSteps({ id, name }: Screen, reach: ReturnType<typeof useReach>, isWanted: boolean, isBrowser: boolean) {
+  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<Answers['POST screens/id/invite']>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always', enabled: isWanted })
+  return [
+    { title: isBrowser ? 'Open this address in its browser' : 'Let its software load this picture, again and again', content: (
+      <>
+        {data && reach.address && <p className="font-heading text-xl break-all select-all">{reach.address + data.path}</p>}
+        <p className={small}>{isBrowser ? 'It works while this page is open.' : 'The first answer leads to the address that stays.'}</p>
+        <Address name={name} reach={reach} />
+      </>
+    ) },
+    { title: isBrowser ? 'Leave its browser open' : 'It shows its picture', content: <>{isBrowser && <p className={small}>It gets a new picture every 15 minutes by itself.</p>}<Waiting name={name} /></> },
+  ]
 }
 
-/** What someone has to do before a new screen shows anything. */
-export function FirstStep({ screen }: { screen: Screen }) {
+/** What someone has to do before a new screen shows anything. `shows` is the name of its dashboard. */
+export function FirstStep({ screen, shows }: { screen: Screen, shows: string | null }) {
   const { joins } = deviceOf(screen)
-  return (
-    <Section title={`Connect ${screen.name}`}>
-      {joins === 'cable' ? <ByCable screen={screen} /> : joins === 'trmnl' ? <Trmnl screen={screen} /> : <ByAddress screen={screen} isBrowser={joins === 'browser'} />}
-      <Status>{`Waiting for ${screen.name}`}</Status>
-    </Section>
-  )
+  const reach = useReach()
+  const [trmnl, byAddress] = [useTrmnlSteps(screen, reach), useAddressSteps(screen, reach, ['browser', 'address'].includes(joins), joins === 'browser')]
+  return <Steps items={joins === 'cable' ? stepsByCable(screen, reach, shows) : joins === 'trmnl' ? trmnl : byAddress} />
 }

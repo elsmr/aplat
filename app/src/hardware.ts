@@ -25,7 +25,7 @@ export const factsOf = (screen: Pick<Screen, 'model' | 'panel'>) => {
   return [model === 'other' ? null : name, `${inchesOf(screen.panel)} inch`, screen.panel.touch ? 'touch' : null].filter(Boolean).join(', ')
 }
 const hasTouch = ({ parts }: Device) => parts.some(({ kind }) => kind === 'touch')
-export const hintOf = (device: Device) => [`${inchesOf(device)} inch`, hasTouch(device) ? 'touch' : null].filter(Boolean).join(', ')
+export const hintOf = (device: Device) => `${[`${inchesOf(device)} inch`, hasTouch(device) ? 'touch' : null].filter(Boolean).join(', ')}${device.joins === 'cable' ? '. Needs a USB cable once' : ''}`
 
 const whole = (side: number) => side - side % 8
 /** What pages see on this hardware, before the server has it. */

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Button, Field, Form, List, Page, Screen, Tag } from 'aplat-design'
-import { useChange, useDrawing, useNear, useScreens } from '../api.ts'
+import { useChange, useDashboards, useDrawing, useNear, useScreens } from '../api.ts'
 import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 import type { Answers } from '../words.ts'
 
-const [NEAR, OTHER, FEW] = ['near', 'other', 3]
+const [NEAR, OTHER, FEW, HOME] = ['near', 'other', 3, 'home']
 const ROOMS = ['Kitchen', 'Hallway', 'Living room', 'Bedroom', 'Office']
 
 type Filled = { name: string, across: number, down: number, inches: number, shades: string }
@@ -52,6 +52,7 @@ export function AddScreenPage() {
   const change = useChange()
   const strangers = useNear().data?.strangers ?? []
   const taken = useScreens().data?.map(({ name }) => name) ?? []
+  const home = useDashboards().data?.find(({ id }) => id === HOME)?.id
   const room = ROOMS.find((one) => !taken.includes(one)) ?? 'New screen'
   const [chosen, choose] = useState(location.search === '?near' ? NEAR : hardware[0].model)
   const [isAll, showAll] = useState(false)
@@ -64,6 +65,8 @@ export function AddScreenPage() {
 
   const add = async ({ name }: Filled) => {
     const { id } = await change<Answers['POST screens']>('screens', { name: name || room, model: model.model, ...(model.model === 'other' && { size: { ...size, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }) })
+    // One that hears fingers and shows changes at once begins with Home. For the others that is too much.
+    if (model.joins === 'cable') await change(`screens/${id}`, { dashboard: home ?? (await change<Answers['POST dashboards']>('dashboards', { example: HOME })).id })
     void go(`/screens/${id}`, true)
   }
   const number = '[&_label]:sr-only w-26'

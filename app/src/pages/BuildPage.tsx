@@ -7,7 +7,7 @@ import { ask, useDashboards, useDrawing, useScreens, useWork } from '../api.ts'
 import { drawingOf } from '../hardware.ts'
 import { useKind } from '../kinds.ts'
 import type { Kind } from '../kinds.ts'
-import { Terminal, Words } from '../parts/Command.tsx'
+import { Inline, Terminal, Words } from '../parts/Command.tsx'
 import type { Answers, Dashboard, Job, Screen } from '../words.ts'
 import { WithDashboard } from './DashboardPage.tsx'
 
@@ -50,7 +50,7 @@ function WithAgent({ dashboard, job, screens }: { dashboard?: Dashboard, job: Jo
       <Steps items={[
         { title: 'Give this to your agent', content: (
           <>
-            <Words name="for your agent" text={isWhole ? prompt : null}>Connect to my Aplat over MCP: <b>{ADDRESS}</b>{needsKey && <>{'\n'}With this header: <b>{header}</b></>}{'\n'}Install its skills with: <b>{SKILLS}</b>{'\n'}{last}</Words>
+            <Words name="for your agent" text={isWhole ? prompt : null}>Connect to my Aplat over MCP: <b>{ADDRESS}</b>{needsKey && <>{'\n'}With this header: <b>{header}</b></>}{'\n'}Install its skills with: <Inline command={SKILLS} />{'\n'}{last}</Words>
             {!isWhole && <Button label="Make a key for it" intent="primary" onClick={async () => setKey((await ask<Answers['POST devices']>('devices', { name: 'Coding agent' })).key)} />}
             {!dashboard && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Ideas</span>{IDEAS.map(([name, words]) => <button key={name} type="button" aria-pressed={idea === words} onClick={() => choose(idea === words ? '' : words)} className="h-8 rounded-full border border-input px-3.25 text-[0.875rem] font-medium hover:bg-(--kit-selected) aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{name}</button>)}</div>}
           </>

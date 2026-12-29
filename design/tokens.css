@@ -41,6 +41,9 @@
   --kit-housing: #2c2c2c;
   /* Behind what someone types in a terminal. */
   --kit-code: #1b1b1b;
+  --kit-code-noun: #9fc3ff;
+  --kit-code-verb: #8fd6a4;
+  --kit-code-other: #e6b566;
   --kit-paper: #ffffff;
   --kit-ink: #000000;
 
