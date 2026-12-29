@@ -40,11 +40,11 @@ export const listExamples = async () => {
   }))
 }
 
-/** All files of an example, to start a dashboard with. */
+/** All files of an example, to start a dashboard with. A tool can keep something of its own beside them, like `.aplat`. */
 export const filesOf = async (id: string) => {
   await textOf(id)
   const folder = folderOf(id)
   const all = (await readdir(folder, { withFileTypes: true, recursive: true })).filter((one) => one.isFile())
-  const paths = all.map(({ parentPath, name }) => `${parentPath}/${name}`.split(decodeURIComponent(folder.pathname))[1].replace(/^\/+/, '')).filter((path) => !isTest(path))
+  const paths = all.map(({ parentPath, name }) => `${parentPath}/${name}`.split(decodeURIComponent(folder.pathname))[1].replace(/^\/+/, '')).filter((path) => !isTest(path) && !path.split('/').some((part) => part.startsWith('.')))
   return new Map(await Promise.all(paths.map(async (path) => [path, await read(id, path)] as const)))
 }

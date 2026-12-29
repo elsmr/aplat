@@ -31,6 +31,8 @@ type Parts = {
 }
 
 const MOST_LETTERS = 60_000
+/** Of all files together, for who did not ask for some of them. */
+const MOST_AT_ONCE = 120_000
 const MOST_VERSIONS = 10
 const MOST_OFFERED = 30
 const LONGEST_ASKED = 500
@@ -185,17 +187,23 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
       tell: ({ dashboards }) => lines(dashboards, 'There are no dashboards yet.'),
     },
     dashboard_get: {
-      run: async ({ dashboard }) => {
+      run: async ({ dashboard, files: asked }) => {
         const { version, files } = await store.open(dashboard)
+        const all = [...files].map(([path, bytes]) => ({ path, text: bytes?.includes(0) ? null : String(bytes), bytes: bytes?.length ?? 0 }))
+        const unknown = asked?.filter((path) => !files.has(path)) ?? []
+        if (unknown.length) throw new Error(`"${dashboard}" has no ${unknown.join(', ')}, only: ${[...files.keys()].join(', ')}.`)
+        const isLarge = all.reduce((sum, { text }) => sum + (text?.length ?? 0), 0) > MOST_AT_ONCE
+        const isGiven = ({ path }: { path: string }) => (asked ? asked.includes(path) : !isLarge || path === ABOUT)
         return {
           version: String(version), onScreens: shownOn(dashboard),
           versions: (await store.versions(dashboard)).slice(0, MOST_VERSIONS).map(({ version, at, text, asked, by }) => ({ version, at, text, asked, by })),
-          files: [...files].map(([path, bytes]) => ({ path, text: bytes?.includes(0) ? null : String(bytes), bytes: bytes?.length ?? 0 })),
+          files: all.filter(isGiven), others: all.filter((one) => !isGiven(one)).map(({ path, bytes }) => ({ path, bytes })),
         }
       },
-      tell: ({ version, onScreens, versions, files }) => [
+      tell: ({ version, onScreens, versions, files, others }) => [
         ...say(`Newest version: ${version}`, `On screens: ${onScreens.join(', ') || 'none'}`, ...versions.map(json)),
         ...files.flatMap(({ path, text, bytes }) => say(`=== ${path}${text === null ? ` (${bytes} bytes, not a text)` : `\n${cut(text)}`}`)),
+        ...(others.length ? say(`Its other files. Ask for those that you need with "files":\n${others.map(({ path, bytes }) => `${path} (${bytes} bytes)`).join('\n')}`) : []),
       ],
     },
     dashboard_write: {

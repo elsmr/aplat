@@ -54,6 +54,15 @@ const home = () => {
 }
 const versionIn = (text: string) => text.match(/[0-9a-f]{40}/)![0]
 
+test('of a large dashboard an agent first gets the names of the files', async () => {
+  const { agent } = home()
+  const use = await agent('Claude Code')
+  await use('dashboard_write', { dashboard: 'large', files: { ...FILES, 'a.js': `// ${'a'.repeat(70_000)}`, 'b.js': `// ${'b'.repeat(70_000)}` } })
+  const { text } = await use('dashboard_get', { dashboard: 'large' })
+  assert.ok(text.includes('=== package.json') && !text.includes('=== a.js') && /a\.js \(\d+ bytes\)\nb\.js/.test(text))
+  assert.ok((await use('dashboard_get', { dashboard: 'large', files: ['b.js'] })).text.includes('=== b.js\n// bbb'))
+})
+
 test('old and new clients can talk to us, and a wrong one hears why', async () => {
   const { answer, tools: opened } = home()
   const ask = async (message: object, headers = {}) => {
@@ -94,6 +103,9 @@ test('an agent makes a page, and only the screen that it is shown on changes', a
   assert.match((await use('dashboard_list')).text, /"stillAnOlderVersionOn":\["hall","bed"\]/)
   const all = (await use('dashboard_get', { dashboard: 'washing' })).text
   assert.ok(all.includes('=== index.html\n<p>three') && all.includes('"by":"Claude Code"'))
+  const some = (await use('dashboard_get', { dashboard: 'washing', files: ['index.html'] })).text
+  assert.ok(some.includes('=== index.html\n<p>three') && !some.includes('=== package.json') && some.includes('package.json ('))
+  assert.match((await use('dashboard_get', { dashboard: 'washing', files: ['nope.js'] })).text, /has no nope\.js, only: .*index\.html/)
   assert.match((await use('dashboard_write', { dashboard: 'washing', files: FILES })).text, /was changed after/)
 
   assert.match((await use('screen_show', { dashboard: 'washing', screen: 'hall' })).text, /older version on: bed\./)

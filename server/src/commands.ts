@@ -76,10 +76,12 @@ export const COMMANDS = [
       input: v.strictObject({ from: words('its name or address'), folder: maybe('which one, when there is more than one at that address') }), output: PUT,
     },
     tool: {
-      says: 'The files of a dashboard, its newest version and the versions before.', isReadOnly: true, input: v.strictObject({ dashboard: DASHBOARD }),
+      says: 'The files of a dashboard, its newest version and the versions before. Of a large one it only names the files: then ask for those that you need.', isReadOnly: true,
+      input: v.strictObject({ dashboard: DASHBOARD, files: v.optional(v.pipe(v.array(v.string()), v.description('Only these, like ["app.js", "style.css"].'))) }),
       output: v.object({
         version: v.string(), onScreens: v.array(v.string()), versions: v.array(v.object({ version: v.string(), at: v.string(), text: v.string(), asked: v.nullable(v.string()), by: v.nullable(v.string()) })),
         files: v.array(v.object({ path: v.string(), text: v.nullable(v.string()), bytes: v.number() })),
+        others: v.array(v.object({ path: v.string(), bytes: v.number() })),
       }),
     },
   },

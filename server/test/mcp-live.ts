@@ -19,6 +19,7 @@ const BAD = `<body style="margin:0;background:#fff;font:600 100px system-ui">
   <p style="font-size:12px">tiny words</p><p style="width:200px;overflow:hidden;white-space:nowrap">a very long sentence</p>
   <div style="height:100px;overflow:auto"><p>one</p><p>two</p></div><div style="position:absolute;top:5000px">below</div><img src="nope.png">
   <p style="position:absolute;left:1200px;top:700px">one over</p><p style="position:absolute;left:1200px;top:710px">the other</p>
+  <b style="position:absolute;left:1200px;top:300px">80</b><b style="position:absolute;left:1200px;top:300px;clip-path:inset(0 50% 0 0)">80</b>
   <svg viewBox="0 0 100 100" width="1000" height="1000"><text y="50" font-size="10">large enough</text></svg>
   <script>fetch('http://127.0.0.1/').catch(() => {}); undefined.x</script>`
 const RESTLESS = `<body style="margin:0;font-size:100px"><script>setInterval(() => { document.body.textContent = Date.now() }, 500)</script>`
@@ -59,6 +60,7 @@ const run = async () => {
   const bad = (await use('dashboard_look', { dashboard: 'bad' })).text
   for (const problem of ['"tiny words" is too small to read: 12 px', '"a very long sentence" is cut off', 'px higher than the screen', '"one over" and "the other" are on top', 'nope.png', "reading 'x'"]) assert.ok(bad.includes(problem), `${problem}: ${bad}`)
   assert.ok(!bad.includes('The box with'), 'a finger scrolls it')
+  assert.ok(!bad.includes('"80" and "80"'), 'one number in two halves')
   assert.ok(!bad.includes('large enough'), bad)
   await write('restless', RESTLESS)
   assert.match((await use('dashboard_look', { dashboard: 'restless' })).text, /never comes to rest/)

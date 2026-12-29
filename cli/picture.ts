@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, globSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { known as devices } from '../devices/devices.ts'
@@ -16,11 +16,14 @@ const WINDOWS = [env.PROGRAMFILES, env['PROGRAMFILES(X86)'], env.LOCALAPPDATA].f
 const MAC = ['Google Chrome', 'Microsoft Edge', 'Chromium'].map((name) => `/Applications/${name}.app/Contents/MacOS/${name}`)
 const LINUX = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'].flatMap((name) => (env.PATH ?? '').split(':').map((folder) => join(folder, name)))
 const BROWSERS: Readonly<Record<string, readonly string[]>> = { darwin: MAC, win32: WINDOWS }
+/** Those that Playwright and Puppeteer keep for themselves, on a Mac and on Linux. */
+const KEPT = ['Library/Caches/ms-playwright/chromium-*/*/*.app/Contents/MacOS/*', '.cache/puppeteer/chrome/*/*/*.app/Contents/MacOS/*', '.cache/ms-playwright/chromium-*/*/chrome', '.cache/puppeteer/chrome/*/*/chrome']
+const keptBrowser = () => globSync(KEPT.map((path) => join(homedir(), path))).toSorted().at(-1)
 
 const browserFor = (given: string | undefined) => {
   const chosen = given ?? env.APLAT_BROWSER
   if (chosen && !existsSync(chosen)) throw new Error(`There is no browser at ${chosen}.`)
-  const found = chosen ?? (BROWSERS[process.platform] ?? LINUX).find((path) => existsSync(path))
+  const found = chosen ?? (BROWSERS[process.platform] ?? LINUX).find((path) => existsSync(path)) ?? keptBrowser()
   if (!found) throw new Error('A picture needs Chrome, Edge or Chromium: install one, or say where it is with --browser <path>.')
   return found
 }
