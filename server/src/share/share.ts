@@ -294,7 +294,6 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     has: (id: string) => waiting.has(id),
     read: async (id: string) => held(id).dashboard,
     file: async (id: string, path: string) => typed(path, held(id).files.get(path) ?? null),
-    changesFor,
     /** What "Download" gives. */
     zip: async (name: string) => zipOf(name, await packageOf(name)),
   }
