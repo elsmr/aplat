@@ -72,7 +72,7 @@ export type App = {
 }
 export type Connection = {
   name: string, id: string, title: string, kind: string, state: 'works' | 'away' | 'starting' | 'unused' | 'signed-out'
-  awaySince: string | null, problem: string | null, fields: Readonly<Record<string, unknown>>
+  awaySince: string | null, problem: string | null, fields: Readonly<Record<string, unknown>>, /** The dashboards that get something from it. */ usedBy: readonly string[]
 }
 /** `signIn` is where the person has to say yes first. */
 export type Connecting = Connection | { signIn: string }

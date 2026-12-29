@@ -522,6 +522,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const isLast = apps().filter((one) => appIdOf(one) === app).length === 1
     await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, links: withoutConnection(settings.links, name, takers, isLast), ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
     await Promise.all([secretFileOf(name), keptFileOf(file, name), folderOf(file, name)].map((one) => rm(one, { force: true, recursive: true })))
+    // A page that asked only once would go on with what it got.
+    for (const screen of screens) for (const id of screen.state().dashboards) if (usedBy.includes(id)) screen.reload(id)
     return { things: gone, usedBy }
   })
 

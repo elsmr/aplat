@@ -24,16 +24,14 @@ It stays as you saw it. Once a day, while you have the list of dashboards open, 
 - What you chose stays.
 - If it wants more than you said yes to, you are asked again.
 - Did you change it yourself? Then Aplat says so and overwrites nothing without your word. Yours stays in the versions.
-- You can go back, or choose an older version.
+- You can go back, or choose an older version, at **Configure**.
 
 ## Give yours
 
-1. Open your dashboard, choose **Share** and press **Download**. You get a zip.
-2. Is there a key, a mail address or the address of a computer in it? Aplat says so next to the button. It does not know names, streets or faces, so look for those yourself.
+1. Open your dashboard and press **Download**. You get a zip.
+2. Is there a key, a mail address or the address of a computer in it? Aplat says so on that page. It does not know names, streets or faces, so look for those yourself.
 3. Make a public repository, for example at GitHub, and put the unpacked folder in it. One repository can have many.
 4. Send others the address of that page. Or send them the zip.
-
-![The page Share Month, with the button Download](pictures/share.png)
 
 In it is only the dashboard itself. Your keys, what you connected, what you chose and the older versions stay with you. Aplat itself sends nothing.
 
@@ -41,4 +39,4 @@ What is public can be copied by anybody, so you cannot take it back.
 
 Do you change it later? Make a release with a number like `v1.1.0`, and whoever has it hears that there is something newer.
 
-Do you have [your own agent](dashboards.md#say-what-you-want)? It can do both for you. The yes to a dashboard of someone else you always give yourself.
+Do you have [your own agent](dashboards.md#make-your-own)? It can do both for you. The yes to a dashboard of someone else you always give yourself.

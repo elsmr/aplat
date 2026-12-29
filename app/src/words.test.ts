@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, shapeOf } from './hardware.ts'
-import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, isAddress, isWrong, issueFor, makerOf, missingIn, placeOf, when, withStart } from './words.ts'
+import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, isAddress, isWrong, issueFor, makerOf, missingIn, placeOf, stateOfConnection, when, withStart } from './words.ts'
 import type { Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
-  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, bars: null, isOnline: true, lastSeen: null, update: null, battery: null,
+  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, click: 0, tooWarm: null, deepClean: '03:00', buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, bars: null, isOnline: true, lastSeen: null, update: null, battery: null,
   firmware: 'abc1234 2026-12-26 10:00', panel: { width: 1872, height: 1404, dpi: 227, shades: 2, touch: true, isLive: true },
 }
 const version = (version: string, asked: string | null, more: Partial<Version> = {}): Version => ({ version, at: `2026-12-27T10:0${version}:00Z`, text: 'Saved today', asked, by: 'Claude Code', reply: null, ...more })
@@ -103,4 +103,10 @@ test('an issue has what a person wrote, and as many of the newest lines of the l
   assert.ok(long.address.length <= 6000 && !long.isWhole)
   assert.ok(log.endsWith(`\n${read(long).log}`) && read(long).log.split('\n').length > 20)
   assert.equal(issueFor({ what: 'White', about: 'Aplat', log: 'One line' }).isWhole, true)
+})
+
+test('an app that is offline says so once, with the reason', () => {
+  const says = (problem: string | null) => stateOfConnection({ state: 'away', awaySince: null, problem })
+  assert.deepEqual(['Home Assistant is offline: connection lost.', 'Home Assistant is offline.', 'It wants another key.', null].map(says), ['Offline: connection lost', 'Offline', 'Offline: It wants another key', 'Offline'])
+  assert.equal(stateOfConnection({ state: 'works', awaySince: null, problem: null }), null)
 })

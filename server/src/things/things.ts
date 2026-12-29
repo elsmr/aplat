@@ -96,7 +96,7 @@ const accessIn = (name: string | null) => {
   return { ...Object(secretIn(name)), file }
 }
 
-export const reasonOf = (error: unknown) => String(Object(error).message ?? error)
+export const reasonOf = (error: unknown) => String(Object(error).message ?? Object(Object(error).error).message ?? error)
 
 /** Every text in a field `picture`, however deep. */
 const picturesIn = (value: unknown): string[] => (typeof value !== 'object' || value === null ? []

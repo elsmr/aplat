@@ -60,7 +60,7 @@ Do you want to stay with the older one? Give it an empty place: in `compose.yml`
 
 ## Update a screen
 
-When there is new software for a screen, its page in Aplat has the button **Install the new version**. It comes over Wi-Fi, one screen at a time, and the dashboard goes on meanwhile. If the new software does not work, the old one comes back by itself.
+When there is new software for a screen, "Update" stands beside its name in Aplat. Open **Device** there and press **Update**. It comes over Wi-Fi, one screen at a time, and the dashboard goes on meanwhile. If the new software does not work, the old one comes back by itself.
 
 ## Take Aplat away
 
