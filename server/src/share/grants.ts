@@ -63,6 +63,8 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     waiting: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, one) => !isIn(of(dashboard).uses)(app, one)) : {}),
     waitingEvery: (dashboard: string, needs: Needs): Every => (isFromOthers(dashboard) ? only(everyIn(needs), (kind, one) => !isIn(of(dashboard).every ?? {})(kind, one)) : {}),
     waitingStarts: (dashboard: string, chosen: Uses): Uses => (isFromOthers(dashboard) ? only(chosen, (app, one) => !isIn(of(dashboard).starts)(app, one)) : {}),
+    /** Another version of the same repository, that may do what the one before could. */
+    renew: (dashboard: string, from: Origin | null) => set(dashboard, { ...of(dashboard), from }),
     /** All that it may do from now on. It counts once it is saved. `before` are the versions of now. */
     give: (dashboard: string, { uses = {}, starts = {}, every = {}, from = of(dashboard).from ?? null }: Partial<Omit<Grant, 'ours'>>, before: readonly string[] = []) =>
       set(dashboard, { uses, starts, every, from, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),

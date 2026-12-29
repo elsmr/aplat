@@ -2,23 +2,19 @@ import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Page, Screen, Section, State } from 'aplat-design'
 import { useParams } from 'wouter'
-import { ask, useChange, useDashboards } from '../api.ts'
+import { ask, useChange } from '../api.ts'
 import { drawn, hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { listOf, placeOf } from '../words.ts'
 import type { Answers, Asked } from '../words.ts'
 
 const calm = 'gap-8 md:pt-4.5 [&>*]:max-w-3xl'
-const idFrom = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').slice(0, 28).replace(/^-|-$/g, '') || 'shared'
 
-function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, name } }: { asked: Asked }) {
+function Asks({ asked: { id, words, mark, isNew, isPart, from, left, seen, suggested } }: { asked: Asked }) {
   const change = useChange()
-  const taken = useDashboards().data?.map((one) => one.id) ?? []
-  const start = idFrom(name)
-  const free = [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))
   const device = hardware.find(({ model }) => model === seen[0]?.screen)
   const agree = async () => {
-    const { dashboard } = await change<Answers['POST shared/id']>(`shared/${id}`, { ...(isNew && !isPart && { name: free }), mark })
+    const { dashboard } = await change<Answers['POST shared/id']>(`shared/${id}`, { ...(isNew && !isPart && { name: suggested }), mark })
     void go(`/dashboards/${dashboard}`, true)
   }
   return (

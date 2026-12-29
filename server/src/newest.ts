@@ -52,6 +52,8 @@ export const openNewest = ({ own, asks: first, isOwned, look: ask = look, now = 
       return { own, asks, newest: isOld ? found : null, isNewest: canAsk && found !== null && !isOld }
     },
     choose: (yes: boolean) => { asks = yes },
+    /** Whether it may ask anybody anything, also about something else. */
+    mayAsk: () => asks && isOwned(),
   }
 }
 export type Newest = ReturnType<typeof openNewest>

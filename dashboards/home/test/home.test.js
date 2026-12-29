@@ -8,6 +8,8 @@ import { textOf } from '../parts.js'
 import { changed, rowsOf, withAway } from '../quick.js'
 import { chargesIn, lengthOf, lineOf, nextMorning, sinceOf } from '../screen.js'
 import { homeOf } from '../things.js'
+import { openDemo } from '../../../kit/demo/demo.js'
+import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 import { DIGITS, monthOf, time } from '../time.js'
 
 const at = (clock) => new Date(`2026-12-28T${clock}`)
@@ -170,17 +172,16 @@ test('for more people eggs go by halves and flour does not', () => {
 })
 
 test('a scene of the pretend home leaves the other rooms as they are', async () => {
-  globalThis.location = { search: '?demo' }
-  const { home } = await import('../demo.js')
+  const { home } = openDemo({ dashboard: readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), screen: {} })
   let lamps
-  home.listen(({ things }) => { lamps = Object.fromEntries(Object.entries(things).filter(([, { kind }]) => kind === 'light').map(([name, { level }]) => [name, level])) })
+  home.listen(({ things }) => { lamps = Object.fromEntries(Object.entries(things).filter(([, { kind }]) => kind === 'light').map(([name, { area, level }]) => [`${area}.${name}`, level])) })
   await settled()
   const roomsOf = async (mood) => {
     const before = lamps
     await home.act(mood, 'start', true)
     return [...new Set(Object.keys(lamps).filter((name) => lamps[name] !== before[name]).map((name) => name.split('.')[0]))]
   }
-  assert.deepEqual([await roomsOf('mood.cooking'), await roomsOf('mood.dining'), await roomsOf('mood.tv')], [['kitchen'], ['kitchen', 'dining'], ['living']])
+  assert.deepEqual([await roomsOf('mood.cooking'), await roomsOf('mood.dining'), await roomsOf('mood.tv')], [['Kitchen'], ['Kitchen', 'Dining room'], ['Living room']])
 })
 
 test('every letter of the clock has a font of a few kB, and a letter that nobody has any more is the usual one', () => {

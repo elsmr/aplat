@@ -9,7 +9,7 @@ type Shared = { id: string; onBlur: () => void; 'aria-invalid': boolean; 'aria-r
 /** For a Field of type "number". */
 export const NumberInput = ({ shared: { id, ...shared }, value, min, max, step, unit, onChange }: { shared: Shared; value?: string | number | boolean; min?: number; max?: number; step?: number; unit?: string; onChange: (value: number | null) => void }): ReactNode => (
   // Out of range is an error that someone sees. Without allowOutOfRange the number would change by itself.
-  <NumberField.Root data-group id={id} value={value === undefined || value === '' ? null : Number(value)} onValueChange={onChange} min={min} max={max} step={step} allowOutOfRange format={{ maximumFractionDigits: 6 }} className={cn(box, 'bg-(--kit-field) has-aria-invalid:border-danger', step && 'w-44 max-w-full')}>
+  <NumberField.Root data-group id={id} value={value === undefined || value === '' ? null : Number(value)} onValueChange={onChange} min={min} max={max} step={step} allowOutOfRange format={{ maximumFractionDigits: 6, useGrouping: false }} className={cn(box, 'bg-(--kit-field) has-aria-invalid:border-danger', step && 'w-44 max-w-full')}>
     <NumberField.Input {...shared} data-inner className={cn('h-8 w-full min-w-0 flex-1 px-2.5 py-1', step && 'pr-1.5')} />
     {unit && <span className="pr-1 text-muted-foreground">{unit}</span>}
     {step && (

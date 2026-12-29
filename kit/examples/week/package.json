@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-week",
+  "version": "1.0.0",
+  "description": "A row for each of us and one for who cooks, with birthdays on top.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/week" },
+  "aplat": {
+    "title": "Our week",
+    "ask": "Our week with a row for each of us and one for who cooks. Birthdays on top, and leave out what is only for work.",
+    "connections": {
+      "calendar": { "actions": ["list_events"] },
+      "norish": { "actions": ["get_planned_recipes"] }
+    },
+    "choices": {
+      "people": { "ask": "Whose calendars get a row", "example": "Noor, Sam, Robin" },
+      "birthdays": { "ask": "The calendar with birthdays", "example": "Birthdays" },
+      "cooks": { "ask": "The calendar with who cooks", "example": "Who cooks" }
+    }
+  }
+}

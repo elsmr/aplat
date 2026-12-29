@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-glance",
+  "version": "1.0.0",
+  "description": "A quiet clock that says big when something in the house needs you.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/glance" },
+  "aplat": {
+    "title": "Only when it matters",
+    "ask": "Be a quiet clock. Only when the washing is done, a door is still open at night or the bins have to go out, say so, big.",
+    "connections": {
+      "ha": { "actions": ["states", "calendar"] }
+    },
+    "choices": {
+      "washer": { "ask": "The washing machine", "from": ["ha", "states", { "kind": "sensor" }] },
+      "washerDoor": { "ask": "Its door", "from": ["ha", "states", { "kind": "binary_sensor" }] },
+      "doors": { "ask": "Doors that must be closed at night", "from": ["ha", "states", { "kind": "binary_sensor" }], "many": true },
+      "bins": { "ask": "When the bins go out", "from": ["ha", "states", { "kind": "calendar" }] }
+    }
+  }
+}

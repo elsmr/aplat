@@ -1,4 +1,4 @@
-import type { Connection, Dashboard, Example, Found, Job, Need, Offer, Origin, Screen, Uses, Version } from '../../server/src/api.ts'
+import type { Connection, Dashboard, Job, Need, Offer, Origin, Screen, Uses, Version } from '../../server/src/api.ts'
 
 export type * from '../../server/src/api.ts'
 
@@ -76,13 +76,7 @@ export const missingIn = ({ uses, optional }: Takes, connections: readonly Pick<
 export const extraIn = ({ optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(optional, connections)
 
 /** As people say it: "github.com/ada/walls, folder kitchen, as it was at 1a2b3c4". */
-export const placeOf = ({ address, folder, commit }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, as it was at ${commit.slice(0, 7)}` })
-
-/** Each text once, with all places where it stands. */
-export const foundOnce = (all: readonly Found[]) => [...new Set(all.map(({ text }) => text))].map((text) => {
-  const some = all.filter((one) => one.text === text)
-  return { text, why: some[0].why, canStay: some.every(({ canStay }) => canStay), where: some.map(({ path, line }) => `${path}${line ? `, line ${line}` : ''}`) }
-})
+export const placeOf = ({ address, folder, commit, version }: Origin) => ({ name: address.replace(/^https:\/\//, '').replace(/\.git$/, ''), rest: `${folder && `, folder ${folder}`}, ${version ?? `as it was at ${commit.slice(0, 7)}`}` })
 
 const NOTHING = 'nothing'
 const keyOf = ({ from, id }: Pick<Offer, 'from' | 'id'>) => `${from} ${id}`
@@ -121,9 +115,8 @@ export const pretendedOf = (all: readonly string[], nameOf: (app: string) => str
 export const dataOf = (madeUp: readonly string[], isAll: boolean) =>
   (madeUp.length ? `The data of ${listOf(madeUp)} is made up${isAll ? '' : ', the rest is real'}.` : 'Real data.')
 
-/** Who made it: Aplat, somebody else, or the people of this home. One that starts from a built-in one is called like that, with a number when there are more. */
-export const madeBy = ({ id, from }: Pick<Dashboard, 'id' | 'from'>, examples: readonly Pick<Example, 'id'>[]): { who: 'aplat' | 'you' | 'others', name: string } => {
-  if (from) return { who: 'others', name: from.address.match(/^https:\/\/[^/]+\/([^/]+)/)?.[1] ?? placeOf(from).name }
-  return examples.some((one) => id.replace(/-\d+$/, '') === one.id) ? { who: 'aplat', name: 'Built in' } : { who: 'you', name: 'Made by you' }
-}
+/** Who made it, in one or two words for a tag. */
+export const makerOf = ({ madeBy, author, from }: Pick<Dashboard, 'madeBy' | 'author' | 'from'>) => ({
+  aplat: 'Built in', you: 'Made by you', others: author ?? from?.address.match(/^https:\/\/[^/]+\/([^/]+)/)?.[1] ?? 'Installed',
+})[madeBy]
 export const onScreens = (count: number) => (count ? `On ${count} ${count === 1 ? 'screen' : 'screens'}` : 'Not on a screen')

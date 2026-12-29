@@ -6,7 +6,7 @@ import type { TestContext } from 'node:test'
 import { fromRepository, readAddress } from '../src/share/repository.ts'
 import { LINK, SUBMODULE, pretendGit } from './pretend-git.ts'
 
-const CLOCK = { 'dashboard.json': '{ "name": "Clock" }', 'index.html': '<p>12:00' }
+const CLOCK = { 'package.json': '{ "aplat": { "title": "Clock" } }', 'index.html': '<p>12:00' }
 const under = (folder: string, files: object) => Object.fromEntries(Object.entries(files).map(([path, text]) => [`${folder}/${path}`, text]))
 /** With an environment that would do harm if git heard of it. */
 const start = async (t: TestContext) => {
@@ -29,7 +29,7 @@ test('an address is that of a repository, or of a folder in it as a browser show
   const read = (address: string) => { const { url, inside } = readAddress(address); return [url, inside] }
   assert.deepEqual([
     ' https://github.com/ada/walls ', 'https://github.com/ada/walls.git', 'https://github.com/ada/walls/', 'https://github.com/ada/walls/tree/main/kitchen%20wall?tab=readme#top', 'https://gitlab.com/team/sub/walls/-/tree/main/a/b?ref_type=heads',
-    'https://codeberg.org/ada/walls/src/branch/main/a', 'https://github.com/ada/tree', 'https://github.com/ada/walls/blob/main/a/dashboard.json', 'https://192.168.0.5:3000/ada/walls',
+    'https://codeberg.org/ada/walls/src/branch/main/a', 'https://github.com/ada/tree', 'https://github.com/ada/walls/blob/main/a/package.json', 'https://192.168.0.5:3000/ada/walls',
   ].map(read), [
     ['https://github.com/ada/walls', null], ['https://github.com/ada/walls.git', null], ['https://github.com/ada/walls', null], ['https://github.com/ada/walls', 'main/kitchen wall'], ['https://gitlab.com/team/sub/walls', 'main/a/b'],
     ['https://codeberg.org/ada/walls', 'main/a'], ['https://github.com/ada/tree', null], ['https://github.com/ada/walls', 'main/a'], ['https://192.168.0.5:3000/ada/walls', null],
@@ -50,9 +50,9 @@ test('one dashboard comes with its files and the commit, and what no page can ha
 
 test('of several one is chosen, by its name or its address, also on a branch with a slash in its name', async (t) => {
   const { url, commit } = await start(t)
-  commit('ada/walls', { 'README.md': 'x', ...under('clock', CLOCK), ...under('kitchen wall/week', CLOCK), 'notes/dashboard.json': '{}' })
+  commit('ada/walls', { 'README.md': 'x', ...under('clock', CLOCK), ...under('kitchen wall/week', CLOCK), 'notes/package.json': '{}', 'app/package.json': '{ "name": "app" }', 'app/index.html': 'x' })
   const old = commit('ada/walls', under('old', CLOCK), { branch: 'try/one' })
-  assert.deepEqual(await fromRepository(`${url}/ada/walls`), { address: `${url}/ada/walls`, folders: ['clock', 'kitchen wall/week'] })
+  assert.deepEqual(await fromRepository(`${url}/ada/walls`), { address: `${url}/ada/walls`, folders: ['clock', 'kitchen wall/week'].map((folder) => ({ folder, name: 'Clock', about: '' })) })
   const good: readonly (readonly [address: string, folder: string | undefined, origin: object])[] = [
     [`${url}/ada/walls`, 'kitchen wall/week', { folder: 'kitchen wall/week' }], [`${url}/ada/walls/tree/main/clock`, undefined, { folder: 'clock' }],
     [`${url}/ada/walls/tree/try/one/old`, undefined, { folder: 'old', commit: old }], [`${url}/ada/walls/tree/${old}/old`, undefined, { folder: 'old', commit: old }],
@@ -68,8 +68,8 @@ test('the examples of Aplat are folders like those of others', async (t) => {
   const read = (folder: string) => Object.fromEntries(readdirSync(root + folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => [`${one.parentPath}/${one.name}`.slice(root.length), readFileSync(`${one.parentPath}/${one.name}`)]))
   commit('ada/aplat', { ...read('kit/examples'), ...read('dashboards/home') })
   const all = await fromRepository(`${url}/ada/aplat`)
-  assert.ok('folders' in all && all.folders.length > 12 && all.folders.includes('dashboards/home'))
-  await Promise.all(all.folders.map(async (folder) => assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)))
+  assert.ok('folders' in all && all.folders.length > 12 && all.folders.some(({ folder, name }) => folder === 'dashboards/home' && name === 'Home'))
+  await Promise.all(all.folders.map(async ({ folder }) => assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)))
 })
 
 test('a server that always gives everything is no problem', async (t) => {
@@ -82,14 +82,14 @@ test('a bad repository is refused, and nothing of it runs or stays', async (t) =
   const { url, commit, left, isTouched } = await start(t)
   const bad: readonly (readonly [string, Parameters<typeof commit>[1], RegExp])[] = [
     ['link-out', { ...CLOCK, 'secret.txt': { mode: LINK, to: '/etc/passwd' } }, /link/], ['link-folder', { ...CLOCK, art: { mode: LINK, to: '../..' } }, /link/], ['module', { ...CLOCK, more: { mode: SUBMODULE, to: '1'.repeat(40) } }, /link/],
-    ['index-link', { 'dashboard.json': CLOCK['dashboard.json'], 'index.html': { mode: LINK, to: '/etc/passwd' } }, /link|no dashboard/],
+    ['index-link', { 'package.json': CLOCK['package.json'], 'index.html': { mode: LINK, to: '/etc/passwd' } }, /link|no dashboard/],
     ['climbs', { ...CLOCK, '../x.js': 'x' }, /name/], ['many', { ...CLOCK, ...Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`${i}.js`, String(i)])) }, /too many/],
     ['large', { ...CLOCK, 'a.png': Buffer.alloc(11_000_000, 'abcdefg') }, /too large/], ['bomb', { ...CLOCK, 'a.txt': Buffer.alloc(30_000_000) }, /too large/], ['empty', { 'README.md': 'x' }, /no dashboard/],
   ]
   for (const [name, files] of bad) commit(name, files)
   await Promise.all(bad.map(([name, , why]) => assert.rejects(fromRepository(`${url}/${name}`), why, name)))
   commit('filters', { ...CLOCK, '.gitattributes': '* filter=lfs diff=x', '.gitmodules': '[submodule "x"]\n\turl = ext::sh', 'hooks/post-checkout.js': 'x' })
-  assert.deepEqual(Object.keys(filesOf(await fromRepository(`${url}/filters`))), ['dashboard.json', 'hooks/post-checkout.js', 'index.html'])
+  assert.deepEqual(Object.keys(filesOf(await fromRepository(`${url}/filters`))), ['hooks/post-checkout.js', 'index.html', 'package.json'])
   assert.deepEqual([left(), isTouched()], [[], false])
 })
 
@@ -116,11 +116,11 @@ test('git only speaks https, gives nobody a password, ends in time, and its answ
   const limits = { ms: 1500, bytes: 5_000_000 }
   await Promise.all(([['down', /repository/], ['private', /public/], ['gone', /public/], ['page', /repository/], ['says', /repository/], ['silent', /answer/], ['endless', /repository|answer/]] as const).map(async ([name, why]) => {
     const start = performance.now()
-    await assert.rejects(fromRepository(`${url}/${name}/x`, undefined, limits), (error: Error) => why.test(error.message) && !/EVIL|fatal|127\.0\.0\.1/.test(error.message), name)
+    await assert.rejects(fromRepository(`${url}/${name}/x`, undefined, undefined, limits), (error: Error) => why.test(error.message) && !/EVIL|fatal|127\.0\.0\.1/.test(error.message), name)
     assert.ok(performance.now() - start < 5000, name)
   }))
   assert.deepEqual([reached, heard.some(({ authorization }) => authorization), isTouched(), left()], [false, false, false, []])
   commit('noise', { ...CLOCK, 'a.png': (await import('node:crypto')).randomBytes(9_000_000) })
-  await assert.rejects(fromRepository(`${url}/noise`, undefined, { ms: 20_000, bytes: 2_000_000 }), /too large/)
+  await assert.rejects(fromRepository(`${url}/noise`, undefined, undefined, { ms: 20_000, bytes: 2_000_000 }), /too large/)
   assert.deepEqual(left(), [])
 })

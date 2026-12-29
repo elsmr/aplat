@@ -1,0 +1,22 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-energy",
+  "version": "1.0.0",
+  "description": "What the roof makes against what the house uses, and the cheapest hours tonight.",
+  "author": "Elias Meire",
+  "license": "MIT",
+  "type": "module",
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/energy" },
+  "aplat": {
+    "title": "Sun and power",
+    "ask": "What the roof makes against what the house uses, over the day. Then the cheapest two hours tonight for the dishwasher and the car.",
+    "connections": {
+      "ha": { "actions": ["history"] },
+      "awattar": { "actions": ["request"] }
+    },
+    "choices": {
+      "roof": { "ask": "What the roof makes, in watts", "from": ["ha", "states", { "kind": "sensor" }] },
+      "house": { "ask": "What the house uses, in watts", "from": ["ha", "states", { "kind": "sensor" }] }
+    }
+  }
+}

@@ -61,7 +61,7 @@ const beforeSchool = ({ days, bus, sky, choices, now }) => {
 }
 
 const afterSchool = ({ warmth, openings, lights, choices, now }) => {
-  const degrees = ({ id }) => { const { state } = warmth.answer?.find(({ entity_id }) => entity_id === id) ?? {}; return Number.isFinite(parseFloat(state)) ? `${Math.round(state)}°` : null }
+  const degrees = (one) => { const { state } = warmth.answer?.find(({ entity_id }) => entity_id === one?.id) ?? {}; return Number.isFinite(parseFloat(state)) ? `${Math.round(state)}°` : null }
   const on = (things) => (things ?? []).filter(({ state }) => state === 'on').map(({ attributes }) => attributes.friendly_name)
   const open = on(openings.answer?.filter(({ attributes }) => OPENINGS.includes(attributes.device_class)))
   const lamps = on(lights.answer)
@@ -78,7 +78,7 @@ page({
     bus: ['bvg', 'request', { method: 'GET', path: `/stops/${choices.stop}/departures`, query: { duration: 60, remarks: false } }, 60],
     sky: ['open-meteo', 'request', { method: 'GET', path: '/v1/forecast', query: { ...placeOf(choices.place), hourly: 'temperature_2m,precipitation', timezone: 'auto', forecast_days: 1 } }, 1800],
   } : {
-    warmth: ['ha', 'states', { ids: [choices.inside.id, choices.outside.id] }, 60],
+    warmth: (choices.inside || choices.outside) && ['ha', 'states', { ids: [choices.inside, choices.outside].filter(Boolean).map(({ id }) => id) }, 60],
     openings: ['ha', 'states', { kind: 'binary_sensor' }, 60],
     lights: ['ha', 'states', { kind: 'light' }, 60],
   }),

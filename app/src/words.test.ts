@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, shapeOf } from './hardware.ts'
-import { batteryOf, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, isWrong, madeBy, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
+import { batteryOf, canUpdate, changedIn, choosableIn, dataOf, extraIn, isAddress, isWrong, makerOf, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
 import type { Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
@@ -48,8 +48,10 @@ test('a page needs some apps and can do more with others', () => {
 
 test('a dashboard says who made it', () => {
   const from = { address: 'https://github.com/ada/walls', folder: 'week', commit: '1a2b3c4d5e' }
-  const who = (id: string, origin: typeof from | null = null) => madeBy({ id, from: origin }, [{ id: 'month' }]).name
-  assert.deepEqual([who('month'), who('month-2'), who('month-of-ours'), who('month', from)], ['Built in', 'Built in', 'Made by you', 'ada'])
+  assert.deepEqual([
+    makerOf({ madeBy: 'aplat', author: 'Elias Meire', from: null }), makerOf({ madeBy: 'you', author: null, from: null }),
+    makerOf({ madeBy: 'others', author: 'Ada', from }), makerOf({ madeBy: 'others', author: null, from }), makerOf({ madeBy: 'others', author: null, from: null }),
+  ], ['Built in', 'Made by you', 'Ada', 'ada', 'Installed'])
 })
 
 test('what a page can do without is chosen from what the home has, and can be let go of', () => {
@@ -63,8 +65,6 @@ test('what a page can do without is chosen from what the home has, and can be le
 
 test('what comes from a repository says which, and what is private is said once', () => {
   assert.deepEqual([placeOf({ address: 'https://github.com/ada/walls', folder: 'kitchen', commit: '1a2b3c4d5e' }), placeOf({ address: 'https://git.example/a/b.git', folder: '', commit: '1a2b3c4d5e' })], [{ name: 'github.com/ada/walls', rest: ', folder kitchen, as it was at 1a2b3c4' }, { name: 'git.example/a/b', rest: ', as it was at 1a2b3c4' }])
-  const noor = { text: 'Noor', why: 'is a name', canStay: true }
-  assert.deepEqual(foundOnce([{ ...noor, path: 'index.html', line: 3 }, { ...noor, path: 'Noor.png', line: 0 }]), [{ ...noor, where: ['index.html, line 3', 'Noor.png'] }])
 })
 
 test('an address is told from a search, and gets the start that it most likely has', () => {

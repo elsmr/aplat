@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { randomBytes, randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
@@ -11,8 +11,6 @@ import { openActions } from './actions/actions.ts'
 import { catalog, withIds } from './actions/catalog.ts'
 import { Gone, openScenes } from './actions/scenes.ts'
 import type { Scene } from './actions/scenes.ts'
-import { readSamples } from './actions/visit.ts'
-import type { Samples } from './actions/visit.ts'
 import { openSniffer } from './air.ts'
 import type { Sniffer } from './air.ts'
 import { marksOf, openDrawer, touchesOf } from './alone/draw.ts'
@@ -24,7 +22,9 @@ import { sameTouches } from './alone/pack.ts'
 import type { Packed, Touch } from './alone/pack.ts'
 import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
-import { demoOf, examples, listExamples } from './app/examples.ts'
+import { demoChoices } from '../../kit/demo/demo.js'
+import { withDemo } from '../../kit/demo/script.js'
+import { examples, listExamples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
@@ -55,7 +55,7 @@ import { lately, ownSentences, remember } from './lately.ts'
 import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
-import { openPage } from './page.ts'
+import { factsOf, openPage } from './page.ts'
 import type { Judge } from './page.ts'
 import { closesMessages } from './panels/panel.ts'
 import type { Panel } from './panels/panel.ts'
@@ -67,6 +67,7 @@ import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './re
 import { reportOf } from './report.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
+import type { State, Tried } from './rehearse/ways.ts'
 import { withDots } from './screens/dots.ts'
 import { holds, inShades, openPictures } from './screens/picture.ts'
 import { after, dueNow, keptOf, openRound, turnFrom } from './screens/round.ts'
@@ -78,7 +79,7 @@ import { openGrants } from './share/grants.ts'
 import { guarded, idsOf, startsIn } from './share/guard.ts'
 import { markedStore } from './share/origin.ts'
 import { CHOSEN } from './share/package.ts'
-import { secretsIn } from './share/private.ts'
+import { secretsIn } from './share/secrets.ts'
 import { openSharing } from './share/share.ts'
 import type { Sharing } from './share/share.ts'
 import { shareTools } from './share/tools.ts'
@@ -146,6 +147,8 @@ const LOOK = '_look'
 const KEPT = '_kept-'
 /** The page that puts Aplat on a screen over USB, on an origin of its own. A browser allows USB on any name under localhost. */
 const INSTALLER = '_installer'
+/** The start of the address of a page in Demo, with a number of its own behind it. */
+const DEMO = '_demo-'
 /** The page of a screen that has nothing on it yet. */
 const HELLO = '_hello'
 /** Beside what the dashboards of a screen keep: when the timers of each of them end. No dashboard can have this name. */
@@ -978,16 +981,6 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(grants.needsOf(dashboard, needs), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
   /** The things for its page. */
   const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => home.only(() => connected(dashboard, needs).allowed, manyIn(grants.needsOf(dashboard, needs)))
-  /** Without the file there are no examples. One that is wrong must not keep the page away. */
-  const samplesOf = async (dashboard: string, say: (text: string) => void, from: Pick<Store, 'file'> = store): Promise<Samples> => {
-    try {
-      const file = await from.file(dashboard, 'sample.json')
-      return file ? readSamples(file.bytes.toString()) : {}
-    } catch (error) {
-      say((error as Error).message)
-      return {}
-    }
-  }
   /** What a page may know of its screen, and of the connections that it uses. */
   const statusOf = (id: string, uses: readonly string[], allowedNow: () => Allowed) => {
     const screen = () => all.find((one) => one.id === id)
@@ -1016,12 +1009,11 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     try {
       const shown = store.on(screen.id)
       const { needs, messages, uses, choices } = await shown.read(screen.dashboard)
-      const samples = await samplesOf(screen.dashboard, say, shown)
       const now = () => connected(screen.dashboard!, needs)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: homeFor(screen.dashboard, needs), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
+      return { home: homeFor(screen.dashboard, needs), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live' }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -1040,8 +1032,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (!screen.dashboard) return screen.home ? { ...nothing, home: still(home), aplat: null } : null
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
-    const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(homeFor(screen.dashboard, needs)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
+    return { ...nothing, home: still(homeFor(screen.dashboard, needs)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look' }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
   }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
@@ -1083,27 +1074,36 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   }
   /** For everybody who writes dashboards: what comes from others stays marked. */
   const written = markedStore(store, grants, () => sharing.strangers())
+  let demos: ReadonlyMap<string, { panel: ReturnType<typeof factsOf>, state?: State, answers?: object }> = new Map()
   /** What is at an address of ours: the newest version, an older one, that of a screen, an example, or something from someone else that nobody said yes to. */
   const sourceOf = (id: string, on: string | undefined): Pick<Store, 'read' | 'file'> => {
     if (!on) return sharing.has(id) ? sharing : store
     if (on === EXAMPLE) return examples
     return isVersion(on) ? store.at(on) : store.on(on)
   }
+  /** In Demo a page gets nothing of this home and no bridge to us: all that it has is in the page itself, which an address of its own puts there. */
+  const openInDemo = (slot: string, what: string, panel: Panel, { state, answers }: Tried, changed: () => void, hear: (error: string) => void) => {
+    const start = `${DEMO}${randomBytes(6).toString('hex')}`
+    demos = new Map([...demos, [start, { panel: factsOf('Demo', panel), state, answers }]])
+    const page = openPage({ id: slot, name: 'Demo', panel, dashboard: what.split('.').at(-1)!, url: `http://${start}.${what}.localhost:${port}/` }, changed, (text) => log('look', `${what} in Demo: ${text}`), async () => null, false, hear)
+    return { ...page, trial: () => null, close: () => {
+      demos = new Map([...demos].filter(([one]) => one !== start))
+      page.close()
+    } }
+  }
   /** A page that is on no screen. `what` is the start of its address. Only with `live` it can change something at home. */
-  const openUnseen = (slot: string, what: string, panel: Panel, { answers, ...how }: Partial<How> & { answers?: Samples }, changed: () => void, hear: (error: string) => void = () => {}) => {
+  const openUnseen = (slot: string, what: string, panel: Panel, how: Tried, changed: () => void, hear: (error: string) => void = () => {}) => {
     const [id, on] = what.split('.').reverse()
     const from = sourceOf(id, on)
-    const [isExample, isStranger] = [on === EXAMPLE, !on && sharing.has(id)]
-    const way = isExample || isStranger ? 'made-up' : how.way ?? 'look'
+    if (on === EXAMPLE || (!on && sharing.has(id)) || how.way === 'made-up') return openInDemo(slot, what, panel, how, changed, hear)
+    const way = how.way ?? 'look'
     let trial: Trial | null = null
-    const page = openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/${isStranger ? sharing.demoOf(id) : isExample ? demoOf(id) : ''}` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
+    const page = openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
       try {
         const { needs, uses, choices } = await from.read(id)
-        const tried = { ...how, way, samples: answers ?? await samplesOf(id, hear, from) }
-        const aplat = isExample ? { uses, actions: rehearsals.open(tried) } : await aplatFor(id, from, isStranger ? null : isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, tried, hear)
+        const aplat = await aplatFor(id, from, isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, { way }, hear)
         trial = aplat.actions
-        /** Its id says nothing: a dashboard of this home can have the same. */
-        const seen = isExample || isStranger ? home.only(() => new Map()) : homeFor(id, needs)
+        const seen = homeFor(id, needs)
         return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial(), ring: noRing, history: noHistory } }
       } catch (error) {
         hear((error as Error).message)
@@ -1118,8 +1118,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const drawing = openDrawings(openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)))
   const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
   const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
+  const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, wantsMore: (id) => sharing.wantsMore(id), fromOf: grants.fromOf,
+    file, store: written, screens: all, connected, home, actions, scenes, work, previews, rehearsals, whence: (id, dashboard) => sharing.whence(id, dashboard), lookForUpdates: () => sharing.lookForUpdates(),
     put: (screen) => { put(screen); tellHomes() },
     take: (id) => {
       take(id)
@@ -1129,7 +1130,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/', file) ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ strangers: pictures.strangers() }),
     reach: reach.tell,
-    newest: openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() }),
+    newest,
     invite: pictures.invite,
     owned: () => owned,
     own: (next, changed) => {
@@ -1146,10 +1147,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   }
   const publicHosts = new Set(catalog.flatMap(({ address }) => (URL.canParse(address) ? [new URL(address).hostname] : [])))
   const sharing: Sharing = openSharing({
-    store, look, actions, grants, count: home.count, folder: resolve(dirname(file), 'shared'),
-    ask: (connection, action) => rehearsals.open({ way: 'look' }).call(connection, action, {}),
+    store, look, actions, grants, count: home.count, mayAsk: newest.mayAsk,
     secrets: () => [...owned.things.connections.values()].flatMap(({ access }) => secretsIn(access && keptIn(access), (host) => publicHosts.has(host))),
-    people: () => [...owned.things.connections.values()].flatMap(({ access }) => Object.keys(Object(Object(access && keptIn(access)).calendars))),
     shownOn: (dashboard) => all.filter((screen) => screen.state().dashboards.includes(dashboard)).map(({ id }) => id),
     given: (dashboard) => { for (const screen of all) if (screen.state().dashboards.includes(dashboard)) screen.reload(dashboard) },
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
@@ -1227,17 +1226,23 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
     const name = host?.split('.localhost:')[0] ?? ''
-    const [dashboard, on, ...rest] = name.split('.').reverse()
+    const demo = demos.get(name.split('.')[0])
+    const [dashboard, on, ...rest] = name.split('.').slice(demo ? 1 : 0).reverse()
     try {
       if (isDashboard(dashboard) && !rest.length && isLocal(request, port, [hostOf(name)])) {
         const isRefused = isFromOtherPage || request.method !== 'GET' || request.headers['service-worker'] !== undefined
         const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
         const from = sourceOf(dashboard, on)
         const choices = async () => {
-          const chosen = await from.file(dashboard, path)
-          return { type: 'application/json', bytes: Buffer.from(JSON.stringify(choicesFor((await from.read(dashboard)).choices, chosen?.bytes.toString() ?? null))) }
+          const [{ choices }, file] = [await from.read(dashboard), await from.file(dashboard, path)]
+          const chosen = choicesFor(choices, file?.bytes.toString() ?? null)
+          return { type: 'application/json', bytes: Buffer.from(JSON.stringify(demo ? demoChoices(choices, chosen) : chosen)) }
         }
         const found = isRefused ? null : path === 'choices.json' ? await choices() : await readKit(path) ?? await from.file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
+        if (found && demo && found.type === TYPES['.html']) {
+          const about = await from.read(dashboard)
+          return answer(200, found.type, withDemo(found.bytes.toString(), { dashboard: about, screen: demo.panel, state: demo.state, answers: { ...await rehearsals.formsFor(about.uses), ...demo.answers } }), ONLY_ITSELF)
+        }
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
       }
       if (isLocal(request, port, [hostOf(COVER)])) {

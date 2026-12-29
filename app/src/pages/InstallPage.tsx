@@ -23,7 +23,7 @@ function FromAddress() {
   return (
     <Section title="From GitHub" className="max-w-170">
       <Form<{ address: string }> values={{}} submit="Look" onSubmit={({ address }) => { setSeveral(undefined); return open(address) }} className="max-w-none flex-row flex-wrap items-start gap-x-3 gap-y-2 [&_label]:sr-only"><Field name="address" label="Address of a repository" placeholder="github.com/ada/walls" maxLength={500} className="min-w-0 flex-1" /></Form>
-      {several && <List label="There are several in it">{several.folders.map((folder) => <Row key={folder} title={folder || 'The one at the start'}><Button label="Look" name={folder} onClick={() => open(several.address, folder)} /></Row>)}</List>}
+      {several && <List label="There are several in it">{several.folders.map(({ folder, name, about }) => <Row key={folder} title={name} note={about}><Button label="Look" name={name} onClick={() => open(several.address, folder)} /></Row>)}</List>}
     </Section>
   )
 }

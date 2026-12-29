@@ -1,15 +1,11 @@
 import { Tag } from 'aplat-design'
-import { useCatalog, useConnections, useExamples } from '../api.ts'
-import { madeBy } from '../words.ts'
+import { useCatalog, useConnections } from '../api.ts'
+import { makerOf } from '../words.ts'
 import type { Dashboard } from '../words.ts'
 
 /** Who made a dashboard. */
-export const Maker = ({ dashboard }: { dashboard: Pick<Dashboard, 'id' | 'from'> }) => {
-  const examples = useExamples().data
-  if (!examples) return null
-  const { who, name } = madeBy(dashboard, examples)
-  return <Tag look={who === 'aplat' ? 'plain' : 'line'} icon={who === 'others' ? 'from' : undefined}>{name}</Tag>
-}
+export const Maker = ({ dashboard }: { dashboard: Pick<Dashboard, 'madeBy' | 'author' | 'from'> }) =>
+  <Tag look={dashboard.madeBy === 'aplat' ? 'plain' : 'line'} icon={dashboard.madeBy === 'others' ? 'from' : undefined}>{makerOf(dashboard)}</Tag>
 
 /** What people call the apps that a dashboard uses. */
 export const useAppNames = () => {

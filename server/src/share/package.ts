@@ -1,11 +1,11 @@
 import { extname } from 'node:path'
-import { readSamples } from '../actions/visit.ts'
-import { readChanges, readDashboard } from '../dashboards/dashboard.ts'
+import type { Several } from '../api.ts'
+import { ABOUT, isPackage, readChanges, readPackage } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import { TYPES } from '../dashboards/store.ts'
 
 export type Files = ReadonlyMap<string, Buffer>
-/** A dashboard in a folder, as it goes to others and comes from others, with made-up data. */
+/** A dashboard in a folder, as it goes to others and comes from others. */
 export type Package = { dashboard: Dashboard, files: Files }
 
 export const MOST_BYTES = 10_000_000
@@ -17,8 +17,8 @@ const CODE = ['.html', '.css', '.js', '.mjs', '.svg']
 const ELSEWHERE = /\b(?:https?|wss?):\/\/(?!www\.w3\.org\/)[^\s'"`<>)]+/i
 /** Of the home that it is in, so never in a folder for others. */
 export const CHOSEN = 'choices.json'
-/** Shows people in the repository what it looks like. No page has it. */
-export const PREVIEW = 'aplat-preview.png'
+
+export const NONE = 'There is no dashboard here: a folder with an index.html and a package.json that has "aplat" in it.'
 
 const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)
@@ -45,11 +45,38 @@ export const readFolder = (given: ReadonlyMap<string, Buffer>): Package => {
   const names = [...files.keys()].map((path) => path.toLowerCase())
   need(new Set(names).size === names.length && !names.some((one) => names.some((other) => other.startsWith(`${one}/`))), 'Two files in it have the same name.')
   need(!files.has(CHOSEN), `"${CHOSEN}" may not be in it.`)
-  const [about, page, sample] = ['dashboard.json', 'index.html', 'sample.json'].map((path) => files.get(path))
+  const [about, page] = [ABOUT, 'index.html'].map((path) => files.get(path))
   if (!about || !page) throw new Error('There is no dashboard in it.')
-  if (sample) readSamples(sample.toString())
-  const dashboard = readDashboard(about.toString())
+  const dashboard = readPackage(about.toString())
   need(Object.entries(dashboard.uses).every(([app, names]) => /^[a-z0-9-]{1,32}$/.test(app) && names.every((name) => /^[\w.:/-]{1,64}$/.test(name))), 'It uses an app or an action with a name that no app has.')
   need(!dashboard.block || files.has(dashboard.block), `The file "${dashboard.block}" is missing.`)
   return { dashboard, files }
 }
+
+const MOST_FOLDERS = 100
+/** Every folder that can be a dashboard. Not in what is hidden. */
+export const foldersIn = (paths: readonly string[]) => {
+  const files = new Set(paths)
+  return paths.filter((path) => path === ABOUT || path.endsWith(`/${ABOUT}`)).map((path) => path.slice(0, -ABOUT.length))
+    .filter((start) => files.has(`${start}index.html`) && !start.split('/').some((part) => part.startsWith('.') || part === 'node_modules')).map((start) => start.replace(/\/$/, '')).slice(0, MOST_FOLDERS)
+}
+/** What a folder is called when one has to choose. Null when its package.json is of something else. */
+const titleOf = (folder: string, text: string): Several['folders'][number] | null => {
+  if (!isPackage(text)) return null
+  try {
+    const { name, about } = readPackage(text)
+    return { folder, name, about }
+  } catch ({ message }: any) {
+    return { folder, name: folder || 'The one at the start', about: `This one is not right yet: ${message}` }
+  }
+}
+/** The one that is meant: by `chosen`, by the address, or because there is only one. Else all of them, to choose. */
+export const folderOf = (texts: ReadonlyMap<string, string>, named: string, chosen?: string): string | Several['folders'] => {
+  const all = [...texts].filter(([folder]) => named === '' || folder === named || folder.startsWith(`${named}/`)).flatMap(([folder, text]) => titleOf(folder, text) ?? [])
+  const folders = all.map(({ folder }) => folder)
+  const folder = chosen ?? (named !== '' && folders.includes(named) ? named : folders.length === 1 ? folders[0] : undefined)
+  need(folders.length && (folder === undefined || folders.includes(folder)), NONE)
+  return folder ?? all
+}
+/** Only what a page can have, and nothing that is of one home. */
+export const isWanted = (path: string) => isForPages(path) && path !== CHOSEN

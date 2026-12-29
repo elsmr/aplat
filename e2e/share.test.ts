@@ -9,7 +9,7 @@ import { openBrowser } from './browser.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen } from './screen.ts'
 
-test('a dashboard goes to someone else by a repository, without what is private and only after a yes', async (t) => {
+test('a dashboard goes to someone else by a repository, and only after a yes', async (t) => {
   const host = await pretendGit()
   t.after(host.stop)
   process.env.GIT_SSL_CAINFO = host.ca
@@ -21,16 +21,16 @@ test('a dashboard goes to someone else by a repository, without what is private 
 
   const { version } = await save(null, `${box(2)}<!-- noor@home.test -->`)
   const agent = await openAgent(ours)
-  const refused = await agent.use('share', { dashboard: 'door' })
-  assert.match(refused.text, /There is no folder yet[^]*noor@home\.test/)
+  assert.match((await agent.use('share', { dashboard: 'door' })).text, /index\.html, line 1: noor@home\.test/, 'it says what others can read')
   await save(version, box(2))
   await ours.ask('screens/kitchen', { dashboard: 'door' })
   const glass = await ourScreen.shows('its own dashboard', hasBox(2))
-  const [path] = (await agent.use('share', { dashboard: 'door' })).text.match(/shared\/folders\/door\.zip/)!
-  writeFileSync(`${ours.folder}/door.zip`, Buffer.from(await (await ours.get(path)).arrayBuffer()))
+  const { file, found } = await ours.ask('share/door')
+  assert.deepEqual(found, [])
+  writeFileSync(`${ours.folder}/door.zip`, Buffer.from(await (await ours.get(file.slice(1))).arrayBuffer()))
   execFileSync('unzip', ['-q', 'door.zip', '-d', 'walls'], { cwd: ours.folder })
   const given = Object.fromEntries(readdirSync(`${ours.folder}/walls/door`).map((name) => [`door/${name}`, readFileSync(`${ours.folder}/walls/door/${name}`)]))
-  const commit = host.commit('ada/walls', { ...given, LICENSE: 'MIT', 'week/dashboard.json': '{ "name": "Week" }', 'week/index.html': 'Week' })
+  const commit = host.commit('ada/walls', { ...given, LICENSE: 'MIT', 'week/package.json': '{ "name": "aplat-week", "aplat": { "title": "Week" } }', 'week/index.html': 'Week' })
 
   await using browser = await openBrowser(theirs)
   await browser.comesIn()
@@ -38,10 +38,10 @@ test('a dashboard goes to someone else by a repository, without what is private 
   await browser.open('dashboards/by/others')
   await browser.fill('Address of a repository', `${host.url}/ada/walls`)
   await browser.press('Look')
-  await browser.press('Look, door')
+  await browser.press('Look, Door')
   await browser.sees('If you say yes')
   await browser.sees(`folder door, as it was at ${commit.slice(0, 7)}`)
-  host.commit('ada/walls', { 'door/dashboard.json': '{ "name": "Another" }', 'door/index.html': 'Another' })
+  host.commit('ada/walls', { 'door/package.json': '{ "name": "aplat-door", "aplat": { "title": "Another" } }', 'door/index.html': 'Another' })
   assert.deepEqual(await theirs.ask('dashboards'), [], 'nothing is saved before the yes')
   await browser.press('Yes, take it')
   await browser.press('Show on Hall')

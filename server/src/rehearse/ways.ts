@@ -1,12 +1,15 @@
 /** How a dashboard is tried. A real screen is always live. */
 export type Way = 'live' | 'look' | 'made-up'
-/** What made-up data can be like. */
-export type State = 'usual' | 'empty' | 'many' | 'long' | 'missing' | 'away'
+/** What Demo can be like. */
+export type State = 'usual' | 'empty' | 'many' | 'long' | 'away'
+
+/** What someone wants to see. `state` and `answers`, by app and action, are only for Demo. */
+export type Tried = { way?: Way, state?: State, answers?: Readonly<Record<string, object>> }
 
 type Words<T> = readonly { id: T, name: string, what: string }[]
 export const WAYS: Words<Way> = [
   { id: 'look', name: 'Look only', what: 'Real data. What you press is only pretended.' },
-  { id: 'made-up', name: 'Made-up data', what: 'Nothing is real, so you can see it empty, full or broken.' },
+  { id: 'made-up', name: 'Demo', what: 'A home that does not exist, so nothing is real and all can be pressed.' },
   { id: 'live', name: 'Live', what: 'Real data, and what you press happens for real.' },
 ]
 export const STATES: Words<State> = [
@@ -14,7 +17,6 @@ export const STATES: Words<State> = [
   { id: 'empty', name: 'Nothing there', what: 'Every list is empty.' },
   { id: 'many', name: 'A lot', what: 'Every list is very long.' },
   { id: 'long', name: 'Long texts', what: 'Names and texts are much longer.' },
-  { id: 'missing', name: 'Things missing', what: 'What the apps do not always say is not there.' },
   { id: 'away', name: 'App away', what: 'No app answers.' },
 ]
 const from = <T extends string>(all: Words<T>, what: string) => (id: unknown): T => {

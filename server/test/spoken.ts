@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { app } from 'electron'
 import { serve } from '../src/server.ts'
+import { withDemo } from '../../kit/demo/script.js'
+import { readPackage } from '../src/dashboards/dashboard.ts'
 import { readSettings } from '../src/settings.ts'
 import type { News } from '../src/voice/stream.ts'
 
@@ -49,7 +51,9 @@ const run = async () => {
   const log = console.log
   console.log = () => {}
   cpSync('../dashboards/home', `${folder}/dashboards/home`, { recursive: true })
-  writeFileSync(file, JSON.stringify({ port, screens: [], pretend: `http://home.localhost:${port}/?demo`, mayChange: true }))
+  const start = `${folder}/dashboards/home/index.html`
+  writeFileSync(start, withDemo(readFileSync(start, 'utf8'), { dashboard: readPackage(readFileSync('../dashboards/home/package.json', 'utf8')), screen: {} }))
+  writeFileSync(file, JSON.stringify({ port, screens: [], pretend: `http://home.localhost:${port}/`, mayChange: true }))
   const { screens: [screen] } = await serve(readSettings(readFileSync(file, 'utf8')), file)
   const command = async (path: string, body: object) => assert.equal((await fetch(`http://127.0.0.1:${port}/api/${path}`, { method: 'POST', body: JSON.stringify(body) })).status, 200)
   const inPage = (code: string) => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)

@@ -11,16 +11,18 @@ import { extname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
+import { withDemo } from '../../../kit/demo/script.js'
+import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 
 const [WIDTH, HEIGHT] = [1872, 1404]
 const EDGE = 96
 /** Under the head, and what a rounded letter or a line of 4 pixels may differ. */
 const [APART, ROUND] = [64, 6]
-/** The page, the hour, and what else the pretend home has. */
+/** The page, the hour, and the state of Demo, or `message` for a battery that is low, a weak Wi-Fi and one message. */
 const PAGES = [
-  ['Home', '07:30'], ['Home', '13:10'], ['Home', '17:45'], ['Home', '22:10'], ['Home', '23:30'], ['Home', '17:45', '=message,low,weak'], ['Home', '17:45', '=long,away'],
-  ...['Apps', 'Weather', 'Energy', 'Food', 'Recipes', 'Recipe:risotto', 'Plan:risotto', 'Cook:risotto', 'Groceries', 'Controls', 'Rooms', 'Light:living', 'Scenes', 'Climate', 'Heat:living.heating', 'Air', 'Music', 'Clock', 'Digits', 'Calendar', 'Quick', 'Battery', 'Connection', 'Quiet'].map((page) => [page, '17:45']),
-  ['Messages', '17:45', '=messages'], ['Food', '17:45', '=message,low,weak'], ['Climate', '17:45', '=message,low,weak'], ['Groceries', '17:45', '&items=30'], ['Rooms', '17:45', '=long'], ['Light:living', '17:45', '=long&lamps=24'],
+  ['Home', '07:30'], ['Home', '13:10'], ['Home', '17:45'], ['Home', '22:10'], ['Home', '23:30'], ['Home', '17:45', 'message'], ['Home', '17:45', 'long'], ['Home', '17:45', 'away'],
+  ...['Apps', 'Weather', 'Energy', 'Food', 'Recipes', 'Recipe:risotto', 'Plan:risotto', 'Cook:risotto', 'Groceries', 'Controls', 'Rooms', 'Light:Living room', 'Scenes', 'Climate', 'Heat:heating/ha/climate.living_room', 'Air', 'Music', 'Clock', 'Digits', 'Calendar', 'Quick', 'Battery', 'Connection', 'Quiet'].map((page) => [page, '17:45']),
+  ['Messages', '17:45', 'many'], ['Food', '17:45', 'message'], ['Climate', '17:45', 'message'], ['Groceries', '17:45', 'many'], ['Rooms', '17:45', 'long'], ['Light:Living room', '17:45', 'long'], ['Light:Living room', '17:45', 'many'],
 ]
 const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.woff2': 'font/woff2' }
 const root = fileURLToPath(new URL('../../..', import.meta.url))
@@ -30,21 +32,25 @@ const run = async () => {
   const folder = process.argv.slice(2).find((one) => one.startsWith('/'))
   if (folder) mkdirSync(folder, { recursive: true })
   let clock = ''
+  let more = ''
+  const dashboard = readPackage(readFileSync(`${root}/dashboards/home/package.json`, 'utf8'))
+  const demo = () => ({ dashboard, screen: { name: 'Demo', width: WIDTH, height: HEIGHT, dpi: 227, shades: 2, touch: true, isLive: true }, state: more === 'message' || !more ? 'usual' : more, facts: more === 'message' ? { battery: { power: 'battery', percent: 15 }, bars: 1, messages: 1 } : more === 'many' ? {} : { messages: 0 } })
   const server = createServer(({ url }, response) => {
     const { pathname } = new URL(url!, 'http://x')
     const file = `${root}/${pathname.startsWith('/kit/') ? pathname : `dashboards/home${pathname === '/' ? '/index.html' : pathname}`}`
     if (!existsSync(file)) return response.writeHead(404).end()
     const body = readFileSync(file)
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain' }).end(pathname === '/' ? body.toString().replace('<html lang="en">', `<html lang="en">${clock}`) : body)
+    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain' }).end(pathname === '/' ? withDemo(body.toString(), demo()).replace('<script>', `${clock}<script>`) : body)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const window = new BrowserWindow({ show: false, frame: false, width: WIDTH, height: HEIGHT, enableLargerThanScreen: true, webPreferences: { offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false } })
   const page = window.webContents
   const wrong: string[] = []
   console.log(`${'page'.padEnd(34)}  left right   top bottom  under the head`)
-  for (const [name, at, more = ''] of PAGES) {
+  for (const [name, at, state = ''] of PAGES) {
     clock = clockAt(at)
-    await page.loadURL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/?demo${more}${name === 'Home' ? '' : `&page=${name}`}`)
+    more = state
+    await page.loadURL(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${name === 'Home' ? '' : `?page=${encodeURIComponent(name)}`}`)
     await wait(1600)
     /** The hours of Weather go on to both edges on purpose. What is longer than its place shows whole rows on the glass. */
     const { head, isOwn } = await page.executeJavaScript(`(() => {
@@ -61,7 +67,7 @@ const run = async () => {
     const [left, right, top, bottom] = [columns.indexOf(true), WIDTH - 1 - columns.lastIndexOf(true), rows.indexOf(true), HEIGHT - 1 - rows.lastIndexOf(true)]
     /** The tails of the letters of the title hang under the head. */
     const under = head ? rows.indexOf(true, Math.round(head) + 24) - Math.round(head) : null
-    const label = `${name} ${at}${more}`
+    const label = `${name} ${at} ${more}`
     const isRight = isOwn && [left, right, top, bottom].every((one) => one >= EDGE - ROUND) && Math.abs(top - EDGE) <= ROUND && Math.abs(left - EDGE) <= ROUND && (under === null || Math.abs(under - APART) <= ROUND)
     console.log(`${label.padEnd(34)} ${[left, right, top, bottom].map((one) => String(one).padStart(5)).join(' ')} ${under === null ? '' : String(under).padStart(8)}${isRight ? '' : '   <- not right'}`)
     if (!isRight) wrong.push(label)
