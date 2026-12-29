@@ -1,0 +1,151 @@
+# A tag like v1.4.0 becomes a release by itself, after one yes of the owner. The steps are in release/release.ts, and what GitHub needs for it in docs/08.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+# One after the other, and never stopped in the middle.
+concurrency:
+  group: release
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.look.outputs.version }}
+      before: ${{ steps.look.outputs.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          before=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          BEFORE=${before#v} node release/release.ts "${GITHUB_REF_NAME#v}" --look | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: look
+    uses: ./.github/workflows/check.yml
+
+  parts:
+    needs: look
+    runs-on: ubuntu-24.04
+    env: &release
+      VERSION: ${{ needs.look.outputs.version }}
+      BEFORE: ${{ needs.look.outputs.before }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with: { version: 12.5.1 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: node release/release.ts "$VERSION" --do parts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parts
+          if-no-files-found: error
+          path: |
+            app/dist
+            installer/dist
+
+  firmware:
+    needs: look
+    runs-on: ubuntu-24.04
+    env: *release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - run: firmware/tools
+      - run: node release/release.ts "$VERSION" --do firmware
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware
+          if-no-files-found: error
+          path: |
+            firmware/start.bin
+            firmware/aplat.licenses.txt
+            firmware/target/screen.bin
+            firmware/target/screen.version
+            firmware/target/${{ needs.look.outputs.version }}.*
+
+  # The only place with the key. GitHub starts it when the owner says yes, and nothing that others made is built or installed here.
+  sign:
+    needs: [look, check, parts, firmware]
+    runs-on: ubuntu-24.04
+    environment: release
+    env: *release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: firmware, path: firmware }
+      - env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        # Never in a file.
+        run: printf '%s\n' "$SIGNING_KEY" | APLAT_KEY=/dev/stdin node release/release.ts "$VERSION" --do sign
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: signed, path: firmware/aplat.firmware, if-no-files-found: error }
+
+  image:
+    needs: [look, sign]
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    env: *release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: parts }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: firmware, path: firmware }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: signed, path: firmware }
+      - run: node release/release.ts "$VERSION" --do image
+      - run: node release/release.ts "$VERSION" --do try
+      - run: node release/release.ts "$VERSION" --do measure
+      - env:
+          TOKEN: ${{ github.token }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - run: node release/release.ts "$VERSION" --do push
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "numbers-${{ matrix.runner }}", path: release/out, if-no-files-found: error }
+
+  publish:
+    needs: [look, image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env: *release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: parts }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: firmware, path: firmware }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: signed, path: firmware }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "numbers-*", path: release/out, merge-multiple: true }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node release/release.ts "$VERSION" --do publish

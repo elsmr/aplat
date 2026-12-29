@@ -99,6 +99,8 @@ const main = async (asked: readonly string[]) => {
     if (said !== null) { failed.push(name); console.log(`✖ ${name}\n${short(said)}`) }
   }
   await Promise.all([...checks.map((name) => tell(name, CHECKS[name])), ...(chosen.unit.length ? [tell('tests', nodeTests(chosen.unit))] : [])])
+  // In a fresh copy it unpacks itself at its first use, and many at once would do that on top of each other.
+  if (chosen.flows.length || isAll) await tell('Electron', { in: 'server', run: [process.execPath, 'node_modules/electron/install.js'] })
   if (chosen.flows.length) await tell('flows', nodeTests(chosen.flows))
   if (isAll) for (const [name, check] of Object.entries(LIVE)) await tell(name, check)
   const seconds = ((performance.now() - began) / 1000).toFixed(1)

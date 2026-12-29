@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 jobs:
   check:
     # As on the computers where this is written. The windows of Electron need no screen there.

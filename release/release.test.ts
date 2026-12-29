@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import '../server/test/temp.ts'
 import { readMeasured, tableOf, worse } from './numbers.ts'
 import { numbersIn, stepsFor, wrongWith } from './release.ts'
 
 const ROOT = join(import.meta.dirname, '..')
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+/** The jobs of the workflow, each with its text. */
+const JOBS = Object.fromEntries(read('.github/workflows/release.yml').split(/^jobs:\n/m)[1].split(/^ {2}(?=\w+:)/m).filter(Boolean).map((job) => [job.split(':')[0], job]))
 
 test('there is one number for all of Aplat', () => {
   const [[, version], ...others] = numbersIn(ROOT)
   assert.match(version!, /^\d+\.\d+\.\d+$/)
   assert.deepEqual(others.map(([, one]) => one), others.map(() => version))
-  assert.match(readFileSync(join(ROOT, 'compose.yml'), 'utf8'), /image: ghcr\.io\/elsmr\/aplat:/)
+  assert.match(read('compose.yml'), /image: ghcr\.io\/elsmr\/aplat:/)
 })
 
 test('the number has to be newer than the last one', () => {
@@ -21,20 +26,55 @@ test('the number has to be newer than the last one', () => {
   assert.match(wrongWith('1.4.0', '1.4.0')!, /not newer/)
 })
 
-test('whatever leaves this computer is only for the owner, and what is signed is in the image', () => {
-  const steps = stepsFor('1.4.0', '1.3.0')
-  const outside = /\b(push|gh |wrangler|imagetools|git (tag|commit)|npm publish)\b/
-  assert.deepEqual(steps.filter(({ run }) => run.some((line) => outside.test(line))), steps.filter(({ only }) => only === 'owner'))
-  const at = (what: RegExp) => steps.findIndex(({ run }) => run.some((line) => what.test(line)))
-  const order = [/SIGN=/, /docker build /, /docker\/try /, /docker push/, /:latest/].map(at)
-  assert.deepEqual([order, order.includes(-1), at(/:latest/)], [order.toSorted((a, b) => a - b), false, steps.length - 1])
-  assert.equal(steps.filter(({ run }) => run.some((line) => line.includes('SIGN='))).length, 1)
-  assert.ok(steps.some(({ run }) => run.includes('docker/try aplat:1.4.0-arm64 ghcr.io/elsmr/aplat:1.3.0')))
+const run = (...args: string[]) => spawnSync(process.execPath, [join(ROOT, 'release/release.ts'), ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } })
+test('here nothing goes to others, and without a word more nothing happens at all', () => {
+  const steps = stepsFor('1.4.0', '1.3.0', 'arm64')
+  const outside = /\b(push|gh |imagetools|release\/page)\b/
+  assert.deepEqual(steps.filter(({ run }) => run.some((line) => outside.test(line))).map(({ name }) => name), steps.filter(({ only }) => only === 'github').map(({ name }) => name))
+  for (const { name } of steps.filter(({ only }) => only === 'github')) assert.match(run('999.0.0', '--do', name).stderr, /only the workflow does it/)
+  assert.deepEqual([run('999.0.0').status, /Nothing was done/.test(run('999.0.0').stdout)], [0, true])
+  assert.match(run('999.0.0', '--look').stderr, /says .*, and the tag says 999\.0\.0/)
 })
 
-test('without --trial it only says what it would do', () => {
-  const { stdout, status } = spawnSync(process.execPath, [join(ROOT, 'release/release.ts'), '999.0.0'], { encoding: 'utf8' })
-  assert.deepEqual([status, /Nothing was done/.test(stdout)], [0, true])
+test('the workflow does each step once, in an order in which nothing unsigned or untried gets out', () => {
+  const steps = stepsFor('1.4.0', '1.3.0', 'arm64').map(({ name }) => name)
+  const done = Object.entries(JOBS).flatMap(([job, text]) => [...text.matchAll(/--do (\w+)/g)].map(([, step]) => ({ job, step })))
+  assert.deepEqual(done.map(({ step }) => step).toSorted(), steps.filter((one) => one !== 'check').toSorted(), 'check.yml does the check')
+  const needs = (job: string): readonly string[] => { const own = JOBS[job].match(/needs: \[?([^\]\n]*)/)?.[1].split(', ') ?? []; return [...own, ...own.flatMap(needs)] }
+  const before = (step: string) => { const { job } = done.find((one) => one.step === step)!; const all = done.map((one) => one.step); return [...done.filter((one) => needs(job).includes(one.job)).map((one) => one.step), ...all.filter((one) => done.find(({ step }) => step === one)!.job === job && all.indexOf(one) < all.indexOf(step))] }
+  assert.ok(needs('sign').includes('check'))
+  for (const [step, first] of [['image', 'sign'], ['try', 'image'], ['push', 'try'], ['push', 'measure'], ['publish', 'push']]) assert.ok(before(step).includes(first), `${step} comes before ${first}`)
+})
+
+test('only the job that signs has the key: it waits for the owner, and runs nothing of others with it', () => {
+  const having = Object.entries(JOBS).filter(([, text]) => /secrets\./.test(text)).map(([job]) => job)
+  assert.deepEqual(having, ['sign'])
+  assert.match(JOBS.sign, /environment: release\n/)
+  assert.doesNotMatch(JOBS.sign, /pnpm|cargo|npm |npx|docker|: write/)
+  const workflow = read('.github/workflows/release.yml')
+  assert.match(workflow, /^on:\n {2}push:\n {4}tags: \['v\*'\]\n/m)
+  assert.deepEqual([...workflow.matchAll(/uses: ([^.\s]\S*)/g)].map(([, one]) => one).filter((one) => !/@[0-9a-f]{40}$/.test(one)), [], 'what others make is named by its commit')
+})
+
+test('the page keeps the firmware of older releases, and nothing else of them', () => {
+  const root = mkdtempSync(`${tmpdir()}/page-`)
+  const git = (folder: string, ...args: string[]) => execFileSync('git', args, { cwd: join(root, folder), encoding: 'utf8', env })
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@a', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@a' }
+  mkdirSync(`${root}/here`)
+  execFileSync('git', ['init', '-q', '--bare', `${root}/there`])
+  git('here', 'init', '-q', '-b', 'main')
+  git('here', 'remote', 'add', 'origin', '../there')
+  cpSync(join(ROOT, 'release/page'), `${root}/here/page`)
+  git('here', 'add', '.')
+  git('here', 'commit', '-qm', 'one')
+  for (const version of ['1.3.0', '1.4.0']) {
+    mkdirSync(`${root}/here/dist-${version}`)
+    writeFileSync(`${root}/here/dist-${version}/index-${version}.html`, 'x')
+    for (const end of ['bin', 'licenses.txt']) writeFileSync(`${root}/here/${version}.${end}`, version)
+    execFileSync('./page', [`dist-${version}`, `${version}.bin`, `${version}.licenses.txt`], { cwd: `${root}/here`, env })
+  }
+  assert.deepEqual(git('there', 'ls-tree', '-r', '--name-only', 'page').split('\n').filter(Boolean), ['firmware/1.3.0.bin', 'firmware/1.3.0.licenses.txt', 'firmware/1.4.0.bin', 'firmware/1.4.0.licenses.txt', 'index-1.4.0.html'])
+  assert.deepEqual([git('here', 'worktree', 'list').split('\n').filter(Boolean).length, git('there', 'log', '-1', '--format=%s', 'page').trim()], [1, 'The installer of 1.4.0'])
 })
 
 const SAID = `aplat:x, 1 screens: 165 MB to download
@@ -44,11 +84,11 @@ at rest        0.3 % of a core
 touched 40 of 40: middle 6.4 ms, 95% 9.0 ms, most 14.2 ms
 after touches   285 MB in 6 processes
 `
-test('the numbers stand next to those of the release before, and one that became much worse is said', () => {
+test('the numbers stand beside those of the release before, and one that became much worse is said', () => {
   const now = readMeasured(SAID)
   assert.deepEqual(now, { size: 165, rest: 280, touched: 285, processor: 0.3, tap: 6.4 })
   assert.match(tableOf({ 1: now }, { version: '1.3.0', numbers: { 1: { ...now, rest: 250 } } }), /\| Memory at rest \| 280 MB \(250\) \|[^]*In brackets: 1\.3\.0/)
-  assert.deepEqual([worse({ 1: now }, null), worse({ 1: now }, { 1: { ...now, tap: 5 } })], [[], []])
+  assert.deepEqual([worse({ 1: now }, null), worse({ 1: now }, { 1: { ...now, tap: 2, processor: 0 } })], [[], []])
   assert.deepEqual(worse({ 1: now }, { 1: { ...now, rest: 250 } }), ['Memory at rest with 1 screen: 280 MB, and it was 250.'])
   assert.throws(() => readMeasured('Error'), /did not say/)
 })

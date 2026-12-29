@@ -4,6 +4,7 @@
 # IMAGE=../installer/public/firmware/1.2.0.bin ./run screen: installs nothing, but makes the one file that the installer writes by cable, and next to it the licences of what is in it.
 # SIGN=../server/screens.json.firmware ./run screen: installs nothing, but signs it for an update over Wi-Fi.
 # SIGN=aplat.firmware ./run screen: the same, for the Docker image, with the licences next to it. start.bin is what the installer puts in front of it.
+# LATER=yes with it: all but the signing, that then happens where the key is, see release/release.ts.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ~/export-esp.sh
@@ -58,6 +59,7 @@ if [ -n "${SIGN:-}" ]; then
     head -c $((0x10000)) target/cable.bin >start.bin
     [ "$SIGN" != aplat.firmware ] || node licenses.ts >aplat.licenses.txt
   fi
+  [ -z "${LATER:-}" ] || { echo "to sign: target/$test.bin, version $APLAT_VERSION"; exit; }
   node sign.ts "target/$test.bin" "$APLAT_TIME" "$APLAT_VERSION" "$SIGN"
   echo "signed $test, version $APLAT_VERSION: $SIGN"
   exit

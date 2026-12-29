@@ -1,35 +1,30 @@
 /**
- * node release/numbers.ts <image> <version> [--accept]
+ * node release/numbers.ts <image> <image of the release before, or none> <file>
  *
- * Measures an image with 1 and 5 screens, and writes the text of the release: what changed, and the numbers next to those of the release before, which are in
- * numbers.json. It fails when something became much worse, unless somebody accepts that.
+ * Measures both here, one after the other, with 1 and 5 screens, and writes the numbers side by side in a file. It fails when the new one takes much more,
+ * unless ACCEPT is the name of that image.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readJson, v } from '../server/src/contract.ts'
 
-const HERE = import.meta.dirname
-const FILE = join(HERE, 'numbers.json')
-const MEASURED = v.object({ size: v.number(), rest: v.number(), touched: v.number(), processor: v.number(), tap: v.number() })
+export type Measured = Readonly<Record<'size' | 'rest' | 'touched' | 'processor' | 'tap', number>>
 /** By how many screens there were. */
-const KEPT = v.object({ version: v.string(), numbers: v.record(v.string(), MEASURED) })
-export type Measured = v.InferOutput<typeof MEASURED>
 type All = Readonly<Record<string, Measured>>
 
-/** `most` is how much worse it may become. A tap and the processor are never twice the same. */
-const ROWS: readonly { name: string, of: keyof Measured, unit: string, most: number }[] = [
-  { name: 'Size', of: 'size', unit: 'MB', most: 1.1 }, { name: 'Memory at rest', of: 'rest', unit: 'MB', most: 1.1 }, { name: 'Memory after touches', of: 'touched', unit: 'MB', most: 1.1 },
-  { name: 'Processor at rest', of: 'processor', unit: '% of a core', most: 2 }, { name: 'From a tap to the first change', of: 'tap', unit: 'ms', most: 1.5 },
+/** Worse is more than `most` times as much, and by more than `least`: a tap and the processor are never twice the same. */
+const ROWS: readonly { name: string, of: keyof Measured, unit: string, most: number, least: number }[] = [
+  { name: 'Size', of: 'size', unit: 'MB', most: 1.1, least: 5 }, { name: 'Memory at rest', of: 'rest', unit: 'MB', most: 1.1, least: 10 }, { name: 'Memory after touches', of: 'touched', unit: 'MB', most: 1.1, least: 10 },
+  { name: 'Processor at rest', of: 'processor', unit: '% of a core', most: 2, least: 1 }, { name: 'From a tap to the first change', of: 'tap', unit: 'ms', most: 1.5, least: 5 },
 ]
 /** What `docker/measure` says. */
 export const readMeasured = (said: string): Measured => {
   const find = (what: RegExp) => { const found = said.match(what)?.[1]; if (found === undefined) throw new Error(`docker/measure did not say ${what}:\n${said}`); return Number(found) }
   return { size: find(/: (\d+) MB to download/), rest: find(/^after \d+ s +(\d+) MB/m), touched: find(/^after touches +(\d+) MB/m), processor: find(/^at rest +([\d.]+) %/m), tap: find(/middle ([\d.]+) ms/) }
 }
-export const worse = (now: All, before: All | null) => Object.entries(now).flatMap(([screens, one]) => ROWS.flatMap(({ name, of, unit, most }) => {
+export const worse = (now: All, before: All | null) => Object.entries(now).flatMap(([screens, one]) => ROWS.flatMap(({ name, of, unit, most, least }) => {
   const was = before?.[screens]?.[of]
-  return was && one[of] > was * most ? [`${name} with ${screens} ${screens === '1' ? 'screen' : 'screens'}: ${one[of]} ${unit}, and it was ${was}.`] : []
+  return was !== undefined && one[of] > was * most && one[of] - was > least ? [`${name} with ${screens} ${screens === '1' ? 'screen' : 'screens'}: ${one[of]} ${unit}, and it was ${was}.`] : []
 }))
 export const tableOf = (now: All, before: { version: string, numbers: All } | null) => {
   const counts = Object.keys(now)
@@ -38,14 +33,22 @@ export const tableOf = (now: All, before: { version: string, numbers: All } | nu
 }
 
 if (import.meta.main) {
-  const [image, version, accept] = process.argv.slice(2)
-  const before = existsSync(FILE) ? readJson(KEPT, readFileSync(FILE, 'utf8')) : null
-  const measure = (screens: string) => { const said = execFileSync(join(HERE, '../docker/measure'), [image, screens], { encoding: 'utf8' }); console.log(said); return readMeasured(said) }
-  const numbers = Object.fromEntries(['1', '5'].map((screens) => [screens, measure(screens)]))
-  const changes = execFileSync('git', ['log', '--no-merges', '--format=- %s', ...(before ? [`v${before.version}..HEAD`] : ['-1'])], { cwd: HERE, encoding: 'utf8' })
-  mkdirSync(join(HERE, 'out'), { recursive: true })
-  writeFileSync(join(HERE, 'out/notes.md'), `${changes}\n## What it takes\n\n${tableOf(numbers, before)}\n`)
-  const problems = worse(numbers, before?.numbers ?? null)
-  if (problems.length && accept !== '--accept') throw new Error(`This release takes much more than ${before!.version}. Look why, or say --accept.\n${problems.join('\n')}`)
-  writeFileSync(FILE, `${JSON.stringify({ version, numbers }, null, 2)}\n`)
+  const [image, before, file] = process.argv.slice(2)
+  const HERE = join(import.meta.dirname, '..')
+  /** The one of its own version: another one may ask an old image for what it does not know. */
+  const toolsOf = (version: string) => {
+    const folder = join(HERE, 'release/out/before')
+    mkdirSync(folder, { recursive: true })
+    execFileSync('bash', ['-euo', 'pipefail', '-c', 'git archive "$1" docker kit | tar -x -C "$2"', 'bash', `v${version}`, folder], { cwd: HERE })
+    return folder
+  }
+  const measure = (one: string, tools = HERE): All => Object.fromEntries(['1', '5'].map((screens) => {
+    const said = execFileSync(join(tools, 'docker/measure'), [one, screens], { encoding: 'utf8' })
+    console.log(said)
+    return [screens, readMeasured(said)]
+  }))
+  const [old, now] = [before === 'none' ? null : { version: before, numbers: measure(before, toolsOf(before.split(':').at(-1)!)) }, measure(image)]
+  writeFileSync(file, `${tableOf(now, old)}\n`)
+  const problems = worse(now, old?.numbers ?? null)
+  if (problems.length && process.env.ACCEPT !== image) throw new Error(`This takes much more than ${before}. Look why.\n${problems.join('\n')}`)
 }
