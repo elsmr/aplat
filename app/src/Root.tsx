@@ -1,6 +1,7 @@
 import { App } from 'aplat-design'
 import { AddScreenPage } from './pages/AddScreenPage.tsx'
 import { AgentPage } from './pages/AgentPage.tsx'
+import { AplatPage } from './pages/AplatPage.tsx'
 import { DashboardPage, ExamplePage, NewDashboardPage } from './pages/DashboardPage.tsx'
 import { DashboardsPage } from './pages/DashboardsPage.tsx'
 import { DataPage } from './pages/DataPage.tsx'
@@ -17,7 +18,7 @@ export const Root = () => (
       '/': ScreensPage, '/screens': ScreensPage, '/screens/add': AddScreenPage, '/screens/:id': ScreenPage,
       '/dashboards': DashboardsPage, '/dashboards/:id': DashboardPage, '/dashboards/example/:id': ExamplePage, '/dashboards/new/:id': NewDashboardPage, '/dashboards/by/agent': AgentPage,
       '/dashboards/by/others': SharedPage, '/dashboards/shared/:id': AskedPage, '/shared': MovedPage, '/shared/:id': MovedPage,
-      '/data': DataPage,
+      '/data': DataPage, '/aplat': AplatPage,
     }}
   />
 )

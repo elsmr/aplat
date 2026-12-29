@@ -26,11 +26,27 @@ export const useExamples = () => useQuery({ queryKey: ['examples'], queryFn: () 
 export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () => ask<Answers['GET catalog']>('catalog'), staleTime: SOMETIMES, ...always })
 export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => ask<Answers['GET connections']>('connections').then((all) => all.connections), refetchInterval: OFTEN, ...always })
 export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<Answers['GET near']>('near'), refetchInterval: OFTEN, ...always })
+export const useAplat = () => useQuery({ queryKey: ['aplat'], queryFn: () => ask<Answers['GET aplat']>('aplat'), ...always })
 /** What agents do, while someone looks. */
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Answers['GET work']>('work'), refetchInterval: 1500, ...always })
 /** Asks the apps, which can take a while. */
 export const useChoices = (id: string, version: string | null) => useQuery({ queryKey: ['choices', id, version], queryFn: () => ask<Answers['GET dashboards/id/choices']>(`dashboards/${id}/choices`), staleTime: SOMETIMES, ...always })
 export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey: ['offers', id], queryFn: () => ask<Answers['GET dashboards/id/offers']>(`dashboards/${id}/offers`), enabled: isWanted, ...always })
+
+/** Gives a copy to Aplat. The file goes as it is, because it can be larger than the memory for a text. */
+export const putBack = async (copy: File): Promise<Answers['POST copy']> => {
+  const answer = await reach('/api/copy', { method: 'POST', body: copy })
+  const said = await answer.json().catch(() => null)
+  if (!answer.ok || said === null) throw new Error(said?.problem ?? 'Aplat does not answer as it should. Try again in a moment.')
+  return said
+}
+/** Ends when another start of Aplat answers. */
+export const nextStart = async (last: string): Promise<void> => {
+  const now = await ask<Answers['GET aplat']>('aplat').then(({ startedAt }) => startedAt, () => last)
+  if (now !== last) return
+  await new Promise((resolve) => setTimeout(resolve, 1000))
+  return nextStart(last)
+}
 
 /** Asks again what may have changed. */
 export const useRefresh = () => {

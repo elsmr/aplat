@@ -88,6 +88,10 @@ export type Answers = {
   'GET previews/id': { pretended: readonly string[] }
   'GET shared/id': Asked
   'POST shared/id': { dashboard: string }
+  /** `before` are the folders beside the settings with the files from before an update or a copy. */
+  'GET aplat': { startedAt: string, before: readonly { folder: string, at: string }[] }
+  /** The names of what is in it. What is `broken` came along and cannot be shown. It counts from the next start, and with `restarts` that comes by itself. */
+  'POST copy': { screens: readonly string[], dashboards: readonly string[], broken: readonly string[], restarts: boolean }
   'GET devices': readonly Device[]
   'POST devices': Device & { key: string }
 }

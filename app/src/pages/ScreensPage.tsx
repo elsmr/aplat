@@ -24,6 +24,7 @@ function NoScreens() {
         <div className="mt-4.5 flex flex-wrap items-center gap-x-5.5 gap-y-3">
           <Button label={isNear ? 'Add the TRMNL' : 'Add a screen'} intent="primary" href={isNear ? '/screens/add?near' : '/screens/add'} />
           {isNear && <Button label="Another screen" href="/screens/add" />}
+          <Button label="Put back a copy" href="/aplat" />
         </div>
       </>}
     >

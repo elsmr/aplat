@@ -41,6 +41,17 @@ An older Aplat that finds a higher number changes nothing, connects no screen, a
 
 To change a form, add one function to `STEPS` in `src/form.ts`. That is only needed when Aplat would read an old file wrongly. A new field that may be missing needs nothing.
 
+## A copy of everything
+
+The app saves and puts back a copy at `/aplat`, for who is in and never for an agent. It is one file: a line of JSON with all files next to the settings, keys in them, and after that all dashboards with their versions as a git bundle. The model for speech, pictures of apps, signed firmware and the folder `shared` are not in it.
+
+| Command | What it does |
+|---|---|
+| `GET /api/copy` | the copy |
+| `POST /api/copy` | takes one. It is read completely before it counts, and a dashboard in it that is broken comes along and is named. It keeps the port of this Aplat, and the browser that brought it may still come in |
+
+A copy takes its place at the next start, before anything is opened. In a container Aplat ends for that, and Docker starts it again. Elsewhere start it again yourself. What was there goes to `before-copy` beside the settings, with the keys in it, and only the newest of those stays. When the power goes in between, the next start does the rest.
+
 ## Without a device
 
 Open http://127.0.0.1:4180/pretend on the computer that runs the server. It works like a real screen: the mouse is a finger, with Shift it is two and with Alt three, and on a touch screen every finger counts. The left and right arrow keys and Escape are the buttons. It looks and takes as long as the real one, see [emulator](../emulator/README.md). `/pretend?monitor=254` shows it in its true size on a monitor with 254 pixels per inch, `/pretend?fast` does not wait for the ink. Other computers cannot open it.

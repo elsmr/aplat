@@ -27,9 +27,11 @@ import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
 import type { Area, Greys, Picture } from './areas.ts'
+import type { Answers } from './api.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
+import { giveCopy, listBefore, takeCopy } from './copy.ts'
 import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import type { Dashboard } from './dashboards/dashboard.ts'
 import { judgeOnce, openGuarded } from './dashboards/guard.ts'
@@ -843,8 +845,8 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[], proved: () => v
   socket.send(challenge(nonce))
 }
 
-/** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, isNew, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
+/** `file` is where the settings came from. The dashboards are in a folder next to it. `restart` ends the program where something starts it again. */
+export const serve = async ({ port, isNew, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string, restart: (() => void) | null = null) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
@@ -1228,6 +1230,20 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
       const isTooMuch = Number(request.headers['content-length'] ?? 0) > MOST_BYTES
       const shared = await answerShared(sharing, request.method!, request.url!, async () => { if (isTooMuch) throw new Error(`This is too large: at most ${MOST_BYTES / 1_000_000} MB.`); return buffer(request) })
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
+      if (request.url === '/api/copy' && request.method === 'GET') return await giveCopy(file, store, response)
+      if (request.url === '/api/copy' && request.method === 'POST') {
+        try {
+          const told = await takeCopy(file, request.iterator({ destroyOnReturn: false }), { port, me: guest ? door.knownAs(request.headers) : null })
+          log('server', `A copy waits for the next start, with ${told.screens.length} screens and ${told.dashboards.length} dashboards`)
+          answer(200, 'application/json', JSON.stringify({ ...told, restarts: restart !== null } satisfies Answers['POST copy']))
+          if (restart) response.once('close', restart)
+          return
+        } catch (error) {
+          request.resume()
+          return answer(400, 'application/json', JSON.stringify({ problem: (error as Error).message }))
+        }
+      }
+      if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), before: await listBefore(file) } satisfies Answers['GET aplat']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
         const { code, body } = await door.manage(request.method!, request.url, given) ?? await manage(request.method!, request.url, given)

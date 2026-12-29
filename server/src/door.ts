@@ -18,7 +18,7 @@ const COOKIE_LASTS = 400 * 24 * 3600
 
 /** An `agent` gets no further than `/mcp`. */
 export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
-type Known = Device & { hash: string }
+export type Known = Device & { hash: string }
 /** `from` is the address of who asks. */
 type Wish = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
 type Answer = { code: number, type: string, body: string, more?: Record<string, string> }
@@ -150,6 +150,8 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
 
   return {
     who,
+    /** The browser that asks, as it is kept. Null for one that needs no key. */
+    knownAs: (headers: IncomingHttpHeaders): Known | null => known.find((one) => one.kind === 'browser' && one.hash === hashOf(cookieIn(headers) ?? '')) ?? null,
     /** Somebody uses it without this door, on its own computer. Then it is theirs, and nobody else is the first. */
     begin,
     /** For everybody who is not let in. */

@@ -20,12 +20,12 @@ export const FORM = STEPS.length + 1
 
 const USUAL_PORT = 4180
 /** Fetched again, or not read by us: the model for speech, pictures, and signed firmware. */
-const OTHERS = /\.(speech|kept|firmware|new)$/
+export const OTHERS = /\.(speech|kept|firmware|new)$/
 /** What a test puts in between, to cut the power. */
 export const disk = { copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync }
 export type Disk = typeof disk
 
-const readIn = (text: string): Record<string, unknown> => {
+export const readIn = (text: string): Record<string, unknown> => {
   try {
     return Object(JSON.parse(text))
   } catch {
@@ -43,7 +43,7 @@ const portOf = (text: string) => {
 }
 
 /** The files with secrets of connections can have any name, when someone wrote the settings by hand. */
-const namedIn = (settings: string) => Object.values(Object(readIn(settings).connections)).flatMap((one) => {
+export const namedIn = (settings: string) => Object.values(Object(readIn(settings).connections)).flatMap((one) => {
   const { access } = Object(one)
   return typeof access === 'string' && access === basename(access) && !access.startsWith('.') ? [access] : []
 })
@@ -63,14 +63,14 @@ export const renewed = (texts: Texts, settings: string, steps: readonly Step[] =
   return new Map([...next, [settings, `${JSON.stringify({ form: steps.length + 1, ...all }, null, 2)}\n`]])
 }
 
-const PRIVATE = { file: 0o600, folder: 0o700 }
+export const PRIVATE = { file: 0o600, folder: 0o700 }
 /** Whoever reads it sees the old text or the new one. */
 const write = (path: string, text: string, { writeFileSync, renameSync }: Disk) => {
   writeFileSync(`${path}.new`, text, { mode: PRIVATE.file, flush: true })
   renameSync(`${path}.new`, path)
 }
 const beforeForm = (form: number) => `before-${form}`
-const isBefore = /^before-\d+$/
+export const isBefore = /^before-\d+$/
 /** While its files are not all there yet, and while the new ones are being written. */
 const [COMING, UNDER_WAY] = ['.new', '.now']
 
