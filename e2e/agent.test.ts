@@ -58,8 +58,9 @@ test('an agent plans a screen, copies a dashboard and chooses for it, as the per
   assert.match((await agent.use('dashboard_copy', { dashboard: 'morning', name: 'Evening' })).text, /It is "evening"/)
   assert.match((await agent.use('dashboard_configure', { dashboard: 'evening' })).text, /"hours":"12 hours"[^]*"now":\{"connection":"house","id":"light\.lamp"/)
 
-  for (const dashboard of ['morning', 'evening']) await agent.use('screen_show', { dashboard, screen: 'kitchen' })
+  await agent.use('screen_show', { dashboard: 'morning', screen: 'kitchen' })
   assert.match((await agent.use('screen_schedule', { screen: 'kitchen', order: ['evening', 'morning'], at: { morning: '07:00', evening: '18:00' } })).text, /in this order: evening, morning\.\nFrom when each shows: \{"morning":"07:00","evening":"18:00"\}/)
+  assert.equal((await aplat.ask('screens'))[0].dashboard, 'morning', 'a new one on it shows only when its time comes')
   assert.deepEqual((await aplat.ask('screens'))[0].turns, { from: { morning: '07:00', evening: '18:00' } })
   assert.match((await agent.use('screen_schedule', { screen: 'kitchen', every: 0 })).text, /from 1 to 1440/)
   assert.match((await agent.use('screen_remove', { screen: 'kitchen', dashboard: 'evening' })).text, /in this order: morning\./)

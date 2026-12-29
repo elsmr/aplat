@@ -229,9 +229,9 @@ Below 20% of the battery every page gets the sign of it at the top right, except
 The server speaks MCP at `http://127.0.0.1:4180/mcp`. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. On another computer use the address of the server and a key of its own, see From another computer: `--header "Authorization: Bearer <key>"`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
 
 - The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first, with `../skills/aplat-dashboard/files.md`. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
-- **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
+- **A screen changes only with `screen_show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
-- The app shows an agent at work until it uses `show` or `done`, or until it did nothing for two minutes.
+- The app shows an agent at work until it uses `screen_show` or `dashboard_done`, or until it did nothing for two minutes.
 - While an agent looks or tries, nothing in your home changes, see Try a dashboard.
 
 **For agents that cannot send a key** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name.
@@ -440,7 +440,7 @@ In `look` the things of `window.home` are real, and a change of one is dropped w
 
 ## Share a dashboard
 
-A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a package. To share one is to put its folder in a public git repository, and to install one is to paste its address, or to give a zip. One repository can have many. An agent does it with `share` and `dashboard_install`.
+A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a package. To share one is to put its folder in a public git repository, and to install one is to paste its address, or to give a zip. One repository can have many. An agent does it with `dashboard_share` and `dashboard_install`.
 
 **What goes out** is one zip with the package as it is: `/shared/<name>.zip`. Only kinds of files that a page can have, and never what you chose (`choices.json`) or added (`own/`, and `photos/` from before that folder was there), the versions, what was asked for, or what you connected. Aplat sends nothing anywhere. When a page has a key, a mail address or the address of a computer in it, Aplat says so and stops nobody. `src/share/secrets.ts` looks for that. It does not know names, streets or faces: those you have to see yourself.
 

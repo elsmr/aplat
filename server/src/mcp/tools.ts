@@ -206,14 +206,14 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
       tell: ({ version }) => say(`Saved as version ${version}.`),
     },
     dashboard_look: {
-      run: async ({ dashboard, answers, way, state, ...size }) => {
-        const isMadeUp = answers !== undefined || state !== undefined
-        if (isMadeUp && way === 'look') throw new Error('"answers" and "state" are only for Demo, so leave out "way" or make it "made-up".')
+      run: async ({ dashboard, answers, way, state, at, ...size }) => {
+        const isMadeUp = answers !== undefined || state !== undefined || at !== undefined
+        if (isMadeUp && way === 'look') throw new Error('"answers", "state" and "at" are only for Demo, so leave out "way" or make it "made-up".')
         const { panel, name } = panelFor(screens, size)
         const { version } = await store.open(dashboard)
         const missing = await missingIn((await store.read(dashboard)).uses, actions)
         const isDemo = isMadeUp || way === 'made-up'
-        const { picture, problems, pretended, madeUp } = await look(dashboard, panel, { way: isMadeUp ? 'made-up' : way, ...(state !== undefined && { state }), ...(answers && { answers }) })
+        const { picture, problems, pretended, madeUp } = await look(dashboard, panel, { way: isMadeUp ? 'made-up' : way, ...(state !== undefined && { state }), ...(at !== undefined && { at }), ...(answers && { answers }) })
         const all = [...missing, ...problems]
         return [
           { type: 'image', data: picture.toString('base64'), mimeType: 'image/png' },
@@ -267,7 +267,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
       run: async ({ screen, order, every, at, manual }) => {
         const { dashboards } = screenNow(screen)
         if ([every, at, manual || undefined].filter((one) => one !== undefined).length > 1) throw new Error('Take one of "every", "at" and "manual".')
-        if (order && order.toSorted().join() !== dashboards.toSorted().join()) throw new Error(`"order" must have each of its dashboards once: ${dashboards.join(', ') || 'none'}. Others come on it with screen_show, and go with screen_remove.`)
+        if (order && !dashboards.every((one) => order.includes(one))) throw new Error(`"order" must have each of its dashboards: ${dashboards.join(', ') || 'none'}. One goes off it with screen_remove.`)
         const turns = every !== undefined ? { every } : at !== undefined ? { from: at } : manual ? null : undefined
         if (order || turns !== undefined) await app(`POST screens/${screen}`, { ...(order && { dashboards: order }), ...(turns !== undefined && { turns }) })
         return screenNow(screen)

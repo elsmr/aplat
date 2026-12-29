@@ -138,6 +138,7 @@ export const COMMANDS = [
         inches: number('From corner to corner. Needed for other sizes than those three.'), shades: v.optional(v.pipe(v.picklist([2, 4, 16], '"shades" must be 2, 4 or 16.'), v.description('2 for only black and white, else 4 or 16 shades of grey.'))), touch: flag('Whether that screen can be touched.'),
         answers: v.optional(v.pipe(v.record(v.string(), anything, '"answers" must be like { "<connection>": { "<action>": <answer> } }.'), v.description('Other data for this picture only, to see another state: { "<connection>": { "<action>": <answer> } }. What you leave out is that of Demo.'))),
         way: v.optional(v.pipe(v.picklist(SAFE.map(({ id }) => id as 'look' | 'made-up'), ONLY_SAFE), v.description(`Where the data comes from. ${SAFE.map(({ id, what }) => `"${id}": ${what}`).join(' ')} Usually "look", and then an app that is not connected gets made-up data.`))),
+        at: v.optional(v.pipe(v.string(), v.regex(/^\d{4}-(0\d|1[0-2])-[0-3]\dT([01]\d|2[0-3]):[0-5]\d$/, '"at" must be a moment, like "2026-12-29T07:00".'), v.description('As it is at this moment, like "2026-12-29T07:00". Only in Demo.'))),
         state: v.optional(v.pipe(STATE, v.description(`Another state of made-up data. ${STATES.map(({ id, what }) => `"${id}": ${what}`).join(' ')}`))),
       }),
       output: READ,
@@ -239,14 +240,14 @@ export const COMMANDS = [
     typed: {
       says: 'when it goes from one dashboard to the next. Without an option it says what is set', args: ['screen'], needsLogin: true,
       input: v.strictObject({
-        screen: words('its id, from aplat screen list'), order: maybe('its dashboards in this order: month,home'), every: maybe('the next one every so many minutes'),
+        screen: words('its id, from aplat screen list'), order: maybe('its dashboards in this order: month,home. New ones come on it'), every: maybe('the next one every so many minutes'),
         at: maybe('each at its time of the day: month=07:00,home=21:30'), manual: flag('only when somebody turns it'),
       }), output: ON_SCREEN,
     },
     tool: {
-      says: 'Sets the order of the dashboards on a screen, and when it goes from one to the next: every so many minutes, each at its time of the day, or only when somebody turns it. Without any of these it says what is set.', isReadOnly: false,
+      says: 'Sets the order of the dashboards on a screen, and when it goes from one to the next: every so many minutes, each at its time of the day, or only when somebody turns it. It changes nothing on the screen before that time, and whoever turns by hand keeps that until the next one. Without any of these it says what is set.', isReadOnly: false,
       input: v.strictObject({
-        screen: SCREEN, order: v.optional(v.pipe(v.array(v.string()), v.description('The ids of all its dashboards, in the order in which they come.'))), every: number('Minutes, from 1 to 1440.'),
+        screen: SCREEN, order: v.optional(v.pipe(v.array(v.string()), v.description('The ids of all its dashboards, in the order in which they come. One that it does not have yet comes on it, and the screen goes on with what it shows now.'))), every: number('Minutes, from 1 to 1440.'),
         at: v.optional(v.pipe(v.record(v.string(), v.string()), v.description('From when each shows, like { "month": "07:00", "home": "21:30" }.'))), manual: flag('Only when somebody turns it.'),
       }), output: ON_SCREEN,
     },

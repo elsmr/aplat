@@ -1078,7 +1078,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   }
   /** For everybody who writes dashboards: what comes from others stays marked. */
   const written = markedStore(store, grants, () => sharing.strangers())
-  let demos: ReadonlyMap<string, { panel: ReturnType<typeof factsOf>, state?: State, answers?: object }> = new Map()
+  let demos: ReadonlyMap<string, { panel: ReturnType<typeof factsOf>, state?: State, answers?: object, at?: string }> = new Map()
   /** What is at an address of ours: the newest version, an older one, that of a screen, an example, or something from someone else that nobody said yes to. */
   const sourceOf = (id: string, on: string | undefined): Pick<Store, 'read' | 'file'> => {
     if (!on) return sharing.has(id) ? sharing : store
@@ -1086,9 +1086,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     return isVersion(on) ? store.at(on) : store.on(on)
   }
   /** In Demo a page gets nothing of this home and no bridge to us: all that it has is in the page itself, which an address of its own puts there. */
-  const openInDemo = (slot: string, what: string, panel: Panel, { state, answers }: Tried, changed: () => void, hear: (error: string) => void) => {
+  const openInDemo = (slot: string, what: string, panel: Panel, { state, answers, at }: Tried, changed: () => void, hear: (error: string) => void) => {
     const start = `${DEMO}${randomBytes(6).toString('hex')}`
-    demos = new Map([...demos, [start, { panel: factsOf('Demo', panel), state, answers }]])
+    demos = new Map([...demos, [start, { panel: factsOf('Demo', panel), state, answers, at }]])
     const page = openPage({ id: slot, name: 'Demo', panel, dashboard: what.split('.').at(-1)!, url: `http://${start}.${what}.localhost:${port}/` }, changed, (text) => log('look', `${what} in Demo: ${text}`), async () => null, false, hear)
     return { ...page, trial: () => null, close: () => {
       demos = new Map([...demos].filter(([one]) => one !== start))
@@ -1259,7 +1259,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         const found = isRefused ? null : path === 'choices.json' ? await choices() : await readKit(path) ?? await from.file(dashboard, path === '' || path.endsWith('/') ? `${path}index.html` : path)
         if (found && demo && found.type === TYPES['.html']) {
           const about = await from.read(dashboard)
-          return answer(200, found.type, withDemo(found.bytes.toString(), { dashboard: about, screen: demo.panel, state: demo.state, answers: { ...await rehearsals.formsFor(about.uses), ...demo.answers } }), ONLY_ITSELF)
+          return answer(200, found.type, withDemo(found.bytes.toString(), { dashboard: about, screen: demo.panel, state: demo.state, now: demo.at, answers: { ...await rehearsals.formsFor(about.uses), ...demo.answers } }), ONLY_ITSELF)
         }
         return found ? answer(200, found.type, found.bytes, ONLY_ITSELF) : answer(404, 'text/plain', 'Not here', ONLY_ITSELF)
       }
