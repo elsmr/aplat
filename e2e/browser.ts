@@ -90,6 +90,8 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
       await fill('Code', await codeAfter(from))
       await press('Open')
     },
+    /** In the only place of the page for a file. */
+    choose: (file: string) => wish({ file }),
     /** What went wrong in its pages and nobody caught. */
     errors: () => errors.filter((error) => error.startsWith('Uncaught')),
     [Symbol.asyncDispose]: async () => {

@@ -117,6 +117,8 @@ const run = async () => {
   await use('write_dashboard', { dashboard: 'washing', version: washes, files: { 'dashboard.json': JSON.stringify({ name: 'Washing', uses: { [id]: ['get_washing', 'start_washing'] } }) } })
   const shared = await use('share', { dashboard: 'washing' })
   const asks = () => machine.heard.filter(({ method }) => method === 'tools/call').length
+  /** The hall still draws the page that it keeps for when it is alone, and that looks for real. */
+  for (let last = -1; last !== asks(); await wait(2000)) last = asks()
   const before = asks()
   const [, out] = shared.text.match(/ is in (\S+\/shared\/washing)/)!
   host.commit('ada/washing', Object.fromEntries(readdirSync(out).map((name) => [name, readFileSync(`${out}/${name}`)])))

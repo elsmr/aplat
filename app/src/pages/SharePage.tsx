@@ -17,7 +17,7 @@ function Private({ held: { found, missing }, answers, onAnswer }: { held: Held, 
   const [next, change] = useState(answers)
   const all = foundOnce(found)
   const [open, never] = [all.filter(({ canStay }) => canStay), all.filter(({ canStay }) => !canStay)]
-  const row = ({ text, why, where }: (typeof all)[number]) => <span className="min-w-0 flex-1"><span className="block font-medium break-words">{text}</span><span className="block text-[0.94em] text-muted-foreground">It {why}. In {listOf(where)}</span></span>
+  const row = ({ text, why, where }: (typeof all)[number]) => <span className="min-w-0 flex-1 max-sm:basis-full"><span className="block font-medium break-words">{text}</span><span className="block text-[0.94em] text-muted-foreground">It {why}. In {listOf(where)}</span></span>
   return (
     <>
       {never.length > 0 && <Section title="This never goes" body="Change the dashboard first, or ask your agent to. Then come back."><ul className="flex flex-col gap-3">{never.map((one) => <li key={one.text}>{row(one)}</li>)}</ul></Section>}
