@@ -50,4 +50,4 @@ app.disableHardwareAcceleration()
 app.dock?.hide()
 process.on('disconnect', () => app.exit(0))
 // Electron is only ready after this file has run, so it cannot wait here.
-app.whenReady().then(start)
+void app.whenReady().then(start)

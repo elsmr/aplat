@@ -48,7 +48,7 @@ test('a connection that throws or hangs does not stop another', async () => {
   await wait(100)
   assert.deepEqual(Object.keys(things.now().things), ['good', 'hangs', 'refuses'])
   assert.deepEqual(said, [['throws', 'This connection does not work: broken']])
-  things.act('hangs', 'switch', true)
+  void things.act('hangs', 'switch', true)
   assert.deepEqual(await Promise.all(['good', 'throws', 'silent', 'refuses'].map((name) => things.act(name, 'switch', true))),
     [null, '"throws" is away.', '"silent" is away.', 'not today'])
   assert.deepEqual(done, [['lamp', 'switch', true]])

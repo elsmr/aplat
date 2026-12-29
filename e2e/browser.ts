@@ -39,7 +39,7 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     if (problem) waiting.get(id)?.reject(new Error(problem))
     else waiting.get(id)?.resolve(value)
   })
-  gone.then(() => ready.reject(new Error('The browser stopped.')))
+  void gone.then(() => ready.reject(new Error('The browser stopped.')))
   await ready.promise
   const wish = (what: object) => {
     const id = waiting.size

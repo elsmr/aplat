@@ -437,7 +437,7 @@ const guarded = async (command: Command, pageOf: (id: string) => WebContents, fi
     offered.push(data)
     return [Buffer.concat([Buffer.of(18), data.subarray(2, 6), Buffer.alloc(2)])]
   } })
-  connected()
+  void connected()
   await wait(2000)
   const [page, one] = [pageOf('right'), await glass()]
   assert.ok(below(one).some((byte) => byte !== 0xff))
@@ -1239,7 +1239,7 @@ const run = async () => {
   console.log('ok: the picture that was sent and the one in the chip can be seen and compared')
 
   await wait(500)
-  await window.reload()
+  window.reload()
   await wait(1500)
   pageOf('pretend').forcefullyCrashRenderer()
   await wait(700)

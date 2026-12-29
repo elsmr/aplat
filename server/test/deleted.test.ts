@@ -72,7 +72,7 @@ test('a dashboard that is put back stands where it was on each screen, and is sh
   assert.deepEqual(now(), { hall: ['month,time', 'month'], bed: ['', null], den: ['time', 'time'] })
   assert.deepEqual((await command('POST', 'dashboards/week/put-back')).screens, ['hall', 'bed'])
   assert.deepEqual([now(), settings()], before)
-  await end()
+  end()
 })
 
 test('a screen for which someone chose something else since is left alone, and so is one that is gone', async () => {
@@ -86,7 +86,7 @@ test('a screen for which someone chose something else since is left alone, and s
   shown.set('turned', 'time')
   assert.deepEqual((await command('POST', 'dashboards/month/put-back')).screens, ['same', 'turned'])
   assert.deepEqual(now(), { same: ['month,week,time', 'month'], added: ['week,time,glance', 'week'], other: ['week,time', 'time'], turned: ['month,week,time', 'time'], single: ['glance', 'glance'] })
-  await end()
+  end()
 })
 
 test('of several that were deleted each gets its place back, whichever comes first', async () => {
@@ -95,7 +95,7 @@ test('of several that were deleted each gets its place back, whichever comes fir
     for (const id of ['month', 'week']) await command('DELETE', `dashboards/${id}`)
     for (const id of order) await command('POST', `dashboards/${id}/put-back`)
     assert.deepEqual([now().hall, now().bed[0]], [['month,week,time', 'time'], 'month,week'])
-    await end()
+    end()
   }
 })
 
