@@ -1,6 +1,6 @@
 # Aplat in a container
 
-For a computer that is always on: a NAS, a small PC, a Raspberry Pi with 64 bits. It needs Docker with Compose, 1.2 GB of disk, and 350 MB of memory for one screen or 600 MB for five.
+For a computer that is always on: a NAS, a small PC, a Raspberry Pi with 64 bits. It needs Docker with Compose, 400 MB of disk, and 300 MB of memory for one screen or 550 MB for five.
 
 Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has started it on an Intel computer. No NAS and no Raspberry Pi was tried either.
 
@@ -30,7 +30,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 | Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
 | Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |
 | Is it well? | `docker compose ps` says `healthy`. Docker starts it again after a crash, but not when it is only `unhealthy` |
-| Speaking instead of typing | `docker compose exec -e ELECTRON_RUN_AS_NODE=1 aplat server/node_modules/electron/dist/electron server/src/voice/files.ts /data/screens.json`, once: 402 MB in the volume. While someone speaks it takes up to 1.5 GB of memory more, and that is free again 5 minutes later. Not tried in a container |
+| Speaking instead of typing | `docker compose exec -e ELECTRON_RUN_AS_NODE=1 aplat server/node_modules/electron/dist/electron server/src/voice/files.ts /data/screens.json`, once: 402 MB in the volume. While someone speaks it takes up to 1.5 GB of memory more, and that is free again 5 minutes later. Tried in a container with a recording |
 | Another port | change only the first number in `ports` |
 | A folder of your own | write `./data:/data` in the place of `data:/data`, and give that folder to user 1000 first: `mkdir data && sudo chown 1000 data` |
 
@@ -52,6 +52,26 @@ Agents write the pages, so Chromium locks each one up. It needs three things tha
 
 - `failed to load seccomp profile`: `docker/seccomp.json` is not next to `compose.yml`. Some web pages for Docker cannot load such a file. There, `seccomp=unconfined` also keeps the sandbox of Chromium on, but takes away Docker's list around it.
 - `The SUID sandbox helper binary was found, but is not configured correctly`: the computer does not allow user namespaces, or the list above is missing. **Do not add `--no-sandbox`:** then a bad page gets much closer to your keys.
+
+## What is in it
+
+`Dockerfile` ends with an empty image and only puts in what Aplat uses. `docker/collect` finds the libraries of Electron, and stops the build when a font is lost. So there is no package manager, no `ls` and no `curl` in it, but `bash`, `git` and `tar`. **A program that Aplat starts has to be named in `docker/collect`**, also when another program starts it.
+
+| | Download | Disk |
+|---|---|---|
+| ARM | 165 MB | 384 MB |
+| Intel | 168 MB | 390 MB |
+
+Of that, Electron is 262 MB on disk. Before a new version, `docker/measure <image> 1` and `docker/measure <image> 5` say what it takes with 1 and 5 screens. On 29 December 2026, on a busy Mac:
+
+| | 1 screen | 5 screens |
+|---|---|---|
+| Memory at rest | 280 MB | 524 MB |
+| Memory after 40 taps | 285 to 293 MB | 530 MB |
+| Processor at rest | 0.2 to 0.4 % of a core | 0.6 % |
+| From a tap to the first changed part, middle | 6 to 7 ms | 8 ms |
+
+The firmware for screens is in it when the build finds it, see [docs/08](../docs/08-safe-updates.md).
 
 ## Finding each other
 
