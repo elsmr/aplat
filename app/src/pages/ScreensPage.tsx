@@ -1,5 +1,5 @@
-import { Button, Page, ScreenPage, State, Status, Wall } from 'aplat-design'
-import { useDashboards, useDrawing, useGlass, useNear, useScreens } from '../api.ts'
+import { Alert, Button, Page, ScreenPage, State, Status, Wall } from 'aplat-design'
+import { useDashboards, useDrawing, useGlass, useNear, useNewest, useScreens } from '../api.ts'
 import { drawingOf, drawn, factsOf, hardware, hintOf, shapeOf } from '../hardware.ts'
 import { Examples } from '../parts/Examples.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
@@ -24,6 +24,7 @@ function NoScreens() {
         <div className="mt-4.5 flex flex-wrap items-center gap-x-5.5 gap-y-3">
           <Button label={isNear ? 'Add the TRMNL' : 'Add a screen'} intent="primary" href={isNear ? '/screens/add?near' : '/screens/add'} />
           {isNear && <Button label="Another screen" href="/screens/add" />}
+          <Button label="Put back a copy" href="/aplat" />
         </div>
       </>}
     >
@@ -84,12 +85,13 @@ function ManyScreens({ screens, dashboards }: { screens: readonly Screen[], dash
 }
 
 export function ScreensPage() {
-  const [screens, dashboards] = [useScreens(), useDashboards()]
+  const [screens, dashboards, newest] = [useScreens(), useDashboards(), useNewest().data?.newest]
   if (!screens.data) return <Page title="Screens" className="[&>header]:sr-only"><State query={screens} what="screens">{() => null}</State></Page>
   const props = { dashboards: dashboards.data ?? [] }
   return (
     <>
       <Lost queries={[kept(screens), screens]} />
+      {newest && <Alert title={`Aplat ${newest} is there`} action={{ label: 'See how to get it', href: '/aplat' }} />}
       {!screens.data.length ? <NoScreens /> : screens.data.length === 1 ? <OneScreen screen={screens.data[0]} {...props} /> : <ManyScreens screens={screens.data} {...props} />}
     </>
   )
