@@ -19,6 +19,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | `touch` of a screen | `false` when nobody should press things on it. Pages then leave out their buttons |
 | `installer` | the address of the page that puts Aplat on a screen over USB, when that is elsewhere. Without it the server gives out what `bun run build` made in `../installer`, which works only in a browser on the same computer |
 | `deepClean` of a screen | `false` stops the flash at night. Between three and five the whole page goes to black and white once, against traces, when nobody touched the screen for ten minutes |
+| `buttons` of a screen | what its buttons do, like `{ "left": { "does": "scene", "from": "house", "id": "scene.film", "name": "Film" }, "green": { "does": "dashboard", "id": "food" } }`. Others are `previous`, `next`, `clean` and `nothing`. `from` is one of the `connections`. What is not in it is as usual: left and right turn, green cleans. Without the server it is always as usual |
 | `click` of a screen | what a tap sounds like, `1` to `6`, or `0` for nothing, which is usual. `cd firmware && ./run click` plays them. See Sounds |
 | `tooWarm` of a screen | by how many °C it warms its own thermometer, like `1.5`. Compare it with another one after some hours of use, see [docs/09](../docs/09-driver-on-the-device.md). The humidity is corrected with it. Nobody knows the right number, so leave it out until you compared: then the values are called those of the device. `0` means compared, and right |
 | `keyboard` of a screen | `AZERTY` or `QWERTY`, which is usual |
@@ -72,7 +73,7 @@ For any other browser ask for a code. It is in the log and for a minute on the s
 
 | Command | What it does |
 |---|---|
-| `GET /api/devices` | who came in: `id`, `name`, `kind` (`browser` or `agent`), `since` |
+| `GET /api/devices` | who came in: `id`, `name`, `kind` (`browser` or `agent`), `since`, and `isThis` for the browser that asks |
 | `POST /api/devices` | `{ "name": "Claude Code" }` makes a `key` for an agent, which is shown only this once. It opens nothing but `/mcp` |
 | `DELETE /api/devices/<id>` | lets it in no more |
 
@@ -87,7 +88,7 @@ For any other browser ask for a code. It is in the log and for a minute on the s
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - **Three fingers up** take the screen to the first page of its first dashboard. The keyboard and a message that covers the page go away with it. A page that says `preventDefault` to that `gesture` keeps it for itself. Without the server the screen goes to the first page that it keeps.
 - A trial: with `"pinch": true` at a screen, three or more fingers that come together go Home too. Every hand of three or more then writes a line in the log that begins with `Pinch:`, with the numbers of fingers, how far they were from their middle, and their sizes. `POST /api/screens/<id>` with `{ "pinch": true }` or `null` changes it at once. How it does on the glass is not known yet.
-- The left and right button arrive as ArrowLeft and ArrowRight. The green one is not for pages: it cleans the whole screen against traces, or closes the message that covers it.
+- The buttons that turn, usually left and right, arrive as ArrowLeft and ArrowRight. The green one is not for pages: it closes the message that covers the screen, or else cleans the whole screen against traces, unless someone chose something else for it (`buttons` of a screen).
 - A dashboard, and a page with `"home": true`, can show what its screen runs on: `home.battery.listen(({ power, percent }) => ...)`. `power` is `battery`, `charging`, `full`, `usb` (a battery that does not charge) or `none` (USB without a battery). `percent` goes in steps of 5 and is null with `none`. It calls once that is known, and at every change.
 - In the same way, `home.air.listen(({ celsius, humidity, isRoom }) => ...)` gives what the thermometer in the screen measures: °C with one digit, humidity in whole percent. **While `isRoom` is false this is the air in the case, so a page must not call it that of the room.** It is true once the screen has a `tooWarm`, which then is taken off. The screen measures every minute and tells what changed.
 - `charger` in `/api/screens` is what a screen last told its charger: `limit` in volts, whether that was `written`, was there already (`right`) or was not taken (`off`, then it does not charge), and its registers before and after, in hex.
@@ -138,14 +139,15 @@ These commands work on the computer that runs the server, and in a browser that 
 
 | Command | What it does |
 |---|---|
-| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
+| `GET /api/screens` | all screens: `id`, `name`, `model`, `dashboard` (the one on it now), `dashboards`, `turns`, `isOnline`, `since` (when it connected), `lastSeen`, `lastStatus`, `troubles` (what is wrong with its dashboards, by their `id`, see Pages), `firmware` (the version that runs), `update` (see New versions), `volts`, `battery` with `power` and `percent` as pages get it, see Pages, `air` with `celsius`, `humidity` and `isRoom`, `buttons` (what each does), `click` and `tooWarm`. `volts`, `battery` and `air` are `null` while nothing is known |
 | `POST /api/screens` | a new one: `{ "name": "Hall", "model": "trmnl" }`, and `turn`, `size`, `mac` or a `key` of 64 hex digits. It is there at once, with nothing on it |
 | `DELETE /api/screens/<id>` | takes it out of the settings. Its dashboards stay |
 | `POST /api/screens/<id>/invite` | a short `path`, like `/k7m2qp`, that leads a browser to the picture of this screen. It works for ten minutes after the last time that someone asked for it here |
 | `POST /api/screens/<id>/installer` | what the installer has to know about a new reTerminal, with its key |
 | `GET /api/reach?from=<the address in the browser>` | `address`, where a screen reaches this server, or null when nobody knows, and `isProven` when the server found itself there. With `address=<what someone typed>` it checks that one, and says why when no screen can ever use it |
 | `GET /api/near` | `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
-| `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm` and `keyboard`, which work at once |
+| `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm`, `keyboard` and `buttons`, which work at once. Buttons that you do not name stay as they are |
+| `GET /api/scenes` | what a button can start: for each connection with scenes a list of `id` and `name`, or `null` while it is away. One that has a lock or an alarm in it is not there, and never starts |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `optional`, `version`, `needs` with the `problem` of each and what is chosen for it in `now`, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -167,7 +169,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 { "id": "kitchen", "dashboards": ["home", "week", "cook"], "turns": { "every": 10 } }
 ```
 
-- The left and right button and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
+- The left and right button, unless they do something else, and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
 - `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, but not from 23:00 to 06:00, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
 - A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
 - `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.
@@ -405,23 +407,25 @@ The Home dashboard with its `window.home` is not part of this yet: in `look` its
 
 ## Share a dashboard
 
-A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: one file, `<name>.aplat`, with made-up data. You send it yourself. An agent makes it (`share`) and opens it (`take_over`). A person can open one at `http://127.0.0.1:4180/shared`.
+A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a folder. To share one is to put that folder, with made-up data, in a public git repository, and to take one is to paste its address. One repository can have many. In the app that is "Share it" on the page of a dashboard, and "Paste its address" under Dashboards. An agent does it with `share` and `take_over`.
 
-**What goes out.** The newest files, made-up data and on which kinds of screens it looks right. Never the versions, what was asked for, what you chose (`choices.json`), or what you connected. The server looks for what is of your home and makes no file while there is any:
+**What goes out.** The newest files with made-up data, a `README.md` that says how to take it, and a picture, in `shared/<name>/` next to the settings. Aplat sends nothing anywhere. Never the versions, what was asked for, what you chose (`choices.json`), or what you connected. The server looks for what is of your home and makes no folder while there is any:
 
 | Found | What happens |
 |---|---|
 | Keys, addresses of apps and computers, mail addresses, folders with your name | never goes, only a key of a form that nobody knows gets through |
 | Ids of things, where you live | becomes a choice, or you say that it may go |
-| Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the file, or you say that it may go |
+| Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the folder, or you say that it may go |
 
 It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
 
 **Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. One with `many` can have a `none`: what the page does while nothing is chosen, like "All of them". `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
 
-**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+**What comes in** is from a stranger. Git gets one commit, and of that only the files of the folder, over https and nothing else, without a password and without the settings of git on this computer. It stays packed in a temporary folder: nothing is checked out, so no hook or filter runs, and a link or a submodule is refused. It ends after 60 seconds or 50 MB. A folder has at most 100 files and 10 MB. What no page can have, like a `LICENSE` or tests, is left out and named. An address of somewhere else in its code is refused. `src/share/repository.ts` does this. A git server at home with a certificate of its own works when `GIT_SSL_CAINFO` names that certificate.
 
-**What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the file. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
+What you take stays at the commit that you saw, and its page says which. For a newer one, paste the address again. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+
+**What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the folder. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
 
 **The mark "from others" stays.** A page that takes over text or files from one of others gets it too, and waits for a yes of its own. Its versions before that stay ours, so a screen goes on until the new one is shown. What an agent writes again in its own words, or copies from an older version, is not noticed.
 
@@ -435,16 +439,13 @@ It cannot know everything: a plan from last month, a street, a number that is a 
 
 | Command | What it does |
 |---|---|
-| `POST /api/shared` | the file as the body. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, and in `seen` a picture for each kind of screen. Nothing is saved |
+| `POST /api/shared` | `{ "address": "https://github.com/ada/walls" }`. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, `from` with the commit, what was `left` out, and in `seen` a picture for each kind of screen. Nothing is saved. With several in it only the `folders`: give one as `folder` |
 | `GET /api/shared/<id>` | the same again. With the name of a dashboard: what it waits for, with `isNew` false |
 | `POST /api/shared/<id>` | the yes, with the `mark` of the words that the person saw, and a `name` like `"our-morning"` for a new one |
+| `POST /api/share/<name>` | makes the `folder` of a dashboard, or says in `found` and `missing` what is in the way. `{ "replace": { "Noor": "Ada" }, "keep": ["Family"] }` gives other words, and says what may go |
+| `GET /shared/folders/<name>.zip` | that folder as one file |
 
-**By link, or from a gallery on our website, later:**
-1. A place for files under https that checks each with `readPackage`, and draws the pictures itself.
-2. A link `/shared?from=<address>` that only fills in the page: the server loads the file itself, only from that place, at most 10 MB, and then all is as above.
-3. A name for each maker, a signature on the file, and a newer version that shows what it wants more.
-4. A person who looks before something is listed, a way to report one, and a list of those taken back that each Aplat asks for.
-5. Terms and a licence for what people give, because photos and fonts are in it too.
+Private repositories do not work, because they need a key of yours. Aplat does not say yet that there is a newer version.
 
 ## Messages
 

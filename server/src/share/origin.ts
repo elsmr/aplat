@@ -52,7 +52,7 @@ export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 
   return {
     ...store,
     save: async (name, base, changes, why) => {
-      if (!grants.isFromOthers(name) && await isTaken(name, changes)) await grants.give(name, {}, {}, {}, [...(typeof base === 'string' ? [base] : []), ...store.keptOf(name)])
+      if (!grants.isFromOthers(name) && await isTaken(name, changes)) await grants.give(name, {}, [...(typeof base === 'string' ? [base] : []), ...store.keptOf(name)])
       return store.save(name, base, changes, why)
     },
   }

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { join as pathOf } from 'node:path'
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join as pathOf } from 'node:path'
 import type { Actions } from '../actions/actions.ts'
 import { isDashboard, readChosen, readDashboard } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
@@ -12,22 +12,26 @@ import { idsOf, startsIn } from './guard.ts'
 import { everyIn, join } from './grants.ts'
 import type { Grants } from './grants.ts'
 import type { Uses } from '../actions/visit.ts'
-import { CHOSEN, MOST_BYTES, isForPages, isText, kindOf, readPackage, writePackage } from './package.ts'
+import { CHOSEN, PREVIEW, isForPages, isText, kindOf, readFolder } from './package.ts'
 import type { Files, Package } from './package.ts'
 import { findPrivate, swap, swapChosen, textsIn } from './private.ts'
 import type { Found, Known } from './private.ts'
+import { fromRepository, zipOf } from './repository.ts'
+import type { Origin } from '../api.ts'
 import { say } from './words.ts'
 import type { Count } from './words.ts'
 
 type Seen = { screen: string, picture: Buffer, problems: readonly string[] }
 /** Not saved: it came from someone, or is about to go to someone. */
-type Waiting = Package & { seen: readonly Seen[], into: Into | null, isOurs: boolean }
+type Waiting = Package & { seen: readonly Seen[], into: Into | null, isOurs: boolean, origin: Origin | null, /** What no page can have, so it stays where it was. */ left: readonly string[] }
 /** The page of our own that a part from someone else goes into. */
 type Into = { name: string, base: unknown, by: string | null }
 type Parts = {
   store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'keptOf'>
-  /** For the files that go out. */
+  /** For the folders that go out. */
   folder: string
+  /** Brings a dashboard from an address. */
+  bring?: typeof fromRepository
   look: Look
   actions: Pick<Actions, 'list'>
   /** Never changes anything. */
@@ -65,13 +69,24 @@ const without = (files: Files, isGone: (path: string) => boolean): Files => new 
 /** Only what others need of it, so not what someone once asked for. */
 const aboutFor = (dashboard: Dashboard) => `${JSON.stringify(Object.fromEntries(Object.entries(dashboard).filter(([, value]) => value && Object.keys(value).length)), null, 2)}\n`
 
+const APPS = new Intl.ListFormat('en-GB')
+/** For whoever finds the folder in a repository. */
+const readmeOf = ({ name, about, uses }: Dashboard) => `# ${name}
+
+${about}
+
+![With made-up data](${PREVIEW})
+
+A dashboard for Aplat${Object.keys(uses).length ? `, with data from: ${APPS.format(Object.keys(uses))}` : ''}. To take it, copy the address of this folder from your browser and paste it in your Aplat: Dashboards, "Paste its address". You see it with made-up data and what it wants before you say yes.
+`
+
 /** Dashboards that go to others and come from others. */
-export const openSharing = ({ store, folder, look, actions, ask, secrets, people: known, grants, count, shownOn, hasRights, given: tellGiven }: Parts) => {
+export const openSharing = ({ store, folder, bring = fromRepository, look, actions, ask, secrets, people: known, grants, count, shownOn, hasRights, given: tellGiven }: Parts) => {
   let waiting: ReadonlyMap<string, Waiting> = new Map()
 
   /** Looks at it with made-up data in each size, and keeps it until the server stops or others came after it. */
-  const hold = async (one: Package, id = `shared-${randomBytes(6).toString('hex')}`, { into = null, isOurs = false }: { into?: Into | null, isOurs?: boolean } = {}) => {
-    const put = (seen: readonly Seen[]) => { waiting = new Map([...[...waiting].filter(([other]) => other !== id).slice(1 - MOST_WAITING), [id, { ...one, seen, into, isOurs }]]) }
+  const hold = async ({ dashboard, files, into = null, isOurs = false, origin = null, left = [] }: Package & Partial<Waiting>, id = `shared-${randomBytes(6).toString('hex')}`) => {
+    const put = (seen: readonly Seen[]) => { waiting = new Map([...[...waiting].filter(([other]) => other !== id).slice(1 - MOST_WAITING), [id, { dashboard, files, seen, into, isOurs, origin, left }]]) }
     put([])
     let seen: readonly Seen[] = []
     for (const [screen, panel] of Object.entries(devices)) {
@@ -83,7 +98,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
   }
   const held = (id: string) => {
     const one = waiting.get(id)
-    if (!one) throw new Error(`"${id}" is not here any more. Take the file again.`)
+    if (!one) throw new Error(`"${id}" is not here any more. Paste its address again.`)
     return one
   }
 
@@ -110,13 +125,14 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     }).map((name) => `"${name}" of "${id}"`))
   }
 
-  /** The file for others, or what is still in the way. The dashboard itself stays as it is. */
+  /** The folder for others, or what is still in the way. The dashboard itself stays as it is. */
   const share = async (name: string, replace: Readonly<Record<string, unknown>> = {}, keep: readonly string[] = []) => {
     const { files } = await store.open(name)
     const all: Files = new Map([...files].flatMap(([path, bytes]) => (bytes ? [[path, bytes] as const] : [])))
     const dashboard = readDashboard(textIn(all, 'dashboard.json'))
     const chosen = all.has(CHOSEN) ? readChosen(dashboard.choices, JSON.parse(textIn(all, CHOSEN))) : {}
     const own = Object.entries(chosen).flatMap(([choice, value]) => ('files' in dashboard.choices[choice] ? value as readonly string[] : []))
+    need(Array.isArray(keep) && keep.every((one) => typeof one === 'string'), '"keep" must be a list of texts.')
     need(Object.values(replace).every((word) => typeof word === 'string' && PLAIN.test(word)), 'In "replace" the new words may only have letters, digits, spaces, dots and dashes.')
     const words = new Map(Object.entries(replace) as [string, string][])
     const swapped = [...without(all, (path) => path === CHOSEN || own.includes(path) || !isForPages(path))].map(([path, bytes]) =>
@@ -128,14 +144,16 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const found: readonly Found[] = findPrivate(sent, about, known, keep)
     const missing = await missingIn(about, samples)
     const left = [...all.keys()].filter((path) => !sent.has(path))
-    if (found.length || missing.length) return { file: null, found, missing, left, unchecked }
-    writePackage({ files: sent, looked: [] })
-    const { seen } = await hold({ dashboard: about, files: sent, looked: [] }, undefined, { isOurs: true })
-    const looked = seen.filter(({ problems }) => !problems.length).map(({ screen }) => screen)
-    await mkdir(folder, { recursive: true })
-    const file = pathOf(folder, `${name}.aplat`)
-    await writeFile(file, writePackage({ files: sent, looked }))
-    return { file, kind: kindOf(about), demo: about.demo, seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn(samples).filter((text) => !MOMENT.test(text)))], words: say(about, await actions.list()) }
+    if (found.length || missing.length) return { folder: null, found, missing, left, unchecked }
+    // Read as a stranger would, so nothing goes out that nobody could take.
+    const { seen } = await hold({ ...readFolder(sent), isOurs: true })
+    const out = pathOf(folder, name)
+    await rm(out, { recursive: true, force: true })
+    for (const [path, bytes] of new Map([['README.md', Buffer.from(readmeOf(about))], ...sent, [PREVIEW, seen[0].picture]])) {
+      await mkdir(dirname(pathOf(out, path)), { recursive: true })
+      await writeFile(pathOf(out, path), bytes)
+    }
+    return { folder: out, kind: kindOf(about), demo: about.demo, seen, left, unchecked, goes: [...sent.keys()], texts: [...new Set(textsIn({ ...samples, at: undefined }).filter((text) => text !== 'at' && !MOMENT.test(text)))], words: say(about, await actions.list()) }
   }
 
   const markOf = (words: readonly string[]) => createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 16)
@@ -151,22 +169,20 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const starts = startsIn(one.dashboard, textIn(one.files, CHOSEN) || null)
     const own = say(one.dashboard, await actions.list(), starts, await countFor(one.dashboard.needs), one.into !== null)
     const words = one.into ? [`A part from someone else goes into "${one.into.name}". From then on it can do all that this page may:`, ...own] : own
-    return { mark: markOf(words), uses: one.dashboard.uses, starts: idsOf(starts), every: everyIn(one.dashboard.needs), isPart: one.into !== null, id, name: one.dashboard.name, about: one.dashboard.about, kind: kindOf(one.dashboard), looked: one.looked, choices: one.dashboard.choices, words, seen: one.seen }
+    return { mark: markOf(words), uses: one.dashboard.uses, starts: idsOf(starts), every: everyIn(one.dashboard.needs), from: one.origin, left: one.left, isPart: one.into !== null, id, name: one.dashboard.name, about: one.dashboard.about, kind: kindOf(one.dashboard), choices: one.dashboard.choices, words, seen: one.seen }
   }
-  /** Nothing is saved and no app is asked. */
-  const take = async (bytes: Buffer) => told((await hold(readPackage(bytes))).id)
-  const takeFile = async (path: string) => {
-    const about = await stat(path).catch(() => null)
-    if (!about?.isFile()) throw new Error(`There is no file "${path}" on the computer of Aplat.`)
-    need(about.size <= MOST_BYTES, `This is too large: at most ${MOST_BYTES / 1_000_000} MB.`)
-    return take(await readFile(path))
+  /** From the address of a repository. Nothing is saved and no app is asked. With several in it and no `folder` it only says which. */
+  const take = async (address: unknown, inside?: unknown) => {
+    if (typeof address !== 'string' || (inside !== undefined && typeof inside !== 'string')) throw new Error('Give the "address" of a repository, and the "folder" when there are several.')
+    const found = await bring(address, inside)
+    return 'folders' in found ? found : told((await hold(found)).id)
   }
   const choose = async (id: string, given: unknown) => {
-    const { seen, into, isOurs, ...one } = held(id)
-    need(!into, 'This is a part for a page that has its choices already.')
+    const one = held(id)
+    need(!one.into, 'This is a part for a page that has its choices already.')
     const { choices } = one.dashboard
     const before = one.files.has(CHOSEN) ? readChosen(choices, JSON.parse(textIn(one.files, CHOSEN))) : {}
-    need(!Object.keys(before).length, 'The choices were made already. Take the file again to choose others.')
+    need(!Object.keys(before).length, 'The choices were made already. Paste its address again to choose others.')
     const chosen = readChosen(choices, given)
     const files = one.files.has(MADE_UP) ? withFile(one.files, MADE_UP, swapChosen(textIn(one.files, MADE_UP), choices, chosen, true)) : one.files
     await hold({ ...one, files: withFile(files, CHOSEN, `${JSON.stringify(chosen, null, 2)}\n`) }, id)
@@ -186,7 +202,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const more = await knownIn(grants.waiting(id, uses))
     need([more, starts, every].some((one) => Object.keys(one).length), `"${name}" does not wait for anything.`)
     const words = say({ uses: more, needs: wanted, messages: [] }, await actions.list(), starts, await countFor(wanted))
-    return { mark: markOf(words), uses, starts: idsOf(chosen), every: everyIn(needs), isPart: false, id, name, about, isNew: false, words, seen: [] }
+    return { mark: markOf(words), uses, starts: idsOf(chosen), every: everyIn(needs), from: grants.fromOf(id), left: [], isPart: false, id, name, about, isNew: false, words, seen: [] }
   }
   /** Only for the person, and only for what they saw: `mark` is that of the words. The rights are there before the files, so that it can never do more, whatever goes wrong in between. */
   const agree = async (id: string, { name, mark }: { name?: unknown, mark?: unknown }): Promise<string> => {
@@ -195,7 +211,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     need(asked.mark === mark, 'It asks for something else than you saw. Load this page again.')
     const given = await knownIn(asked.uses)
     if (!isNew) {
-      await grants.give(id, given, asked.starts, asked.every)
+      await grants.give(id, { uses: given, starts: asked.starts, every: asked.every })
       tellGiven(id)
       return id
     }
@@ -203,7 +219,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const target = into?.name ?? name
     if (!isDashboard(target)) throw new Error('Give it a name of small letters, digits and dashes, at most 32.')
     need(into || (!(await store.versions(target)).length && !hasRights(target)), `There is or was a dashboard "${target}". Give this one another name.`)
-    await grants.give(target, given, asked.starts, asked.every, into ? [String(into.base), ...store.keptOf(target)] : [])
+    await grants.give(target, { uses: given, starts: asked.starts, every: asked.every, from: into ? null : asked.from }, into ? [String(into.base), ...store.keptOf(target)] : [])
     await store.save(target, into?.base ?? null, files, { by: into?.by ?? 'Someone else', keepFor: shownOn(target) })
     waiting = new Map([...waiting].filter(([other]) => other !== id))
     return target
@@ -225,14 +241,14 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const said = { address: `./blocks/${block}/${part.block}`, code: String(from.files.get(part.block)) }
     if (!grants.isFromOthers(block)) return { ...said, id: null, version: await store.save(name, base, files, { by, keepFor: shownOn(name) }) }
     const all: Files = new Map([...[...to.files].flatMap(([path, bytes]) => (bytes ? [[path, bytes] as const] : [])), ...files])
-    return { ...said, version: null, id: (await hold({ dashboard: { ...page, uses }, files: all, looked: [] }, undefined, { into: { name, base, by } })).id }
+    return { ...said, version: null, id: (await hold({ dashboard: { ...page, uses }, files: all, into: { name, base, by } })).id }
   }
 
   /** Whether a dashboard of this home waits for another yes. */
   const wantsMore = async (id: string) => grants.isFromOthers(id) && asking(id).then(() => true, () => false)
 
   return {
-    wantsMore, share, take, takeFile, choose, asking, agree, useBlock,
+    wantsMore, share, take, choose, asking, agree, useBlock,
     /** What came from others and nobody said yes to yet. */
     strangers: () => [...waiting.values()].filter(({ into, isOurs }) => !into && !isOurs).map(({ files }) => files),
     /** The files of one that waits, for its page. */
@@ -240,7 +256,12 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     demoOf: (id: string) => held(id).dashboard.demo,
     read: async (id: string) => held(id).dashboard,
     file: async (id: string, path: string) => typed(path, held(id).files.get(path) ?? null),
-    sent: async (name: string) => (isDashboard(name) ? readFile(pathOf(folder, `${name}.aplat`)).catch(() => null) : null),
+    /** The folder that `share` made, as one file. Null when it did not. */
+    zip: async (name: string) => {
+      const all = isDashboard(name) ? await readdir(pathOf(folder, name), { recursive: true, withFileTypes: true }).catch(() => []) : []
+      const paths = all.filter((one) => one.isFile()).map((one) => pathOf(one.parentPath, one.name))
+      return paths.length ? zipOf(name, new Map(await Promise.all(paths.map(async (path) => [path.slice(pathOf(folder, name).length + 1), await readFile(path)] as const)))) : null
+    },
   }
 }
 export type Sharing = ReturnType<typeof openSharing>

@@ -122,6 +122,7 @@ export const openScreen = ({ news, until, says, lines, get, port }: Aplat, { id,
   }
   return {
     id, send, tap,
+    press: (button: 'left' | 'right' | 'green') => send(Buffer.of(7, ['left', 'right', 'green'].indexOf(button))),
     glass: () => glass,
     /** How often it was let in. */
     connections: () => connections,

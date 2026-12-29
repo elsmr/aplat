@@ -25,6 +25,8 @@ export const useVersions = (id: string | null) => useQuery({ queryKey: ['version
 export const useExamples = () => useQuery({ queryKey: ['examples'], queryFn: () => ask<Answers['GET examples']>('examples'), staleTime: Infinity, ...always })
 export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () => ask<Answers['GET catalog']>('catalog'), staleTime: SOMETIMES, ...always })
 export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => ask<Answers['GET connections']>('connections').then((all) => all.connections), refetchInterval: OFTEN, ...always })
+/** What a button can start. */
+export const useScenes = () => useQuery({ queryKey: ['scenes'], queryFn: () => ask<Answers['GET scenes']>('scenes'), refetchInterval: SOMETIMES, ...always })
 export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<Answers['GET near']>('near'), refetchInterval: OFTEN, ...always })
 /** What agents do, while someone looks. */
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Answers['GET work']>('work'), refetchInterval: 1500, ...always })
