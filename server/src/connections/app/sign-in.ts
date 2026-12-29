@@ -96,6 +96,19 @@ const register = async (home: string, server: oauth.AuthorizationServer, back: s
 const proofOf = ({ client_secret: secret, token_endpoint_auth_method: method }: oauth.Client) =>
   (typeof secret !== 'string' || method === 'none' ? oauth.None() : method === 'client_secret_basic' ? oauth.ClientSecretBasic(secret) : oauth.ClientSecretPost(secret))
 
+const LONGEST = 10_000
+const stateIn = (address: unknown) => (typeof address === 'string' && URL.canParse(address) ? new URL(address).searchParams.get('state') : null)
+/**
+ * What stands in the address of the page that did not open, because it is that of another computer. Nobody goes to that address.
+ * `signIn` is the one that the person opened: what comes back from another one is not theirs.
+ */
+export const answerIn = (pasted: unknown, signIn: unknown) => {
+  const answer = new URLSearchParams(typeof pasted === 'string' && pasted.length < LONGEST ? pasted.trim().split('#')[0].split('?')[1] : '')
+  if (!answer.has('state') || !(answer.has('code') || answer.has('error'))) throw new Error('This is not the whole address. Copy all of it from the page that did not open.')
+  if (answer.get('state') !== stateIn(signIn)) throw new Error('This address is of another sign-in. Copy the one of the page that opened last.')
+  return answer
+}
+
 /** The sign-ins that people are doing now. Each is good once, and only here: a restart forgets them. */
 export const openSignIns = <T>() => {
   const started = new Map<string, Started<T>>()

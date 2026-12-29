@@ -5,6 +5,7 @@ import { useChange } from '../api.ts'
 import { logoOf } from '../logos.ts'
 import { when, withStart } from '../words.ts'
 import type { App, Connection } from '../words.ts'
+import { SignIn } from './SignIn.tsx'
 
 type Filled = { address?: string, key?: string, who?: string }
 type Answer = Partial<Connection> & { signIn?: string }
@@ -23,12 +24,7 @@ function Needs({ app, onDone }: { app: Pick<App, 'id' | 'name' | 'connect' | 'ad
     if (answer.signIn) setSignIn(answer.signIn)
     else onDone()
   }
-  if (signIn) return (
-    <div className="flex flex-col items-start gap-2">
-      <p className="text-muted-foreground">{app.name} asks in a new tab whether Aplat may use it. Come back here afterwards.</p>
-      <Button label={`Sign in to ${app.name}`} intent="primary" onClick={() => { window.open(signIn, '_blank', 'noopener') }} />
-    </div>
-  )
+  if (signIn) return <SignIn name={app.name} address={signIn} onDone={onDone} />
   return (
     <Form<Filled> submit={wantsSignIn ? 'Sign in' : 'Connect'} onSubmit={connect} className="gap-3">
       {isCalendar && <Field name="who" label="Whose calendar" hint="Such as Noor, or Family" maxLength={40} />}

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Ask, Button, Field, Form, notify, Page, ready, Section, State } from 'aplat-design'
+import { Ask, Field, Form, notify, Page, ready, Section, State } from 'aplat-design'
 import { useCatalog, useChange, useConnections, useDashboards } from '../api.ts'
 import { Connect, Connected } from '../parts/Connect.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
+import { SignIn } from '../parts/SignIn.tsx'
 import { isAddress, withStart } from '../words.ts'
 import type { App, Connection } from '../words.ts'
 
@@ -24,7 +25,7 @@ function ByAddress({ text, onDone }: { text: string, onDone: () => void }) {
     void notify(`${found.title} is connected`)
     onDone()
   }
-  if (signIn) return <div className="flex flex-wrap items-center gap-4"><p>It wants you to sign in, in a new tab. Come back here afterwards.</p><Button label="Sign in" intent="primary" onClick={() => { window.open(signIn, '_blank', 'noopener'); onDone() }} /></div>
+  if (signIn) return <SignIn name={new URL(withStart(text)).host} address={signIn} onDone={onDone} />
   return (
     <Form<{ key?: string }> submit="Connect" onSubmit={connect} className="max-w-lg">
       <p className="text-muted-foreground">Aplat looks at {withStart(text)} and finds out what it offers.</p>

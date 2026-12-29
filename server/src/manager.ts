@@ -9,7 +9,7 @@ import { panelIn } from './app/preview.ts'
 import type { openPreviews } from './app/preview.ts'
 import type { openWork } from './app/work.ts'
 import { findOut } from './connections/app/find.ts'
-import { openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
+import { answerIn, openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
 import type { SignedIn } from './connections/app/sign-in.ts'
 import { Refused, doorOf } from './connections/app/web.ts'
 import { choicesFor, readChanges } from './dashboards/dashboard.ts'
@@ -567,6 +567,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
+    if (`${method} ${pathname}` === 'POST /api/signed-in') {
+      const { signIn, address } = parse(body)
+      return signIns.finish(answerIn(address, signIn))
+    }
     const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())

@@ -349,8 +349,9 @@ POST /api/connections   { "app": "calendar", "fields": { "calendars": { "Noor": 
 - A redirect is followed only to https or to the same server. A file can have up to 20 MB.
 - `node-ical` reads the files: repeated appointments with exceptions, time zones, also those with the names of Windows. It leaves out extra dates that are written one by one (`RDATE`), which these calendars hardly use.
 
-**Apps that want a sign-in** (OAuth): when an MCP server refuses us without a key, `POST /api/connections` answers `{ "signIn": "https://..." }` and saves nothing yet. Open that address in a browser on the computer of the server, within 10 minutes. After you said yes, the browser comes back to `/signed-in` and the app is connected.
+**Apps that want a sign-in** (OAuth): when an MCP server refuses us without a key, `POST /api/connections` answers `{ "signIn": "https://..." }` and saves nothing yet. Open that address in any browser, within 10 minutes. After you said yes, the app sends the browser to `http://127.0.0.1:<port>/signed-in`, because many apps allow no other address without https. On the computer of the server that connects the app. On any other computer that page does not open, but its address has all that is needed: `POST /api/signed-in` with `{ "signIn": "<the address that you opened>", "address": "<that of the page that did not open>" }`. The app asks for it by itself.
 
+- What someone pastes is only read, never opened. It has to belong to the sign-in that they opened, works once, and is worth nothing without the secret that the server kept (`state` and PKCE).
 - The server finds out where to sign in, makes itself known there and gets new tokens by itself, as the MCP specification says. It does not work with an app that only lets in apps that its maker knows.
 - When a sign-in is over, the connection has the `state` `signed-out`, pages keep their last answer with a `problem`, and the app is not asked any more. `POST /api/connections` with only `{ "app": "<its id>" }` starts a new one.
 - The tokens are in the same file as a key would be. Disconnecting deletes them here. To end them in the app too, take Aplat off its list of connected apps.
