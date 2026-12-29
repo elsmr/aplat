@@ -42,7 +42,7 @@ test('someone puts the dashboards of a screen in order, and lets them follow eac
   await browser.open('screens/kitchen')
   await browser.sees('Next dashboard every')
   const [{ dashboards, turns }] = await aplat.ask('screens')
-  assert.deepEqual([dashboards, turns], [['month', 'home', 'photo'], { every: 20 }])
+  assert.deepEqual([dashboards, turns], [['month', 'home', 'photo'], { every: 20, unit: 'minutes' }])
 
   await browser.press('Show now, Photo')
   await aplat.until('the glass has the one that someone chose', () => hasBox(2)(screen.glass()))

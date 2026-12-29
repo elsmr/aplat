@@ -6,6 +6,7 @@ import { dirname, extname, resolve } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
+import * as v from 'valibot'
 import type { WebSocket } from 'ws'
 import { openActions } from './actions/actions.ts'
 import { catalog, withIds } from './actions/catalog.ts'
@@ -27,7 +28,7 @@ import { withDemo } from '../../kit/demo/script.js'
 import { examples, listExamples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork } from './app/work.ts'
-import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
+import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
 import type { Area, Greys, Picture } from './areas.ts'
 import type { Answers } from './api.ts'
 import { openMeter } from './battery.ts'
@@ -71,7 +72,8 @@ import type { How, Trial } from './rehearse/rehearse.ts'
 import type { State, Tried } from './rehearse/ways.ts'
 import { withDots } from './screens/dots.ts'
 import { holds, inShades, openPictures } from './screens/picture.ts'
-import { after, dueNow, keptOf, openRound, turnFrom } from './screens/round.ts'
+import { keptOf, openRound, turnFrom } from './screens/round.ts'
+import { after, dueNow, isCleanDue } from './screens/schedule.ts'
 import type { Direction } from './screens/round.ts'
 import { actOnPage, glassOf, pictureOnGlass } from './screens/turned.ts'
 import { SOURCES } from './settings.ts'
@@ -157,6 +159,9 @@ const DEMO = '_demo-'
 const HELLO = '_hello'
 /** Beside what the dashboards of a screen keep: when the timers of each of them end. No dashboard can have this name. */
 const TIMERS = '_timers'
+/** And when a screen turned last. */
+const SCHEDULE = '_schedule'
+const TURNED = v.object({ at: v.number(), shown: v.string() })
 /** For a page that is on no screen. */
 const noRing = async () => {}
 /** Tells the pretend screen not to come back. */
@@ -253,7 +258,9 @@ const greysOnGlass = (greys: Greys | null, onGlass: (picture: Picture) => Pictur
 }
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[], speech: Speech, start: (scene: Scene, say: (text: string) => void) => void) => {
+/** What it showed last and since when, also before a restart: so the time goes on, and what somebody chose stays until the next one comes. */
+type Turned = { last: () => { at: number, shown: string | null } | null, keep: (now: { at: number, shown: string | null }) => void }
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[], speech: Speech, start: (scene: Scene, say: (text: string) => void) => void, turned: Turned) => {
   let screen = first
   /** What the device has. Its page can be turned. */
   const glass: Panel = glassOf(first)
@@ -451,7 +458,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     send(next)
     return true
   }
-  const nights = setInterval(() => { if (screen.deepClean && isDeepCleanDue(new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
+  const nights = setInterval(() => { if (screen.deepClean !== false && isCleanDue(screen.deepClean, new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
   const stopWaiting = () => {
     clearTimeout(overdue)
     overdue = undefined
@@ -483,7 +490,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   }
   const on = (dashboard: string | null): Screen => ({ ...screen, dashboard })
   const allOf = ({ dashboards }: Screen): readonly (string | null)[] => (dashboards.length ? dashboards : [null])
-  const round = openRound<string | null, ReturnType<Open>>({ all: allOf(first), shown: first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain, () => renew(dashboard)), (newest) => {
+  const round = openRound<string | null, ReturnType<Open>>({ all: allOf(first), shown: turned.last()?.shown ?? first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain, () => renew(dashboard)), (newest) => {
     below = newest
     if (!cover) show(newest)
   })
@@ -511,7 +518,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     const pages = round.page().pages()
     return pages.at !== null && sent?.page === round.page() && performance.now() < sent.until ? { ...pages, at: Math.min(sent.at, pages.count - 1) } : pages
   }
-  let turnedAt = first.turns && 'every' in first.turns ? Date.now() : 0
+  let turnedAt = turned.last()?.at ?? (first.turns && 'every' in first.turns ? Date.now() : 0)
   const goTo = (dashboard: string | null, by: Direction = 1, among = round.all()) => {
     turnedAt = Date.now()
     const isOther = dashboard !== round.shown()
@@ -522,6 +529,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       keeper.shows(null)
     }
     round.go(dashboard, by, among)
+    if (screen.turns) turned.keep({ at: turnedAt, shown: round.shown() })
     if (isOther) sent = { page: round.page(), at: by > 0 ? 0 : Infinity, until: performance.now() + MOST_FOR_TURN }
     if (bare && !cover && round.page().sign?.()) show(bare)
     lookForMarks()
@@ -705,7 +713,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       const all = allOf(screen)
       const shown = round.shown()
       kept = kept.filter((one) => all.includes(one.dashboard))
-      if (JSON.stringify(turns) !== JSON.stringify(before.turns) && turns && 'every' in turns) turnedAt = Date.now()
+      if (JSON.stringify(turns) !== JSON.stringify(before.turns) && turns && 'every' in turns) {
+        turnedAt = Date.now()
+        turned.keep({ at: turnedAt, shown })
+      }
       if (isChosen || !all.includes(shown)) goTo(dashboard, 1, all)
       else if (dashboards.join() !== before.dashboards.join()) {
         round.go(shown, 1, all)
@@ -1024,6 +1035,13 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   }
   const pockets = openPockets(keptIn(pocketsFileOf(file)), (all) => keep(pocketsFileOf(file), all))
   const endsOf = ({ id, dashboards }: Screen) => dashboards.flatMap((dashboard) => pockets.of(id, TIMERS).kept(dashboard) as readonly number[] | null ?? [])
+  const turnedOf = ({ id, turns, dashboards }: Screen): Turned => ({
+    last: () => {
+      const told = v.safeParse(TURNED, pockets.of(id, SCHEDULE).kept('last'))
+      return turns && told.success && dashboards.includes(told.output.shown) ? told.output : null
+    },
+    keep: (now) => { pockets.of(id, SCHEDULE).keep('last', now).catch(({ message }) => log(id, `When it turned is not kept: ${message}`)) },
+  })
   const ringOn = (id: string, dashboard: string) => (ends: readonly number[]) => {
     const isKept = pockets.of(id, TIMERS).keep(dashboard, ends.length ? ends : null)
     all.find((one) => one.id === id)?.timers()
@@ -1092,7 +1110,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (!batteries.has(screen.id)) batteries.set(screen.id, meterFor(screen.id))
     if (!airs.has(screen.id)) airs.set(screen.id, openSniffer(screen.tooWarm))
     desk.meet(waitsFor(screen))
-    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf, speech, startOn(screen.id))
+    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf, speech, startOn(screen.id), turnedOf(screen))
     all.splice(at < 0 ? all.length : at, 0, { ...opened, state: () => stateOf(opened) })
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }

@@ -1,5 +1,6 @@
 import * as v from 'valibot'
 import { STATES, WAYS } from './rehearse/ways.ts'
+import { DAYS, TURNS, UNITS } from './screens/schedule.ts'
 
 /**
  * All that one can ask of Aplat from outside of the app: first a thing, then what to do with it. The command `aplat` (cli/aplat.ts) and the tools
@@ -44,7 +45,7 @@ const UPDATED = v.union([v.object({ version: v.string() }), v.object({ asks: v.s
 const COPIED = v.object({ id: v.string(), version: v.string() })
 const FITS = v.object({ connection: v.string(), id: v.string(), label: v.string() })
 const GONE = v.object({ id: v.string(), wasOn: v.array(v.string()) })
-const ON_SCREEN = v.object({ screen: v.string(), dashboards: v.array(v.string()), turns: v.nullable(v.union([v.object({ every: v.number() }), v.object({ from: v.record(v.string(), v.string()) })])) })
+const ON_SCREEN = v.object({ screen: v.string(), dashboards: v.array(v.string()), turns: v.nullable(TURNS) })
 /** What only a person does, in the app. No tool and no command has it. */
 export const ONLY_A_PERSON = ['say yes to a dashboard from others', 'who has access', 'keys and addresses of connections', 'whether anything may change something at home', 'backup and restore', 'updates of Aplat and of screens', 'trying a dashboard live'] as const
 
@@ -240,15 +241,16 @@ export const COMMANDS = [
     typed: {
       says: 'when it goes from one dashboard to the next. Without an option it says what is set', args: ['screen'], needsLogin: true,
       input: v.strictObject({
-        screen: words('its id, from aplat screen list'), order: maybe('its dashboards in this order: month,home. New ones come on it'), every: maybe('the next one every so many minutes'),
-        at: maybe('each at its time of the day: month=07:00,home=21:30'), manual: flag('only when somebody turns it'),
+        screen: words('its id, from aplat screen list'), order: maybe('its dashboards in this order: month,home. New ones come on it'), every: maybe('the next one after 20m, 2h or 1d'),
+        at: maybe('each at its time of the day: month=07:00,home=21:30'), on: maybe(`only on these days: ${DAYS.join(',')}`), other: maybe('with --on, what shows on the other days'), manual: flag('only when somebody turns it'),
       }), output: ON_SCREEN,
     },
     tool: {
-      says: 'Sets the order of the dashboards on a screen, and when it goes from one to the next: every so many minutes, each at its time of the day, or only when somebody turns it. It changes nothing on the screen before that time, and whoever turns by hand keeps that until the next one. Without any of these it says what is set.', isReadOnly: false,
+      says: 'Sets the order of the dashboards on a screen, and when it goes from one to the next: every so long, at times of the day on days of the week, or only when somebody turns it. A time of today that is past counts at once, unless somebody turned the screen after it. Whoever turns by hand keeps that until the next time. Without any of these it says what is set.', isReadOnly: false,
       input: v.strictObject({
-        screen: SCREEN, order: v.optional(v.pipe(v.array(v.string()), v.description('The ids of all its dashboards, in the order in which they come. One that it does not have yet comes on it, and the screen goes on with what it shows now.'))), every: number('Minutes, from 1 to 1440.'),
-        at: v.optional(v.pipe(v.record(v.string(), v.string()), v.description('From when each shows, like { "month": "07:00", "home": "21:30" }.'))), manual: flag('Only when somebody turns it.'),
+        screen: SCREEN, order: v.optional(v.pipe(v.array(v.string()), v.description('The ids of all its dashboards, in the order in which they come. One that it does not have yet comes on it, and the screen goes on with what it shows now.'))), every: number('The next one every so many minutes, or of `unit`.'), unit: v.optional(v.pipe(v.picklist(UNITS), v.description('With "days" it changes at midnight.'))),
+        plans: v.optional(v.pipe(v.array(v.strictObject({ on: v.array(v.picklist(DAYS)), blocks: v.array(v.strictObject({ at: v.string(), dashboard: v.string() })) })), v.description('What comes when, for some days of the week, like [{ "on": ["mon", "tue"], "blocks": [{ "at": "07:00", "dashboard": "month" }, { "at": "09:00", "dashboard": "home" }] }]. Each day is in one plan at most.'))),
+        other: maybe('With "plans": the dashboard that is on it on days without a plan. Else nothing changes then.'), manual: flag('Only when somebody turns it.'),
       }), output: ON_SCREEN,
     },
   },

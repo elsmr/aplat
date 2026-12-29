@@ -32,10 +32,12 @@ export type Change = {
 }
 
 /** What a person set for the parts of a screen, by the names in its settings. */
-export type Chosen = { touch: boolean, click: number, tooWarm: number | null, deepClean: boolean }
+export type Chosen = { touch: boolean, click: number, tooWarm: number | null, /** The time of the day, or never. */ deepClean: string | false }
 /** What a person can set. `name` is that in the settings of the screen, `usual` counts until someone sets it, and null is "nobody knows yet". */
 export type Setting = { name: keyof Chosen, label: string, hint?: string, /** Says nothing while this one is off. */ needs?: 'touch' } & (
   | { type: 'switch', usual: boolean }
+  /** A time of the day, or false for never. */
+  | { type: 'time', usual: string }
   | { type: 'choice', options: readonly (string | number)[], usual: string | number }
   | { type: 'number', unit: string, min: number, max: number, step: number, usual: number | null }
 )
@@ -120,7 +122,7 @@ const settings = {
   touch: { name: 'touch', label: 'Touch', type: 'switch', usual: true },
   click: { name: 'click', label: 'Tap sound', hint: 'Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery.', type: 'choice', options: [0, 1, 2, 3, 4, 5, 6], usual: 0, needs: 'touch' },
   tooWarm: { name: 'tooWarm', label: 'Reads too warm by', hint: 'Compare it with another thermometer', type: 'number', unit: '°C', min: -10, max: 10, step: 0.5, usual: null },
-  deepClean: { name: 'deepClean', label: 'Clean it at night', type: 'switch', usual: true },
+  deepClean: { name: 'deepClean', label: 'Clean it at', type: 'time', usual: '03:00' },
 } as const satisfies Record<string, Setting>
 
 const display = { kind: 'display', name: 'Display' } as const

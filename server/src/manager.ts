@@ -20,6 +20,7 @@ import { readJson } from './contract.ts'
 import { ABOUT, CHOSEN, OLD_ABOUT, choicesFor, fromOld, isPackage, readChanges, renamed } from './dashboards/dashboard.ts'
 import type { Picked } from './dashboards/dashboard.ts'
 import { APLAT } from './names.ts'
+import { readTurns, startingNow, timesOf, withTimes } from './screens/schedule.ts'
 import type { Sharing } from './share/share.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
@@ -254,7 +255,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
   const change = (id: string, { name, dashboard, dashboards, turns, pinch, buttons, ...more }: Values) => inTurn(async () => {
-    const wanted = { name, dashboard, dashboards, turns, pinch, buttons: buttons === undefined ? undefined : { ...stateOf(id).buttons, ...Object(buttons) }, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
+    const wanted = { name, dashboard, dashboards, turns: Object(turns).every === undefined ? turns : startingNow(readTurns('it', turns, null), stateOf(id).dashboard, new Date()), pinch, buttons: buttons === undefined ? undefined : { ...stateOf(id).buttons, ...Object(buttons) }, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
     if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch", "buttons" or a setting of one of its parts, like "click".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
@@ -351,7 +352,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
         const same = one.on.find((other) => other.screen === screen)
         return (same && withBack(one.id, same, { ...before, dashboards: all })) ?? all
       }, before.dashboards)
-      lost.push({ screen, order, left, next, wasShown: shown === id, ...(before.turns && 'from' in before.turns && { from: before.turns.from[id] }) })
+      lost.push({ screen, order, left, next, wasShown: shown === id, times: timesOf(before.turns, id) })
     }
     await store.remove(id, lost)
     return { id, screens: lost.map(({ screen }) => screen) }
@@ -362,8 +363,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
       const [screen, now] = [screens.find((other) => other.id === one.screen), await inSettings(one.screen)]
       const dashboards = screen && now && withBack(id, one, now)
       if (!dashboards) continue
-      const times = !now.turns ? {} : 'from' in now.turns ? now.turns.from : null
-      await change(one.screen, { dashboards, ...(one.wasShown && screen.state().dashboard === one.next && { dashboard: id }), ...(one.from && times && { turns: { from: { ...times, [id]: one.from } } }) })
+      const lost = one.times ?? (one.from ? timesOf(readTurns('it', { from: { [id]: one.from } }, null), id) : [])
+      const turns = withTimes(now.turns, lost)
+      await change(one.screen, { dashboards, ...(one.wasShown && screen.state().dashboard === one.next && { dashboard: id }), ...(turns && { turns }) })
       on.push(one.screen)
     }
     return { id, screens: on }

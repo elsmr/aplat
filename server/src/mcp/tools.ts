@@ -8,7 +8,7 @@ import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import type { How, Pretended, Trial } from '../rehearse/rehearse.ts'
 import type { FetchingScreen } from '../screens/picture.ts'
-import type { Turns } from '../screens/round.ts'
+import type { Turns } from '../screens/schedule.ts'
 import { smallestText } from './look.ts'
 import type { Look } from './look.ts'
 import type { ToolInput, ToolOutput } from '../commands.ts'
@@ -116,11 +116,11 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
     const found = screens.find((one) => one.id === id)
     if (!found) throw new Error(`There is no screen "${id}", only: ${screens.map((one) => one.id).join(', ') || 'none'}.`)
     const { dashboards, turns } = found.state()
-    return { screen: id, dashboards: [...dashboards], turns: turns ? ('every' in turns ? turns : { from: { ...turns.from } }) : null }
+    return { screen: id, dashboards: [...dashboards], turns }
   }
   const sayScreen = ({ screen, dashboards, turns }: ToolOutput<'screen_schedule'>) => say(
     `"${screen}" has, in this order: ${dashboards.join(', ') || 'nothing'}.`,
-    turns === null ? 'It goes to the next one only when somebody turns it.' : 'every' in turns ? `It goes to the next one every ${turns.every} minutes.` : `From when each shows: ${json(turns.from)}`,
+    turns === null ? 'It goes to the next one only when somebody turns it.' : 'every' in turns ? `It goes to the next one every ${turns.every} ${turns.unit}.` : `What comes when: ${json(turns)}`,
   )
 
   return {
@@ -264,11 +264,11 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
       tell: sayScreen,
     },
     screen_schedule: {
-      run: async ({ screen, order, every, at, manual }) => {
+      run: async ({ screen, order, every, unit, plans, other, manual }) => {
         const { dashboards } = screenNow(screen)
-        if ([every, at, manual || undefined].filter((one) => one !== undefined).length > 1) throw new Error('Take one of "every", "at" and "manual".')
+        if ([every, plans, manual || undefined].filter((one) => one !== undefined).length > 1) throw new Error('Take one of "every", "plans" and "manual".')
         if (order && !dashboards.every((one) => order.includes(one))) throw new Error(`"order" must have each of its dashboards: ${dashboards.join(', ') || 'none'}. One goes off it with screen_remove.`)
-        const turns = every !== undefined ? { every } : at !== undefined ? { from: at } : manual ? null : undefined
+        const turns = every !== undefined ? { every, unit } : plans !== undefined ? { plans, other: other ?? null } : manual ? null : undefined
         if (order || turns !== undefined) await app(`POST screens/${screen}`, { ...(order && { dashboards: order }), ...(turns !== undefined && { turns }) })
         return screenNow(screen)
       },

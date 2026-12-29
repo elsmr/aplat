@@ -11,7 +11,8 @@ import { MAIL } from './messages/messages.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
-import type { Turns } from './screens/round.ts'
+import { onlyFor, readTurns } from './screens/schedule.ts'
+import type { Turns } from './screens/schedule.ts'
 import { readAllowed } from './things/allowed.ts'
 import type { Allowed, Right } from './things/allowed.ts'
 import type { Source } from './things/kinds.ts'
@@ -99,19 +100,8 @@ const readRound = (who: string, { dashboard, dashboards = dashboard === undefine
   if (!Array.isArray(dashboards) || !dashboards.every(isDashboard)) throw new Error(`"dashboards" of ${who} must be a list of names of dashboards.`)
   need(new Set(dashboards).size === dashboards.length && dashboards.length <= MOST_DASHBOARDS, `"dashboards" of ${who} must have at most ${MOST_DASHBOARDS}, each only once.`)
   need(dashboard === undefined || dashboards.includes(dashboard as string), `"dashboard" of ${who} must be one of its "dashboards".`)
-  return { dashboard: (dashboard ?? dashboards[0] ?? null) as string | null, dashboards, turns: turns === null ? null : readTurns(who, Object(turns), dashboards) }
+  return { dashboard: (dashboard ?? dashboards[0] ?? null) as string | null, dashboards, turns: turns === null ? null : readTurns(who, turns, dashboards) }
 }
-const readTurns = (who: string, { every, from, ...more }: Record<string, unknown>, dashboards: readonly string[]): Turns => {
-  need((every === undefined) !== (from === undefined) && !Object.keys(more).length, `"turns" of ${who} must be { "every": 10 } in minutes, or { "from": { "week": "20:00" } }.`)
-  if (every !== undefined) {
-    need(Number.isInteger(every) && Number(every) >= 1 && Number(every) <= 1440, `"every" in "turns" of ${who} must be a number of minutes, from 1 to 1440.`)
-    return { every: every as number }
-  }
-  const times = Object.entries(Object(from))
-  need(times.length && times.every(([name, time]) => dashboards.includes(name) && typeof time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)), `"from" in "turns" of ${who} must have a time like "20:00" for some of its dashboards.`)
-  return { from: Object.fromEntries(times) as Record<string, string> }
-}
-
 const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, model = USUAL, size, pinch = false, buttons, ...more }: Record<string, unknown>) => {
   const isEmpty = dashboard === null && url === undefined
   const round = readRound(who, isEmpty ? {} : { dashboard, dashboards, turns })
@@ -223,8 +213,9 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
   const all = dashboard && !list.includes(dashboard) ? [...list, dashboard] : list
   const shown = [dashboard, old.dashboard].find((one) => one && all.includes(one)) ?? all[0]
   const next = turns === undefined ? old.turns : turns
-  const from = Object(next).from && Object.entries(Object(next).from).filter(([name]) => turns || all.includes(name))
-  return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: !all.length || !next || from?.length === 0 ? undefined : from ? { ...next, from: Object.fromEntries(from) } : next }
+  // One that somebody gives now has to fit, one from before loses what is gone.
+  const fitting = !next ? undefined : turns ? next : onlyFor(readTurns('it', next, null), all)
+  return { dashboard: shown, dashboards: all.length > 1 ? all : undefined, turns: all.length ? fitting : undefined }
 }
 
 /** The text of screens.json with another name, other dashboards, or anything else that is `more` for one screen. Without a dashboard it shows its url again, or nothing. */

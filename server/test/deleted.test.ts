@@ -66,7 +66,7 @@ const homeWith = async (on: Record<string, object>) => {
 }
 
 test('a dashboard that is put back stands where it was on each screen, and is shown where it was shown', async () => {
-  const { command, now, settings, end } = await homeWith({ hall: { dashboards: ['month', 'week', 'time'], dashboard: 'week', turns: { from: { month: '07:00', week: '20:00' } } }, bed: { dashboard: 'week' }, den: { dashboard: 'time' } })
+  const { command, now, settings, end } = await homeWith({ hall: { dashboards: ['month', 'week', 'time'], dashboard: 'week', turns: { plans: [{ on: ['mon', 'tue'], blocks: [{ at: '07:00', dashboard: 'month' }, { at: '20:00', dashboard: 'week' }] }, { on: ['sun'], blocks: [{ at: '10:00', dashboard: 'week' }] }], other: 'time' } }, bed: { dashboard: 'week' }, den: { dashboard: 'time' } })
   const before = [now(), settings()]
   assert.deepEqual((await command('DELETE', 'dashboards/week')).screens, ['hall', 'bed'])
   assert.deepEqual(now(), { hall: ['month,time', 'month'], bed: ['', null], den: ['time', 'time'] })

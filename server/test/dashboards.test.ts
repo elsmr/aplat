@@ -221,7 +221,7 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.deepEqual((await post('screens/a', { dashboards: ['week', 'clock'], turns: { every: 10 } })).body.dashboards, ['week', 'clock'])
   assert.equal((await post('screens/a', { dashboards: ['week', 'nope'] })).code, 400)
   const settings = JSON.parse(readFileSync(file, 'utf8'))
-  assert.deepEqual([settings.screens[0].dashboards, settings.screens[0].turns], [['week', 'clock'], { every: 10 }])
+  assert.deepEqual([settings.screens[0].dashboards, settings.screens[0].turns], [['week', 'clock'], { every: 10, unit: 'minutes' }])
   assert.deepEqual([settings.mine, settings.screens[0].dashboard, settings.screens[1].name, statSync(file).mode & 0o777, existsSync(`${file}.new`)], ['stays', 'clock', 'Bed', 0o600, false])
   const lists = await Promise.all(['screens', 'dashboards', 'dashboards/clock/versions'].map((path) => manage('GET', `/api/${path}`, '')))
   assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 2], [200, 3]])
