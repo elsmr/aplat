@@ -3,8 +3,8 @@ import { startElectron } from './aplat.ts'
 import type { Aplat } from './aplat.ts'
 
 const WINDOW = fileURLToPath(new URL('window.ts', import.meta.url))
-/** Leads to this computer, but to Aplat it is a browser somewhere in the home. */
-const NAME = 'aplat.test'
+/** Leads to this computer, but to Aplat it is a browser somewhere in the home: only a router there can have such a name. */
+const NAME = 'aplat.lan'
 const MOST = 15_000
 
 /** Looks again in each frame of the page, until `look` finds something. */
@@ -25,8 +25,8 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
 })`
 
 /** Someone with a browser on another computer, who finds things by the words on them. */
-export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat) => {
-  const { child, gone } = startElectron(`${folder}/browser`, [WINDOW, `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, '--force-prefers-reduced-motion'], true)
+export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, name = 'browser') => {
+  const { child, gone } = startElectron(`${folder}/${name}`, [WINDOW, `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, '--force-prefers-reduced-motion'], true)
   const waiting = new Map<number, PromiseWithResolvers<any>>()
   const ready = Promise.withResolvers<void>()
   let errors: readonly string[] = []
@@ -62,7 +62,7 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat) => 
   const open = (path: string) => wish({ open: `http://${NAME}:${port}/${path}` })
   return {
     open, press, fill,
-    /** The first visit, with a code. */
+    /** The first visit to an Aplat that somebody has, with a code. */
     comesIn: async () => {
       const from = lines()
       await open('')

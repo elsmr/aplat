@@ -17,7 +17,7 @@ docker compose up -d --build
 
 Set `TZ` in `compose.yml` to your time zone first, or clocks are wrong.
 
-Open `http://<that computer>:4180`. Aplat asks for a code: it is on your screens for a minute, and in `docker compose logs`. After that this browser can come in. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
+Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
 ## What is where
 

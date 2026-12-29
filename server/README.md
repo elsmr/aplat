@@ -66,7 +66,9 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 ## From another computer
 
-Open `http://<this computer>:4180` there and ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
+Open `http://<this computer>:4180` there. **The first browser that opens a new Aplat gets it with one click**, and every later one needs a code. New is an Aplat that made its settings itself, with `"isNew": true` in them. That goes away with the first browser, with any change, and when somebody uses it on its own computer, and does not come back by itself: not after a restart, an update, or when all browsers are removed. It is only offered to who comes from home, by a number of home or a name without an end that one can buy, and not through a proxy.
+
+For any other browser ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
 
 | Command | What it does |
 |---|---|

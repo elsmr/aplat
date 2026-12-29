@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { readdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
@@ -72,6 +73,11 @@ export const folderOf = (file: string, name: string) => `${file}.${name}.kept`
 export const usedFileOf = (file: string) => `${file}.used-keys`
 /** How dashboards are tried, and what answers of apps look like. */
 export const triesFileOf = (file: string) => `${file}.tries`
+/** The settings of an Aplat that nobody set up yet. What is left of another one beside it says that somebody did. */
+export const firstSettings = (file: string) => {
+  const isNew = !readdirSync(dirname(file)).some((one) => one === 'dashboards' || one.startsWith(`${basename(file)}.`))
+  return `${JSON.stringify({ port: 4180, ...(isNew && { isNew }), screens: [] }, null, 2)}\n`
+}
 /** Who may open Aplat from elsewhere: only the hash of each key. */
 export const devicesFileOf = (file: string) => `${file}.devices`
 /** What dashboards keep for themselves on each screen. */
@@ -627,7 +633,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return undefined
   }
 
-  return async (method: string, path: string, body: string): Promise<{ code: number, body: unknown }> => {
+  const manage = async (method: string, path: string, body: string): Promise<{ code: number, body: unknown }> => {
     try {
       const answer = await carryOut(method, path, body)
       return answer === undefined ? { code: 404, body: { problem: 'There is no such command.' } } : { code: 200, body: answer }
@@ -635,4 +641,6 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
       return { code: error instanceof Outdated ? 409 : 400, body: { problem: (error as Error).message } }
     }
   }
+  /** Somebody owns it from now on. Every change of the settings says so too. */
+  return Object.assign(manage, { begun: () => changeOwned(() => ({})) })
 }
