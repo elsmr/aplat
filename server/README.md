@@ -73,7 +73,7 @@ For the models `trmnl` and `kindle-paperwhite-3`, a screen can also have:
 | `mac` | the address of a TRMNL device, like `94:A9:90:00:00:01`. The device gets its key by itself |
 
 - **TRMNL**: enter `http://<this computer>:4180` as the server when you connect the device to Wi-Fi. The page of its screen in the app then asks if it is yours, and the log tells you its `mac`. It gets the key until a device has used it, also after a restart: the server remembers that in `screens.json.used-keys`. To set it up again on purpose, for example after a reset of the device, give its screen a new `key` in the settings and restart the server.
-- **Anything that shows an address**: open `http://<this computer>:4180/screens/<id>/picture.png?key=<key>`. A browser gets a new picture by itself.
+- **Anything that shows an address**: open `http://<this computer>:4180/screens/<id>/picture.png?key=<key>`. A browser gets a new picture by itself. With `"touch": true` it gets a small page instead, and a press on that reaches the dashboard. The key opens only this screen.
 
 While the page loads there is no picture, only the answer 503. The key of such a screen travels over your network unencrypted, so it opens nothing but this picture.
 

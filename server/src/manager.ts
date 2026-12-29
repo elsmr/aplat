@@ -229,13 +229,13 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     return screen.state()
   }
   /** It has nothing on it yet. Whoever puts Aplat on it by cable gives the `key`. */
-  const add = ({ name, model, size, turn, mac, key = randomBytes(32).toString('hex') }: Record<string, unknown>) => inTurn(async () => {
+  const add = ({ name, model, size, touch, turn, mac, key = randomBytes(32).toString('hex') }: Record<string, unknown>) => inTurn(async () => {
     need(typeof name === 'string' && name.trim(), '"name" must be a text.')
     const text = await readFile(file, 'utf8')
     const taken = [...read(text).screens.map((one) => one.id), 'pretend']
     const start = idFrom(String(name)) || 'screen'
     const id = [start, ...taken.map((_, i) => `${start}-${i + 2}`)].find((one) => !taken.includes(one))!
-    const next = addScreen(text, { id, name: String(name).trim(), key, model, size, turn, mac })
+    const next = addScreen(text, { id, name: String(name).trim(), key, model, size, touch, turn, mac })
     const screen = nextIn(next, id)!
     await replace(file, next)
     put(screen)

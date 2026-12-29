@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Field, Form, List, Page, Screen, Tag } from 'aplat-design'
+import { Button, Field, Form, Icon, List, Page, Screen, Tag } from 'aplat-design'
 import { useChange, useDashboards, useDrawing, useNear, useScreens } from '../api.ts'
 import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
@@ -9,8 +9,8 @@ import type { Answers } from '../words.ts'
 const [NEAR, OTHER, FEW, HOME] = ['near', 'other', 3, 'home']
 const ROOMS = ['Kitchen', 'Hallway', 'Living room', 'Bedroom', 'Office']
 
-type Filled = { name: string, across: number, down: number, inches: number, shades: string }
-const usual = { across: 1200, down: 824, inches: 9.7, shades: '16' }
+type Filled = { name: string, across: number, down: number, inches: number, shades: string, touch: boolean }
+const usual = { across: 1200, down: 824, inches: 9.7, shades: '16', touch: false }
 /** While someone types, a number can be anything. */
 const between = (least: number, most: number, value: number | undefined, instead: number) => Math.min(most, Math.max(least, value || instead))
 
@@ -25,23 +25,24 @@ function Kind({ value, title, hint, isTried, chosen, onChoose }: { value: string
 }
 
 /** What stands on a screen that nobody drew anything for. It follows each letter that someone types, which a real picture cannot. */
-const StandIn = () => {
+const StandIn = ({ hasTouch }: { hasTouch: boolean }) => {
   const [now] = useState(() => new Date())
   return (
     <span className="@container-[size] block size-full"><span className="flex size-full flex-col items-center justify-center gap-[calc(var(--u)*0.12)] overflow-hidden leading-none [--u:min(25cqw,33.3cqh)]">
       <b className="text-[length:calc(var(--u)*1.1)] font-medium tracking-tight">{now.toLocaleTimeString('en-GB', { timeStyle: 'short' })}</b>
       <span className="text-[length:calc(var(--u)*0.17)] font-medium">{now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+      {hasTouch && <span className="mt-[calc(var(--u)*0.08)] flex gap-[calc(var(--u)*0.5)] rounded-[calc(var(--u)*0.12)] border border-current px-[calc(var(--u)*0.35)] py-[calc(var(--u)*0.12)]">{(['appearance', 'schedule', 'configure'] as const).map((name) => <Icon key={name} name={name} className="size-[calc(var(--u)*0.22)]" />)}</span>}
     </span></span>
   )
 }
 /** As large as it is next to the others, but never more than there is room for. */
-function Drawing({ model }: { model: Hardware }) {
+function Drawing({ model, hasTouch }: { model: Hardware, hasTouch: boolean }) {
   const isOwn = model.model === 'other'
   const picture = useDrawing(isOwn ? null : `_example.${shapeOf(model, false).touch ? 'month' : 'time'}`, shapeOf(model, false))
   const [screen, largest] = [drawn(model, model.name, model), drawn(hardware[0], '', hardware[0])]
   return (
     <div className="@container min-w-0">
-      <Screen screen={screen} nextTo={largest} picture={isOwn ? <StandIn /> : picture} alt="" within={['100cqw', '35rem']} />
+      <Screen screen={screen} nextTo={largest} picture={isOwn ? <StandIn hasTouch={hasTouch} /> : picture} alt="" within={['100cqw', '35rem']} />
       {isOwn && <p className="mt-2.5 text-xs text-muted-foreground">{model.width} × {model.height}, {model.dpi} dots per inch</p>}
     </div>
   )
@@ -63,8 +64,8 @@ export function AddScreenPage() {
   const model = chosen === NEAR ? trmnl : hardware.find((one) => one.model === chosen) ?? own
   const kinds = { chosen, onChoose: choose }
 
-  const add = async ({ name }: Filled) => {
-    const { id } = await change<Answers['POST screens']>('screens', { name: name || room, model: model.model, ...(model.model === 'other' && { size: { ...size, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }) })
+  const add = async ({ name, touch }: Filled) => {
+    const { id } = await change<Answers['POST screens']>('screens', { name: name || room, model: model.model, ...(model.model === 'other' && { size: { ...size, shades: model.shades }, touch }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }) })
     // One that hears fingers and shows changes at once begins with Home. For the others that is too much.
     if (model.joins === 'cable') await change(`screens/${id}`, { dashboard: home ?? (await change<Answers['POST dashboards']>('dashboards', { example: HOME })).id })
     void go(`screens/${id}`, true)
@@ -87,11 +88,12 @@ export function AddScreenPage() {
               <div className="flex items-start justify-between gap-4"><span className="pt-2">Pixels</span><span className="flex items-start gap-2"><Field name="across" label="Pixels wide" type="number" min={200} max={4000} className={number} /><span className="pt-2">×</span><Field name="down" label="Pixels high" type="number" min={200} max={4000} className={number} /></span></div>
               <div className="flex items-start justify-between gap-4"><span className="pt-2">Inches</span><Field name="inches" label="Inches" type="number" min={2} max={60} className={number} /></div>
               <div className="flex items-start justify-between gap-4"><span className="pt-2">Greys</span><Field name="shades" label="Greys" type="segmented" options={['2', '4', '16']} className="[&>span]:sr-only" /></div>
+              <Field name="touch" label="Touch" type="switch" />
             </div>
           )}
           <Field name="name" label="Name" placeholder={room} optional maxLength={60} className="min-w-0 flex-1 [&_label]:sr-only" />
         </Form>
-        <Drawing model={model} />
+        <Drawing model={model} hasTouch={filled.touch === true} />
       </div>
     </Page>
   )

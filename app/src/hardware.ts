@@ -1,5 +1,5 @@
 import type { ScreenModel, Tones } from 'aplat-design'
-import { devices } from '../../devices/devices.ts'
+import { devices, ownParts } from '../../devices/devices.ts'
 import type { Device, Does, Emulated } from '../../devices/devices.ts'
 import { onMonitor } from '../../emulator/glass.js'
 import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
@@ -8,7 +8,7 @@ import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
 export type Hardware = Device & { model: string }
 export const hardware: readonly Hardware[] = Object.entries<Device>(devices).map(([model, device]) => ({ ...device, model }))
 /** Any screen with a browser, with a size of its own. */
-export const anyScreen = (size: Pick<Device, 'width' | 'height' | 'dpi' | 'shades'>): Hardware => ({ ...devices['kobo-clara'], ...size, name: 'Your screen', housing: 'light', hasChin: false, model: 'other' })
+export const anyScreen = (size: Pick<Device, 'width' | 'height' | 'dpi' | 'shades'>): Hardware => ({ ...devices['kobo-clara'], ...size, name: 'Your screen', housing: 'light', hasChin: false, parts: ownParts, model: 'other' })
 export const deviceOf = ({ model, panel }: Pick<Screen, 'model' | 'panel'>): Hardware => hardware.find((one) => one.model === model) ?? anyScreen({ ...panel, shades: panel.shades as Device['shades'] })
 
 const E1003 = devices['reterminal-e1003']
@@ -44,7 +44,8 @@ export const factsOf = (screen: Pick<Screen, 'model' | 'panel'>) => {
   const { model, name } = deviceOf(screen)
   return [model === 'other' ? null : name, `${inchesOf(screen.panel)} inch`, screen.panel.touch ? 'touch' : null].filter(Boolean).join(', ')
 }
-const hasTouch = ({ parts }: Device) => parts.some(({ kind }) => kind === 'touch')
+/** Until someone says something else. */
+const hasTouch = ({ parts }: Device) => parts.some(({ kind, settings = [] }) => kind === 'touch' && settings.some((one) => one.name === 'touch' && one.usual))
 export const hintOf = (device: Device) => `${[`${inchesOf(device)} inch`, hasTouch(device) ? 'touch' : null].filter(Boolean).join(', ')}${device.joins === 'cable' ? '. Needs a USB cable once' : ''}`
 
 const whole = (side: number) => side - side % 8

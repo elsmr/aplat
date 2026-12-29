@@ -127,6 +127,8 @@ const settings = {
 
 const display = { kind: 'display', name: 'Display' } as const
 /** For one that fetches a picture. */
+/** Of a screen that we do not know, only with a browser. Its owner says whether it hears a finger. */
+export const ownParts: readonly Part[] = [display, { kind: 'touch', name: 'Touch', fingers: 'one', settings: [{ name: 'touch', label: 'Touch', type: 'switch', usual: false }] }]
 const fetches = { columns: { step: 8, from: 'left' }, rows: { step: 8 }, listens: 'sometimes', parts: [display], isTried: false } as const
 
 const emulated = {

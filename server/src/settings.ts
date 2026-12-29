@@ -8,6 +8,7 @@ import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { FORM } from './form.ts'
 import { MAIL } from './messages/messages.ts'
+import { ownParts } from '../../devices/devices.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
@@ -74,7 +75,7 @@ const readSize = (size: unknown): Panel => {
   need([width, height].every((side) => Number.isInteger(side) && side >= 200 && side <= 4000), 'The "size" of a screen needs a "width" and a "height" in pixels, each from 200 to 4000.')
   need(inches >= 2 && inches <= 60, 'The "size" of a screen needs "inches" from corner to corner, from 2 to 60.')
   need([2, 4, 16].includes(shades), '"shades" in the "size" of a screen must be 2, 4 or 16.')
-  return { ...panels['kindle-paperwhite-3'], width: whole(width), height: whole(height), dpi: Math.round(Math.hypot(width, height) / inches), shades }
+  return { ...panels['kindle-paperwhite-3'], width: whole(width), height: whole(height), dpi: Math.round(Math.hypot(width, height) / inches), shades, parts: ownParts, touch: 'one' }
 }
 
 const panelOf = (model: unknown, size: unknown): Panel => {

@@ -101,7 +101,7 @@ function useTrmnlSteps(screen: Screen, reach: ReturnType<typeof useReach>) {
 
 /** The short address works for ten minutes after someone last looked at it here. */
 const RENEW = 4 * 60_000
-function useAddressSteps({ id, name }: Screen, reach: ReturnType<typeof useReach>, isWanted: boolean, isBrowser: boolean) {
+function useAddressSteps({ id, name, touch }: Screen, reach: ReturnType<typeof useReach>, isWanted: boolean, isBrowser: boolean) {
   const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<Answers['POST screens/id/invite']>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always', enabled: isWanted })
   return [
     { title: isBrowser ? 'Open this address in its browser' : 'Let its software load this picture, again and again', content: (
@@ -111,7 +111,7 @@ function useAddressSteps({ id, name }: Screen, reach: ReturnType<typeof useReach
         <Address name={name} reach={reach} />
       </>
     ) },
-    { title: isBrowser ? 'Leave its browser open' : 'It shows its picture', content: <>{isBrowser && <p className={small}>It gets a new picture every 15 minutes by itself.</p>}<Waiting name={name} /></> },
+    { title: isBrowser ? 'Leave its browser open' : 'It shows its picture', content: <>{isBrowser && <p className={small}>It gets a new picture every 15 minutes by itself{touch && ', and at once when you press on it'}.</p>}<Waiting name={name} /></> },
   ]
 }
 
