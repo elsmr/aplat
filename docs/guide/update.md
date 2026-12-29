@@ -56,6 +56,8 @@ docker compose up -d --build
 
 Going back to an older Aplat does not always work: when a newer one wrote your settings in a new way, the older one leaves them alone and shows only one page that says so. Update it again, and all is as it was.
 
+Do you want to stay with the older one? Give it an empty place: in `compose.yml`, write another name for `data`, in both places, and start it. Then open it, press **Start**, and put back a copy that you saved **before** the update. One from after it is refused. Your data from before stays where it was.
+
 ## Update a screen
 
 When there is new software for a screen, its page in Aplat has the button **Install the new version**. It comes over Wi-Fi, one screen at a time, and the dashboard goes on meanwhile. If the new software does not work, the old one comes back by itself.
