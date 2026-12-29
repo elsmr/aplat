@@ -1,5 +1,5 @@
 /** Lucide 1.96.0, ISC licence, see icons.LICENSE. */
-const PATHS = {
+const PATHS: Readonly<Record<string, string>> = {
   'arrow-big-up': `<path d="M9 19a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-6a1 1 0 0 1 1-1h3.293a.707.707 0 0 0 .5-1.207l-7.086-7.086a1 1 0 0 0-1.414 0l-7.086 7.086a.707.707 0 0 0 .5 1.207H8a1 1 0 0 1 1 1z"/>`,
   'arrow-down': `<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>`,
   'arrow-left': `<path d="m12 19-7-7 7-7" /> <path d="M19 12H5" />`,
@@ -83,4 +83,4 @@ const PATHS = {
   'x': `<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`,
   'zap': `<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z" />`,
 }
-export const icon = (name, size = 56) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] ?? PATHS['circle-alert']}</svg>`
+export const icon = (name: string, size = 56) => `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] ?? PATHS['circle-alert']}</svg>`

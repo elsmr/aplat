@@ -7,13 +7,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { extname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
 import '../../../server/test/temp.ts'
 import { withDemo } from '../../../kit/demo/script.js'
 import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
+import { typed } from '../../../server/src/dashboards/store.ts'
 
 const [WIDTH, HEIGHT] = [1872, 1404]
 const EDGE = 96
@@ -25,7 +25,6 @@ const PAGES = [
   ...['Apps', 'Weather', 'Energy', 'Food', 'Recipes', 'Recipe:risotto', 'Plan:risotto', 'Cook:risotto', 'Groceries', 'Controls', 'Rooms', 'Light:Living room', 'Scenes', 'Climate', 'Heat:heating/ha/climate.living_room', 'Air', 'Music', 'Clock', 'Digits', 'Calendar', 'Quick', 'Battery', 'Connection', 'Quiet'].map((page) => [page, '17:45']),
   ['Messages', '17:45', 'many'], ['Food', '17:45', 'message'], ['Climate', '17:45', 'message'], ['Groceries', '17:45', 'many'], ['Rooms', '17:45', 'long'], ['Light:Living room', '17:45', 'long'], ['Light:Living room', '17:45', 'many'],
 ]
-const TYPES: Record<string, string> = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.woff2': 'font/woff2' }
 const root = fileURLToPath(new URL('../../..', import.meta.url))
 const clockAt = (at: string) => { const [hours, minutes] = at.split(':'); return `<script>{ const Real = Date, to = new Real(), by = to.setHours(${Number(hours)}, ${Number(minutes)}, 5) - Real.now(); Date = class extends Real { constructor(...all) { if (all.length) super(...all); else super(Real.now() + by) } static now() { return Real.now() + by } } }</script>` }
 
@@ -40,8 +39,8 @@ const run = async () => {
     const { pathname } = new URL(url!, 'http://x')
     const file = `${root}/${pathname.startsWith('/kit/') ? pathname : `dashboards/home${pathname === '/' ? '/index.html' : pathname}`}`
     if (!existsSync(file)) return response.writeHead(404).end()
-    const body = readFileSync(file)
-    response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain' }).end(pathname === '/' ? withDemo(body.toString(), demo()).replace('<script>', `${clock}<script>`) : body)
+    const { type, bytes: body } = typed(file, readFileSync(file))!
+    response.writeHead(200, { 'content-type': type }).end(pathname === '/' ? withDemo(body.toString(), demo()).replace('<script>', `${clock}<script>`) : body)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const window = new BrowserWindow({ show: false, frame: false, width: WIDTH, height: HEIGHT, enableLargerThanScreen: true, webPreferences: { offscreen: { deviceScaleFactor: 1 }, backgroundThrottling: false } })

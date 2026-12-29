@@ -1,53 +1,81 @@
 /** Food: tonight, the week, recipes, cooking and groceries. Everything of Norish. */
-import { aged, field, holds, html, icon, old, on, opens, option, paintAll, pill, plural, pressed, round, shortOf, tabs, today } from './parts.js'
+import { aged, field, holds, html, icon, old, on, opens, option, paintAll, pill, plural, pressed, round, shortOf, tabs, today } from './parts.ts'
+import type { Html, Part } from './parts.ts'
+import type { Answer, App, Ask, Page, Says, View } from './views.ts'
 
-const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+/** What this page reads of the answers of Norish. */
+type Times = { totalMinutes?: number | null, prepMinutes?: number | null, cookMinutes?: number | null }
+type Listed<Id = string> = Times & { id: Id, name: string, image?: string | null, servings?: number | null, tags?: readonly { name: string }[] | null }
+type Line = { ingredientName: string, amount: number | null, amountMax?: number | null, unit?: string | null, order?: number }
+type Step = { step: string, stepIngredients?: readonly { ingredientOrder: number, share?: number | null, order: number }[] | null }
+type Recipe = Listed & { images?: readonly { image: string }[] | null, recipeIngredients: readonly Line[], steps: readonly Step[] }
+type Found = { recipes: readonly Listed[], nextCursor: number | null }
+/** A note has a title and no recipe. */
+type Meal = { recipeId: string | null, title?: string | null, recipeName: string | null, recipeImage: string | null, servings: number | null }
+export type Planned = Meal & { id: string, version: number, date: string, slot: string }
+/** A question with what its answer is. */
+type Of<T> = Ask & { readonly gives?: T }
+type Got<T> = Omit<Answer, 'answer'> & { answer: T | null }
+
+type Day = ReturnType<typeof weekFrom>[number]
+type Use = ReturnType<typeof usesOf>[number]
+type Short = { title: string | null, text: string, uses: readonly Use[] }
+/** What was done with a recipe on a `day`, which counts for that day only. */
+type Cooking = { id: string, step: number, day: string, count: number | null }
+type Bought = { day: string, isBusy: boolean, isDone?: boolean, count: number }
+type Wished = { meals: readonly Meal[], isBusy: boolean, at?: string | null }
+export type State = {
+  query: string, search: string, filter: string, at: number, slot: string, people: { id: string, count: number, day: string } | null, cooking: Cooking | null, showsParts: boolean
+  added: readonly string[], ticked: readonly string[], bought: Readonly<Record<string, Bought>>, wishes: Readonly<Record<string, Wished | null>>, replaced: Readonly<Record<string, readonly Meal[]>>
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
 /** `day` is as Norish writes it, like 2026-12-28. */
-export const weekFrom = (now) => Array.from({ length: 7 }, (_, later) => {
+export const weekFrom = (now: Date) => Array.from({ length: 7 }, (_, later) => {
   const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + later)
-  const [short, long] = ['short', 'long'].map((weekday) => at.toLocaleDateString('en-GB', { weekday }))
+  const [short, long] = (['short', 'long'] as const).map((weekday) => at.toLocaleDateString('en-GB', { weekday }))
   return { day: at.toLocaleDateString('sv'), short, date: at.getDate(), name: later ? long : 'today' }
 })
 /** Of Norish, in the order of a day. Dessert is a snack there. */
 const SLOTS = ['Breakfast', 'Lunch', 'Dinner', 'Snack']
-const CHOICES = { Lunch: 'Lunch', Dinner: 'Dinner', Snack: 'Snack or dessert' }
-const mealsOn = (planned, day, slot) => (planned ?? []).filter((one) => one.date === day && one.slot === slot)
+const CHOICES: Readonly<Record<string, string>> = { Lunch: 'Lunch', Dinner: 'Dinner', Snack: 'Snack or dessert' }
+const mealsOn = <One extends Pick<Planned, 'date' | 'slot'>>(planned: readonly One[] | null | undefined, day: string, slot: string) => (planned ?? []).filter((one) => one.date === day && one.slot === slot)
 /** A note, like "Pizza at Anna's", only when there is no recipe. */
-const leadOf = (meals) => meals.find(({ recipeId }) => recipeId) ?? meals[0] ?? null
-export const dinnerOn = (planned, day) => leadOf(mealsOn(planned, day, 'Dinner'))
-const without = (meals, id) => meals.filter(({ recipeId }) => recipeId !== id)
-const has = (meals, id) => meals.some(({ recipeId }) => recipeId === id)
+const leadOf = <One extends Partial<Meal>>(meals: readonly One[]) => meals.find(({ recipeId }) => recipeId) ?? meals[0] ?? null
+export const dinnerOn = <One extends Pick<Planned, 'date' | 'slot'> & Partial<Meal>>(planned: readonly One[] | null | undefined, day: string) => leadOf(mealsOn(planned, day, 'Dinner'))
+const without = (meals: readonly Meal[], id: string) => meals.filter(({ recipeId }) => recipeId !== id)
+const has = (meals: readonly Meal[], id: string) => meals.some(({ recipeId }) => recipeId === id)
 
 /** Of a list and of a whole recipe. */
-export const minutesOf = ({ totalMinutes, prepMinutes, cookMinutes }) => totalMinutes || (prepMinutes ?? 0) + (cookMinutes ?? 0) || null
-export const lengthOf = (minutes) => (!minutes ? '' : minutes < 100 ? `${minutes} min` : [`${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' '))
+export const minutesOf = ({ totalMinutes, prepMinutes, cookMinutes }: Times) => totalMinutes || (prepMinutes ?? 0) + (cookMinutes ?? 0) || null
+export const lengthOf = (minutes: number | null | undefined) => (!minutes ? '' : minutes < 100 ? `${minutes} min` : [`${Math.floor(minutes / 60)} h`, minutes % 60 && `${minutes % 60} min`].filter(Boolean).join(' '))
 
 const ALL = 'All'
 const QUICK = 'Under 30 min'
-const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1)
-const tagsOf = ({ tags }) => (tags ?? []).map(({ name }) => name)
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+const tagsOf = ({ tags }: Pick<Listed, 'tags'>) => (tags ?? []).map(({ name }) => name)
 /** What most recipes are called, so it is in the words of this kitchen. What does not fit on the line is not seen. */
-export const filtersOf = (recipes) => {
-  const counts = recipes.flatMap(tagsOf).reduce((all, tag) => ({ ...all, [tag]: (all[tag] ?? 0) + 1 }), {})
+export const filtersOf = (recipes: readonly Pick<Listed, 'tags'>[]) => {
+  const counts = recipes.flatMap(tagsOf).reduce<Readonly<Record<string, number>>>((all, tag) => ({ ...all, [tag]: (all[tag] ?? 0) + 1 }), {})
   return [ALL, QUICK, ...Object.entries(counts).filter(([, count]) => count > 1).toSorted(([, a], [, b]) => b - a).slice(0, 8).map(([tag]) => tag)]
 }
-const fits = (filter) => (recipe) => filter === ALL || (filter === QUICK ? minutesOf(recipe) !== null && minutesOf(recipe) <= 30 : tagsOf(recipe).includes(filter))
+const fits = (filter: string) => (recipe: Times & Pick<Listed, 'tags'>) => filter === ALL || (filter === QUICK ? (minutesOf(recipe) ?? Infinity) <= 30 : tagsOf(recipe).includes(filter))
 /** First what has the words in its name, then in its tags. `others` are those that Norish found, in the ingredients. */
-export const hitsIn = (recipes, query, filter = ALL, others = []) => {
+export const hitsIn = <One extends Listed<unknown>>(recipes: readonly One[], query: string, filter = ALL, others: readonly One[] = []) => {
   const words = plain(query).split(/\s+/)
-  const has = (text) => words.every((word) => plain(text).includes(word))
+  const has = (text: string) => words.every((word) => plain(text).includes(word))
   const named = recipes.filter(({ name }) => has(name))
   const tagged = recipes.filter((one) => !named.includes(one) && has(`${one.name} ${tagsOf(one).join(' ')}`))
   const known = [...named, ...tagged]
   return [...known, ...others.filter(({ id }) => !known.some((one) => one.id === id))].filter(fits(filter))
 }
 
-const UNITS = { gram: 'g', kilogram: 'kg', milliliter: 'ml', centiliter: 'cl', deciliter: 'dl', liter: 'l', tablespoon: 'tbsp', teaspoon: 'tsp', ounce: 'oz', pound: 'lb', centimeter: 'cm', piece: '' }
-const MANY = { ...Object.fromEntries(['bottle', 'can', 'clove', 'cup', 'fillet', 'handful', 'head', 'package', 'sheet', 'sprig', 'stalk'].map((unit) => [unit, `${unit}s`])), bunch: 'bunches', leaf: 'leaves', pinch: 'pinches' }
-const unitOf = (unit, amount) => UNITS[unit] ?? (amount > 1 ? MANY[unit] : null) ?? unit?.replaceAll('_', ' ')
-const PARTS = [[1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾']]
-export const amountOf = (value) => {
+const UNITS: Readonly<Record<string, string | undefined>> = { gram: 'g', kilogram: 'kg', milliliter: 'ml', centiliter: 'cl', deciliter: 'dl', liter: 'l', tablespoon: 'tbsp', teaspoon: 'tsp', ounce: 'oz', pound: 'lb', centimeter: 'cm', piece: '' }
+const MANY: Readonly<Record<string, string | undefined>> = { ...Object.fromEntries(['bottle', 'can', 'clove', 'cup', 'fillet', 'handful', 'head', 'package', 'sheet', 'sprig', 'stalk'].map((unit) => [unit, `${unit}s`])), bunch: 'bunches', leaf: 'leaves', pinch: 'pinches' }
+const unitOf = (unit: string | null | undefined, amount: number) => UNITS[unit ?? ''] ?? (amount > 1 ? MANY[unit ?? ''] : null) ?? unit?.replaceAll('_', ' ')
+const PARTS: readonly (readonly [size: number, sign: string])[] = [[1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾']]
+export const amountOf = (value: number) => {
   const whole = Math.floor(value)
   const part = value < 20 && PARTS.find(([size]) => Math.abs(value - whole - size) < 0.01)?.[1]
   const exact = value < 1 ? 100 : value < 20 ? 10 : 1
@@ -55,63 +83,63 @@ export const amountOf = (value) => {
 }
 /** Nobody takes a third of an egg. As it stands in the recipe it stays. */
 const COUNTED = ['piece', 'bottle', 'can', 'clove', 'fillet', 'head', 'leaf', 'package', 'sheet', 'sprig', 'stalk', 'bunch']
-export const amountFor = (amount, unit, times) => (times !== 1 && (!unit || COUNTED.includes(unit)) ? Math.max(0.5, Math.round(amount * times * 2) / 2) : amount * times)
+export const amountFor = (amount: number, unit: string | null | undefined, times: number) => (times !== 1 && (!unit || COUNTED.includes(unit)) ? Math.max(0.5, Math.round(amount * times * 2) / 2) : amount * times)
 /** Without what stands between brackets, which is often longer than the name. */
-export const briefOf = (name) => name.replace(/\([^()]*\)/g, '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1').trim() || name
-const isTitle = ({ ingredientName }) => ingredientName.startsWith('#')
-const untitled = (text) => text.replace(/^#+\s*/, '')
-const amountIn = ({ amount, amountMax, unit }, times) => {
-  const amounts = [...new Set([amount, amountMax].filter(Boolean).map((one) => amountOf(amountFor(one, unit, times))))].join('–')
-  return amounts && [amounts, unitOf(unit, amountFor(amountMax ?? amount, unit, times))].filter(Boolean).join(' ')
+export const briefOf = (name: string) => name.replace(/\([^()]*\)/g, '').replace(/\([^()]*\)/g, '').replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1').trim() || name
+const isTitle = ({ ingredientName }: Line) => ingredientName.startsWith('#')
+const untitled = (text: string) => text.replace(/^#+\s*/, '')
+const amountIn = ({ amount, amountMax, unit }: Line, times: number) => {
+  const amounts = [...new Set([amount, amountMax].flatMap((one) => (one ? [amountOf(amountFor(one, unit, times))] : [])))].join('–')
+  return amounts && [amounts, unitOf(unit, amountFor(amountMax ?? amount ?? 0, unit, times))].filter(Boolean).join(' ')
 }
-const ingredient = (times, nameOf) => (line) => (isTitle(line) ? html`<li class="part">${untitled(line.ingredientName)}</li>` : html`<li><b>${amountIn(line, times)}</b><span>${nameOf(line.ingredientName)}</span></li>`)
+const ingredient = (times: number, nameOf: (name: string) => string) => (line: Line) => (isTitle(line) ? html`<li class="part">${untitled(line.ingredientName)}</li>` : html`<li><b>${amountIn(line, times)}</b><span>${nameOf(line.ingredientName)}</span></li>`)
 
 /** How a shop sells it. Two spoons of oil are a bottle of oil. */
 const SOLD = ['gram', 'kilogram', 'milliliter', 'centiliter', 'deciliter', 'liter', 'piece', 'bunch', 'can', 'bottle', 'package', 'head']
 /** What goes on the list of groceries for so many people. */
-export const shoppingFor = ({ recipeIngredients: lines }, times = 1) => lines.filter((line) => !isTitle(line)).map(({ ingredientName, amount, amountMax, unit }) => {
+export const shoppingFor = ({ recipeIngredients: lines }: Pick<Recipe, 'recipeIngredients'>, times = 1) => lines.filter((line) => !isTitle(line)).map(({ ingredientName, amount, amountMax, unit }) => {
   const isSold = Boolean(amount) && (!unit || SOLD.includes(unit))
-  return { name: coreOf(ingredientName), amount: isSold ? Math.round(amountFor(amountMax ?? amount, unit, times) * 100) / 100 : null, unit: isSold ? unit ?? null : null }
+  return { name: coreOf(ingredientName), amount: isSold ? Math.round(amountFor(amountMax ?? amount ?? 0, unit, times) * 100) / 100 : null, unit: isSold ? unit ?? null : null }
 }).filter(({ name }) => name)
 
 /** Without how it is cut: "butter, soft" is butter. */
-const coreOf = (name) => briefOf(name).split(/[,;]/)[0].trim()
-const wordsIn = (text) => plain(text).match(/\p{L}{3,}/gu) ?? []
+const coreOf = (name: string) => briefOf(name).split(/[,;]/)[0].trim()
+const wordsIn = (text: string): readonly string[] => plain(text).match(/\p{L}{3,}/gu) ?? []
 /** One leek or more. Short words only as they are, else "red" would be in "reduce". */
-const isSame = (a, b) => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a)))
-const isIn = (text) => ({ line }) => wordsIn(coreOf(line.ingredientName)).some((word) => wordsIn(text).some((other) => isSame(word, other)))
+const isSame = (a: string, b: string) => a === b || (Math.min(a.length, b.length) > 3 && (a.startsWith(b) || b.startsWith(a)))
+const isIn = (text: string) => ({ line }: Use) => wordsIn(coreOf(line.ingredientName)).some((word) => wordsIn(text).some((other) => isSame(word, other)))
 /** What Norish says that a step needs: `{ line, share }`, the line of the recipe and which part of its amount. */
-const usesOf = ({ stepIngredients }, lines) => (stepIngredients ?? []).toSorted((a, b) => a.order - b.order)
-  .map(({ ingredientOrder, share }) => ({ line: lines.find(({ order }) => order === ingredientOrder), share: share ?? 1 })).filter(({ line }) => line && !isTitle(line))
+const usesOf = ({ stepIngredients }: Step, lines: readonly Line[]) => (stepIngredients ?? []).toSorted((a, b) => a.order - b.order)
+  .flatMap(({ ingredientOrder, share }) => { const line = lines.find(({ order }) => order === ingredientOrder); return line && !isTitle(line) ? [{ line, share: share ?? 1 }] : [] })
 
 /** In letters, what can be read from the stove. */
 const MOST_FOR_STEP = 340
-const joined = (parts) => parts.reduce((all, part) => (all.length && all.at(-1).length + part.length < MOST_FOR_STEP ? [...all.slice(0, -1), `${all.at(-1)} ${part}`] : [...all, part]), [])
+const joined = (parts: readonly string[]) => parts.reduce<readonly string[]>((all, part) => (all.length && all[all.length - 1].length + part.length < MOST_FOR_STEP ? [...all.slice(0, -1), `${all.at(-1)} ${part}`] : [...all, part]), [])
 /** A long step becomes a few short ones, cut between sentences, each with the ingredients that it names. The first also has those that none of them names. A step that is only a title comes above those after it. Norish writes a link to another recipe as [name](id:...). */
-export const stepsOf = ({ steps, recipeIngredients: lines = [] }) => steps.map((one) => ({ text: one.step.replace(/\[([^\]]*)\]\(id:[^)]*\)/g, '$1').trim(), uses: usesOf(one, lines) })).filter(({ text }) => text).reduce(({ title, all }, { text, uses }) => {
+export const stepsOf = ({ steps, recipeIngredients: lines = [] }: Pick<Recipe, 'steps'> & Partial<Recipe>) => steps.map((one) => ({ text: one.step.replace(/\[([^\]]*)\]\(id:[^)]*\)/g, '$1').trim(), uses: usesOf(one, lines) })).filter(({ text }) => text).reduce<{ title: string | null, all: readonly Short[] }>(({ title, all }, { text, uses }) => {
   if (text.startsWith('#')) return { title: untitled(text), all }
   const sentences = text.split(/(?<=[.!?]\)?)\s+(?=[\p{Lu}(])/u).flatMap((one) => (one.length > MOST_FOR_STEP ? joined(one.split(/\s+/)) : [one]))
   const parts = joined(sentences)
-  const isNamed = (use) => parts.some((part) => isIn(part)(use))
+  const isNamed = (use: Use) => parts.some((part) => isIn(part)(use))
   return { title, all: [...all, ...parts.map((part, i) => ({ title, text: part, uses: uses.filter((use) => isIn(part)(use) || (i === 0 && !isNamed(use))) }))] }
 }, { title: null, all: [] }).all
 /** Longer than this is waiting, not cooking. */
 const LONGEST = 12 * 60
 const TIME = /(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|à|to|tot|or|of)\s*\d+(?:[.,]\d+)?)?\s*(?:(min(?:uten|uut|utes?)?)|h(?:ours?|rs?)?|u(?:ur|ren)?)(?!\p{L})/giu
 /** In minutes, the shortest of "8 to 10 minutes": one looks again then. */
-export const timesIn = (text) => [...new Set([...text.matchAll(TIME)].map(([, count, isMinutes]) => Math.round(Number(count.replace(',', '.')) * (isMinutes ? 1 : 60))))].filter((one) => one > 0 && one <= LONGEST).slice(0, 3)
+export const timesIn = (text: string) => [...new Set([...text.matchAll(TIME)].map(([, count, isMinutes]) => Math.round(Number(count.replace(',', '.')) * (isMinutes ? 1 : 60))))].filter((one) => one > 0 && one <= LONGEST).slice(0, 3)
 
 /** Whether a line of the list, like "2 l oat milk", is about this. "Milk" is something else. */
-const isAbout = (name) => ({ text }) => plain(text).endsWith(plain(name)) && /^(\d\S*\s+(\S+\s+)?)?$/.test(plain(text).slice(0, -plain(name).length).trimStart())
+const isAbout = (name: string) => ({ text }: { text: string }) => plain(text).endsWith(plain(name)) && /^(\d\S*\s+(\S+\s+)?)?$/.test(plain(text).slice(0, -plain(name).length).trimStart())
 /** While someone types, what was added just now comes first, also when the list does not have it yet. */
-export const groceriesNow = (items, added) => {
+export const groceriesNow = <One extends { text: string }>(items: readonly One[], added: readonly string[]) => {
   const first = added.map((name) => items.find(isAbout(name)) ?? { id: null, text: name, done: false })
   return [...first, ...items.filter((one) => !first.includes(one))]
 }
 /** What was in the basket when someone came goes last. What is ticked now stays in its place, under the finger. */
-export const boughtLast = (items, ticked) => [...items.filter(({ id }) => !ticked.includes(id)), ...items.filter(({ id }) => ticked.includes(id))]
+export const boughtLast = <One extends { id: string }>(items: readonly One[], ticked: readonly string[]) => [...items.filter(({ id }) => !ticked.includes(id)), ...items.filter(({ id }) => ticked.includes(id))]
 /** Two when they fit beside each other, like in "3 things to buy". */
-const firstOf = ([first, second]) => (!first ? '' : second && first.length + second.length < 18 ? `${first}, ${second}` : first)
+const firstOf = ([first, second]: readonly string[]) => (!first ? '' : second && first.length + second.length < 18 ? `${first}, ${second}` : first)
 
 const HOUR = 3600
 const DAY = 24 * HOUR
@@ -122,15 +150,15 @@ const MOST_LISTS = 5
 const STOPPED = 500
 /** What is asked. With `true` at the end it is kept, and not asked again after every change in Norish. */
 const ASK = {
-  planned: ([{ day: from }, ...later]) => ['norish', 'get_planned_recipes', { from, to: later.at(-1).day }, 600],
-  list: (cursor) => ['norish', 'search_recipes', { limit: AT_ONCE, cursor }, HOUR, true],
-  search: (search) => ['norish', 'search_recipes', { search, limit: 50 }, HOUR, true],
-  recipe: (id) => ['norish', 'get_recipe', { id }, DAY, true],
-  picture: (path) => ['norish', 'get_picture', { path }, 30 * DAY, true],
+  planned: ([{ day: from }, ...later]: readonly Day[]): Of<readonly Planned[]> => ['norish', 'get_planned_recipes', { from, to: later.at(-1)?.day }, 600],
+  list: (cursor: number): Of<Found> => ['norish', 'search_recipes', { limit: AT_ONCE, cursor }, HOUR, true],
+  search: (search: string): Of<Found> => ['norish', 'search_recipes', { search, limit: 50 }, HOUR, true],
+  recipe: (id: string): Of<Recipe> => ['norish', 'get_recipe', { id }, DAY, true],
+  picture: (path: string): Of<string> => ['norish', 'get_picture', { path }, 30 * DAY, true],
 }
 const MOST_PEOPLE = 24
 /** What was kept can be from another version of this page. `count` is null for a recipe that does not say for how many it is. */
-const isCooking = ({ id, step, day, count }) => typeof id === 'string' && Number.isInteger(step) && step >= 0 && typeof day === 'string' && (count === null || (Number.isFinite(count) && count > 0))
+const isCooking = ({ id, step, day, count }: Readonly<Record<keyof Cooking, unknown>>) => typeof id === 'string' && Number.isInteger(step) && Number(step) >= 0 && typeof day === 'string' && (count === null || (Number.isFinite(count) && Number(count) > 0))
 /** Photos that come together, so that the screen changes once for them. */
 const TOGETHER = 10
 /** How many recipes can be in view, with a row that is cut. */
@@ -141,33 +169,33 @@ const STANDS = 250
 /** From large to small, for a step that has to fit. */
 const SIZES = [84, 76, 64, 56, 48, 40]
 
-/** What a view gives and gets is in `views.js`. A page about a recipe has its id, and the day when it is chosen for one: `Recipe:12 2026-12-29`. */
-export const food = (app) => {
-  let settling = null
+/** What a view gives and gets is in `views.ts`. A page about a recipe has its id, and the day when it is chosen for one: `Recipe:12 2026-12-29`. */
+export const food = (app: App<State>): View<State, Says['food']> => {
+  let settling: ReturnType<typeof setTimeout> | null = null
   /** Where the list of recipes stands, for who comes back to it. */
-  let place = { name: null, top: 0 }
-  let standing = null
+  let place: { name: string | null | undefined, top: number } = { name: null, top: 0 }
+  let standing: ReturnType<typeof setTimeout> | undefined
   /** What Apps looks for, and since when. */
   let looking = { text: '', since: 0 }
 
-  const answerTo = (ask) => app.answer(ask)
-  const call = (action, input) => app.aplat.call('norish', action, input)
+  const answerTo = <T>(ask: Of<T>): Got<T> => app.answer(ask)
+  const call = (action: string, input: object) => app.aplat!.call('norish', action, input)
   const week = () => weekFrom(new Date())
   const planned = () => answerTo(ASK.planned(week()))
   /** A change shows at once, and until the plan came again after it. */
-  const wishFor = (day, slot) => { const wish = app.my.wishes[`${day} ${slot}`]; return wish && (wish.isBusy || wish.at === planned().at) ? wish : null }
-  const mealsFor = (day, slot) => wishFor(day, slot)?.meals ?? mealsOn(planned().answer, day, slot)
-  const dinnerFor = (day) => leadOf(mealsFor(day, 'Dinner'))
-  const nameOf = ({ recipeName, title }) => recipeName ?? title
+  const wishFor = (day: string, slot: string) => { const wish = app.my.wishes[`${day} ${slot}`]; return wish && (wish.isBusy || wish.at === planned().at) ? wish : null }
+  const mealsFor = (day: string, slot: string): readonly Meal[] => wishFor(day, slot)?.meals ?? mealsOn(planned().answer, day, slot)
+  const dinnerFor = (day: string) => leadOf(mealsFor(day, 'Dinner'))
+  const nameOf = ({ recipeName, title }: Meal) => recipeName ?? title ?? ''
 
   const lists = () => {
-    const more = (cursor, left) => { const list = answerTo(ASK.list(cursor)); return [list, ...(list.answer?.nextCursor && left > 1 ? more(list.answer.nextCursor, left - 1) : [])] }
+    const more = (cursor: number, left: number): readonly Got<Found>[] => { const list = answerTo(ASK.list(cursor)); return [list, ...(list.answer?.nextCursor && left > 1 ? more(list.answer.nextCursor, left - 1) : [])] }
     return more(0, MOST_LISTS)
   }
   const recipes = () => lists().flatMap(({ answer }) => answer?.recipes ?? [])
   const names = () => recipes().map(({ name }) => name)
   /** What is known of a recipe before it is there itself: its name, picture and time. */
-  const known = (id) => {
+  const known = (id: string) => {
     const whole = answerTo(ASK.recipe(id)).answer
     const row = planned().answer?.find((one) => one.recipeId === id)
     const listed = recipes().find((one) => one.id === id)
@@ -179,63 +207,63 @@ export const food = (app) => {
   }
   const tonight = () => {
     const [{ day }] = week()
-    if (!planned().answer && !wishFor(day, 'Dinner')) { const meal = app.home.meals?.tonight; return meal && { title: meal.title, recipe: meal.recipe, people: meal.people, image: meal.picture } }
+    if (!planned().answer && !wishFor(day, 'Dinner')) { const meal = app.home.meals?.tonight ?? null; return meal && { title: meal.title, recipe: meal.recipe, people: meal.people, image: meal.picture } }
     const dinner = dinnerFor(day)
     return dinner && { title: nameOf(dinner), recipe: dinner.recipeId, people: dinner.servings, image: dinner.recipeImage }
   }
 
   const search = () => plain(app.my.search)
   const hits = () => hitsIn(recipes(), app.my.query, app.my.filter, search() && search() === plain(app.my.query) ? answerTo(ASK.search(search())).answer?.recipes : [])
-  const isTyping = (name) => Boolean(app.isTyping(name))
+  const isTyping = (name: string) => Boolean(app.isTyping(name))
   /** `at` is the first in view. */
   const hitsNow = () => {
     const first = Math.floor(app.my.at / TOGETHER) * TOGETHER
     const last = app.my.at + (isTyping('recipes') ? IN_VIEW_TYPING : IN_VIEW)
-    return { shown: hits(), isInView: (i) => i >= first && i < last, isTogether: (i) => (other) => Math.floor(i / TOGETHER) === Math.floor(other / TOGETHER) }
+    return { shown: hits(), isInView: (i: number) => i >= first && i < last, isTogether: (i: number) => (other: number) => Math.floor(i / TOGETHER) === Math.floor(other / TOGETHER) }
   }
-  const peopleFor = (id) => { const own = ofToday(app.my.people); return own?.id === id ? own.count : cooking()?.id === id && cooking().count ? cooking().count : known(id).servings }
-  const timesFor = (id) => { const { servings } = known(id); return servings ? peopleFor(id) / servings : 1 }
+  const peopleFor = (id: string) => { const own = ofToday(app.my.people); return own?.id === id ? own.count : (cooking()?.id === id && cooking()?.count) || known(id).servings }
+  const timesFor = (id: string) => { const { servings } = known(id); return servings ? (peopleFor(id) ?? 0) / servings : 1 }
 
-  const picture = (path) => (path ? answerTo(ASK.picture(path)) : null)
+  const picture = (path: string | null | undefined) => (path ? answerTo(ASK.picture(path)) : null)
   /** One that fails is tried again every quarter of an hour. Following it would cost a request every minute, of the 500 an hour that all of us have together. */
-  const isWorthAsking = (path) => !picture(path)?.problem || new Date().getMinutes() % 15 === 0
+  const isWorthAsking = (path: string) => !picture(path)?.problem || new Date().getMinutes() % 15 === 0
   /** All at once, so that the screen changes once. */
-  const pictured = (images) => {
+  const pictured = (images: readonly (string | null | undefined)[]) => {
     const isWaiting = images.some((path) => { const now = picture(path); return now && !now.answer && !now.problem })
-    return (path) => (!isWaiting && picture(path)?.answer ? html`<canvas class="photo" data-photo="${path}"></canvas>` : html`<i class="photo">${icon('utensils', 96)}</i>`)
+    return (path: string | null | undefined) => (!isWaiting && picture(path)?.answer ? html`<canvas class="photo" data-photo="${path}"></canvas>` : html`<i class="photo">${icon('utensils', 96)}</i>`)
   }
-  const ingredients = (id, nameOf = (name) => name) => html`<ul class="parts" data-scroll="ingredients ${id}">${(answerTo(ASK.recipe(id)).answer?.recipeIngredients ?? []).map(ingredient(timesFor(id), nameOf))}</ul>`
+  const ingredients = (id: string, nameOf = (name: string) => name) => html`<ul class="parts" data-scroll="ingredients ${id}">${(answerTo(ASK.recipe(id)).answer?.recipeIngredients ?? []).map(ingredient(timesFor(id), nameOf))}</ul>`
   /** While something is not there, or why it does not come. */
-  const waiting = ({ problem }, what) => html`<p><b>${problem ? `${what} did not come` : 'One moment'}</b></p>${problem && html`<p>${problem}</p>`}`
+  const waiting = ({ problem }: Pick<Answer, 'problem'>, what: string) => html`<p><b>${problem ? `${what} did not come` : 'One moment'}</b></p>${problem && html`<p>${problem}</p>`}`
 
   /** What someone was doing yesterday is over: this page can stay open for weeks. */
-  const ofToday = (one) => (one?.day === week()[0].day ? one : null)
+  const ofToday = <One extends { day: string }>(one: One | null | undefined) => (one?.day === week()[0].day ? one : null)
   const cooking = () => ofToday(app.my.cooking)
   /** Kept, with for how many it is, so that a page that starts again in the middle of it goes on at the same step. */
-  const cookNow = (id, step) => {
+  const cookNow = (id: string, step: number) => {
     const now = { id, step, day: week()[0].day, count: peopleFor(id) }
-    app.keep?.('cooking', now)
+    void app.keep?.('cooking', now)
     app.set({ cooking: now, showsParts: false })
   }
-  const cookText = (id) => (cooking()?.id === id ? 'Go on cooking' : 'Start cooking')
-  const cook = (id) => pill(cookText(id), html`${opens(`Cook:${id}`)} data-fails="The steps did not open"`, { sign: 'chef-hat', isDark: true })
-  const aboutOf = (about) => { const [id, day] = about.split(' '); return { id, day } }
-  const dayName = (day) => week().find((one) => one.day === day)?.name ?? 'that day'
+  const cookText = (id: string) => (cooking()?.id === id ? 'Go on cooking' : 'Start cooking')
+  const cook = (id: string) => pill(cookText(id), html`${opens(`Cook:${id}`)} data-fails="The steps did not open"`, { sign: 'chef-hat', isDark: true })
+  const aboutOf = (about: string): { id: string, day?: string } => { const [id, day] = about.split(' '); return { id, day } }
+  const dayName = (day: string) => week().find((one) => one.day === day)?.name ?? 'that day'
 
-  const asMeal = (id) => { const { name, image, servings } = known(id); return { recipeId: id, recipeName: name, recipeImage: image, servings } }
+  const asMeal = (id: string): Meal => { const { name, image, servings } = known(id); return { recipeId: id, recipeName: name, recipeImage: image, servings } }
   /** A second tap gives back what it is instead of. */
-  const aboutDay = (day, id) => {
+  const aboutDay = (day: string, id: string) => {
     const meals = mealsFor(day, app.my.slot)
     const before = app.my.slot === 'Dinner' && has(meals, id) && leadOf(app.my.replaced[day] ?? [])
     return before ? `Instead of ${nameOf(before)}` : meals.map(nameOf).join(', ')
   }
   /** Makes `meals` what is planned then. Takes off what was there only when the new one is planned. Notes stay: nobody could put them back. */
-  const plan = async (day, slot, meals) => {
+  const plan = async (day: string, slot: string, meals: readonly Meal[]) => {
     if (wishFor(day, slot)) return
     if (!planned().answer) throw new Error('The plan of this week is not there yet.')
     const before = mealsOn(planned().answer, day, slot)
     const wish = { meals, isBusy: true }
-    const say = (one) => app.set({ wishes: { ...app.my.wishes, [`${day} ${slot}`]: one } })
+    const say = (one: Wished | null) => app.set({ wishes: { ...app.my.wishes, [`${day} ${slot}`]: one } })
     say(wish)
     try {
       for (const { recipeId } of meals) if (recipeId && !has(before, recipeId)) await call('plan_recipe', { recipeId, date: day, slot })
@@ -247,29 +275,30 @@ export const food = (app) => {
     }
   }
   const slots = () => tabs(Object.keys(CHOICES), app.my.slot, (slot) => on('slot', slot), (slot) => CHOICES[slot])
-  const stopSettling = () => { clearTimeout(settling); settling = null }
-  const find = (query) => {
+  const stopSettling = () => { clearTimeout(settling ?? undefined); settling = null }
+  const find = (query: string) => {
     stopSettling()
     app.set({ query, at: 0 })
     settling = setTimeout(() => { settling = null; app.set({ search: query }) }, STOPPED)
   }
-  const pageNow = () => (app.page.about ? aboutOf(app.page.about) : {})
+  const pageNow = () => aboutOf(app.page.about ?? '')
 
-  const chooses = (day) => html`${opens(`Recipes:${day}`)} data-fails="The recipes did not open"`
-  const meal = (one, words, look) => (one.recipeId ? html`<button class="${look}" ${opens(`Recipe:${one.recipeId}`)} ${holds(`Plan:${one.recipeId}`)} data-fails="The recipe did not open">${words}</button>` : html`<p class="${look}">${words}</p>`)
-  const weekRow = ({ day, short, name }) => {
+  const chooses = (day: string) => html`${opens(`Recipes:${day}`)} data-fails="The recipes did not open"`
+  const meal = (one: Meal, words: Part, look: string) => (one.recipeId ? html`<button class="${look}" ${opens(`Recipe:${one.recipeId}`)} ${holds(`Plan:${one.recipeId}`)} data-fails="The recipe did not open">${words}</button>` : html`<p class="${look}">${words}</p>`)
+  const weekRow = ({ day, short, name }: Day) => {
     const lead = dinnerFor(day)
     const others = SLOTS.flatMap((slot) => mealsFor(day, slot).filter((one) => one !== lead).map((one) => ({ ...one, slot })))
     if (!lead && !others.length) return html`<button class="planned" ${chooses(day)}><b>${short}</b><i>${icon('plus', 56)}</i></button>`
     return html`<div class="planned ${others.length > 0 && 'more'}">${lead ? meal(lead, html`<b>${short}</b><span class="${nameOf(lead).length > 30 && 'small'}">${nameOf(lead)}</span>`, 'lead') : html`<b>${short}</b>`}
       <button class="add" aria-label="Add to ${name}" ${chooses(day)}>${icon('plus', 56)}</button>${others.length > 0 && html`<div class="others">${others.map((one) => meal(one, `${one.slot}: ${nameOf(one)}`, 'other'))}</div>`}</div>`
   }
-  const hit = (photo, day) => ({ id, name, image, ...recipe }) => html`<button class="hit" ${opens(`Recipe:${[id, day].filter(Boolean).join(' ')}`)} ${!day && holds(`Plan:${id}`)} data-fails="The recipe did not open">${photo(image)}<span><b>${name}</b><small>${lengthOf(minutesOf(recipe))}</small></span></button>`
+  const hit = (photo: (path: string | null | undefined) => Html, day: string) => ({ id, name, image, ...recipe }: Listed) => html`<button class="hit" ${opens(`Recipe:${[id, day].filter(Boolean).join(' ')}`)} ${!day && holds(`Plan:${id}`)} data-fails="The recipe did not open">${photo(image)}<span><b>${name}</b><small>${lengthOf(minutesOf(recipe))}</small></span></button>`
 
-  const paintPhotos = (page) => paintAll(page, 'canvas[data-photo]', [...page.querySelectorAll('canvas[data-photo]')].map(({ dataset }) => picture(dataset.photo)?.answer), app.aplat?.screen?.shades)
+  const paintPhotos = (page: Element) => paintAll(page, 'canvas[data-photo]', [...page.querySelectorAll<HTMLElement>('canvas[data-photo]')].map(({ dataset }) => picture(dataset.photo)?.answer), app.aplat?.screen?.shades)
   /** Draws what came into view, when the list stands still. */
-  const followList = (page) => {
-    const list = page.querySelector('.hits')
+  const followList = (page: Element) => {
+    const list = page.querySelector<HTMLElement>('.hits')
+    if (!list) return
     const { scroll: name } = list.dataset
     if (place.name === name) list.scrollTop = place.top
     list.onscroll = () => {
@@ -283,19 +312,19 @@ export const food = (app) => {
       }, STANDS)
     }
   }
-  const fitStep = (page) => {
-    const step = page.querySelector('.step')
-    if (step) SIZES.some((size) => { step.style.fontSize = `${size}px`; return step.offsetHeight <= step.parentElement.clientHeight })
+  const fitStep = (page: Element) => {
+    const step = page.querySelector<HTMLElement>('.step')
+    if (step) SIZES.some((size) => { step.style.fontSize = `${size}px`; return step.offsetHeight <= Number(step.parentElement?.clientHeight) })
   }
   /** The field goes along from page to page with what was typed in it. */
-  const freshField = ({ ownerDocument }) => {
-    const input = ownerDocument.querySelector('input[name=recipes]')
+  const freshField = ({ ownerDocument }: Element) => {
+    const input = ownerDocument.querySelector<HTMLInputElement>('input[name=recipes]')
     if (!input) return
     if (input !== ownerDocument.activeElement) input.value = app.page.name === 'Recipes' ? app.my.query : ''
   }
 
   const isThere = () => app.home.meals !== null
-  const pages = {
+  const pages: Readonly<Record<string, Page>> = {
     Food: {
       isThere, keepsAside: true,
       aside: () => field('recipes', { hint: 'Search recipes', sign: 'search', type: 'search', words: names() }),
@@ -303,7 +332,7 @@ export const food = (app) => {
         const dinner = tonight()
         const { answer, problem, at } = planned()
         const isKnown = answer || week().some(({ day }) => SLOTS.some((slot) => wishFor(day, slot)))
-        const label = html`<p>${aged('Tonight', app.home.meals.oldSince)}</p>`
+        const label = html`<p>${aged('Tonight', app.home.meals?.oldSince)}</p>`
         return html`<section class="tonight" ${today()}>${dinner ? html`${dinner.recipe ? html`<button ${opens(`Recipe:${dinner.recipe}`)} data-fails="The recipe did not open">${pictured([dinner.image])(dinner.image)}</button>` : pictured([])(null)}
             ${label}<h2>${dinner.title}</h2>${dinner.recipe && cook(dinner.recipe)}`
           : html`<house-cat class="cat" pose="rest-2" still></house-cat>${label}<h2>No dinner planned</h2>${pill('Choose a recipe', chooses(week()[0].day), { sign: 'utensils', isDark: true })}`}</section>
@@ -320,7 +349,7 @@ export const food = (app) => {
         const { shown, isInView, isTogether } = hitsNow()
         const [first] = lists()
         const isBusy = settling || (search() && !answerTo(ASK.search(search())).answer && !answerTo(ASK.search(search())).problem)
-        const photo = (i) => pictured(!isInView(i) ? [] : shown.filter((_, other) => isInView(other) && isTogether(i)(other)).map(({ image }) => image))
+        const photo = (i: number) => pictured(!isInView(i) ? [] : shown.filter((_, other) => isInView(other) && isTogether(i)(other)).map(({ image }) => image))
         return html`${field('recipes', { hint: 'Search recipes', sign: 'search', type: 'search', value: app.my.query, words: names() })}
           ${!isTyping('recipes') && html`<div class="filters">${filtersOf(recipes()).map((one) => html`<button class="pill" ${on('filter', one)} ${pressed(app.my.filter === one)}>${capital(one)}</button>`)}</div>`}
           <div class="hits ${isTyping('recipes') && 'typing'}" data-scroll="recipes ${app.my.filter} ${plain(app.my.query)}">${shown.length ? shown.map((one, i) => hit(photo(i), day)(one)) : html`<div>${!first.answer ? waiting(first, 'The recipes') : html`<h2>${isBusy ? 'One moment' : 'Nothing found'}</h2>`}</div>`}</div>`
@@ -342,7 +371,7 @@ export const food = (app) => {
         return html`<div class="look">${pictured([image])(image)}<div><p>${people && html`<b>For ${people}</b><br>`}${(answer || minutes) && lengthOf(minutes)}</p>${people && html`<div class="people">${round('minus', 'For fewer people', on('people', -1))}${round('plus', 'For more people', on('people', 1))}</div>`}</div></div>
           <div class="what">${answer ? ingredients(id, briefOf) : waiting({ problem }, 'The recipe')}</div>
           <div class="acts">${day ? html`${pill(`Plan for ${dayName(day)}`, on('planHere', about, `This is not planned for ${dayName(day)}`), { sign: 'calendar-plus', isDark: true })}${slots()}`
-            : html`${answer?.steps.length > 0 && cook(id)}${pill('Plan', html`${opens(`Plan:${id}`)} data-fails="The plan did not open"`, { sign: 'calendar-plus' })}${answer && app.home.groceries && buy()}`}</div>`
+            : html`${Number(answer?.steps.length) > 0 && cook(id)}${pill('Plan', html`${opens(`Plan:${id}`)} data-fails="The plan did not open"`, { sign: 'calendar-plus' })}${answer && app.home.groceries && buy()}`}</div>`
       },
       drawn: paintPhotos,
     },
@@ -355,7 +384,7 @@ export const food = (app) => {
     Cook: {
       isThere, hasTimers: true, back: ['x', 'Stop'],
       title: (id) => known(id).name || 'Cooking',
-      opened: (id) => cookNow(id, cooking()?.id === id ? cooking().step : 0),
+      opened: (id) => cookNow(id, cooking()?.id === id ? cooking()?.step ?? 0 : 0),
       draw: (id) => {
         const whole = answerTo(ASK.recipe(id))
         if (!whole.answer) return html`<div class="text">${waiting(whole, 'The recipe')}</div>`
@@ -377,12 +406,13 @@ export const food = (app) => {
     },
     Groceries: {
       isThere: () => app.home.groceries !== null,
-      opened: () => app.set({ added: [], ticked: app.home.groceries.items.filter(({ done }) => done).map(({ id }) => id) }),
-      aside: () => old(app.home.groceries.oldSince),
+      opened: () => app.set({ added: [], ticked: (app.home.groceries?.items ?? []).filter(({ done }) => done).map(({ id }) => id) }),
+      aside: () => old(app.home.groceries?.oldSince),
       draw: () => {
-        const items = boughtLast(app.home.groceries.items, app.my.ticked)
+        const items = boughtLast(app.home.groceries?.items ?? [], app.my.ticked)
         const isNow = isTyping('groceries')
-        const dinner = tonight()?.recipe && answerTo(ASK.recipe(tonight().recipe)).answer
+        const recipe = tonight()?.recipe
+        const dinner = recipe && answerTo(ASK.recipe(recipe)).answer
         const missing = (dinner ? shoppingFor(dinner) : []).map(({ name }) => name).filter((name) => !items.some(isAbout(name)))
         const words = [...new Set([...missing, ...items.filter(({ done }) => done).map(({ text }) => text)])]
         return html`${field('groceries', { hint: 'Add something', sign: 'plus', act: 'Add', isMany: true, words })}
@@ -402,13 +432,13 @@ export const food = (app) => {
   return {
     pages, thing: 'meals',
     state: { query: '', search: '', filter: ALL, at: 0, slot: 'Dinner', people: null, cooking: app.kept?.('cooking', isCooking) ?? null, showsParts: false, added: [], ticked: [], bought: {}, wishes: {}, replaced: {} },
-    apps: () => [app.home.meals && ['Food', 'utensils'], app.home.groceries && ['Groceries', 'shopping-basket']].filter(Boolean),
+    apps: () => [app.home.meals && ['Food', 'utensils'] as const, app.home.groceries && ['Groceries', 'shopping-basket'] as const].filter((one) => one !== null),
     says: () => {
       const dinner = tonight()
       const names = (app.home.groceries?.items ?? []).filter(({ done }) => !done).map(({ text }) => text)
       return {
         dinner: dinner && { title: dinner.title, recipe: dinner.recipe, people: dinner.people, minutes: dinner.recipe ? known(dinner.recipe).minutes : null, picture: picture(dinner.image)?.answer ?? null },
-        isCooking: Boolean(dinner?.recipe) && cooking()?.id === dinner.recipe,
+        isCooking: Boolean(dinner?.recipe) && cooking()?.id === dinner?.recipe,
         toBuy: names.length ? [`${plural(names.length, 'thing')} to buy`, firstOf(names)] : ['Nothing to buy', 'The list is empty'],
       }
     },
@@ -424,7 +454,7 @@ export const food = (app) => {
       const all = lists()
       return [
         ASK.planned(week()),
-        ...['Food', 'Recipes', 'Apps'].includes(name) ? all.map((_, i) => ASK.list(i ? all[i - 1].answer.nextCursor : 0)) : [],
+        ...['Food', 'Recipes', 'Apps'].includes(name) ? all.map((_, i) => ASK.list(i ? all[i - 1].answer?.nextCursor ?? 0 : 0)) : [],
         name === 'Recipes' && search() && ASK.search(search()),
         ...[...new Set([dinner?.recipe, about])].map((id) => id && ASK.recipe(id)),
         ...[...new Set([dinner?.image, ...picturesNow()])].map((path) => path && isWorthAsking(path) && ASK.picture(path)),
@@ -457,14 +487,14 @@ export const food = (app) => {
     does: {
       filter: (filter) => app.set({ filter, at: 0 }),
       slot: (slot) => app.set({ slot }),
-      people: (by) => { const { id } = pageNow(); app.set({ people: { id, count: Math.min(MOST_PEOPLE, Math.max(1, peopleFor(id) + Number(by))), day: week()[0].day } }) },
+      people: (by) => { const { id } = pageNow(); app.set({ people: { id, count: Math.min(MOST_PEOPLE, Math.max(1, (peopleFor(id) ?? 0) + Number(by))), day: week()[0].day } }) },
       parts: () => app.set({ showsParts: !app.my.showsParts }),
       step: (at) => cookNow(pageNow().id, Number(at)),
-      done: () => { app.keep?.('cooking', null); app.set({ cooking: null }); app.back() },
+      done: () => { void app.keep?.('cooking', null); app.set({ cooking: null }); app.back() },
       timer: (minutes) => app.addTimer(minutes, `${shortOf(known(pageNow().id).name)}, step ${(cooking()?.step ?? 0) + 1}`),
       /** Goes back at once to where the day was chosen. When it fails, the reason comes there. */
       planHere: (about) => {
-        const { id, day } = aboutOf(about)
+        const { id, day = '' } = aboutOf(about)
         const isPlanned = plan(day, app.my.slot, [...without(mealsFor(day, app.my.slot), id), asMeal(id)])
         app.back()
         if (app.page.name === 'Recipes') app.back()
@@ -485,8 +515,8 @@ export const food = (app) => {
       buy: async (id) => {
         const { isBusy, count = 0 } = ofToday(app.my.bought[id]) ?? {}
         if (isBusy) return
-        const say = (one) => app.set({ bought: { ...app.my.bought, [id]: { ...one, day: week()[0].day } } })
-        const things = shoppingFor(answerTo(ASK.recipe(id)).answer, timesFor(id))
+        const say = (one: Omit<Bought, 'day'>) => app.set({ bought: { ...app.my.bought, [id]: { ...one, day: week()[0].day } } })
+        const things = shoppingFor(answerTo(ASK.recipe(id)).answer!, timesFor(id))
         say({ isBusy: true, count })
         for (const [i, thing] of things.entries()) {
           if (i < count) continue
@@ -500,8 +530,8 @@ export const food = (app) => {
         say({ isBusy: false, isDone: true, count: things.length })
       },
       tick: (id) => {
-        const { done } = app.home.groceries.items.find((one) => one.id === id)
-        return app.wish(`groceries ${id}`, !done, () => app.source.act('groceries', 'tick', { item: id, done: !done }))
+        const { done } = app.home.groceries!.items.find((one) => one.id === id)!
+        return app.wish(`groceries ${id}`, !done, () => app.source!.act('groceries', 'tick', { item: id, done: !done }))
       },
     },
   }

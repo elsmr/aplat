@@ -12,7 +12,7 @@ export const MOST_BYTES = 10_000_000
 export const MOST_FILES = 100
 /** Words for people. They go along, but no page needs them. */
 const WORDS = ['.md', '.license']
-const CODE = ['.html', '.css', '.js', '.mjs', '.svg']
+const CODE = ['.html', '.css', '.js', '.mjs', '.ts', '.svg']
 /** The names of formats are written like addresses, but nobody goes there. */
 const ELSEWHERE = /\b(?:https?|wss?):\/\/(?!www\.w3\.org\/)[^\s'"`<>)]+/i
 

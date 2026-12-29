@@ -1,27 +1,42 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { textOf } from '../parts.js'
+import { html, textOf } from '../parts.ts'
 import { foodActions } from '../../../kit/demo/food.js'
-import { amountOf, boughtLast, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.js'
+import { amountOf, boughtLast, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.ts'
+import type { Item, Meal } from '/kit/aplat.d.ts'
+import type { Planned, State } from '../food.ts'
+import type { Answer, App, Ask, Says, View } from '../views.ts'
+
+type Things = { meals: { meals: readonly Meal[] }, groceries: { items: readonly Omit<Item, 'group'>[] } }
+/** Norish as the view knows it: the name of an action, and an answer that can be anything. */
+type Norish = Readonly<Record<string, (input: any) => any>>
+type Input = { name?: string }
+/** What the view uses of the page. */
+type Pretend = Pick<App<State>, 'timerChips' | 'isTyping' | 'addTimer' | 'kept' | 'keep' | 'set' | 'open' | 'back'> & {
+  my: State, timers: readonly { end: number | string, name?: string }[], answer(ask: Ask): Answer, aplat: { call(connection: string, action: string, input: Input): Promise<unknown> }
+  readonly home: { meals: { tonight: null, oldSince: null }, groceries: { items: Things['groceries']['items'], left: number, oldSince: null } }, readonly page: App['page']
+}
+/** Food has all that a view can have, and what a test asks is always a list. */
+type Food = Omit<Required<View<State, Says['food']>>, 'asks' | 'does'> & { asks(): readonly (Ask | false | null | undefined | '')[], does: Readonly<Record<string, (arg?: string) => unknown>> }
 
 const [today, tomorrow, thirdDay, , fifthDay] = weekFrom(new Date()).map(({ day }) => day)
 const settled = () => new Promise((resolve) => { setTimeout(resolve) })
 
 /** The view with the pretend kitchen and without a page. `refuses` names what Norish does not do. */
-const open = ({ meals = [], items = [], refuses = [], isAway = false, pocket = {} } = {}) => {
-  const things = { meals: { meals }, groceries: { items } }
-  const norish = foodActions({ get: (name) => things[name], change: (name, fields) => { things[name] = { ...things[name], ...fields } } })
-  const asked = []
-  let answers = {}
+const open = ({ meals = [], items = [], refuses = [], isAway = false, pocket = {} }: { meals?: Things['meals']['meals'], items?: Things['groceries']['items'], refuses?: readonly string[], isAway?: boolean, pocket?: Record<string, unknown> } = {}) => {
+  const things: Things = { meals: { meals }, groceries: { items } }
+  const norish: Norish = foodActions({ get: (name: keyof Things) => things[name], change: <Name extends keyof Things>(name: Name, fields: Partial<Things[Name]>) => { things[name] = { ...things[name], ...fields } } })
+  const asked: [action: string, input: Input][] = []
+  let answers: Readonly<Record<string, Answer>> = {}
   let stack = ['Food']
-  let typing = null
-  const app = {
-    my: null, timers: [], timerChips: () => app.timers.map(() => 'chip'), isTyping: (name) => name === typing, addTimer: (minutes, name) => { app.timers = [...app.timers, { end: minutes, name }] },
+  let typing: string | null = null
+  const app: Pretend = {
+    my: {} as State, timers: [], timerChips: () => app.timers.map(() => html`chip`), isTyping: (name) => name === typing, addTimer: (minutes, name) => { app.timers = [...app.timers, { end: minutes, name }] },
     get home() { return { meals: things.meals && { tonight: null, oldSince: null }, groceries: { items: things.groceries.items, left: things.groceries.items.length, oldSince: null } } },
-    get page() { const [name, ...about] = stack.at(-1).split(':'); return { name, about: about.join(':') || undefined } },
-    kept: (name, isRight) => (pocket[name] && isRight(pocket[name]) ? pocket[name] : null), keep: (name, value) => { pocket[name] = value },
+    get page() { const [name, ...about] = stack[stack.length - 1].split(':'); return { name, about: about.join(':') || undefined } },
+    kept: (name, isRight) => (pocket[name] && isRight?.(pocket[name]) ? pocket[name] : null), keep: async (name, value) => { pocket[name] = value },
     set: (change) => { app.my = { ...app.my, ...change } },
-    open: (page) => { stack = [...stack, page]; view.pages[app.page.name].opened?.(app.page.about) },
+    open: (page) => { stack = [...stack, page]; view.pages[app.page.name].opened?.(app.page.about ?? '') },
     back: () => { stack = stack.slice(0, -1) },
     answer: (ask) => answers[JSON.stringify(ask)] ?? { answer: null, problem: null, at: null },
     aplat: { call: async (_, action, input) => {
@@ -30,20 +45,20 @@ const open = ({ meals = [], items = [], refuses = [], isAway = false, pocket = {
       return norish[action](input)
     } },
   }
-  const view = food(app)
+  const view = food(app as App<State>) as Food
   app.my = view.state
   /** Everything that is asked now gets an answer, until there is nothing new to ask. */
   const hear = (isAgain = true) => {
-    const news = view.asks().filter(Boolean).filter((ask) => (isAgain && !ask[4]) || !(JSON.stringify(ask) in answers))
+    const news = view.asks().filter((ask) => !!ask).filter((ask) => (isAgain && !ask[4]) || !(JSON.stringify(ask) in answers))
     if (!news.length) return
     answers = { ...answers, ...Object.fromEntries(news.map((ask) => [JSON.stringify(ask), isAway ? { answer: null, problem: 'Norish is away.', at: null } : { answer: norish[ask[1]](ask[2]), problem: null, at: String(Math.random()) }])) }
     hear(false)
   }
   hear()
   return {
-    app, view, asked, hear, type: (name) => { typing = name },
-    draw: () => textOf(view.pages[app.page.name].draw(app.page.about)),
-    planned: () => norish.get_planned_recipes({ from: today, to: '9999' }).map(({ date, recipeId }) => [date, recipeId]),
+    app, view, asked, hear, type: (name: string) => { typing = name },
+    draw: () => textOf(view.pages[app.page.name].draw(app.page.about ?? '')),
+    planned: (): (string | null)[][] => norish.get_planned_recipes({ from: today, to: '9999' }).map(({ date, recipeId }: Planned) => [date, recipeId]),
   }
 }
 
@@ -66,15 +81,15 @@ test('long steps are cut between sentences, and a title stands above what belong
 })
 
 test('the shop gets what it sells: no spoons, no titles, for as many people as asked', () => {
-  const line = (ingredientName, amount, unit, amountMax = null) => ({ ingredientName, amount, amountMax, unit })
+  const line = (ingredientName: string, amount: number | null, unit: string | null, amountMax: number | null = null) => ({ ingredientName, amount, amountMax, unit })
   assert.deepEqual(shoppingFor({ recipeIngredients: [line('# Dough', null, null), line('flour, sifted', 250, 'gram'), line('olive oil', 2, 'tablespoon'), line('eggs (large)', 1, null, 2), line('salt', null, null)] }, 1.5),
     [{ name: 'flour', amount: 375, unit: 'gram' }, { name: 'olive oil', amount: null, unit: null }, { name: 'eggs', amount: 3, unit: null }, { name: 'salt', amount: null, unit: null }])
 })
 
 test('a recipe is found by name first, then by tag, then by what Norish found, without accents', () => {
-  const recipe = (id, name, minutes, ...tags) => ({ id, name, totalMinutes: minutes, tags: tags.map((tag) => ({ name: tag })) })
+  const recipe = (id: number, name: string, minutes?: number | null, ...tags: readonly string[]) => ({ id, name, totalMinutes: minutes, tags: tags.map((tag) => ({ name: tag })) })
   const all = [recipe(1, 'Noodles', 20, 'fish'), recipe(2, 'Fish pie', null, 'oven'), recipe(3, 'Crème', 50, 'oven')]
-  const idsOf = (...given) => hitsIn(...given).map(({ id }) => id)
+  const idsOf = (...given: Parameters<typeof hitsIn>) => hitsIn(...given).map(({ id }) => id)
   assert.deepEqual(idsOf(all, 'fish', 'All', [recipe(2, 'Fish pie'), recipe(9, 'Soup', 10)]), [2, 1, 9])
   assert.deepEqual([idsOf(all, 'creme'), idsOf(all, '', 'Under 30 min'), idsOf(all, '', 'oven')], [[3], [1], [2, 3]])
   assert.deepEqual(filtersOf(all), ['All', 'Under 30 min', 'oven'])
@@ -98,7 +113,7 @@ test('every page draws with everything there, with nothing there and with Norish
       assert.ok(kitchen.draw())
       kitchen.hear()
       assert.doesNotMatch(kitchen.draw(), /undefined|NaN|null|\[object/, page)
-      assert.deepEqual(kitchen.view.asks().filter((ask) => ask && !ask[4]).map(([, action]) => action), ['get_planned_recipes'], 'only the plan is asked again after a change')
+      assert.deepEqual(kitchen.view.asks().filter((ask) => !!ask).filter((ask) => !ask[4]).map(([, action]) => action), ['get_planned_recipes'], 'only the plan is asked again after a change')
     }
   }
   assert.match(open({ isAway: true }).draw(), /The plan did not come.*Norish is away/s)
@@ -123,7 +138,7 @@ test('a day gets another dinner, and a second tap gives back the first', async (
 test('a dinner that cannot be planned leaves the one that was there', async () => {
   const { app, view, planned, draw } = open({ refuses: ['plan_recipe'] })
   app.open('Plan:carbonara')
-  await assert.rejects(view.does.plan(thirdDay), /No\./)
+  await assert.rejects(async () => view.does.plan(thirdDay), /No\./)
   assert.deepEqual(planned()[1], [thirdDay, 'soup'])
   assert.match(draw(), /Leek soup<\/small>/)
 })
@@ -135,7 +150,7 @@ test('a day with a dinner gets more, and what is taken off is only that', async 
   app.open(`Recipe:soup ${fifthDay}`)
   hear()
   assert.equal(app.my.slot, 'Snack', 'dinner and lunch are there already')
-  await view.does.planHere(app.page.about)
+  await view.does.planHere(app.page.about ?? '')
   hear()
   assert.deepEqual(onFifth(), ['curry', 'frittata', 'pancakes', 'soup'])
   app.open('Plan:pancakes')
@@ -173,7 +188,7 @@ test('a recipe chosen for a day is planned there, and the page is Food again', a
   app.open(`Recipe:curry ${tomorrow}`)
   hear()
   assert.match(draw(), /Plan for/)
-  const isDone = view.does.planHere(app.page.about)
+  const isDone = view.does.planHere(app.page.about ?? '')
   assert.equal(app.page.name, 'Food')
   assert.match(draw(), /Lentil curry/)
   await isDone
@@ -181,13 +196,13 @@ test('a recipe chosen for a day is planned there, and the page is Food again', a
 })
 
 test('groceries that failed halfway go on where they stopped', async () => {
-  const refuses = []
+  const refuses: string[] = []
   const { app, view, asked, hear } = open({ refuses })
   app.open('Recipe:soup')
   hear()
   const call = app.aplat.call
   app.aplat.call = async (...all) => { if (asked.length === 2) refuses.push('add_grocery'); return call(...all) }
-  await assert.rejects(view.does.buy('soup'))
+  await assert.rejects(async () => view.does.buy('soup'))
   refuses.length = 0
   app.aplat.call = call
   await view.does.buy('soup')
@@ -200,7 +215,7 @@ test('pictures and searches are asked when someone stopped typing', async (t) =>
   const { app, view, hear, draw } = open()
   app.open('Recipes')
   hear()
-  const asksOf = (action) => view.asks().filter((ask) => ask && ask[1] === action)
+  const asksOf = (action: string) => view.asks().filter((ask) => ask && ask[1] === action)
   view.typed.recipes('cur')
   assert.deepEqual([asksOf('get_picture').length, asksOf('search_recipes').length], [1, 1])
   assert.match(draw(), /Lentil curry/)
@@ -228,7 +243,7 @@ test('cooking goes on where it stopped, and starts again after the last step', (
   app.back()
   assert.equal(view.says().isCooking, true)
   app.open('Cook:risotto')
-  assert.equal(app.my.cooking.step, 2)
+  assert.equal(app.my.cooking?.step, 2)
   view.does.timer('18')
   assert.deepEqual(app.timers, [{ end: '18', name: 'Mushroom, step 3' }])
   view.does.done()
@@ -236,7 +251,7 @@ test('cooking goes on where it stopped, and starts again after the last step', (
 })
 
 test('a page that starts again in the middle of cooking goes on at the same step, for as many people', () => {
-  const pocket = {}
+  const pocket: Record<string, unknown> = {}
   const first = open({ pocket })
   first.app.open('Recipe:risotto')
   first.hear()
@@ -251,7 +266,7 @@ test('a page that starts again in the middle of cooking goes on at the same step
   assert.match(again.draw(), /Step 4 of 6.*450 g/s)
   again.view.does.done()
   assert.equal(later.cooking, null)
-  assert.equal(open({ pocket: { cooking: { ...pocket.cooking, step: 'three' } } }).view.says().isCooking, false)
+  assert.equal(open({ pocket: { cooking: { ...Object(pocket.cooking), step: 'three' } } }).view.says().isCooking, false)
 })
 
 test('what was cooked and bought yesterday starts from the beginning today', async () => {
@@ -263,7 +278,7 @@ test('what was cooked and bought yesterday starts from the beginning today', asy
   app.back()
   app.open('Recipe:risotto')
   assert.match(draw(), /Go on cooking.*On the list/s)
-  const yesterday = (one) => ({ ...one, day: '2020-01-01' })
+  const yesterday = <One extends object | null>(one: One) => ({ ...one, day: '2020-01-01' })
   app.set({ cooking: yesterday(app.my.cooking), bought: { risotto: yesterday(app.my.bought.risotto) } })
   assert.match(draw(), /Start cooking.*Add to groceries/s)
 })
@@ -272,7 +287,7 @@ test('Home hears what there is to eat and to buy', async () => {
   const { view } = open({ items: [{ id: '1', text: 'Eggs', done: false }, { id: '2', text: 'Bread', done: true }, { id: '3', text: 'Pecorino', done: false }] })
   await settled()
   const { dinner, toBuy } = view.says()
-  assert.deepEqual([dinner.title, dinner.minutes, dinner.people, dinner.picture.slice(0, 5)], ['Mushroom risotto', 45, 4, 'data:'])
+  assert.deepEqual([dinner?.title, dinner?.minutes, dinner?.people, dinner?.picture?.slice(0, 5)], ['Mushroom risotto', 45, 4, 'data:'])
   assert.deepEqual(toBuy, ['2 things to buy', 'Eggs, Pecorino'])
   assert.deepEqual(open().view.says().toBuy, ['Nothing to buy', 'The list is empty'])
 })

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { Aplat, Home } from '../../kit/aplat.d.ts'
+import type { Aplat, Home, Kind, Thing } from '../../kit/aplat.d.ts'
 import { openDemo } from '../../kit/demo/demo.js'
 import { readPackage } from '../../server/src/dashboards/dashboard.ts'
+import type { View } from '../../server/src/things/allowed.ts'
+
+type Sent = View['things'][string]
+/** Only for the compiler: what the server sends is what the contract says, and nothing is missing in it. */
+type Unsaid = { [K in Kind]: Exclude<keyof Extract<Sent, { kind: K }>, keyof Thing<K> | 'members' | 'others'> }[Kind]
+export const isRight: [Sent] extends [Thing] ? [Unsaid] extends [never] ? true : Unsaid : 'not what the server sends' = true
 
 type Both = { home: Home, aplat: Aplat }
 /** What there is, without what it is: the compiler says when this and the type are not the same. */

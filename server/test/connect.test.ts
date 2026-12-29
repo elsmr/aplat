@@ -344,7 +344,7 @@ test('Home is one of the examples, says what it may do, and to add it lets it do
     assert.deepEqual([id, saved().mayChange], ['month', before])
     assert.equal((await call('POST', 'dashboards', { example: 'home' })).body.id, 'home')
     assert.equal(saved().mayChange, after)
-    assert.deepEqual([existsSync(`${folder}/dashboards/home/things.js`), existsSync(`${folder}/dashboards/home/test`)], [true, false])
+    assert.deepEqual([existsSync(`${folder}/dashboards/home/things.ts`), existsSync(`${folder}/dashboards/home/test`)], [true, false])
     assert.match((await call('POST', 'dashboards/home/needs', { lights: null })).body.problem, /by itself/)
   }
 })

@@ -1,26 +1,31 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { test } from 'node:test'
-import { climate, nextAir, warmer } from '../climate.js'
-import { amountFor } from '../food.js'
-import { glancesOf, momentOf } from '../home.js'
-import { textOf } from '../parts.js'
-import { changed, rowsOf, withAway } from '../quick.js'
-import { chargesIn, lengthOf, lineOf, nextMorning, sinceOf } from '../screen.js'
-import { homeOf } from '../things.js'
+import type { Event, Kind, Meal, Thing } from '/kit/aplat.d.ts'
+import { climate, nextAir, warmer } from '../climate.ts'
+import { amountFor } from '../food.ts'
+import { glancesOf, momentOf } from '../home.ts'
+import { textOf } from '../parts.ts'
+import { changed, rowsOf, withAway } from '../quick.ts'
+import { chargesIn, lengthOf, lineOf, nextMorning, sinceOf } from '../screen.ts'
+import { homeOf } from '../things.ts'
 import { openDemo } from '../../../kit/demo/demo.js'
 import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
-import { DIGITS, monthOf, time } from '../time.js'
+import { DIGITS, monthOf, time } from '../time.ts'
+import type { Things } from '../things.ts'
 
-const at = (clock) => new Date(`2026-12-28T${clock}`)
-const thing = (kind, fields) => ({ kind, label: null, can: { light: ['dim'], scene: ['start'], list: ['tick'] }[kind] ?? [], isThere: true, oldSince: null, ...fields })
-const light = (level) => thing('light', { level, isOn: level > 0 })
+const at = (clock: string) => new Date(`2026-12-28T${clock}`)
+const CAN: Partial<Record<Kind, readonly string[]>> = { light: ['dim'], scene: ['start'], list: ['tick'] }
+/** Only with what a test is about. */
+const thing = <K extends Kind>(kind: K, fields: Partial<Omit<Thing<K>, 'kind'>>) => ({ kind, label: null, can: CAN[kind] ?? [], isThere: true, oldSince: null, ...fields }) as unknown as Thing<K>
+const light = (level: number) => thing('light', { level, isOn: level > 0 })
 const scene = () => thing('scene', { startedAt: null })
-const calendar = (...events) => thing('calendar', { events: events.map(([title, start, end = start]) => ({ title, start: start.length > 10 ? new Date(start).toISOString() : start, end: end.length > 10 ? new Date(end).toISOString() : end, place: '' })) })
-const meals = (...all) => thing('meals', { meals: all.map(([day, title, recipe = null]) => ({ day, moment: 'dinner', title, people: 4, recipe, picture: null })) })
+const calendar = (...events: readonly (readonly [title: string, start: string, end?: string])[]) => thing('calendar', { events: events.map(([title, start, end = start]): Event => ({ title, start: start.length > 10 ? new Date(start).toISOString() : start, end: end.length > 10 ? new Date(end).toISOString() : end, place: '' })) })
+const meals = (...all: readonly (readonly [day: string, title: string, recipe?: string])[]) => thing('meals', { meals: all.map(([day, title, recipe = null]): Meal => ({ day, moment: 'dinner', title, people: 4, recipe, picture: null })) })
 const scenes = { 'mood.morning': scene(), 'mood.cooking': scene(), 'mood.dining': scene(), 'mood.tv': scene(), 'mood.bed': scene() }
-const given = (things, clock, more = {}) => ({ home: homeOf(things, at(clock)), says: {}, timers: [], leaving: null, condition: {}, ...more })
-const said = (things, clock, more) => { const { label, what, then, acts } = momentOf(given(things, clock, more), at(clock)); return { label, what: textOf(what), then, acts: acts.map(({ text }) => text) } }
+type Given = Parameters<typeof momentOf>[0]
+const given = (things: Things, clock: string, more: Partial<Given> = {}): Given => ({ home: homeOf(things, at(clock)), says: {}, timers: [], leaving: null, condition: {}, ...more })
+const said = (things: Things, clock: string, more?: Partial<Given>) => { const { label, what, then, acts } = momentOf(given(things, clock, more), at(clock)); return { label, what: textOf(what), then, acts: acts.map(({ text }) => text) } }
 
 test('the day goes from the first appointment to bed', () => {
   const things = { ...scenes, 'living.sofa': light(0), 'calendar.1': calendar(['Call', '2026-12-28T09:30'], ['Friends', '2026-12-29T19:30']) }
@@ -49,7 +54,7 @@ test('leaving goes before everything, and nothing connected still gives a page',
 
 test('beside it stand three things that are not said already, what is wrong and timers first', () => {
   const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T09:30'], ['Friends', '2026-12-29T19:30']) }
-  const titles = (more) => glancesOf(given(things, '07:20', more), at('07:20')).map(({ title, about }) => [textOf(title), about])
+  const titles = (more?: Partial<Given>) => glancesOf(given(things, '07:20', more), at('07:20')).map(({ title, about }) => [textOf(title), about])
   assert.deepEqual(titles(), [['Paper', 'Today']])
   const energy = { sign: 'zap', title: '620 W', about: 'In use' }
   const old = thing('calendar', { ...calendar(['Friends', '2026-12-29T19:30']), oldSince: '2026-12-28T06:00:00.000Z' })
@@ -59,8 +64,8 @@ test('beside it stand three things that are not said already, what is wrong and 
 
 test('energy always has a place, also beside a message and a timer', () => {
   const says = { energy: { sign: 'zap', title: '620 W', about: 'In use' } }
-  const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T16:30']), groceries: thing('list', { items: [{ id: '1', text: 'Milk', done: false }] }) }
-  const titles = (places, timers = [], mail = []) => glancesOf(given(things, '14:10', { says, timers, mail }), at('14:10'), places).map(({ sign }) => sign)
+  const things = { 'calendar.1': calendar(['Paper', '2026-12-28', '2026-12-29'], ['Call', '2026-12-28T16:30']), groceries: thing('list', { items: [{ id: '1', text: 'Milk', group: null, done: false }] }) }
+  const titles = (places?: number, timers: Given['timers'] = [], mail: Given['mail'] = []) => glancesOf(given(things, '14:10', { says, timers, mail }), at('14:10'), places).map(({ sign }) => sign)
   assert.deepEqual([titles(), titles(1), titles(3, [{ end: at('14:20').getTime() }], [{ id: '1', title: 'Washing is done', text: '', at: at('14:00').toISOString(), hasMore: false }])], [['calendar-days', 'zap'], ['zap'], ['bell', 'timer', 'zap']])
 })
 
@@ -86,7 +91,7 @@ test('heating goes by half degrees between 10 and 25, and a tap on the ventilati
 
 test('a month begins on Monday', () => {
   const days = monthOf(new Date(2026, 11, 28))
-  assert.deepEqual([days.length, days[0], days[1].getDate(), days.at(-1).getDate()], [32, null, 1, 31])
+  assert.deepEqual([days.length, days[0], days[1]?.getDate(), days.at(-1)?.getDate()], [32, null, 1, 31])
 })
 
 test('an appointment stands once on Home', () => {
@@ -101,22 +106,24 @@ test('quiet lasts until seven in the morning', () => {
 })
 
 test('what the battery did follows from its changes', () => {
-  const battery = [['06:00', 40, 'battery'], ['08:00', 30, 'battery'], ['09:00', 30, 'charging'], ['11:00', 100, 'full'], ['12:00', 100, 'usb'], ['13:00', 100, 'battery'], ['15:00', 90, 'battery']].map(([clock, percent, power]) => ({ at: at(clock).toISOString(), percent, power }))
+  const battery = ([['06:00', 40, 'battery'], ['08:00', 30, 'battery'], ['09:00', 30, 'charging'], ['11:00', 100, 'full'], ['12:00', 100, 'usb'], ['13:00', 100, 'battery'], ['15:00', 90, 'battery']] satisfies [string, number, string][]).map(([clock, percent, power]) => ({ at: at(clock).toISOString(), percent, power }))
   assert.deepEqual([sinceOf(battery), sinceOf(battery.slice(0, 5)), sinceOf([])], [battery[5].at, battery[2].at, null])
-  assert.deepEqual([chargesIn(battery, at('00:00')), chargesIn(battery, at('10:00'))], [1, 0])
+  assert.deepEqual([chargesIn(battery, at('00:00').getTime()), chargesIn(battery, at('10:00').getTime())], [1, 0])
   assert.deepEqual(lineOf(battery, at('07:00').getTime(), at('16:00').getTime()).filter((_, i, { length }) => [0, 1, 2, length - 1].includes(i)), [[at('07:00').getTime(), 35, false], [at('08:00').getTime(), 30, false], [at('09:00').getTime(), 30, true], [at('16:00').getTime(), 90, false]])
   assert.deepEqual([0.2, 4, 60, 130, 5000].map((minutes) => lengthOf(minutes * 60_000)), ['1 min', '4 min', '1 h', '2 h 10 min', '3 days'])
 })
 
+type Fan = Partial<Omit<Thing<'fan'>, 'kind'>>
+type Climate = Parameters<typeof climate>[0]
 /** A view with a home of its own, that remembers what it was told to do. */
-const running = (make, { mode, kept, acts = () => Promise.resolve(), fan = { mode, modes: ['auto', 'low', 'high'], can: ['mode'] }, newest = fan }) => {
-  const did = []
+const running = (make: typeof climate, { mode, kept, acts = () => Promise.resolve(), fan = { mode, modes: ['auto', 'low', 'high'], can: ['mode'] }, newest = fan }: { mode?: Fan['mode'], kept?: Climate['my']['airUntil'], acts?: () => Promise<unknown>, fan?: Fan, newest?: Fan }) => {
+  const did: unknown[] = []
   const app = {
     my: null, home: homeOf({ air: thing('fan', { isOn: true, ...fan }) }, new Date()),
-    newest: () => newest, kept: () => kept, keep: (name, value) => did.push(['keep', name, value]), act: (...what) => { did.push(what); return acts() }, set: (change) => { app.my = { ...app.my, ...change } },
-  }
+    newest: () => newest, kept: () => kept, keep: (name: string, value: unknown) => did.push(['keep', name, value]), act: (...what: readonly unknown[]) => { did.push(what); return acts() }, set: (change: Partial<Climate['my']>) => { app.my = { ...app.my, ...change } },
+  } as unknown as { -readonly [Name in keyof Climate]: Climate[Name] }
   const view = make(app)
-  app.my = view.state
+  app.my = view.state!
   return { view, app, did }
 }
 const settled = () => new Promise((resolve) => { setImmediate(resolve) })
@@ -124,24 +131,24 @@ const settled = () => new Promise((resolve) => { setImmediate(resolve) })
 test('High for a while ends by itself, also after a restart, and only when it still is High', async () => {
   const over = { end: Date.now() - 1000, before: 'low', minutes: 30 }
   const late = running(climate, { mode: 'high', kept: over })
-  late.view.everySecond()
-  late.view.everySecond()
+  late.view.everySecond?.()
+  late.view.everySecond?.()
   await settled()
   assert.deepEqual(late.did, [['air', 'mode', 'low'], ['keep', 'air', null]])
   const changed = running(climate, { mode: 'low', kept: over })
-  changed.view.everySecond()
+  changed.view.everySecond?.()
   assert.deepEqual(changed.did, [['keep', 'air', null]])
   const justChanged = running(climate, { mode: 'high', newest: { mode: 'low' }, kept: over })
-  justChanged.view.everySecond()
+  justChanged.view.everySecond?.()
   assert.deepEqual(justChanged.did, [['keep', 'air', null]])
   const going = running(climate, { mode: 'high', kept: { ...over, end: Date.now() + 60_000 } })
-  going.view.everySecond()
+  going.view.everySecond?.()
   assert.deepEqual(going.did, [])
-  assert.match(textOf(going.view.pages.Air.draw()), /1 min more/)
+  assert.match(textOf(going.view.pages.Air.draw('')), /1 min more/)
   const lower = running(climate, { mode: 'low', kept: { ...over, end: Date.now() + 60_000 } })
-  assert.doesNotMatch(textOf(lower.view.pages.Air.draw()), /min more/)
+  assert.doesNotMatch(textOf(lower.view.pages.Air.draw('')), /min more/)
   const refused = running(climate, { mode: 'high', kept: over, acts: () => Promise.reject(new Error('away')) })
-  refused.view.everySecond()
+  refused.view.everySecond?.()
   await settled()
   assert.deepEqual([refused.did, refused.app.my.airUntil], [[['air', 'mode', 'low']], over])
 })
@@ -149,18 +156,18 @@ test('High for a while ends by itself, also after a restart, and only when it st
 test('ventilation with a speed is set in its steps, and goes back to what it was', async () => {
   const fan = { mode: null, modes: [], speed: 40, speeds: [25, 50, 75, 100], can: ['speed'] }
   const { view, app, did } = running(climate, { fan })
-  assert.match(textOf(view.pages.Air.draw()), /100\s%.*75\s%.*50\s%.*25\s%.*40\s%/s)
-  await view.does.airFor(30)
-  assert.deepEqual([did.at(-1), app.my.airUntil.before], [['air', 'speed', 100], 40])
+  assert.match(textOf(view.pages.Air.draw('')), /100\s%.*75\s%.*50\s%.*25\s%.*40\s%/s)
+  await view.does?.airFor('30')
+  assert.deepEqual([did.at(-1), app.my.airUntil?.before], [['air', 'speed', 100], 40])
   const late = running(climate, { fan: { ...fan, speed: 100 }, kept: { end: Date.now() - 1000, before: 40, minutes: 30 } })
-  late.view.everySecond()
+  late.view.everySecond?.()
   await settled()
   assert.deepEqual(late.did, [['air', 'speed', 40], ['keep', 'air', null]])
 })
 
 test('cooking lasts around the time that people eat, and longer while someone cooks', () => {
   const things = { meals: meals(['2026-12-28', 'Soup', 'soup']), 'calendar.1': calendar(['Call', '2026-12-28T21:30']) }
-  const partAt = (clock, more) => homeOf(things, at(clock), more).part
+  const partAt = (clock: string, more?: Parameters<typeof homeOf>[2]) => homeOf(things, at(clock), more).part
   assert.deepEqual(['16:59', '17:00', '20:29', '20:30'].map((clock) => partAt(clock)), ['Afternoon', 'Cooking', 'Cooking', 'Evening'])
   assert.deepEqual(['18:29', '18:30', '21:59', '22:00'].map((clock) => partAt(clock, { eatAt: '20:30' })), ['Afternoon', 'Cooking', 'Cooking', 'Evening'])
   assert.deepEqual(['15:00', '18:30'].map((clock) => partAt(clock, { eatAt: '17:00' })), ['Cooking', 'Evening'])
@@ -190,11 +197,11 @@ test('for more people eggs go by halves and flour does not', () => {
 })
 
 test('a scene of the pretend home leaves the other rooms as they are', async () => {
-  const { home } = openDemo({ dashboard: readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), screen: {} })
-  let lamps
-  home.listen(({ things }) => { lamps = Object.fromEntries(Object.entries(things).filter(([, { kind }]) => kind === 'light').map(([name, { area, level }]) => [`${area}.${name}`, level])) })
+  const { home } = openDemo({ dashboard: readPackage(readFileSync(new URL('../package.json', import.meta.url), 'utf8')), screen: {} } as Parameters<typeof openDemo>[0])
+  let lamps: Readonly<Record<string, number>>
+  home.listen(({ things }: { things: Things }) => { lamps = Object.fromEntries(Object.entries(things).flatMap(([name, one]) => (one.kind === 'light' ? [[`${one.area}.${name}`, one.level]] : []))) })
   await settled()
-  const roomsOf = async (mood) => {
+  const roomsOf = async (mood: string) => {
     const before = lamps
     await home.act(mood, 'start', true)
     return [...new Set(Object.keys(lamps).filter((name) => lamps[name] !== before[name]).map((name) => name.split('.')[0]))]
@@ -208,6 +215,6 @@ test('every letter of the clock has a font of a few kB, and a letter that nobody
     assert.match(css, new RegExp(`font-family: clock-${name}; src: url\\(fonts/clock-${name}.woff2\\)`))
     assert.ok(statSync(new URL(`../fonts/clock-${name}.woff2`, import.meta.url)).size < 4096)
   }
-  const digitsFor = (saved) => time({ kept: (_, isRight) => (isRight(saved) ? saved : null) }).state.digits
+  const digitsFor = (saved: string) => time({ kept: (_, isRight) => (isRight?.(saved) ? saved : null) } as Parameters<typeof time>[0]).state?.digits
   assert.deepEqual([digitsFor('slab'), digitsFor('gone')], ['slab', DIGITS[0]])
 })

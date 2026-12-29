@@ -1,9 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { extname } from 'node:path'
 import * as v from 'valibot'
 import { readJson } from '../contract.ts'
 import { ABOUT, isDashboard, readPackage } from '../dashboards/dashboard.ts'
-import { TYPES } from '../dashboards/store.ts'
+import { typed } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
 
 const KIT = new URL('../../../kit/examples/', import.meta.url)
@@ -24,10 +23,7 @@ const textOf = async (id: string) => {
 /** The examples of the kit and Home, read like dashboards. */
 export const examples: Pick<Store, 'read' | 'file'> = {
   read: async (id) => readPackage(await textOf(id)),
-  file: async (id, path) => {
-    const bytes = await read(id, path)
-    return bytes && { type: TYPES[extname(path)] ?? 'application/octet-stream', bytes }
-  },
+  file: async (id, path) => typed(path, await read(id, path)),
 }
 
 /** `ask` is what someone would say to get it. Only those that come with Aplat have it. */

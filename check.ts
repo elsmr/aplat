@@ -20,6 +20,7 @@ const live = (file: string, half = '') => ({ in: 'server', run: ['node_modules/.
 const CHECKS: Record<string, { in: string, run: string[] }> = {
   lint: { in: '.', run: ['node_modules/.bin/oxlint', '--type-aware', '--deny-warnings', '-f', 'unix'] },
   'server types': tsc('server'), 'app types': tsc('app'), 'design types': tsc('design'), 'installer types': tsc('installer'),
+  'dashboard types': { in: 'server', run: ['node_modules/.bin/tsc', '-p', '../dashboards'] },
   'app tests': { in: 'app', run: ['pnpm', 'test'] }, 'app build': { in: 'app', run: ['pnpm', 'build'] }, 'installer tests': { in: 'installer', run: ['pnpm', 'test'] },
   protocol: rust('protocol'), it8951: rust('it8951'), drive: rust('drive'), media: rust('media'),
 }
@@ -30,7 +31,8 @@ const LIVE = { 'live, first half': live('live.ts', 'first'), 'live, second half'
 export const TABLE: readonly (readonly [files: RegExp, checks: readonly string[]])[] = [
   [/^(docs|LICENSES|docker|home-assistant|\.github)\/|^[^/]*(\.md|repository\.yaml|LICENSE|\.gitignore|\.dockerignore|\.mcp\.json|Dockerfile|compose\.yml)$|(README|brand)\.md$/, []],
   [/^server\/src\/api\.ts$|^devices\//, ['lint', 'server types', 'app types', 'app tests', 'app build', 'installer types']],
-  [/^(server|e2e|kit|emulator|dashboards|cli|skills|release)\//, ['lint', 'server types']],
+  [/^(dashboards|kit)\//, ['lint', 'server types', 'dashboard types']],
+  [/^(server|e2e|emulator|cli|skills|release)\//, ['lint', 'server types']],
   [/^app\//, ['lint', 'app types', 'app tests', 'app build']],
   [/^design\//, ['lint', 'design types', 'app types', 'app build']],
   [/^installer\//, ['lint', 'installer types', 'installer tests']],

@@ -17,6 +17,9 @@ import { publish } from './publish.ts'
 import { installSkills } from './skills.ts'
 import { needLogin, useTool } from './tool.ts'
 
+// What Node still calls experimental is for whoever makes Aplat, not for whoever reads this terminal.
+process.removeAllListeners('warning')
+
 /** What does each command of `commands.ts`, and what it says to a person then. */
 type Doers = { [Name in TypedName]: { run: (input: TypedInput<Name>) => Promise<TypedOutput<Name>>, tell: (output: TypedOutput<Name>) => string } }
 

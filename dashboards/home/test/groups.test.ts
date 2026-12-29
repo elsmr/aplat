@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { arrange } from '../groups.js'
+import { arrange } from '../groups.ts'
 
 /** `{ 'living.sofa': null, 'living.all': ['living.sofa'] }` */
-const home = (all, others = {}) => arrange(Object.entries(all).map(([name, members]) => ({ name, room: name.split('.')[0], members, others: others[name] ?? 0 })))
+const home = (all: Readonly<Record<string, readonly string[] | null>>, others: Readonly<Record<string, number>> = {}) => arrange(Object.entries(all).map(([name, members]) => ({ name, room: name.split('.')[0], members, others: others[name] ?? 0 })))
 const three = { 'living.sofa': null, 'living.shelf': null, 'living.ceiling': null }
 
 test('a room shows its groups and the lamps that are in none, and every lamp counts once', () => {

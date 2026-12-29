@@ -6,11 +6,11 @@ A dashboard is a folder with a `package.json`, as npm has them, and an `index.ht
 home/
   package.json
   index.html      the page, in the root of the folder
-  home.js ...     its own css, js, pictures and fonts, beside it or in folders
+  home.js ...     its own css, js or TypeScript, pictures and fonts, beside it or in folders
   README.md  LICENSE
 ```
 
-**Aplat never runs `scripts`, never installs `dependencies` and never asks npm.** What is in the folder is what runs. A dashboard that is built with tools has its built files in the repository. Of a folder from others Aplat takes at most 100 files and 10 MB, only kinds of files that a page can have, no links, and no code with an address on the internet in it. What starts with a dot or stands in `test/` stays behind. "Download" gives the same kinds of files and no others.
+**Aplat never runs `scripts`, never installs `dependencies` and never asks npm.** What is in the folder is what runs. A dashboard that is built with tools has its built files in the repository. TypeScript needs no building: a page gets each `.ts` file without its types. Of a folder from others Aplat takes at most 100 files and 10 MB, only kinds of files that a page can have, no links, and no code with an address on the internet in it. What starts with a dot or stands in `test/` stays behind. "Download" gives the same kinds of files and no others.
 
 ## Month: needs nothing
 

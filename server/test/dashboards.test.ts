@@ -23,6 +23,16 @@ const oldJson = (more = {}) => JSON.stringify({ name: 'Clock', ...more })
 const files = (html: string, more = {}) => readChanges({ 'package.json': json(), 'index.html': html, ...more })
 const textOf = async (store: ReturnType<typeof openStore>, path = 'index.html') => (await store.file('clock', path))?.bytes.toString()
 
+test('a page gets TypeScript without its types, and an error where it cannot be read', async () => {
+  const store = openStore(mkdtempSync(`${tmpdir()}/typed-`))
+  const files = { 'index.html': 'one', 'package.json': JSON.stringify({ name: 'aplat-typed', aplat: { title: 'Typed' } }), 'a.ts': 'type A = 1\nexport const a = (b: number): A => 1', 'bad.ts': '\nenum B { C }' }
+  await store.save('typed', null, readChanges(files), {})
+  const [a, bad] = [await store.file('typed', 'a.ts'), await store.file('typed', 'bad.ts')]
+  assert.deepEqual([a?.type, a?.bytes.toString().replace(/ +/g, ' ')], ['text/javascript; charset=utf-8', ' \nexport const a = (b ) => 1'])
+  assert.match(bad!.bytes.toString(), /^throw new SyntaxError\("bad\.ts, line 2: .*enum/)
+  assert.equal((await store.open('typed')).files.get('a.ts')?.toString(), files['a.ts'], 'who changes it gets the types')
+})
+
 test('every save is a version, an old one is refused, and going back can be undone too', async () => {
   const root = join(folder(), 'new')
   const store = openStore(root)

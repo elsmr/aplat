@@ -6,7 +6,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { text as textFrom } from 'node:stream/consumers'
-import { extname, join, resolve, sep } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { known as devices } from '../devices/devices.ts'
 import { demoChoices } from '../kit/demo/demo.js'
@@ -14,7 +14,7 @@ import { demoCode } from '../kit/demo/script.js'
 import { NAMED, readJson, readOr, v } from '../server/src/contract.ts'
 import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
 import type { Dashboard } from '../server/src/dashboards/dashboard.ts'
-import { TYPES } from '../server/src/dashboards/store.ts'
+import { TYPES, typed } from '../server/src/dashboards/store.ts'
 import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
 import type { Found } from '../server/src/mcp/look.ts'
 import { measure } from '../server/src/mcp/measure.js'
@@ -74,7 +74,8 @@ type Answer = { type: string, body: string | Buffer, more?: Record<string, strin
 const fileIn = async (folder: string, path: string): Promise<Answer | null> => {
   const at = await realpath(join(folder, path)).catch(() => null)
   const body = at?.startsWith(folder + sep) ? await readFile(at).catch(() => null) : null
-  return body && { type: TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream', body }
+  const file = typed(path, body)
+  return file && { type: file.type, body: file.bytes }
 }
 
 /** Shows a dashboard as on a screen, for a browser on this computer. */

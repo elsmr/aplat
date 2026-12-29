@@ -77,7 +77,7 @@ const open = async (settings: { connections: object, mayChange?: boolean }, secr
   const call = async (path: string, body?: object) => { const answer = await fetch(`http://127.0.0.1:${port}/api/${path}`, body && { method: 'POST', body: JSON.stringify(body) }); assert.equal(answer.status, 200, path); return answer.json() }
   const { id } = await call('dashboards', { example: 'home' })
   await call('screens/wall', { dashboard: id })
-  const inPage = (code: string) => wall.page()?.mainFrame.executeJavaScript(code).catch(() => null)
+  const inPage = (code: string): Promise<any> | undefined => wall.page()?.mainFrame.executeJavaScript(code).catch(() => null)
   await until('the page is there', () => inPage(`document.querySelector('.dock') !== null`))
   const texts = (what: string) => inPage(`[...document.querySelectorAll('${what}')].map(({ textContent }) => textContent)`)
   return {

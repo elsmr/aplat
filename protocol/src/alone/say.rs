@@ -31,7 +31,7 @@ const LARGE: u16 = 72;
 const WIFI_OFF: Sign = Sign::new(SMALL, include_bytes!("signs/wifi-off.bin"));
 const CLOUD_OFF: Sign = Sign::new(SMALL, include_bytes!("signs/cloud-off.bin"));
 const HISTORY: Sign = Sign::new(SMALL, include_bytes!("signs/history.bin"));
-/// Drawn like `batteryMark` in `dashboards/home/parts.js`, but without a number: nobody measured one
+/// Drawn like `batteryMark` in `dashboards/home/parts.ts`, but without a number: nobody measured one
 /// that is worth saying.
 const BATTERY_LOW: Sign = Sign::new(BATTERY_SIZE, include_bytes!("signs/battery-low.bin"));
 const BATTERY_EMPTY: Sign = Sign::new(BATTERY_SIZE, include_bytes!("signs/battery-empty.bin"));

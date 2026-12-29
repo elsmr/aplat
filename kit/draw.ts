@@ -7,11 +7,11 @@ import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { extname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
 import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
-import { TYPES } from '../server/src/dashboards/store.ts'
+import { typed } from '../server/src/dashboards/store.ts'
 import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
 import { measure } from '../server/src/mcp/measure.js'
 import { known as usual } from '../server/src/panels/panel.ts'
@@ -44,7 +44,8 @@ const server = createServer(async ({ url, headers }, response) => {
   const choices = async () => { const { choices } = await about(); return JSON.stringify(demoChoices(choices, choicesFor(choices, option('choices') ?? null))) }
   const page = async () => withDemo(String(await read(file)), { dashboard: await about(), screen: factsOf('Example', panels[on]), state: option('state') ?? 'usual', now: option('at') ?? MOMENTS[id] ?? USUAL_MOMENT })
   const body = file.endsWith('/choices.json') ? await choices() : on && !path ? await page() : await read(file)
-  response.writeHead(body ? 200 : 404, { 'content-type': TYPES[extname(file)] ?? 'text/plain' }).end(body ?? `${headers.host} has no ${pathname}`)
+  const found = typed(file, body && Buffer.from(body))
+  response.writeHead(found ? 200 : 404, { 'content-type': found?.type ?? 'text/plain' }).end(found?.bytes ?? `${headers.host} has no ${pathname}`)
 })
 
 const draw = async (id: string, name: string, panel: Panel, port: number) => {

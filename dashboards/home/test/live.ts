@@ -65,7 +65,7 @@ const start = async () => {
   writeFileSync(`${folder}/screens.json`, settings)
   const { screens: [wall] } = await serve(readSettings(settings, folder), `${folder}/screens.json`)
 
-  const isFor = (kind: string) => ({ target }: { target?: unknown }) => String((target as { entity_id?: string })?.entity_id).startsWith(`${kind}.`)
+  const isFor = (kind: string) => (said: object) => String(Object('target' in said ? said.target : null).entity_id).startsWith(`${kind}.`)
   const calls = () => home.heard.filter(({ type }) => type === 'call_service')
   const orders = () => calls().filter(isFor('light'))
   let done = 0
@@ -77,7 +77,7 @@ const start = async () => {
     }
   }, 5)
 
-  const inPage = (code: string) => wall.page()?.mainFrame.executeJavaScript(code).catch(() => null)
+  const inPage = (code: string): Promise<any> | undefined => wall.page()?.mainFrame.executeJavaScript(code).catch(() => null)
   const at = (x: number, y: number) => [{ id: 0, x: Math.round(x), y: Math.round(y), size: 20 }]
   const middle = async (what: string) => {
     await until(what, () => inPage(`document.querySelector('${what}') !== null`))

@@ -21,6 +21,8 @@ For each change in `dashboards/` and `kit/examples/`, work as somebody who makes
 2. `node cli/aplat.ts dashboard picture dashboards/home` and look at the picture. Also with `--state empty`, `many`, `long` and `away`, and with `--on trmnl`.
 3. The MCP server `aplat` is that of the Aplat on this computer (`.mcp.json`). `dashboard_get` first: the one at home has needs and choices of its own, so give `dashboard_write` only the files that you changed. Then `dashboard_look`, which has the real data. `screen_show` puts it on the wall, only when the person asks for that.
 
+Home is strict TypeScript, and what a page can ask for is typed in `kit/aplat.d.ts`. Aplat only takes the types out of a `.ts` file, so nothing is built; `node check.ts dashboards` checks them.
+
 More is in `cli/README.md` and `skills/aplat-dashboard/SKILL.md`.
 
 ## Checks
