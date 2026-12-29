@@ -554,7 +554,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     for (const done of next.acts) {
       const act = actOnPage(screen.panel, screen.turn, done)
       if (act.kind === 'ended') say(`Touch: ${act.became}. At most ${act.most} at once, largest ${act.largest}, ${act.ms} ms`)
-      else if (act.kind === 'gesture' && act.direction === 'up' && act.fingers === THREE) goHome(act)
+      else if (act.kind === 'gesture' && act.direction === 'up' && act.fingers === THREE) void goHome(act)
       else if (!cover && act.kind === 'gesture' && (act.direction === 'left' || act.direction === 'right') && turn(act.direction === 'left' ? 1 : -1)) letHear(act.direction)
       else {
         if (act.kind === 'gesture') hope(act.direction)
@@ -613,7 +613,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     if (seen.said) say(seen.said)
     if (!seen.isPinch) return
     move(spend(hand, 'pinch'))
-    goHome(null)
+    void goHome(null)
   }
   const loseHand = () => {
     typing = noTyping

@@ -81,7 +81,7 @@ const shared = <T>(most: number) => {
       if (before) return before
       const asked = work()
       known.set(key, asked)
-      Promise.allSettled([asked, wait(most, null, { ref: false })]).then(() => { if (known.get(key) === asked) known.delete(key) })
+      void Promise.allSettled([asked, wait(most, null, { ref: false })]).then(() => { if (known.get(key) === asked) known.delete(key) })
       return asked
     },
     forget: (start = '') => { for (const key of known.keys()) if (key.startsWith(start)) known.delete(key) },

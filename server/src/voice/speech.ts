@@ -21,7 +21,7 @@ export const openSpeech = (folder: string) => {
     const [last, all] = [worker, [...waiting.values()]]
     worker = null
     waiting = new Map()
-    last?.terminate()
+    void last?.terminate()
     for (const answer of all) answer({ problem })
   }
   /** So that it is ready when someone is done with speaking. */

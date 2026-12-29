@@ -322,7 +322,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
       forgetFinger()
       page.insertCSS(NO_SELECTING).catch(() => {})
       page.insertCSS(TYPED_IN + COUNTS, { cssOrigin: 'user' }).catch(() => {})
-      runIn(page, LIKE_A_FINGER)
+      void runIn(page, LIKE_A_FINGER)
       if (state === 'loading') {
         clearTimeout(timer)
         state = 'open'
@@ -490,7 +490,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
 
   refuseEverything(own)
   giveToAll(own)
-  load()
+  void load()
 
   /** Null while there is no page. */
   const contents = () => (state !== 'open' || !window || window.isDestroyed() ? null : window.webContents)
@@ -504,7 +504,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
 
   const tell = (event: string, detail: object) => {
     const page = contents()
-    if (page) runIn(page, `dispatchEvent(new CustomEvent('${event}', { detail: ${JSON.stringify(detail)} })); 0`)
+    if (page) void runIn(page, `dispatchEvent(new CustomEvent('${event}', { detail: ${JSON.stringify(detail)} })); 0`)
   }
 
   /** A finger that scrolls lets go of what it pressed. */
@@ -553,7 +553,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     turnTo,
     isOwn,
     /** The keyboard goes, and with it what someone was typing. */
-    leaveKeys: () => { const page = contents(); if (page && keysFrom !== null) runIn(page, 'document.activeElement?.blur(); 0') },
+    leaveKeys: () => { const page = contents(); if (page && keysFrom !== null) void runIn(page, 'document.activeElement?.blur(); 0') },
     /** The same for a page that nobody sees yet. Its next picture comes when that is drawn. */
     startAt: (to: number) => {
       const page = contents()

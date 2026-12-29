@@ -66,7 +66,7 @@ export const oneByOne = (carryOut: (action: string, value: Wish['value'], maySti
     if (waiting.length >= MOST_WAITING) return Promise.reject(new Error('Too much at once.'))
     const end = Promise.withResolvers<void>()
     waiting = [...waiting, { action, value, mayStill, end }]
-    if (!isBusy) run()
+    if (!isBusy) void run()
     return end.promise
   }
 }
@@ -160,7 +160,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       const isBack = self.latest?.isAway && !newest.isAway
       self.latest = newest
       publish()
-      if (isBack && !self.isClosed) lookIn([name])
+      if (isBack && !self.isClosed) void lookIn([name])
     }
     const tellLog = (text: string) => {
       if (self.isClosed) return
@@ -206,7 +206,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     news = new Map([...news].filter(([name]) => opened.get(name)?.wanted.length))
     tellSoon()
     const unseen = [...next.connections.keys()].filter((name) => !offered.has(name))
-    if (unseen.length) lookIn(unseen)
+    if (unseen.length) void lookIn(unseen)
   }
 
   /** Whether a connection works. One that nothing is chosen from is not followed, so nobody knows. */
@@ -234,7 +234,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     offered = new Map([...offered, ...answers])
     if (!isDeepStrictEqual(foundIn(offered, sought), found)) become(current)
     const silent = all.filter(([, those]) => !those).map(([name]) => name)
-    if (silent.length) setTimeout(() => { silent.forEach((name) => looking.delete(name)); lookIn(silent) }, LOOK_AGAIN).unref()
+    if (silent.length) setTimeout(() => { silent.forEach((name) => looking.delete(name)); void lookIn(silent) }, LOOK_AGAIN).unref()
   }
   /** Follows all of the kinds that open pages want, and nothing that nobody looks at. */
   const seek = () => {
@@ -243,7 +243,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
     if (!isMore && next.size === sought.size) return
     sought = next
     become(current)
-    if (isMore) lookIn([...current.connections.keys()])
+    if (isMore) void lookIn([...current.connections.keys()])
   }
   /** How many things of each kind there are now, null while some connection never said what it has. */
   const count = async (): Promise<Readonly<Partial<Record<Kind, number>>> | null> => {

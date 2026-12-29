@@ -107,7 +107,7 @@ export const openMeteo: Source<Place> = {
         await wait(failures ? Math.min(2 ** failures * 5 * SECOND, BETWEEN) : BETWEEN, null, { signal }).catch(() => {})
       }
     }
-    if (wanted.length) run()
+    if (wanted.length) void run()
     return { act: async () => { throw new Error('Weather cannot be changed.') }, close: () => closing.abort() }
   },
 }

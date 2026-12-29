@@ -245,7 +245,7 @@ export const norish: Source<null> = {
       for (const id of wanted) {
         if (following.has(id)) continue
         following.add(id)
-        keep(id).finally(() => following.delete(id))
+        void keep(id).finally(() => following.delete(id))
       }
     }
     follow()

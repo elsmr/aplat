@@ -113,7 +113,7 @@ export const rehearse = (live: Live, shapeFor: ShapeFor, { way, samples = {}, st
     }
     again.add(one)
     const end = asks ? asks.follow(connection, action, input, how, take) : () => {}
-    if (!asks) take(null)
+    if (!asks) void take(null)
     return () => {
       isOver = true
       again.delete(one)

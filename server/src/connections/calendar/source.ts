@@ -125,7 +125,7 @@ export const calendar: Source<null> = {
         await wait(all.some(({ problem }) => problem) || !all.length ? AFTER_PROBLEM : BETWEEN, null, { signal: closing.signal }).catch(() => {})
       }
     }
-    if (wanted.length) follow()
+    if (wanted.length) void follow()
     return {
       offer: {
         actions: async () => [LIST_EVENTS],

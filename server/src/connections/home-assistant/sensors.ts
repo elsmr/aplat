@@ -88,5 +88,5 @@ export const tellSensors = (phones: Phones, screens: SignIn['screens'], read: (i
       }
     }
   }
-  for (const screen of screens) follow(phoneOf(screen), screen.id)
+  for (const screen of screens) void follow(phoneOf(screen), screen.id)
 }

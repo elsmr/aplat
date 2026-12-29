@@ -312,7 +312,7 @@ export const openStore = (root: string) => {
         const [at, text] = first.split('\t')
         return text.startsWith(DELETED) ? paths.map((path) => ({ id: dirname(path), at, name: text.slice(DELETED.length), on: lostIn(on) })) : []
       })
-      const isGone = await Promise.all(all.map(({ id }, i) => all.findIndex((one) => one.id === id) === i && lstat(join(root, id)).then(() => false, () => true)))
+      const isGone = await Promise.all(all.map(async ({ id }, i) => all.findIndex((one) => one.id === id) === i && await lstat(join(root, id)).then(() => false, () => true)))
       return all.filter((_, i) => isGone[i])
     }),
     /** The newest first. */

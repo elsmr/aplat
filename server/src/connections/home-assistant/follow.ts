@@ -127,7 +127,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
 
   const followForecasts = (connection: Connection, signal: AbortSignal, id: string) => {
     for (const type of ['daily', 'hourly'] as const) {
-      keepAsking(`${type} forecast of ${id}`, signal, () => connection.subscribeMessage<unknown>(
+      void keepAsking(`${type} forecast of ${id}`, signal, () => connection.subscribeMessage<unknown>(
         (message) => learn({ [type]: readPart(data[type], id, Object(message).forecast, (one) => one) }),
         { type: 'weather/subscribe_forecast', entity_id: id, forecast_type: type },
       ))
@@ -194,16 +194,16 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       stopBefore().catch(() => {})
       if (!isPlaced) {
         isPlaced = true
-        askPlaces(connection, signal)
+        void askPlaces(connection, signal)
       }
       for (const id of ids.filter((one) => !withLists.has(one))) {
         withLists.add(id)
         if (id.startsWith('weather.')) followForecasts(connection, signal, id)
-        if (id.startsWith('calendar.')) followCalendar(connection, signal, id)
+        if (id.startsWith('calendar.')) void followCalendar(connection, signal, id)
       }
       return stop
     }
-    greet?.(connection, (what, ask) => { keepAsking(what, signal, ask) })
+    greet?.(connection, (what, ask) => { void keepAsking(what, signal, ask) })
     let following = follow(Promise.resolve(async () => {}))
     followAgain = () => {
       following = follow(following)
@@ -249,7 +249,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
   const start = () => {
     if (isRunning) return
     isRunning = true
-    run()
+    void run()
   }
   if (wanted.length || greet) start()
 
