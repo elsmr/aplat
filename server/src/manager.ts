@@ -18,6 +18,7 @@ import type { Picked } from './dashboards/dashboard.ts'
 import { CHOSEN } from './share/package.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import { FORM } from './form.ts'
 import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Answer } from './gestures.ts'
 import type { OpenScreen } from './server.ts'
@@ -76,7 +77,7 @@ export const triesFileOf = (file: string) => `${file}.tries`
 /** The settings of an Aplat that nobody set up yet. What is left of another one beside it says that somebody did. */
 export const firstSettings = (file: string) => {
   const isNew = !readdirSync(dirname(file)).some((one) => one === 'dashboards' || one.startsWith(`${basename(file)}.`))
-  return `${JSON.stringify({ port: 4180, ...(isNew && { isNew }), screens: [] }, null, 2)}\n`
+  return `${JSON.stringify({ form: FORM, port: 4180, ...(isNew && { isNew }), screens: [] }, null, 2)}\n`
 }
 /** Who may open Aplat from elsewhere: only the hash of each key. */
 export const devicesFileOf = (file: string) => `${file}.devices`

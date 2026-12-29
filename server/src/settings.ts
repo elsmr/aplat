@@ -6,6 +6,7 @@ import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
+import { FORM } from './form.ts'
 import { MAIL } from './messages/messages.ts'
 import { chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Chosen, Panel } from './panels/panel.ts'
@@ -191,7 +192,8 @@ const readMail = (messages: unknown): Owned['mail'] => new Map(Object.entries(Ob
 
 /** Reads the text of screens.json, with the files that it names in `folder`. Errors say what to change and never show a key. */
 export const readSettings = (text: string, folder = '.'): Settings => {
-  const { port, screens, isNew = false, ...more } = parse(text)
+  const { form = FORM, port, screens, isNew = false, ...more } = parse(text)
+  need(form === FORM, '"form" says how this file is written, and only Aplat changes it.')
   need(typeof isNew === 'boolean', '"isNew" must be true or false.')
   need(Number.isInteger(port) && port > 0 && port < 65536, '"port" must be a number, like 4180.')
   need(Array.isArray(screens), '"screens" must be a list. It may be empty.')
@@ -210,7 +212,7 @@ export const readSettings = (text: string, folder = '.'): Settings => {
 }
 
 /** Whatever changed, it is not new any more. */
-const textOf = (settings: object) => `${JSON.stringify({ ...settings, isNew: undefined }, null, 2)}\n`
+const textOf = (settings: object) => `${JSON.stringify({ form: FORM, ...settings, isNew: undefined }, null, 2)}\n`
 
 type Round = { dashboard?: string | null, dashboards?: readonly string[], turns?: Turns | null }
 /** A `dashboard` that is not in the list yet comes at its end. A list of one is written as only a `dashboard`. */

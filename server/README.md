@@ -13,6 +13,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 
 | Setting | What it is |
 |---|---|
+| `form` | how all files next to the settings are written. Only Aplat changes it, see Updates |
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
 | `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `../devices/devices.ts` has the list, with the parts of each and what can be set for them. `other` is any screen with a browser, with its `size`: `{ "width": 1200, "height": 824, "inches": 9.7, "shades": 16 }`. `"dashboard": null` is a screen with nothing on it yet |
 | `turn` of a screen | `90`, `180` or `270` turns the page clockwise, for a screen that hangs upright or upside down. The page gets the turned size. What a reTerminal writes by itself, like that the battery is empty, does not turn yet |
@@ -31,6 +32,14 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 The app is where you add screens, choose what they show and connect your data. Run `pnpm install`, then with [Bun](https://bun.sh) `bun run build` in `../app` and in `../installer`, then open http://127.0.0.1:4180 on this computer, or see From another computer.
 
 Restart the server after you change the file yourself. The commands below need no restart. `pnpm start <file>` reads the settings from another file.
+
+## Updates
+
+`"form"` in `screens.json` is one number for the settings and for every `screens.json.*` beside it. Without it they have the first form. When a newer Aplat writes them in another way, it goes through all forms in between, so nobody has to install every version. The files from before stay in `before-<form>` beside the settings, with the keys in them, and only the newest of those folders. The new number is written last: when the power goes in between, it begins again from the old files.
+
+An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page that says what to do.
+
+To change a form, add one function to `STEPS` in `src/form.ts`. That is only needed when Aplat would read an old file wrongly. A new field that may be missing needs nothing.
 
 ## Without a device
 

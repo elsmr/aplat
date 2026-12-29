@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
+import { bringUp, showNewer } from './form.ts'
 import { firstSettings } from './manager.ts'
 import { serve } from './server.ts'
 import { readSettings } from './settings.ts'
@@ -9,9 +10,11 @@ import { readSettings } from './settings.ts'
 /** `pnpm start <file>` reads the settings from somewhere else. */
 const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.meta.url))
 
+/** Null when the settings are from a newer Aplat. */
 const load = () => {
   if (!existsSync(file)) writeFileSync(file, firstSettings(file), { mode: 0o600 })
   try {
+    if (bringUp(file) === 'newer') return null
     return readSettings(readFileSync(file, 'utf8'), dirname(file))
   } catch (error) {
     throw new Error(`Please correct ${file}. ${(error as Error).message}`)
@@ -34,7 +37,11 @@ process.on('uncaughtException', (error) => {
 
 try {
   const settings = load()
-  app.whenReady().then(() => serve(settings, file)).catch(fail)
+  if (settings) app.whenReady().then(() => serve(settings, file)).catch(fail)
+  else {
+    console.error('These settings are from a newer Aplat. Nothing was changed. Update Aplat, or put back a copy from before.')
+    showNewer(file).on('error', fail)
+  }
 } catch (error) {
   fail(error as Error)
 }
