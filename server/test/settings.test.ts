@@ -4,13 +4,14 @@ import { test } from 'node:test'
 import { LAYOUTS } from '../../kit/keyboard.cjs'
 import { devices } from '../../devices/devices.ts'
 import type { Part } from '../../devices/devices.ts'
+import { FORM } from '../src/form.ts'
 import { buttonsFor, chosenFor, closesMessages, panels } from '../src/panels/panel.ts'
 import { addScreen, changeHome, changeScreen, readSettings, removeScreen, withoutThings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
 const good = { id: 'kitchen', name: 'Kitchen', key, url: 'http://127.0.0.1/' }
 const USUAL = { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }
-const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, screens, ...more })
+const text = (screens: unknown, more = {}) => JSON.stringify({ form: FORM, port: 4180, screens, ...more })
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))

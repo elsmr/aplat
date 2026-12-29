@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
@@ -37,8 +38,8 @@ export const oneAtATime = () => {
   }
 }
 
-const runRaw = async (args: readonly string[]): Promise<Buffer> => {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
+const withoutGit = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
+const runRaw = async (args: readonly string[], env: NodeJS.ProcessEnv = withoutGit()): Promise<Buffer> => {
   try {
     return (await promisify(execFile)('git', [...OWN_WAY, ...args], { env, maxBuffer: 50_000_000, encoding: 'buffer' })).stdout
   } catch (error) {
@@ -46,7 +47,7 @@ const runRaw = async (args: readonly string[]): Promise<Buffer> => {
     throw new Error(code === 'ENOENT' ? 'Git is not installed on this computer.' : `Git could not do this: ${stderr?.toString().trim()}`)
   }
 }
-const run = async (args: readonly string[]) => (await runRaw(args)).toString().trim()
+const run = async (args: readonly string[], env?: NodeJS.ProcessEnv) => (await runRaw(args, env)).toString().trim()
 
 /** The second line of a commit, null for one without. */
 const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> => {
@@ -69,6 +70,21 @@ const lostIn = (line = ''): readonly Lost[] => {
 const KEPT = 'refs/shown/'
 const WORKED = 'refs/worked/'
 const keptBy = (screen: string, name: string) => `${name}/${screen}`
+
+/**
+ * Makes the folder of all dashboards again from what `bundle` gave, with all versions and marks. The file can come from anywhere:
+ * git takes only commits and our marks from it, and no settings, hooks or links. What the dashboards are is for `list` to say.
+ */
+export const openBundle = async (bundle: string, root: string) => {
+  const env = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' }
+  const git = (...args: string[]) => run(['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always', '-c', 'transfer.fsckObjects=true', '-C', root, ...args], env)
+  await mkdir(root, { mode: 0o700 })
+  await git('init', '-q', '--template=')
+  await git('config', 'core.symlinks', 'false')
+  await git('symbolic-ref', 'HEAD', 'refs/heads/main')
+  await git('fetch', '-q', '--no-tags', '--no-write-fetch-head', '--update-head-ok', bundle, '+HEAD:refs/heads/main', ...[KEPT, WORKED].map((start) => `+${start}*:${start}*`))
+  await git('reset', '-q', '--hard')
+}
 
 /** All dashboards: a folder for each, in one git repository. Every save is a commit. */
 export const openStore = (root: string) => {
@@ -260,6 +276,13 @@ export const openStore = (root: string) => {
         const version = await newest(id)
         return read(id).then((dashboard) => ({ id, version, dashboard, problem: null }), ({ message }) => ({ id, version, dashboard: null, problem: message }))
       }))
+    }),
+    /** All dashboards with all their versions and our marks, for `openBundle`. What someone changed by hand is in it. */
+    bundle: () => inTurn(async () => {
+      await ready
+      for (const { name } of await readdir(root, { withFileTypes: true })) if (isDashboard(name)) await keepChanges(name)
+      const child = spawn('git', [...OWN_WAY, ...here, 'bundle', 'create', '-q', '-', 'HEAD', `--glob=${KEPT}`, `--glob=${WORKED}`], { env: withoutGit(), stdio: ['ignore', 'pipe', 'ignore'] })
+      return Object.assign(child.stdout, { isWhole: once(child, 'close').then(([code]) => code === 0, () => false) })
     }),
     /** Its versions stay, so it can be put back. No other dashboard gets its name, because that has rights and marks of its own. */
     remove: (name: string, on: readonly Lost[] = []) => inTurn(async () => {

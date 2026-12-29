@@ -18,7 +18,7 @@ const COOKIE_LASTS = 400 * 24 * 3600
 
 /** An `agent` gets no further than `/mcp`. */
 export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
-type Known = Device & { hash: string }
+export type Known = Device & { hash: string }
 /** `from` is the address of who asks. */
 type Wish = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
 type Answer = { code: number, type: string, body: string, more?: Record<string, string> }
@@ -52,11 +52,12 @@ const isFromHome = ({ host = '', forwarded, 'x-forwarded-for': passedOn, 'x-real
 }
 
 const HTML = 'text/html; charset=utf-8'
-const POLICY = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
+export const POLICY = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
 const CODE = `<form method="post" action="/door"><label>Code <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label> <button>Open</button></form>
 <form method="post" action="/door/code"><button>Show me a code</button></form>`
 const FIRST = '<form method="post" action="/door/first"><button>Start</button></form>'
-const page = (title: string, said: string, forms: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aplat</title>
+/** A page of Aplat without the app. */
+export const plainPage = (title: string, said: string, forms = '') => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aplat</title>
 <style>
   :root { color-scheme: light dark }
   body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box; font: 17px/1.5 system-ui, sans-serif }
@@ -127,7 +128,7 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
   }
 
   const problem = (status: number, text: string): Answer => ({ code: status, type: 'application/json', body: JSON.stringify({ problem: text }) })
-  const show = (status: number, said: string): Answer => ({ code: status, type: HTML, body: page('Is this your Aplat?', said, CODE), more: POLICY })
+  const show = (status: number, said: string): Answer => ({ code: status, type: HTML, body: plainPage('Is this your Aplat?', said, CODE), more: POLICY })
   const cookieFor = (key: string) => ({ 'set-cookie': `${COOKIE}=${key}; Path=/; Max-Age=${COOKIE_LASTS}; HttpOnly; SameSite=Lax` })
   const letIn = (key: string): Answer => ({ code: 303, type: HTML, body: '', more: { location: '/', ...cookieFor(key) } })
 
@@ -135,7 +136,7 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
   const secret = randomBytes(32)
   const signed = (key: string) => `${key}.${createHmac('sha256', secret).update(key).digest('base64url')}`
   const isOffered = (key: string) => key.includes('.') && signed(key.split('.')[0]) === key
-  const offer = (said: string): Answer => ({ code: 200, type: HTML, body: page('This Aplat is new', said, FIRST), more: { ...POLICY, ...cookieFor(signed(newKey())) } })
+  const offer = (said: string): Answer => ({ code: 200, type: HTML, body: plainPage('This Aplat is new', said, FIRST), more: { ...POLICY, ...cookieFor(signed(newKey())) } })
   const own = (key: string, name: string) => {
     const isIn = take(() => add(name, 'browser', key)).then(() => {
       owned(name)
@@ -149,8 +150,11 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
 
   return {
     who,
+    /** The browser that asks, as it is kept. Null for one that needs no key. */
+    knownAs: (headers: IncomingHttpHeaders): Known | null => known.find((one) => one.kind === 'browser' && one.hash === hashOf(cookieIn(headers) ?? '')) ?? null,
     /** Somebody uses it without this door, on its own computer. Then it is theirs, and nobody else is the first. */
     begin,
+    isFree: () => isFree,
     /** For everybody who is not let in. */
     answer: async ({ method, path, headers, body, from }: Wish): Promise<Answer> => {
       const route = `${method} ${path}`

@@ -27,8 +27,9 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 |---|---|
 | Another address | A container does not see its own address in your home. Aplat finds it out from your browser and your screens, and asks when it cannot. To say it once for all, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
 | Update | `git pull`, then all that is under Start again. The volume stays |
-| Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
-| Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |
+| Copy | In Aplat, under Data: "A copy of everything". One file, and **it has your keys in it** |
+| Put a copy back | On the same page, also in a new Aplat: press Start there first. Stop the old Aplat before that |
+| Without the app | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`, and back with `docker compose stop`, `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar` and `docker compose start` |
 | Is it well? | `docker compose ps` says `healthy`. Docker starts it again after a crash, but not when it is only `unhealthy` |
 | Speaking instead of typing | `docker compose exec -e ELECTRON_RUN_AS_NODE=1 aplat server/node_modules/electron/dist/electron server/src/voice/files.ts /data/screens.json`, once: 402 MB in the volume. While someone speaks it takes up to 1.5 GB of memory more, and that is free again 5 minutes later. Tried in a container with a recording |
 | Another port | change only the first number in `ports` |
@@ -36,13 +37,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 
 ## From the Mac to the container
 
-Stop the server on the Mac first, so that a screen never has two. In its folder `server`:
-
-```sh
-tar --no-mac-metadata -cf aplat.tar screens.json* dashboards
-```
-
-Add the files that `access` in `screens.json` names, when they have other names. Then put the copy back as above, and build with `docker compose up -d --build`. Before that, look at two things in `screens.json`: `port` has to be 4180, and an address with `127.0.0.1` or `localhost` now means the container itself.
+Save a copy in the Aplat on the Mac, under Data, and stop it, so that a screen never has two. Then start the container, open it, and put the copy back there. An app whose address has `127.0.0.1` or `localhost` in it has to be connected again: in the container that means the container itself.
 
 The screen keeps the address of the Mac until you write a new one to it with the [installer](../installer/README.md).
 

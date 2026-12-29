@@ -20,6 +20,7 @@ import type { Picked } from './dashboards/dashboard.ts'
 import { CHOSEN } from './share/package.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import { FORM } from './form.ts'
 import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Answer } from './gestures.ts'
 import type { OpenScreen } from './server.ts'
@@ -28,7 +29,7 @@ import { isSetting } from './panels/panel.ts'
 import { withBack } from './screens/round.ts'
 import type { Lost } from './screens/round.ts'
 import { STATES, WAYS, readState, readWay } from './rehearse/ways.ts'
-import { APPS, SOURCES, addScreen, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
+import { APPS, SOURCES, addScreen, changeAsking, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
 import type { Owned, Screen } from './settings.ts'
 import { suggestionFor } from './things/allowed.ts'
 import type { connect } from './things/allowed.ts'
@@ -36,6 +37,7 @@ import { rightsOf } from './things/kinds.ts'
 import type { Field, Need, Source } from './things/kinds.ts'
 import { replace, secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
+import type { Newest } from './newest.ts'
 import type { openReach } from './reach.ts'
 import { newestRelease } from './update.ts'
 
@@ -59,6 +61,7 @@ type Parts = {
   /** Devices that asked for a key and are not in the settings. */
   near: () => { strangers: readonly string[] }
   reach: ReturnType<typeof openReach>['tell']
+  newest: Newest
   /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
@@ -81,7 +84,7 @@ export const triesFileOf = (file: string) => `${file}.tries`
 /** The settings of an Aplat that nobody set up yet. What is left of another one beside it says that somebody did. */
 export const firstSettings = (file: string) => {
   const isNew = !readdirSync(dirname(file)).some((one) => one === 'dashboards' || one.startsWith(`${basename(file)}.`))
-  return `${JSON.stringify({ port: 4180, ...(isNew && { isNew }), screens: [] }, null, 2)}\n`
+  return `${JSON.stringify({ form: FORM, port: 4180, ...(isNew && { isNew }), screens: [] }, null, 2)}\n`
 }
 /** Who may open Aplat from elsewhere: only the hash of each key. */
 export const devicesFileOf = (file: string) => `${file}.devices`
@@ -177,11 +180,18 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore, fromOf = () => null }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, wantsMore, fromOf = () => null }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
   const read = (text: string) => readSettings(text, dirname(file))
+
+  const chooseAsking = ({ asks }: Record<string, unknown>) => inTurn(async () => {
+    if (typeof asks !== 'boolean') throw new Error('"asks" must be true or false.')
+    await replace(file, changeAsking(await readFile(file, 'utf8'), asks))
+    newest.choose(asks)
+    return newest.tell()
+  })
 
   const nextIn = (text: string, id: string) => {
     const settings = read(text)
@@ -585,6 +595,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
+    if (`${method} ${pathname}` === 'GET /api/newest') return newest.tell()
+    if (`${method} ${pathname}` === 'POST /api/newest') return chooseAsking(parse(body))
     if (`${method} ${pathname}` === 'GET /api/reach') return reach(searchParams.get('from'), searchParams.get('address')) satisfies Promise<Answers['GET reach']>
     if (`${method} ${pathname}` === 'POST /api/signed-in') {
       const { signIn, address } = parse(body)
