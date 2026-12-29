@@ -29,6 +29,10 @@ const openCommand = (folder: string) => {
     const news = openNews()
     let said: readonly string[] = []
     const child = spawn(process.execPath, [APLAT, ...words], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    // A test that fails gets to no `stop`, and `aplat dev` never ends by itself.
+    const end = () => child.kill()
+    process.once('exit', end)
+    child.once('close', () => process.off('exit', end))
     for (const stream of [child.stdout, child.stderr]) createInterface(stream).on('line', (line) => { said = [...said, line]; news.tell() })
     const ended = new Promise<{ code: number | null, said: string }>((done) => { child.on('close', (code) => done({ code, said: said.join('\n') })) })
     return { ended, says: (words: RegExp) => news.until(`it says ${words}`, () => said.map((line) => line.match(words)).find(Boolean), undefined, () => `\n${said.join('\n')}`), stop: () => { child.kill(); return ended } }
