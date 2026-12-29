@@ -18,7 +18,7 @@ import type { SignedIn } from './connections/app/sign-in.ts'
 import { Refused, doorOf } from './connections/app/web.ts'
 import * as v from 'valibot'
 import { readJson } from './contract.ts'
-import { ABOUT, CHOSEN, OLD_ABOUT, choicesFor, fromOld, isPackage, readChanges, renamed } from './dashboards/dashboard.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, choicesFor, fromOld, isOwn, isPackage, readChanges, renamed } from './dashboards/dashboard.ts'
 import type { Picked } from './dashboards/dashboard.ts'
 import { APLAT } from './names.ts'
 import { readTurns, startingNow, timesOf, withTimes } from './screens/schedule.ts'
@@ -75,6 +75,8 @@ type Parts = {
   /** Who made it, where it is from and whether there is a newer one. */
   whence: Sharing['whence']
   /** Saves a copy. When the first is from others it may do what that may, and no more. */
+  /** Whether nobody said yes to this version yet, or to the newest. Then it gets nothing, and no screen that has another one gets it. */
+  waits?: (id: string, version?: string) => boolean
   saveCopy: (from: string, to: string, save: () => Promise<string>) => Promise<string>
   lookForUpdates: Sharing['lookForUpdates']
 }
@@ -188,7 +190,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, whence, saveCopy, lookForUpdates }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, newest, invite, work, previews, rehearsals, whence, waits = () => false, saveCopy, lookForUpdates }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -271,7 +273,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
     await replace(file, text)
     const newer = []
-    for (const one of chosen) if (await store.reveal(one, id) && before.includes(one)) newer.push(one)
+    for (const one of chosen) if (!waits(one) && await store.reveal(one, id) && before.includes(one)) newer.push(one)
     screen.become(next, dashboard !== undefined)
     newer.forEach(screen.reload)
     return screen.state()
@@ -372,9 +374,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     }
     return { id, screens: on }
   }
-  /** With `keep`, screens go on with what they have until someone shows them the newest. */
+  /** With `keep`, screens go on with what they have until someone shows them the newest. They always do when that waits for a yes. */
   const goBack = async (id: string, { version, to, keep }: Record<string, unknown>) =>
-    (keep ? { version: await store.goBack(id, version, to, { asked: await backTo(id, to), keepFor: keepFor(id) }) } : saved(id, version, store.goBack(id, version, to)))
+    (keep || waits(id, String(to)) ? { version: await store.goBack(id, version, to, { asked: await backTo(id, to), keepFor: keepFor(id) }) } : saved(id, version, store.goBack(id, version, to)))
 
   const changeOwned = (change: Parameters<typeof changeHome>[1], changed?: string) => inTurn(async () => {
     const text = changeHome(await readFile(file, 'utf8'), change)
@@ -658,7 +660,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard, version) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
@@ -718,9 +720,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'POST dashboards/id/back') return goBack(id, parse(body))
     if (route === 'POST dashboards/id') {
       const { version, files, keep, asked } = parse(body)
-      const why = { asked: typeof asked === 'string' ? asked.slice(0, LONGEST_ASKED) : null, ...(keep ? { keepFor: keepFor(id) } : {}) }
-      const saving = store.save(id, version, readChanges(files), why)
-      return keep ? saving.then((next) => ({ version: next })) : saved(id, version, saving)
+      const [changes, isKept] = [readChanges(files), Boolean(keep) || waits(id)]
+      const saving = store.save(id, version, changes, { asked: typeof asked === 'string' ? asked.slice(0, LONGEST_ASKED) : null, ...(isKept ? { keepFor: keepFor(id) } : {}) })
+      // What somebody chose counts at once for each page that hangs somewhere, also for an older one.
+      return isKept && ![...changes.keys()].every(isOwn) ? saving.then((next) => ({ version: next })) : saved(id, version, saving)
     }
     return undefined
   }

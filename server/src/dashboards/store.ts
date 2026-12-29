@@ -165,6 +165,8 @@ export const openStore = (root: string) => {
   let failing: ReadonlyMap<string, string | null> = new Map()
   /** Who made the first version of each. */
   let begun: ReadonlyMap<string, string | null> = new Map()
+  /** Where the files of each came from, as of a version. The list of dashboards asks it every few seconds. */
+  let origins: ReadonlyMap<string, { version: string, origin: Origin | null }> = new Map()
   const versionOn = (key: string) => failing.get(key) ?? kept.get(key)
 
   /** The files of a version, or of any other tree, by their path in the dashboard. */
@@ -288,7 +290,8 @@ export const openStore = (root: string) => {
   }
   const reader = (file: typeof newestFile) => ({
     read: (name: string) => readWith(name, file),
-    file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await file(name, path)) : null),
+    /** What a person chose and added is not of a version: an older page that hangs on the wall has it as it is now. */
+    file: async (name: string, path: string) => (isDashboard(name) ? typed(path, await (isOwn(path) ? newestFile : file)(name, path)) : null),
   })
   const readWith = async (name: string, file: typeof newestFile): Promise<Dashboard> => {
     const text = await aboutOf(name, file)
@@ -458,8 +461,8 @@ export const openStore = (root: string) => {
     isBehind: (name: string, screen: string) => versionOn(keptBy(screen, name)) !== undefined,
     /** The version that this screen shows, or the newest one. Null when it was never saved. */
     versionOn: async (name: string, screen: string | null) => (screen && versionOn(keptBy(screen, name))) ?? newest(name),
-    /** Older versions that screens still show, or come back to. */
-    keptOf: (name: string) => [...kept, ...worked].filter(([key]) => key.startsWith(keptBy('', name))).map(([, version]) => version),
+    /** All its versions, the newest first. */
+    idsOf: async (name: string) => { await known(name); return (await git('log', '--format=%H', '--', name)).split('\n').filter(Boolean) },
     /** From now on this screen shows the newest version. Whether it did not before, or that one did not work. */
     reveal: (name: string, screen: string) => inTurn(async () => await letGo(keptBy(screen, name)) || failing.has(keptBy(screen, name))),
     /** The version that this screen gets when it opens the dashboard now, and whether that is instead of one that does not work. */
@@ -564,6 +567,17 @@ export const openStore = (root: string) => {
       const but = exceptOwn(name, await oldPictures(name))
       const changed = [await git('diff', '--name-only', came.version, '--', name, ...but), await git('ls-files', '--others', '--', name, ...but)]
       return { origin, isChanged: changed.some(Boolean) }
+    }),
+    /** Only the repository, for the list. `version` is the newest, when that is known. */
+    originOf: (name: string, version: string | null = null) => inTurn(async (): Promise<Origin | null> => {
+      await known(name)
+      const last = version ?? await newest(name)
+      const before = origins.get(name)
+      if (!last || before?.version === last) return before?.origin ?? null
+      const all = await versions(name)
+      const origin = all[cameIn(all)]?.from ?? null
+      origins = new Map([...origins, [name, { version: last, origin }]])
+      return origin
     }),
     /** Who made its first version, as they called themselves. Null for a person. */
     begunBy: (name: string) => inTurn(async () => {
