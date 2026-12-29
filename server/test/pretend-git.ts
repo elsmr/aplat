@@ -64,8 +64,8 @@ export const pretendGit = async () => {
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   const url = `https://127.0.0.1:${(server.address() as AddressInfo).port}`
 
-  /** A commit with these files on a branch. Names and kinds that git itself would refuse to add are possible. */
-  const commit = (name: string, files: Readonly<Record<string, Entry>>, { branch = 'main', canPick = true } = {}) => {
+  /** A commit with these files on a branch, and a tag with a text of its own as a release has it. Names and kinds that git itself would refuse to add are possible. */
+  const commit = (name: string, files: Readonly<Record<string, Entry>>, { branch = 'main', canPick = true, tag }: { branch?: string, canPick?: boolean, tag?: string } = {}) => {
     const folder = join(root, `${name}.git`)
     mkdirSync(folder, { recursive: true })
     const git = (args: readonly string[], input?: string | Buffer) => execFileSync('git', [...AUTHOR, `--git-dir=${folder}`, ...args], { input, maxBuffer: 1e9 }).toString().trim()
@@ -82,6 +82,7 @@ export const pretendGit = async () => {
     const write = (one: Tree): string => git(['mktree', '--missing'], [...one].map(([path, entry]) => (entry instanceof Map ? `040000 tree ${write(entry)}\t${path}\n` : `${entry.mode} ${entry.mode === SUBMODULE ? 'commit' : 'blob'} ${entry.oid}\t${path}\n`)).join(''))
     const id = git(['commit-tree', write(tree), '-m', 'Dashboards'])
     git(['update-ref', `refs/heads/${branch}`, id])
+    if (tag) git(['tag', '-a', '-m', 'A release', tag, id])
     return id
   }
   return { url, ca, root, heard, odd, commit, stop: () => { server.closeAllConnections(); server.close() } }

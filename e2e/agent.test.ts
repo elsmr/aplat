@@ -58,8 +58,8 @@ test('the person sees at once that an agent is done, what they can choose, and w
   await browser.comesIn()
   await browser.sees('Add your first screen')
 
-  const more = { uses: { ha: ['states'], norish: ['list_groceries'] }, choices: { stop: { ask: 'Your bus stop', example: 'Harbour' } } }
-  await agent.use('write_dashboard', { dashboard: 'dinner', asked: 'What we eat', files: { ...files('Dinner', DINNER, more), 'sample.json': JSON.stringify({ norish: { list_groceries: [] } }) } })
+  const more = { connections: { ha: { actions: ['states'] }, norish: { actions: ['list_groceries'] } }, choices: { stop: { ask: 'Your bus stop', example: 'Harbour' } } }
+  await agent.use('write_dashboard', { dashboard: 'dinner', asked: 'What we eat', files: files('Dinner', DINNER, more) })
   await browser.open('dashboards/dinner')
   await browser.sees('The data of Norish is made up, the rest is real. What you press is only pretended.')
   await browser.sees('Writing the page')

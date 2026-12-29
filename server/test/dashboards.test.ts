@@ -8,9 +8,11 @@ import { choicesFor, fromOld, readChanges, readChosen, readPackage, usualOf } fr
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
+import { MAIL } from '../src/messages/messages.ts'
 import type { Panel } from '../src/panels/panel.ts'
 import type { Screen } from '../src/settings.ts'
 import type { Allowed } from '../src/things/allowed.ts'
+import { ACTIONS } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
 
 const folder = () => mkdtempSync(`${tmpdir()}/dashboards-`)
@@ -317,4 +319,17 @@ test('dashboards from before go on as they are, with versions, choices and what 
   assert.deepEqual([await textOf(store), await store.file('clock', 'package.json'), (await store.read('clock')).uses], ['two', null, { ha: ['states'] }])
   await store.remove('clock')
   assert.deepEqual((await store.deleted()).map(({ id }) => id), ['clock'])
+})
+
+test('the schema for editors knows what the reader knows, and all our packages fit it', () => {
+  const root = new URL('../../', import.meta.url)
+  const { properties: { aplat: { properties: fields } } } = JSON.parse(readFileSync(new URL('kit/package.schema.json', root), 'utf8'))
+  assert.deepEqual([fields.things.additionalProperties.properties.kind.enum.toSorted(), fields.messages.items.enum], [Object.keys(ACTIONS).toSorted(), MAIL])
+  const inEach = (part: string) => Object.keys(fields[part].additionalProperties.properties)
+  for (const folder of ['dashboards/home', ...readdirSync(new URL('kit/examples', root), { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => `kit/examples/${name}`)]) {
+    const { aplat, repository, $schema } = JSON.parse(readFileSync(new URL(`${folder}/package.json`, root), 'utf8'))
+    assert.deepEqual([repository.directory, $schema.endsWith('/kit/package.schema.json')], [folder, true])
+    for (const field of Object.keys(aplat)) assert.ok(field in fields, `${folder} ${field}`)
+    for (const part of ['connections', 'things', 'choices']) for (const one of Object.values(aplat[part] ?? {})) for (const field of Object.keys(one as object)) assert.ok(inEach(part).includes(field), `${folder} ${part} ${field}`)
+  }
 })

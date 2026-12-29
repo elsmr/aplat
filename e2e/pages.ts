@@ -18,8 +18,8 @@ export const middleOf = (n: number) => {
   return [x + width / 2, y + height / 2] as const
 }
 
-/** The files of a dashboard. `more` goes into its dashboard.json. A page that asks for its things is shown when it has them, one that does not after a second. */
+/** The files of a dashboard. `more` goes into "aplat" of its package.json. A page that asks for its things is shown when it has them, one that does not after a second. */
 export const files = (name: string, body: string, more: object = {}) => ({
-  'dashboard.json': JSON.stringify({ name, ...more }),
+  'package.json': JSON.stringify({ aplat: { title: name, ...more } }),
   'index.html': `<!doctype html><html lang="en"><meta charset="utf-8"><title>${name}</title><body style="margin:0;background:#fff">${body}<script>home.listen(() => {})</script>`,
 })

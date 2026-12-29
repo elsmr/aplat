@@ -35,7 +35,7 @@ test('a lamp and a shopping list follow the home, also when it goes away and com
   const wrong = await aplat.get('api/connections/house', { method: 'POST', body: JSON.stringify({ kind: 'home-assistant', fields: { url: home.url, token: 'wrong' } }) })
   assert.deepEqual([wrong.status, await wrong.json()], [400, { problem: 'Home Assistant refuses the token.' }])
   await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
-  await aplat.ask('dashboards/lamps', { version: null, files: files('Lamps', PAGE, { needs: { lamp: { kind: 'light', can: ['switch'] } }, uses: { ha: ['ask_service', 'call_service'] } }) })
+  await aplat.ask('dashboards/lamps', { version: null, files: files('Lamps', PAGE, { things: { lamp: { kind: 'light', can: ['switch'] } }, connections: { ha: { actions: ['ask_service', 'call_service'] } } }) })
   await aplat.ask('screens/kitchen', { dashboard: 'lamps' })
   await screen.shows('a page that has nothing yet', hasBox(SWITCH, TICK))
   await aplat.ask('dashboards/lamps/need', { need: 'lamp', from: 'house', thing: 'light.lamp' })

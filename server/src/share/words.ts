@@ -55,7 +55,7 @@ export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' 
   return [
     ...apps.flatMap(({ app, isKnown, isConnected, reads, changes }) => [...(isKnown ? [] : [`Uses ${app}, an app that this Aplat does not know. That part shows nothing. If you ever connect it, you are asked again.`]), ...(!isKnown ? [] : [
       ...reads.map((one) => `Reads in ${app}: ${one}.`), ...changes.map((one) => `Can change in ${app}: ${one}.`),
-      ...(isConnected ? [] : [`${app} is not connected here, so that part stays made up. Your yes also counts for when you connect it. If you have another app for the same, ask your agent to change the page to it.`]),
+      ...(isConnected ? [] : [`${app} is not connected here, so that part stays empty. Your yes also counts for when you connect it. If you have another app for the same, ask your agent to change the page to it.`]),
     ])]),
     ...Object.values(starts).flat().map(({ id, name }) => `Can start ${id}, chosen as ${JSON.stringify(name)}. It does all that your home put in it.`),
     ...every.map(([kind, some = []]) => everyOf(kind, some, count)),

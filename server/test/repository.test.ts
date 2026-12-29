@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
-import { fromRepository, readAddress } from '../src/share/repository.ts'
+import { fromRepository, newerOf, readAddress, releasesOf } from '../src/share/repository.ts'
 import { LINK, SUBMODULE, pretendGit } from './pretend-git.ts'
 
 const CLOCK = { 'package.json': '{ "aplat": { "title": "Clock" } }', 'index.html': '<p>12:00' }
@@ -60,6 +60,39 @@ test('of several one is chosen, by its name or its address, also on a branch wit
   await Promise.all(good.map(async ([address, folder, origin]) => assert.partialDeepStrictEqual(await fromRepository(address, folder), { origin })))
   const bad = [[`${url}/ada/walls`, 'nope'], [`${url}/ada/walls`, '../clock'], [`${url}/ada/walls/tree/main/nope`], [`${url}/ada/walls/tree/nope/clock`]] as const
   await Promise.all(bad.map(([address, folder]) => assert.rejects(fromRepository(address, folder), /no dashboard|no branch/)))
+})
+
+test('versions are the tags, and one is newer only for the dashboards that are different in it', async (t) => {
+  const { url, commit, left } = await start(t)
+  const address = `${url}/ada/walls`
+  const originOf = (one: Awaited<ReturnType<typeof fromRepository>>) => ('origin' in one ? one.origin! : assert.fail('it asks which one'))
+  const page = (text: string) => ({ ...CLOCK, 'index.html': text })
+  const files = { ...under('clock', page('one')), ...under('week', CLOCK) }
+  const first = commit('ada/walls', files)
+  const early = originOf(await fromRepository(address, 'clock'))
+  assert.partialDeepStrictEqual(early, { commit: first, version: null })
+  assert.deepEqual([await newerOf(early), await releasesOf(early)], [null, [{ version: null, commit: first }]])
+
+  const old = commit('ada/walls', { ...files, 'README.md': '1' }, { tag: 'v1.9.0' })
+  const next = commit('ada/walls', { ...files, ...under('clock', page('two')) }, { tag: 'v1.10.0' })
+  commit('ada/walls', { ...files, ...under('clock', page('not ready')), ...under('late', CLOCK) }, { tag: 'v2.0.0-beta' })
+  const wanted = { version: 'v1.10.0', commit: next }
+  assert.deepEqual(await releasesOf(early), [wanted, { version: 'v1.9.0', commit: old }])
+  const now = await fromRepository(address, 'clock')
+  assert.deepEqual([originOf(now).version, filesOf(now)['index.html'], originOf(await fromRepository(`${address}/tree/main/clock`)).version], ['v1.10.0', 'two', 'v1.10.0'], 'whoever copies the address of the folder means the dashboard')
+  assert.deepEqual([await newerOf(early), await newerOf({ address, folder: 'clock', commit: first }), await newerOf(originOf(now))], [wanted, wanted, null])
+  const week = originOf(await fromRepository(address, 'week', { version: 'v1.9.0', commit: old }))
+  assert.deepEqual([week.version, await newerOf(week), await newerOf({ ...week, folder: 'gone' })], ['v1.9.0', null, null], 'nothing in its own folder changed')
+  assert.equal(originOf(await fromRepository(address, 'late')).version, null, 'one that came after the last version is there too')
+  const pinned = originOf(await fromRepository(`${address}/tree/v1.9.0/clock`))
+  assert.deepEqual([pinned.version, pinned.branch, await newerOf(pinned)], ['v1.9.0', 'v1.9.0', null])
+
+  commit('ada/walls', files, { branch: 'try' })
+  const tried = originOf(await fromRepository(`${address}/tree/try/clock`))
+  const latest = commit('ada/walls', { ...files, ...under('clock', page('tried')) }, { branch: 'try' })
+  assert.deepEqual([tried.branch, await newerOf(tried)], ['try', { version: null, commit: latest }])
+  await assert.rejects(newerOf({ ...early, address: `${url}/nobody` }), /no public repository/)
+  assert.deepEqual(left(), [])
 })
 
 test('the examples of Aplat are folders like those of others', async (t) => {
