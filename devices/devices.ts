@@ -40,6 +40,16 @@ export type Setting = { name: keyof Chosen, label: string, hint?: string, /** Sa
   | { type: 'number', unit: string, min: number, max: number, step: number, usual: number | null }
 )
 /**
+ * What a button of a screen can do:
+ * - `previous`, `next`: turns the pages of the dashboard, and after those the dashboards
+ * - `clean`: the display flashes once, against traces
+ * - `dashboard`: shows this one of the dashboards on the screen
+ * - `scene`: starts it. `from` is its connection, as at a thing, and `name` is what it was called when someone chose it
+ */
+export type Does = { does: 'previous' | 'next' | 'clean' | 'nothing' } | { does: 'dashboard', id: string } | { does: 'scene', from: string, id: string, name: string }
+/** By the id of the button. */
+export type Buttons = Readonly<Record<string, Does>>
+/**
  * One thing that a device has and that a page, a person or the server can use. The `kind` says what it does, and the same kind does the same on each device:
  * - `button`, `touch`: tell what a hand does. `touch` with 'one' finger hears only a tap or a drag
  * - `temperature`, `humidity`, `battery`: tell a number, in °C and percent
@@ -48,7 +58,7 @@ export type Setting = { name: keyof Chosen, label: string, hint?: string, /** Sa
  * - `display`: shows the page. Each device has one
  */
 export type Part = { name: string, settings?: readonly Setting[] } & (
-  | { kind: 'button', /** A short word, as in the message of the device. */ id: string }
+  | { kind: 'button', /** A short word, as in the message of the device. */ id: string, /** Counts until someone chooses. The one that usually cleans also closes a message, whatever it does else. */ usual: Does }
   | { kind: 'touch', fingers: 'many' | 'one' }
   | { kind: 'buzzer' | 'microphone' | 'temperature' | 'humidity' | 'battery' | 'display' }
 )
@@ -145,7 +155,7 @@ const emulated = {
     parts: [
       { ...display, settings: [settings.deepClean] },
       { kind: 'touch', name: 'Touch', fingers: 'many', settings: [settings.touch, settings.keyboard] },
-      { kind: 'button', id: 'left', name: 'Left button' }, { kind: 'button', id: 'right', name: 'Right button' }, { kind: 'button', id: 'green', name: 'Green button' },
+      { kind: 'button', id: 'left', name: 'Left button', usual: { does: 'previous' } }, { kind: 'button', id: 'right', name: 'Right button', usual: { does: 'next' } }, { kind: 'button', id: 'green', name: 'Green button', usual: { does: 'clean' } },
       { kind: 'buzzer', name: 'Buzzer', settings: [settings.click] },
       { kind: 'microphone', name: 'Microphone' },
       { kind: 'temperature', name: 'Thermometer', settings: [settings.tooWarm] }, { kind: 'humidity', name: 'Humidity' },

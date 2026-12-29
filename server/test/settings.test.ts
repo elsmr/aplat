@@ -4,16 +4,17 @@ import { test } from 'node:test'
 import { LAYOUTS } from '../../kit/keyboard.cjs'
 import { devices } from '../../devices/devices.ts'
 import type { Part } from '../../devices/devices.ts'
-import { chosenFor, panels } from '../src/panels/panel.ts'
+import { buttonsFor, chosenFor, closesMessages, panels } from '../src/panels/panel.ts'
 import { addScreen, changeHome, changeScreen, readSettings, removeScreen, withoutThings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)
 const good = { id: 'kitchen', name: 'Kitchen', key, url: 'http://127.0.0.1/' }
+const USUAL = { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }
 const text = (screens: unknown, more = {}) => JSON.stringify({ port: 4180, screens, ...more })
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, keyboard: 'QWERTY', pinch: false, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, keyboard: 'QWERTY', pinch: false, buttons: USUAL, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
   assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)
@@ -69,6 +70,19 @@ test('a device can be set only where it has a part for it', () => {
   assert.throws(() => chosenFor('it', { parts: [] }, { touch: false }), /no touch/)
   assert.throws(() => readSettings(text([], { pretend: { url: 'https://example.org/', model: 'kobo-clara' } })), /only be one of: reterminal-e1003, trmnl/)
   assert.deepEqual(Object.entries(devices).filter(([, { isTried }]) => isTried).map(([name]) => name), ['reterminal-e1003'])
+})
+
+test('each button of a device does what someone chose, else what is usual, and never opens a lock', () => {
+  const film = { does: 'scene', from: 'house', id: 'scene.film', name: 'Film' }
+  const buttons = { left: film, green: { does: 'dashboard', id: 'food' } }
+  assert.deepEqual(readSettings(changeScreen(text([good]), 'kitchen', { buttons })).screens[0].buttons, { ...USUAL, ...buttons })
+  const wrong = [{ does: 'unlock' }, { ...film, id: 'lock.front' }, { ...film, id: 'scene.film, lock.front' }, { ...film, id: 'alarm_control_panel.home' }, { does: 'scene', id: 'scene.film' }, { does: 'dashboard' }, 'next', null]
+  for (const one of wrong) assert.throws(() => buttonsFor('it', devices['reterminal-e1003'], { left: one }), /The button "left" of it must be like/)
+  for (const one of [{ middle: film }, 'next', null]) assert.throws(() => buttonsFor('it', devices['reterminal-e1003'], one), /some of: left, right, green/)
+  assert.deepEqual(readSettings(text([{ ...good, model: 'trmnl' }])).screens[0].buttons, {})
+  assert.throws(() => readSettings(text([{ ...good, model: 'trmnl', buttons }])), /Leave out "buttons" of screen "kitchen"/)
+  const other = { parts: [{ kind: 'button', id: 'back', name: 'Back', usual: { does: 'clean' } }] } as const
+  assert.deepEqual([buttonsFor('it', other), closesMessages(other, 'back'), closesMessages(other, 'green')], [{ back: { does: 'clean' } }, true, false])
 })
 
 test('nobody hears what the screens measure until the settings say so', () => {
