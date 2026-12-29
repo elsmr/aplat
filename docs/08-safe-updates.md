@@ -6,7 +6,7 @@ The flash has two places for the firmware, `ota_0` and `ota_1` (`firmware/partit
 
 ## How it works
 
-1. `./run` builds the firmware and signs it with the key of the owner (`firmware/sign.ts`). The file goes next to the settings of the server.
+1. `./run` builds the firmware and signs it with the key of the owner (`firmware/sign.ts`). The file goes next to the settings of the server, or into the Docker image.
 2. A person starts it for one screen. The server offers it: signature, size, time and hash.
 3. The screen checks that (`firmware/src/update.rs`), then asks for the firmware, 4 KB at a time. In between it goes on with its page and touches.
 4. It writes each part to the free place, reads all of it back and compares the hash.
@@ -54,6 +54,10 @@ curl -s http://127.0.0.1:4180/api/screens    # again and again: "firmware" and "
 ```
 
 `update` goes from `sending` with a `percent` to `starting`, `trial` and after a minute `done`. With `failed` it has a `problem`. An older commit counts as new when you build it again, so this is also how to go back on purpose.
+
+**For everybody:** `SIGN=aplat.firmware ./run screen`, and then build the image. It takes `firmware/aplat.firmware` and `aplat.licenses.txt` along, and every Aplat with that image offers it. When one is not there, the build says so and goes on, and Aplat says it in its log. With `--build-arg FIRMWARE=needed` the build stops. An own file next to the settings goes first, also when it is older.
+
+`firmware/start.bin` is what the installer writes in front of the firmware: the bootloader and the table of partitions. `./run` makes it again each time, so commit it when it changed.
 
 ## Installing by cable
 

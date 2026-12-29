@@ -94,7 +94,7 @@ import { follow as followPinch } from './pinch.ts'
 import type { Pinch } from './pinch.ts'
 import { HOLD, THREE, cut, follow, hold, letGo, noHand, noTyping, readTouches, spend, typed } from './touch.ts'
 import type { Finger, Gesture } from './touch.ts'
-import { openUpdates } from './update.ts'
+import { forCable, newestRelease, openUpdates } from './update.ts'
 import type { Release } from './update.ts'
 import { openEar } from './voice/ear.ts'
 import { speechFolderOf } from './voice/files.ts'
@@ -198,9 +198,10 @@ const readApp = async (address: string) => {
   })
   return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
 }
-/** What `bun run build` made in the folder "installer". Null for all else. */
-const readInstaller = async (address: string) => {
-  const name = address === '/' ? 'index.html' : address.match(/^\/(((assets|firmware)\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
+/** What `bun run build` made in the folder "installer", and the firmware that it writes: the one that the app offers too, whatever version it asks for. Null for all else. */
+const readInstaller = async (address: string, settings: string) => {
+  if (/^\/firmware\/[\w.-]+\.bin$/.test(address)) return newestRelease(settings).then(forCable).then((bytes) => ({ type: 'application/octet-stream', bytes }), () => null)
+  const name = address === '/' ? 'index.html' : address.match(/^\/((assets\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
   const bytes = name && await readFile(new URL(`../../installer/dist/${name}`, import.meta.url)).catch(() => null)
   return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
@@ -1125,7 +1126,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       tellHomes()
       for (const kept of [pockets, histories]) kept.forget(id).catch(({ message }) => log(id, `What was kept of it is not deleted: ${message}`))
     },
-    installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
+    installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/', file) ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ strangers: pictures.strangers() }),
     reach: reach.tell,
     newest: openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() }),
@@ -1245,8 +1246,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       // These files are for everybody, and hold nothing of this home.
       if (request.headers.host === `${hostOf(INSTALLER)}:${port}`) {
-        const file = request.method === 'GET' ? await readInstaller(new URL(request.url!, 'http://localhost').pathname) : null
-        return file ? answer(200, file.type, file.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
+        const found = request.method === 'GET' ? await readInstaller(new URL(request.url!, 'http://localhost').pathname, file) : null
+        return found ? answer(200, found.type, found.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
       }
       if (isLocal(request, port, [hostOf(HELLO)])) return answer(200, 'text/html; charset=utf-8', HELLO_PAGE, { 'content-security-policy': POLICY })
       if (knocker.hear(request.url)) return answer(204, 'text/plain', '')
@@ -1350,6 +1351,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   })
 
   await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(port, resolve) })
+  if (isContainer) newestRelease(file).catch(({ message }) => log('server', `No firmware for screens: ${message}`))
   log('server', `Ready on port ${port}${pretend ? `, pretend screen on http://127.0.0.1:${port}/pretend` : ''}`)
   return { screens: all, seen: pictures.seen }
 }

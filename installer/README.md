@@ -18,6 +18,8 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 | Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each piece |
 | Start | Restarts it and reads its log: runs, joined, server found and key proven |
 
+The copy of this page inside Aplat gets the firmware from its server, whatever version it asks for: the same one that the app offers over Wi-Fi.
+
 It never writes to the flash of the display chip: that is a chip of its own, which this cable does not reach. The way back is the page of Seeed, https://sensecraft.seeed.cc/hmi/tools/firmware.
 
 **Interrupted?** Starting again always works, because the chip itself takes programs over USB, and the page knows a half written screen. Meanwhile the glass keeps its picture. In the first half the old software still starts, after that the screen restarts again and again (tried in the emulator with Seeed's software).

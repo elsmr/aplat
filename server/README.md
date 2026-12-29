@@ -239,7 +239,7 @@ The server speaks MCP at `http://127.0.0.1:4180/mcp`. For Claude Code: `claude m
 
 ## New versions of a screen
 
-Screens get their firmware over Wi-Fi, one at a time and only when you say so. The server offers the file `screens.json.firmware` next to the settings; `../docs/08-safe-updates.md` says how to make it. The screen checks who signed it, and goes back to the old version by itself when the new one does not work.
+Screens get their firmware over Wi-Fi, one at a time and only when you say so. The server offers the file `screens.json.firmware` next to the settings, and without that one the version that came with Aplat, `../firmware/aplat.firmware`. The Docker image has it. The installer writes the same one over the cable. `../docs/08-safe-updates.md` says how to make either. The screen checks who signed it, and goes back to the old version by itself when the new one does not work.
 
 `update` of a screen is `null` until you start one, then:
 
