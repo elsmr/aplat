@@ -40,7 +40,7 @@ const isTakenFrom = (theirs: Some, changes: Some, before: Some, kit: Some): bool
  * The same store, but a page that takes over text or files from one of others gets the mark of that one before it is saved, and
  * nothing in apps until the person says yes. The versions before stay ours.
  */
-export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'give' | 'mark'>, strangers: () => readonly Some[]): Store => {
+export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 'giveWith' | 'mark'>, strangers: () => readonly Some[]): Store => {
   const kit = readKit()
   kit.catch(() => {})
   const isTaken = async (name: string, changes: Changes) => {
@@ -59,8 +59,9 @@ export const markedStore = (store: Store, grants: Pick<Grants, 'isFromOthers' | 
       return on
     },
     save: async (name, base, changes, why) => {
-      if (!grants.isFromOthers(name) && await isTaken(name, changes)) await grants.give(name, {}, [...(typeof base === 'string' ? [base] : []), ...store.keptOf(name)])
-      return store.save(name, base, changes, { ...why, hasOthers: grants.isFromOthers(name) })
+      const before = typeof base === 'string' ? base : null
+      const save = () => store.save(name, base, changes, { ...why, hasOthers: grants.isFromOthers(name) })
+      return !grants.isFromOthers(name) && await isTaken(name, changes) ? grants.giveWith(name, before, { waits: true }, [...(before ? [before] : []), ...store.keptOf(name)], save) : save()
     },
   }
 }

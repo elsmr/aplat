@@ -30,7 +30,7 @@ type Waiting = Package & { seen: readonly Seen[], into: Into | null, origin: Ori
 type Into = { name: string, base: unknown, by: string | null }
 type Repositories = { bring: typeof fromRepository, newer: typeof newerOf, releases: typeof releasesOf }
 type Parts = {
-  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'keptOf' | 'ownOf' | 'changesTo' | 'takenFrom' | 'begunBy' | 'list'>
+  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'keptOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'begunBy' | 'list'>
   repositories?: Repositories
   look: Look
   actions: Pick<Actions, 'list'>
@@ -100,7 +100,10 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     if (isPackage(textIn(all, ABOUT))) return all
     return withFile(without(all, (path) => [OLD_ABOUT, 'sample.json'].includes(path)), ABOUT, fromOld(name, textIn(all, OLD_ABOUT)))
   }
-  const share = async (name: string): Promise<Share> => ({ file: `/shared/${name}.zip`, found: secretsOf(await packageOf(name), secrets()) })
+  const share = async (name: string): Promise<Share> => ({
+    file: `/shared/${name}.zip`,
+    found: [...secretsOf(await packageOf(name), secrets()), ...(await store.photosIn(name)).map((path) => ({ path, line: 0, text: path, what: 'photo' as const }))],
+  })
 
   const markOf = (words: readonly string[]) => createHash('sha256').update(JSON.stringify(words)).digest('hex').slice(0, 16)
   /** An app that nobody here knows gets no yes in advance: later it could be any app with that name. */
@@ -151,17 +154,19 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     const chosen = startsIn(dashboard, chosenText)
     const starts = Object.fromEntries(Object.entries(grants.waitingStarts(id, idsOf(chosen))).map(([app, ids]) => [app, chosen[app].filter((one) => ids.includes(one.id))]))
     const uses = await knownIn(grants.waiting(id, dashboard.uses))
-    return { uses, starts, every, chosen, isMore: [uses, starts, every].some((one) => Object.keys(one).length) }
+    return { uses, starts, every, chosen, isMore: grants.waits(id) || [uses, starts, every].some((one) => Object.keys(one).length) }
   }
   /** What still waits for a yes: a dashboard that came in, or one that uses more than it may. */
   const asking = async (id: string) => {
     if (waiting.has(id)) return { ...await told(id), isNew: true }
     const dashboard = await store.read(id)
-    const { name, about, author, release, uses, needs } = dashboard
+    const { name, about, author, release, uses, needs, messages } = dashboard
     const more = await moreFor(id, dashboard, (await store.file(id, CHOSEN))?.bytes.toString() ?? null)
     need(more.isMore, `"${name}" does not wait for anything.`)
     const wanted = Object.fromEntries(Object.entries(needs).filter(([, { many, kind }]) => many && Object.hasOwn(more.every, kind)))
-    const words = say({ uses: more.uses, needs: wanted, messages: [] }, await actions.list(), more.starts, await countFor(wanted))
+    // Nobody said yes to this one yet, so all of it is said, also what it gets of what it was given before.
+    const waits = grants.waits(id)
+    const words = say(waits ? { uses, needs, messages } : { uses: more.uses, needs: wanted, messages: [] }, await actions.list(), more.starts, await countFor(wanted), waits && hasRights(id))
     const from = grants.fromOf(id)
     return { mark: markOf(words), uses, starts: idsOf(more.chosen), every: everyIn(needs), from, left: [], isPart: false, id, name, about, author, source: from && sourceOf(from), release: from?.version ?? (release && `v${release}`), suggested: id, updates: null, isNew: false, words, seen: [] }
   }

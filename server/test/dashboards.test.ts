@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -335,7 +336,7 @@ test('the schema for editors is made from the one that reads, and all our packag
 
 /** As if the power went after the commit, with the folder as `change` leaves it. */
 const cutShort = async (root: string, step: { name: string, from: string | null, to: string }, change: () => void) => {
-  writeFileSync(join(root, '.git/aplat-saving'), JSON.stringify(step))
+  writeFileSync(join(root, `.git/aplat-saving-${step.name}`), JSON.stringify(step))
   change()
   const again = openStore(root)
   await again.ready
@@ -357,7 +358,7 @@ test('a save that the power cut short goes on at the next start, and what somebo
   assert.deepEqual(await Promise.all(['a.js', 'b.js', 'mine.js'].map((path) => textOf(hand, path))), ['two', 'by hand', 'mine'])
   assert.deepEqual([(await hand.takenFrom('clock', null))?.isChanged, (await hand.versions('clock'))[0].text], [true, 'Changed clock by hand'])
   const never = await cutShort(root, { name: 'clock', from: second, to: 'f'.repeat(40) }, () => {})
-  assert.deepEqual([await textOf(never, 'b.js'), existsSync(join(root, '.git/aplat-saving'))], ['by hand', false], 'without the commit nothing had begun')
+  assert.deepEqual([await textOf(never, 'b.js'), existsSync(join(root, '.git/aplat-saving-clock'))], ['by hand', false], 'without the commit nothing had begun')
 })
 
 test('a folder that cannot follow stops no other, and a save that fails changes nothing', async (t) => {
@@ -369,11 +370,13 @@ test('a folder that cannot follow stops no other, and a save that fails changes 
   const inside = join(root, 'clock')
   t.after(() => chmodSync(inside, 0o755))
   const again = await cutShort(root, { name: 'clock', from: first, to: second }, () => { writeFileSync(join(inside, 'index.html'), 'one'); chmodSync(inside, 0o555) })
-  assert.deepEqual((await again.list()).map(({ id, problem }) => [id, problem?.slice(0, 48) ?? null]), [['clock', 'The last save of "clock" is not in its folder ye'], ['other', null]])
-  assert.equal((await again.on('hall').read('other')).name, 'Clock')
+  assert.deepEqual([(await again.list()).map(({ id, problem }) => [id, problem]), await textOf(again)], [[['clock', null], ['other', null]], 'two'], 'and until it does, its page comes from git: as a whole')
+  const other = await again.newest('other')
+  await again.save('other', other, readChanges({ 'index.html': 'other two' }))
+  await assert.rejects(again.save('clock', second, readChanges({ 'a.js': 'a' })), /The last save of "clock" is not in its folder yet/)
   chmodSync(inside, 0o755)
   await again.save('clock', second, readChanges({ 'a.js': 'a' }))
-  assert.deepEqual([await textOf(again), (await again.list())[0].problem], ['two', null], 'the next save brings it up to date first')
+  assert.deepEqual([await textOf(again), readFileSync(join(inside, 'index.html'), 'utf8')], ['two', 'two'], 'the next save brings it up to date first')
 
   const before = [await again.newest('clock'), readdirSync(inside)]
   chmodSync(join(root, '.git'), 0o555)
@@ -382,21 +385,31 @@ test('a folder that cannot follow stops no other, and a save that fails changes 
   assert.deepEqual([await again.newest('clock'), readdirSync(inside), await textOf(again)], [...before, 'two'])
 })
 
-test('a lock of git from before this computer started goes, and of another one it says what to do', async () => {
+test('a lock that a git left goes at a start, but not while a git is at work there', async (t) => {
   const root = folder()
   const store = openStore(root)
   const first = await store.save('clock', null, files('one'))
-  const lock = join(root, '.git/index.lock')
-  writeFileSync(lock, '')
-  writeFileSync(join(root, 'clock/index.html'), 'by hand')
-  await assert.rejects(store.save('clock', first, readChanges({ 'a.js': 'a' })), /If none is, delete the file .*index\.lock\./)
-  await openStore(root).ready
-  assert.ok(existsSync(lock), 'a git can still hold it')
-  utimesSync(lock, new Date(0), new Date(0))
+  const locks = ['index.lock', 'HEAD.lock', 'refs/heads/main.lock'].map((one) => join(root, '.git', one))
+  for (const lock of locks) writeFileSync(lock, '')
+  await assert.rejects(store.save('clock', first, readChanges({ 'a.js': 'a' })), /If none is, delete the file .*\.lock\./)
+  const git = spawn('git', ['cat-file', '--batch'], { cwd: root, stdio: ['pipe', 'ignore', 'ignore'] })
+  t.after(() => git.kill())
+  await openStore(root).ready.catch(() => {})
+  assert.deepEqual(locks.map((lock) => existsSync(lock)), [true, true, true])
+  git.kill()
+  await once(git, 'exit')
   const again = openStore(root)
-  await again.ready
-  assert.ok(!existsSync(lock))
-  assert.equal((await again.versions('clock')).length, 2)
+  await again.save('clock', first, readChanges({ 'a.js': 'a' }))
+  assert.deepEqual(locks.map((lock) => existsSync(lock)), [false, false, false])
+})
+
+test('what counts for nothing in a choice keeps no page away, and a list has no names', () => {
+  const read = (aplat: object) => readPackage(JSON.stringify({ aplat: { title: 'x', ...aplat } }))
+  const { block, choices } = read({ block: null, choices: { a: { ask: 'a', of: ['x', 'y'], many: 'no', none: 5, example: 1 }, b: { ask: 'b', files: 'image', example: null }, c: { ask: 'c', from: ['ha', 'states', null, 'more'] }, d: { ask: 'd', example: 'e', many: true } } })
+  assert.deepEqual([block, choices], [null, { a: { ask: 'a', of: ['x', 'y'] }, b: { ask: 'b', files: 'image' }, c: { ask: 'c', from: ['ha', 'states', {}], many: false }, d: { ask: 'd', example: 'e' } }])
+  for (const wrong of [{ connections: [{ actions: ['states'] }] }, { things: [] }, { choices: [{ ask: 'x', example: 'y' }] }]) assert.throws(() => read(wrong), /must have a name for each/)
+  assert.throws(() => read({ choices: { a: { ask: 'a', from: ['ha', 'states', ['x']] } } }), /must be like \["ha"/)
+  assert.throws(() => readChosen(choices, []), /must be a list like/)
 })
 
 test('names that differ only in capitals are the same name', async () => {

@@ -977,9 +977,10 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (!isStranger && !grants.isFromOthers(id, version)) return { uses, actions }
     const chosen = idsOf(startsIn(dashboard, (await from.file(id, CHOSEN))?.bytes.toString() ?? null))
     if (isStranger) return { uses, actions: guarded(actions, chosen) }
-    const waiting = [grants.waiting(id, uses), grants.waitingStarts(id, chosen)].flatMap((all) => Object.entries(all)).flatMap(([app, names]) => names.map((name) => `${name} of ${app}`))
-    if (waiting.length) say(`"${id}" has something from others in it, and waits for the yes of the person to use: ${waiting.join(', ')}. That is at http://127.0.0.1:${port}/shared/${id}`)
-    return { uses: grants.of(id, uses), actions: guarded(actions, grants.startsOf(id, chosen)) }
+    const [may, starts] = [grants.of(id, uses, version), grants.startsOf(id, chosen, version)]
+    const waiting = [[uses, may], [chosen, starts]].flatMap(([all, given]) => Object.entries(all).flatMap(([app, names]) => names.filter((name) => !given[app]?.includes(name)).map((name) => `${name} of ${app}`)))
+    if (waiting.length || grants.waits(id, version)) say(`"${id}" has something from others in it, and waits for the yes of the person${waiting.length ? ` to use: ${waiting.join(', ')}` : ''}. That is at http://127.0.0.1:${port}/shared/${id}`)
+    return { uses: may, actions: guarded(actions, starts) }
   }
   /** No page of a dashboard opens before it is sure which ones have something from others in them. */
   const settled = (async () => {
@@ -988,9 +989,10 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     for (const { id } of await store.list()) if (!grants.isFromOthers(id) && await store.hasOthers(id)) await grants.mark(id)
   })()
   settled.catch(({ message }) => log('server', `Dashboards cannot be shown: ${message}`))
-  const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(grants.needsOf(dashboard, needs), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
+  /** With a version it is what that one gets, else the newest. */
+  const connected = (dashboard: string, needs: Parameters<typeof connect>[0], version: string | null = null) => connect(grants.needsOf(dashboard, needs, version), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
   /** The things for its page. */
-  const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => home.only(() => connected(dashboard, needs).allowed, manyIn(grants.needsOf(dashboard, needs)))
+  const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0], version: string | null = null) => home.only(() => connected(dashboard, needs, version).allowed, manyIn(grants.needsOf(dashboard, needs, version)))
   /** What a page may know of its screen, and of the connections that it uses. */
   const statusOf = (id: string, uses: readonly string[], allowedNow: () => Allowed) => {
     const screen = () => all.find((one) => one.id === id)
@@ -1020,11 +1022,12 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       await settled
       const shown = store.on(screen.id)
       const { needs, messages, uses, choices } = await shown.read(screen.dashboard)
-      const now = () => connected(screen.dashboard!, needs)
+      const version = await store.versionOn(screen.dashboard, screen.id)
+      const now = () => connected(screen.dashboard!, needs, version)
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
-      const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
+      const mayNow = () => messages.filter((what) => !grants.waits(screen.dashboard!, version) && owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: homeFor(screen.dashboard, needs), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live' }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
+      return { home: homeFor(screen.dashboard, needs, version), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, version, { uses, choices }, { way: 'live' }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -1044,7 +1047,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     await settled
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
-    return { ...nothing, home: still(homeFor(screen.dashboard, needs)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look' }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
+    const version = await store.versionOn(screen.dashboard, screen.id)
+    return { ...nothing, home: still(homeFor(screen.dashboard, needs, version)), aplat: { ...await aplatFor(screen.dashboard, shown, version, { uses, choices }, { way: 'look' }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
   }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
@@ -1114,9 +1118,10 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       try {
         await settled
         const { needs, uses, choices } = await from.read(id)
-        const aplat = await aplatFor(id, from, isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, { way }, hear)
+        const version = isVersion(on) ? on : await store.versionOn(id, null)
+        const aplat = await aplatFor(id, from, version, { uses, choices }, { way }, hear)
         trial = aplat.actions
-        const seen = homeFor(id, needs)
+        const seen = homeFor(id, needs, version)
         return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial(), ring: noRing, history: noHistory } }
       } catch (error) {
         hear((error as Error).message)

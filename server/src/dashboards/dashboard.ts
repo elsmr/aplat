@@ -92,7 +92,7 @@ const APLAT = v.object({
   choices: v.optional(told(list(/^[a-z][a-zA-Z0-9]{0,39}$/, 'in "choices" may only have letters and digits, the first a small one.', CHOICE), 'What someone chooses, because it is different in each home.'), {}),
   messages: v.optional(told(v.array(v.picklist(MAIL)), 'What it does with the messages of its screen.'), []),
   alone: v.optional(told(v.pipe(v.array(v.pipe(v.string(), v.regex(/^(?!\/\/)[\w./?=&%+-]{0,200}$/, '"alone" must have addresses in this dashboard, like ["", "?page=week"].'))), v.maxLength(3, '"alone" can have at most 3 addresses.')), 'Its addresses that a screen keeps for when the server is away.'), ['']),
-  block: v.optional(told(v.pipe(TEXT, v.regex(FILE, '"block" must be the name of a file of this dashboard, like "bus.js".'), v.endsWith('.js', '"block" must be the name of a file of this dashboard, like "bus.js".')), 'The file with one part that other dashboards can use.')),
+  block: v.nullish(told(v.pipe(TEXT, v.regex(FILE, '"block" must be the name of a file of this dashboard, like "bus.js".'), v.endsWith('.js', '"block" must be the name of a file of this dashboard, like "bus.js".')), 'The file with one part that other dashboards can use.')),
 })
 /** What npm knows is only read, and never a reason to refuse one. */
 const nameIn = (value: unknown) => (v.is(TEXT, value) && value.trim() ? value.trim() : null)
@@ -105,13 +105,13 @@ export const PACKAGE = v.object({
   description: v.optional(told(v.pipe(v.string(), v.maxLength(300, 'The "description" is one sentence of at most 300 letters.')), 'One sentence, that people read before they install it.'), ''),
   aplat: APLAT,
 })
-const DASHBOARD = v.pipe(PACKAGE, v.transform(({ name, version, author, repository, description, aplat: { title, connections, things, choices, messages, alone, block = null } }) => ({
+const DASHBOARD = v.pipe(PACKAGE, v.transform(({ name, version, author, repository, description, aplat: { title, connections, things, choices, messages, alone, block } }) => ({
   /** `author` is only a name, `release` what its maker calls this version, `called` its name for npm, and `directory` where it is in its repository. All of that only says so itself. */
   name: title, about: description, author: authorIn(author), release: nameIn(version), called: nameIn(name), directory: nameIn(Object(repository).directory),
   /** What it asks to do with the messages of its screen, and the addresses of its pages that a screen keeps for when the server is away. */
   messages, alone,
   /** The file with the one part that other dashboards can use, then the page is only its example. */
-  block, choices: choices as Readonly<Record<string, Choice>>, needs: things as Readonly<Record<string, Need>>,
+  block: block ?? null, choices: choices as Readonly<Record<string, Choice>>, needs: things as Readonly<Record<string, Need>>,
   /** The actions of apps that it uses, and those of these apps that it is whole without. */
   uses: Object.fromEntries(Object.entries(connections).map(([app, { actions }]) => [app, actions])) as Readonly<Record<string, readonly string[]>>,
   optional: Object.keys(connections).filter((app) => !connections[app].required) as readonly string[],
@@ -132,7 +132,9 @@ export const usualOf = (choice: Choice): Chosen[string] => ('of' in choice ? cho
 
 /** Checks answers that someone gives. Only what was chosen is in it. */
 export const readChosen = (choices: Dashboard['choices'], given: unknown): Chosen => {
-  const all = read(v.record(v.string(), v.unknown(), 'The choices must be a list like { "hours": "12 hours" }.'), given)
+  const how = 'The choices must be a list like { "hours": "12 hours" }.'
+  need(!Array.isArray(given), how)
+  const all = read(v.record(v.string(), v.unknown(), how), given)
   for (const [name, value] of Object.entries(all)) {
     if (!Object.hasOwn(choices, name)) throw new Error(`There is no choice "${name}", only: ${Object.keys(choices).join(', ') || 'none'}.`)
     need(v.is(valueOf(choices[name]), value), `"${name}" ${howOf(choices[name])}`)
@@ -169,12 +171,27 @@ const jsonIn = (text: string, file: string): Record<string, unknown> => {
   }
 }
 
+/** Without what counts for nothing beside the rest, that is wrong in some that people have. An editor marks it, a page is never away for it. */
+const onlyWhatCounts = (choice: unknown): unknown => {
+  if (!isObject(choice)) return choice
+  const { ask, of, files, from, many, none, example, ...more } = choice as Record<string, unknown>
+  const [first, ...others] = Object.entries({ of, files, from }).filter(([, one]) => one !== undefined)
+  if (others.length) return choice
+  if (!first) return { ...more, ask, example }
+  if (first[0] !== 'from') return { ...more, ask, [first[0]]: first[1] }
+  return Array.isArray(from) && !Array.isArray(from[2]) ? { ...choice, from: from.slice(0, from[2] === null ? 2 : 3) } : { ...choice, from: null }
+}
+const LISTS = ['connections', 'things', 'choices']
+
 /** Reads the package.json of a dashboard. A field that it does not know is passed over, because it can be of a newer Aplat. */
 export const readPackage = (text: string): Dashboard => {
   const given = jsonIn(text, ABOUT)
   if (!isObject(given.aplat)) throw new Error('package.json needs an "aplat" with at least a "title".')
+  const all = given.aplat as Record<string, unknown>
+  const wrong = LISTS.find((name) => Array.isArray(all[name]))
+  need(!wrong, `In package.json: "aplat.${wrong}" must have a name for each, like { "name": { ... } }, and is no list.`)
   try {
-    return read(DASHBOARD, given)
+    return read(DASHBOARD, { ...given, aplat: { ...all, ...(isObject(all.choices) && { choices: each(all.choices as Record<string, unknown>, onlyWhatCounts) }) } })
   } catch (error) {
     throw new Error(`In package.json: ${(error as Error).message}`)
   }
