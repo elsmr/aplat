@@ -3,6 +3,8 @@
  * helper of esptool-js and our real firmware, and the two reset lines work as on the board.
  *
  * It has no Wi-Fi and no display, takes any speed, and holds only 16 MB, so the size that it tells is changed on the way.
+ *
+ * Or `protocol/examples/pretend_screen.rs` runs instead: no chip, but the commands of our firmware and a home with networks.
  */
 import { spawn } from 'node:child_process'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -25,9 +27,13 @@ type Options = {
   isSmall?: boolean
   /** Added to the log after the start, because there is no Wi-Fi here. */
   says?: string
+  /** What runs instead of the emulator, from the start. */
+  program?: readonly [command: string, ...given: string[]]
+  /** Damages what the program says, or what it hears. */
+  damages?: { fromScreen?: (text: string) => string, toScreen?: (text: string) => string }
 }
 
-export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = Infinity, hangsAfter = Infinity, missesStart = false, isTaken = false, isSmall = false, says = 'INFO - connected\n' }: Options = {}) => {
+export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = Infinity, hangsAfter = Infinity, missesStart = false, isTaken = false, isSmall = false, says = 'INFO - connected\n', program, damages = {} }: Options = {}) => {
   let chip: ChildProcessWithoutNullStreams | null = null
   let toPage: ReadableStreamDefaultController<Uint8Array> | null = null
   let sent = 0
@@ -41,6 +47,7 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = I
     chip?.kill('SIGKILL')
     chip = null
   }
+  const change = (bytes: Uint8Array, how?: (text: string) => string) => (how ? Buffer.from(how(Buffer.from(bytes).toString('latin1')), 'latin1') : bytes)
   const tell = (bytes: Uint8Array) => {
     const isHole = bytes.length > 200 && heard > (holes + 1) * losesEvery
     heard += bytes.length
@@ -56,7 +63,8 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = I
   }
   const run = (from: string) => {
     stop()
-    const mine = spawn(QEMU, ['-display', 'none', '-monitor', 'none', '-serial', 'stdio', '-machine', 'esp32s3', '-m', '8M', '-drive', `file=${flash},if=mtd,format=raw`, '-global', `driver=esp32s3.gpio,property=strap_mode,value=${from}`])
+    const [command, ...given] = program ?? [QEMU, '-display', 'none', '-monitor', 'none', '-serial', 'stdio', '-machine', 'esp32s3', '-m', '8M', '-drive', `file=${flash},if=mtd,format=raw`, '-global', `driver=esp32s3.gpio,property=strap_mode,value=${from}`]
+    const mine = spawn(command, given)
     chip = mine
     isHanging = missesStart && from === FROM_FLASH && !starts++
     mine.stdin.on('error', () => {})
@@ -65,6 +73,7 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = I
     let hasStarted = false
     mine.stdout.on('data', (more: Buffer) => {
       if (mine !== chip) return
+      if (program) return tell(change(more, damages.fromScreen))
       const all = Buffer.concat([held, more])
       const at = isSmall ? -1 : all.indexOf(SIZE_ANSWER)
       if (at >= 0) all[at + 2] = 0x19
@@ -97,7 +106,7 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = I
             pullOut()
             throw new DOMException('The device has been lost.', 'NetworkError')
           }
-          await new Promise((resolve) => chip ? chip.stdin.write(bytes, resolve) : resolve(null))
+          await new Promise((resolve) => chip ? chip.stdin.write(change(bytes, damages.toScreen), resolve) : resolve(null))
         },
       })
     },
@@ -114,5 +123,6 @@ export const pretendPort = (flash: string, { cutAfter = Infinity, losesEvery = I
       lines = next
     },
   }
+  if (program) run(FROM_FLASH)
   return { port: port as unknown as SerialPort, sent: () => sent, holes: () => holes, unplug: pullOut }
 }

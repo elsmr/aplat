@@ -2,7 +2,8 @@
 
 A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a public https address and works the same from `localhost`. It uses [esptool-js](https://github.com/espressif/esptool-js) and knows no server.
 
-- `src/install.ts`: the steps, for any page: `ways`, `choose`, `look`, `install`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
+- `src/install.ts`: the steps, for any page: `ways`, `choose`, `greet`, `look`, `install`, `connectBy`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
+- `src/cable.ts`: what the page and our firmware say to each other.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
 - `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `bun one-file.ts` makes one file of it, for another computer.
 
@@ -13,7 +14,7 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 | Ask Aplat | Aplat opens this page in a new window and tells it the address of the server, the id and key of the screen, and its own version, which says which firmware fits |
 | Find | The person chooses the screen in a list of the browser. Only an ESP32-S3 with 32 MB, not locked, goes on. Software that names the E1003 is enough, else the person has to say that it is one |
 | Copy | Everything before the old software, 576 KB from Seeed's. It holds the Wi-Fi password, so it stays in the page. Who wants to go back can save it as a file. The rest of the 32 MB is public |
-| Wi-Fi | Taken from that copy, or from our own settings. It asks only when there is none, or when it does not work. `battery=none` stays too |
+| Wi-Fi | Taken from that copy, or from our own settings. When there is none, or it does not work, the screen itself says which networks it hears, see below. `battery=none` stays too |
 | Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each piece |
 | Start | Restarts it and reads its log: runs, joined, server found and key proven |
 
@@ -53,25 +54,30 @@ IMAGE=../installer/public/firmware/dev.bin ../firmware/run screen
 pnpm install && bun run dev
 ```
 
-Without a screen: `QEMU=... bun run dev` and `/test/aplat.html?pretend`. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
+Without a screen: `bun run dev` and `/test/aplat.html?pretend`. That is a screen that has Aplat but no Wi-Fi, in a home that is made up: `protocol/examples/pretend_screen.rs`, with the code of the firmware for the cable. With `QEMU=... bun run dev` it is a new one. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
 
 ```sh
 QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin bun run test
 ```
 
-One test gives the settings to the Rust code that the firmware uses.
+The tests build two programs in `protocol/`, for the settings and for the cable, so they need `cargo`. `RUSTUP_TOOLCHAIN` chooses which.
 
 ## What the emulator cannot show
 
 The USB chip and its speed, the size of the flash (the emulator has 16 MB, the test changes the answer), Wi-Fi, the real `screen`, WebUSB, and what the browser says when a cable is pulled out.
 
-## For the list of networks (INK-77)
+## The conversation over the cable
 
-Not built. The installer would need from the firmware, over the same cable at 460,800:
+Our firmware takes commands over the same cable, at 460,800. The rules and all the lines are at the top of `protocol/src/cable.rs`; `src/cable.ts` is this side of it. So a wrong password takes seconds instead of a new install.
 
-1. A line that says it takes commands, after `BOOT`, also without settings.
-2. "Which networks do you hear": for each its name, strength, and whether the screen can join it.
-3. "Try this name and password": joined, or why not (not found, wrong password, no address), without writing and without a restart.
-4. "Keep these settings": it checks them with `Settings::parse`, writes them, and says that it did. Never in the log.
+| The screen | What the page does |
+|---|---|
+| Answers `hello` | Offers first to connect it to this Aplat: only `set`, `try` and `keep`, nothing is installed. The newest version is the second choice |
+| Has Seeed's software, or an Aplat that does not answer | Installs. A Wi-Fi that it knew comes along without a question |
+| Has no Wi-Fi after that, or it does not work | Shows the networks that the screen hears, takes a password and tries it. Only what worked is written |
 
-Then the firmware goes on first and the Wi-Fi is asked after it, and a wrong password takes seconds instead of a new install.
+Nobody gets stuck on the cable. Every line has a checksum, and what got lost is said again. When the list of networks does not come, one can type a name. When an older version does not answer after the installation, the page asks for the Wi-Fi and installs once more with it. When the screen does not take the settings, the page offers the installation.
+
+The screen looks for Aplat in its whole network when nobody answers at the address, so the page waits 90 seconds before it says that there is no connection.
+
+`REACHED` in `src/stuck.ts` has the same words as the glass, and a test compares them with `protocol/src/notice.rs`. No text says where Aplat runs: it can be another computer than the one with the cable.

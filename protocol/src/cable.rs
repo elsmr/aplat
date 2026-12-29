@@ -6,7 +6,8 @@
 //! `>` from the computer or `<` from the screen, the CRC-32 of the words as in zlib in 8 small hex
 //! digits, a space, the words, and a line end. The screen writes its lines in its log, so other text
 //! may be around them. Without an answer in time the computer says the same line again; that never
-//! hurts.
+//! hurts. Right after `networks` or `try` it may already say `hello`: the screen does one thing after
+//! the other, so when `ready` comes first, the answer got lost.
 //!
 //! | The computer says | The screen answers | Within |
 //! |---|---|---|

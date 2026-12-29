@@ -14,7 +14,7 @@ const linesOf = ({ data }: { data: Uint8Array }) => data.subarray(0, data.indexO
 const why = (name: string) => ({ name: 'Stuck', why: name })
 
 const protocol = fileURLToPath(new URL('../../protocol', import.meta.url))
-execFileSync('cargo', ['+stable', 'build', '--quiet', '--example', 'settings_image'], { cwd: protocol })
+execFileSync('cargo', ['build', '--quiet', '--example', 'settings_image'], { cwd: protocol })
 /** The code that makes the settings today checks them with the same `Settings::parse` as the firmware. */
 const inRust = (lines: Uint8Array | string) => spawnSync(`${protocol}/target/debug/examples/settings_image`, { input: lines })
 

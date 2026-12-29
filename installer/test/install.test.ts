@@ -128,7 +128,6 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
     assert.deepEqual([found.runs, found.wifi], ['unknown', null])
     const wifi = { name: 'Kastanje', password: PASSWORD }
     await assert.rejects(install(port, workFor(found, { wifi })), why('unsure'))
-    await assert.rejects(install(port, workFor(found, { isSure: true })), why('wifi-name'))
     await assert.rejects(install(port, workFor({ ...found, mac: '11:22:33:44:55:66' }, { wifi, isSure: true })), why('another'))
     assert.ok(readFileSync(file).equals(before))
   })

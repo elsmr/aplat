@@ -10,25 +10,40 @@
 <style>
 body{font:17px/1.45 system-ui;max-width:38em;margin:3em auto;padding:0 1em;color-scheme:light dark}
 button,input{font:inherit;padding:.4em .8em}
-label{display:block;margin:1em 0}label input:not([type=checkbox]){display:block}
+label{display:block;margin:1em 0}label input:not([type=checkbox],[type=radio]){display:block}
 progress{width:100%}
+fieldset{border:0;padding:0;margin:0}
+#networks label{margin:0;padding:.55em 0;border-bottom:1px solid #8885;display:flex;gap:.6em;align-items:baseline}
+#networks span{margin-left:auto;font-size:.85em}
+#said{border:2px solid;border-radius:10px;padding:.2em 1em}#said b{font-size:1.25em}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <h1>Put Aplat on a reTerminal E1003</h1>
 <p id="server"></p>
+<section id="choose">
 <p>Plug the screen into this computer, slide the switch on its back to ON and press the green button on top.</p>
 <p><button id="connect">Choose the screen</button> <button id="other-way" hidden>My screen is not in the list</button></p>
+</section>
+<section id="again" hidden>
+  <p>This screen has Aplat already. It only has to know yours.</p>
+  <p><button id="join">Connect it to your Aplat</button> <button id="renew">Put the newest version on it too</button></p>
+</section>
 <form id="form" hidden>
   <p id="found"></p>
   <label id="sure"><input type="checkbox" name="isSure"> The glass is 10.3 inches, about as large as a sheet of paper.</label>
-  <p id="known">It keeps its Wi-Fi: <b id="wifi"></b>. <button type="button" id="another">Take another one</button></p>
-  <fieldset id="ask">
-    <label>Wi-Fi <input name="wifi" autocomplete="off" required></label>
-    <label>Password <input name="password" type="password" autocomplete="off" required></label>
-  </fieldset>
+  <p id="known">It keeps its Wi-Fi: <b id="name"></b>. <label><input type="checkbox" name="wantsOther"> Take another one</label></p>
   <button>Install</button>
+</form>
+<div id="said" role="status" hidden><p><small>The screen says</small><br><b></b><br><span></span></p></div>
+<p id="keeps-looking" hidden>The screen keeps looking by itself, also without the cable. <button id="retry">Try again now</button></p>
+<form id="wifi" hidden>
+  <p>Which Wi-Fi?</p>
+  <fieldset id="networks"></fieldset>
+  <label id="other">Its name <input name="other" autocomplete="off"></label>
+  <label>Password <input name="password" type="password" autocomplete="off" required></label>
+  <button>Join</button> <button type="button" id="look">Look for networks again</button>
 </form>
 <p id="step" role="status"></p>
 <progress id="progress" max="1" value="0" hidden></progress>
