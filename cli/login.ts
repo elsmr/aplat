@@ -39,13 +39,15 @@ export const readAddress = (typed: string): string => {
   return `${url.protocol}//${url.hostname}${hasPort ? (url.port && `:${url.port}`) : `:${PORT}`}`
 }
 
+/** It was taken out in the app. */
+class Removed extends Error {}
 /** Asks this Aplat. The key goes nowhere else, also when it sends us on. Fails in words. */
 export const askAplat = async ({ address, key }: Omit<Login, 'key'> & { key?: string }, path: string, options: { method?: string, body?: string | Uint8Array<ArrayBuffer>, headers?: Record<string, string> } = {}): Promise<Response> => {
   const answer = await fetch(`${address}${path}`, { ...options, redirect: 'error', headers: { ...options.headers, ...(key && { authorization: `Bearer ${key}` }) } })
     .catch(() => { throw new Error(`There is no Aplat that answers at ${address}.`) })
   if (answer.ok) return answer
   const { problem } = await answer.json().catch(() => ({})) as { problem?: string }
-  if (answer.status === 401) throw new Error(`This computer may not use ${address} any more. Ask again with: aplat login`)
+  if (answer.status === 401) throw new Removed(`This computer may not use ${address} any more. Ask again with: aplat login`)
   throw new Error(problem ?? `${address} does not understand this. Is it an Aplat, and as new as this command?`)
 }
 
@@ -73,7 +75,7 @@ export const login = async (typed: string, { say, open }: { say: (text: string) 
 export const logout = async () => {
   const known = readLogin()
   if (!known) return { address: null, isTold: false }
-  const isTold = await askAplat(known, '/computer', { method: 'DELETE' }).then(() => true, () => false)
+  const isTold = await askAplat(known, '/computer', { method: 'DELETE' }).then(() => true, (error) => error instanceof Removed)
   rmSync(FILE, { force: true })
   return { address: known.address, isTold }
 }

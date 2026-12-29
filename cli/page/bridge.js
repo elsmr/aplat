@@ -35,6 +35,7 @@ if (isShifted) {
   }
 }
 
+const AGAIN = 3000
 /** The files of the kit that every page gets, and the preload, talk to the server of a screen. This is in its place. */
 const heard = new Map()
 const emit = (what, ...more) => heard.get(what)?.(null, ...more)
@@ -54,19 +55,31 @@ const openHome = () => {
   let last = id.promise
   let count = 0
   const source = new EventSource('/aplat/live')
+  const again = () => {
+    source.close()
+    setTimeout(() => location.reload(), AGAIN)
+  }
+  // It would come back by itself with another connection behind it, that knows nothing of this page.
+  source.onerror = again
   source.onmessage = ({ data }) => {
-    const { id: mine, what, news, n, answer, ended, isOver } = JSON.parse(data)
+    const { id: mine, what, news, n, answer, ended, isOver, saved } = JSON.parse(data)
+    if (saved) return parent.forPage.saved()
     if (mine) id.resolve(mine)
     if (what) emit(what, ...news)
     if (what === 'aplat' && news[1].problem) tell(news[1].problem)
     if (n) waiting.get(n)?.(answer)
+    if (n) waiting.delete(n)
     if (!ended) return
-    source.close()
     tell(ended)
-    if (!isOver) setTimeout(() => location.reload(), 5000)
+    if (!isOver) return again()
+    source.close()
+    parent.forPage.watch()
   }
   const post = (told) => {
-    last = last.then(async () => fetch(`/aplat/live?id=${await id.promise}`, { method: 'POST', body: JSON.stringify(told) })).catch(() => {})
+    last = last.then(async () => {
+      const { ok } = await fetch(`/aplat/live?id=${await id.promise}`, { method: 'POST', body: JSON.stringify(told) }).catch(() => ({ ok: false }))
+      if (!ok && told.n) waiting.get(told.n)?.({ problem: 'This did not get to your Aplat. Is it too much at once?' })
+    })
   }
   return {
     send: (what, ...given) => post({ what, given }),
@@ -86,8 +99,12 @@ const electron = {
     invoke: async (what, ...given) => (here[what] ? here[what](...given) : home?.invoke(what, ...given)),
   },
 }
-if (home) preload(() => electron, { argv: [`--aplat=${encodeURIComponent(JSON.stringify(screen))}`] })
-else {
+/** Without the choices of the made-up home. */
+if (home) {
+  const { fetch: load } = window
+  window.fetch = (what, ...how) => load(typeof what === 'string' && new URL(what, location.href).pathname === '/choices.json' ? '/aplat/choices.json' : what, ...how)
+  preload(() => electron, { argv: [`--aplat=${encodeURIComponent(JSON.stringify(screen))}`] })
+} else {
   const demo = openDemo({ dashboard, screen, state, now, store, say: tell })
   Object.assign(window, { home: demo.home, aplat: { ...demo.aplat, clean: here['screen:clean'], pages: (count, at, turn) => { pages = { count, at, turn } } } })
 }

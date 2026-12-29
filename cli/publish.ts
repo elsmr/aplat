@@ -24,6 +24,8 @@ export const remember = (folder: string, known: Known) => {
   ownFolder(folder)
   writeFileSync(fileOf(folder), `${JSON.stringify(known)}\n`)
 }
+/** Null for one of the own. */
+export const fromOthers = (folder: string) => known(folder).from ?? null
 const known = (folder: string): Partial<{ address: string, id: string, version: string, from: string }> => {
   try {
     return Object(JSON.parse(readFileSync(fileOf(folder), 'utf8')))
@@ -43,7 +45,7 @@ export const publish = async (given: string, { as, isOver }: { as?: string, isOv
   const id = as ?? (isSame && before.id ? before.id : nameIn(about.toString()))
   if (!isDashboard(id)) throw new Error(`"${id}" cannot be a name. Take small letters, digits and dashes, at most 32.`)
   const wish: Publish = {
-    version: isSame ? before.version ?? null : null, isOver, isFromOthers: before.from !== undefined,
+    version: isSame ? before.version ?? null : null, isOver,
     files: Object.fromEntries([...files].map(([path, bytes]) => [path, { base64: bytes.toString('base64') }])),
   }
   const { version, isWaiting } = read(PUBLISHED, await (await askAplat(login, `/computer/dashboards/${id}`, { method: 'POST', body: JSON.stringify(wish) })).json())
