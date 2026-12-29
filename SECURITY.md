@@ -25,6 +25,7 @@ A released version asks GitHub at most once a day, while someone has Aplat open,
 
 - The computer of the server itself, a browser with a code that is on your screens for a minute, and an agent with its own key, which opens nothing but `/mcp`.
 - A reTerminal and the server prove to each other that they have the same key, without sending it. A screen that fetches pictures, like a TRMNL, does send its key.
+- When Aplat is away, a reTerminal looks for it on your network and stays only with one that has the key. A stranger who answers learns the name and version of the screen. Someone who stands between both and passes every word on can see what it shows, but cannot listen or install firmware.
 - **Your own network has to be safe.** Aplat speaks http. Only what someone says to a screen is encrypted. Who listens in your network can see what is on your screens and take the key of a browser or an agent. So do not put Aplat on the internet, and use a VPN from outside.
 - A screen takes new firmware only with the signature of the key that is built into it.
 
