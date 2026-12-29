@@ -1,5 +1,6 @@
-import { Anchor, Button, Field, Form, Popover, Section, Segmented, Sortable, Tag } from 'aplat-design'
+import { Anchor, Button, Field, Form, Picture, Popover, Section, Segmented, Sortable, Tag } from 'aplat-design'
 import { useChange, useDrawing } from '../api.ts'
+import { tonesOf } from '../hardware.ts'
 import type { Dashboard, Screen } from '../words.ts'
 
 function One({ screen, id, dashboard }: { screen: Screen, id: string, dashboard: Dashboard | undefined }) {
@@ -8,7 +9,7 @@ function One({ screen, id, dashboard }: { screen: Screen, id: string, dashboard:
   const name = dashboard?.name ?? id
   return (
     <>
-      <img src={picture} alt="" style={{ aspectRatio: `${screen.panel.width}/${screen.panel.height}` }} className="max-h-16 w-21.5 shrink-0 rounded-md bg-(--kit-paper) object-contain ring-1 ring-border" />
+      <Picture tones={tonesOf(screen)} src={picture} alt="" style={{ aspectRatio: `${screen.panel.width}/${screen.panel.height}` }} className="max-h-16 w-21.5 shrink-0 rounded-md bg-(--kit-paper) object-contain ring-1 ring-border" />
       <Anchor href={`/dashboards/${id}`} className="min-w-0 flex-1 font-medium wrap-anywhere underline-offset-4 hover:underline">{name}</Anchor>
       {screen.dashboard === id ? <Tag>Now</Tag> : <Button label="Show now" name={name} intent="quiet" onClick={() => change(`screens/${screen.id}`, { dashboard: id })} className="self-center" />}
       <Button label="Take off" icon="takeOff" iconOnly name={name} intent="quiet" onClick={() => change(`screens/${screen.id}`, { dashboards: screen.dashboards.filter((one) => one !== id) })} className="self-center max-sm:-mr-2" />

@@ -1,4 +1,4 @@
-import { Field, Form, Icon, Section } from 'aplat-design'
+import { Field, FileButton, Form, Icon, Section } from 'aplat-design'
 import { useChange, useChoices } from '../api.ts'
 import type { Choice, Picked } from '../words.ts'
 
@@ -81,9 +81,9 @@ function Pictures({ label, files, onSave }: { label: string, files: readonly str
     await onSave([...new Set([...files, ...made.map(([name]) => name)])], Object.fromEntries(made))
   }
   return (
-    <Form<{ pictures: string }> submit="Add them" done="Your pictures are on it" onSubmit={async () => { const input = document.querySelector<HTMLInputElement>('#own-pictures'); if (!input?.files?.length) throw new Error('Choose some pictures first.'); await add([...input.files]); input.value = '' }} className="gap-2">
-      <label className="flex flex-col gap-1 text-xs text-muted-foreground">{label}<input id="own-pictures" type="file" accept="image/*" multiple className="text-base text-foreground file:mr-3 file:h-(--control-h) file:rounded-lg file:border file:border-input file:bg-transparent file:px-4 file:font-medium" /></label>
-      {files.length > 0 && <p className="text-sm text-muted-foreground">{files.length === 1 ? 'One of yours is on it' : `${files.length} of yours are on it`}</p>}
-    </Form>
+    <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.75">
+      {label}
+      <span className="ml-auto flex items-center gap-3">{files.length > 0 && <span className="text-xs text-muted-foreground">{files.length} of yours</span>}<FileButton label="Add" icon="add" accept="image/*" multiple onChoose={add} /></span>
+    </div>
   )
 }

@@ -58,7 +58,11 @@ export const nextStart = async (last: string): Promise<void> => {
 /** Asks again what may have changed. */
 export const useRefresh = () => {
   const client = useQueryClient()
-  return () => Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+  return () => {
+    // Nobody waits for these: a new one can take some seconds.
+    void client.invalidateQueries({ queryKey: ['drawing'] })
+    return Promise.all(['screens', 'dashboards', 'deleted', 'versions', 'connections', 'catalog', 'work', 'choices', 'offers'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+  }
 }
 /** Does something, and then asks again what may have changed. */
 export const useChange = () => {

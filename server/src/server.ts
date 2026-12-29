@@ -1125,8 +1125,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   /** Sees what a screen would see, and changes nothing. */
   const look = openLook((id, panel, wish, changed, hear) => openUnseen(LOOK, id, panel, wish, changed, hear))
   /** Has a queue of its own, so that an agent and the app do not wait for each other. */
-  const drawing = openDrawings(openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)))
-  const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
+  const drawings = openDrawings({ look: openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)), folder: `${file}.pictures`, newest: (id) => store.versionOn(id, null) })
+  const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed), drawings.become)
   const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
@@ -1145,6 +1145,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     owned: () => owned,
     own: (next, changed) => {
       owned = next
+      drawings.forget().catch(({ message }) => log('server', `Old pictures of dashboards stay: ${message}`))
       home.become(next.things, changed)
       rehearsals.forget((name) => name === changed || !next.things.connections.has(name))
       actions.refresh()
@@ -1364,7 +1365,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       const page = request.method === 'GET' ? await readApp(pathname) : null
       if (page) return answer(200, page.type, page.bytes)
       const [, drawn] = pathname.match(/^\/drawings\/([a-z0-9_-]+(\.[a-z0-9-]+)?)\.png$/) ?? []
-      if (drawn && request.method === 'GET') return answer(200, 'image/png', await drawing(drawn, panelIn(searchParams)), { 'cache-control': 'private, max-age=60' })
+      if (drawn && request.method === 'GET') return answer(200, 'image/png', await drawings.of(drawn, panelIn(searchParams)), { 'cache-control': 'no-store' })
       const [, watched] = pathname.match(/^\/previews\/([0-9a-f-]{36})\.png$/) ?? []
       if (watched && request.method === 'GET') {
         const next = await previews.next(watched, Number(searchParams.get('after') ?? 0))

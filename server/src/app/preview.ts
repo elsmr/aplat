@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { Look } from '../mcp/look.ts'
@@ -20,9 +21,13 @@ const MOST_OPEN = 3
 const LEFT = 45_000
 const LONGEST_WAIT = 20_000
 const LEAST_BETWEEN = 80
-/** Real answers change, so a picture is drawn again when someone wants it and it is older. */
-const OLD = 10 * 60_000
-const MOST_KEPT = 200
+
+/** A list never reads half a picture. */
+const writeWhole = async (path: string, bytes: Buffer) => {
+  const coming = `${path}.${randomUUID()}.new`
+  await writeFile(coming, bytes)
+  await rename(coming, path)
+}
 
 const isSide = (side: number) => Number.isInteger(side) && side >= 200 && side <= 4000
 
@@ -35,32 +40,76 @@ export const panelIn = (query: URLSearchParams): Panel => {
 const isSame = (one: Panel, other: Panel) =>
   (['width', 'height', 'dpi', 'shades', 'listens'] as const).every((name) => one[name] === other[name]) && (one.touch === 'none') === (other.touch === 'none')
 
-/** Pictures for lists, kept for a while. Those of the examples are in the kit for the screens that we know. */
-export const openDrawings = (look: Look) => {
-  let known: ReadonlyMap<string, { at: number, picture: Promise<Buffer> }> = new Map()
-  const ready = async (what: What, panel: Panel) => {
+type Saved = { id: string, version: string }
+const savedIn = (what: What): Saved | null => {
+  const [, version, id] = what.match(/^([0-9a-f]{40})\.([a-z0-9-]+)$/) ?? []
+  return id ? { id, version } : null
+}
+type Kept = {
+  look: Look
+  /** Where the pictures are on the disk. */
+  folder: string
+  /** The newest version of a dashboard, null when it is gone. */
+  newest: (id: string) => Promise<string | null>
+}
+/**
+ * Pictures for lists. Each version of a dashboard has one on the disk for each kind of screen that somebody looked at it for, so a page is only
+ * opened for the first. Those of the examples are in the kit for the screens that we know.
+ */
+export const openDrawings = ({ look, folder, newest }: Kept) => {
+  /** Two lists at once are one page. */
+  let underWay: ReadonlyMap<string, Promise<Buffer>> = new Map()
+  const nameOf = ({ id, version }: Saved, { width, height, dpi, shades, touch, listens }: Panel) => `${id}.${version}.${[width, height, dpi, shades, touch === 'none' ? 0 : 1, listens === 'always' ? 1 : 0].join('-')}.png`
+  let isTidy = false
+  /** Nobody sees an older version any more. What was deleted goes after the next start, because each question takes a moment. */
+  const tidy = async ({ id, version }: Saved) => {
+    const isOld = async (name: string) => { const [of, at] = name.split('.'); return of === id ? at !== version : !isTidy && await newest(of).catch(() => null) !== at }
+    for (const name of await readdir(folder)) if (await isOld(name)) await rm(join(folder, name), { force: true })
+    isTidy = true
+  }
+  const save = async (saved: Saved, panel: Panel, picture: Buffer) => {
+    if (await newest(saved.id) !== saved.version) return
+    await mkdir(folder, { recursive: true })
+    await writeWhole(join(folder, nameOf(saved, panel)), picture)
+    await tidy(saved)
+  }
+  const ofExample = async (what: What, panel: Panel) => {
     const [example, on] = what.split('.').reverse()
     const model = on === EXAMPLE && Object.entries(devices).find(([, one]) => isSame(one, panel))?.[0]
     return model ? readFile(new URL(`pictures/${example}-${model}.png`, KIT)).catch(() => null) : null
   }
-  const draw = async (what: What, panel: Panel) => await ready(what, panel) ?? (await look(what, panel, {})).picture
-  return (what: What, panel: Panel): Promise<Buffer> => {
-    const key = JSON.stringify([what, panel])
-    const before = known.get(key)
-    if (before && before.at > Date.now() - OLD) return before.picture
-    const picture = draw(what, panel)
-    known = new Map([...[...known].filter(([one]) => one !== key).slice(1 - MOST_KEPT), [key, { at: Date.now(), picture }]])
-    picture.catch(() => { known = new Map([...known].filter(([one]) => one !== key)) })
+  const draw = async (what: What, panel: Panel): Promise<Buffer> => {
+    const version = !what.includes('.') && await newest(what)
+    const saved = savedIn(version ? `${version}.${what}` : what)
+    const known = saved ? await readFile(join(folder, nameOf(saved, panel))).catch(() => null) : await ofExample(what, panel)
+    if (known) return known
+    const { picture } = await look(what, panel, {})
+    if (saved) await save(saved, panel, picture).catch(({ message }) => console.error(`A picture of ${saved.id} is not saved: ${message}`))
     return picture
   }
+  return {
+    of: (what: What, panel: Panel): Promise<Buffer> => {
+      const key = JSON.stringify([what, panel])
+      const coming = underWay.get(key) ?? draw(what, panel).finally(() => { underWay = new Map([...underWay].filter(([one]) => one !== key)) })
+      underWay = new Map([...underWay, [key, coming]])
+      return coming
+    },
+    /** They are drawn again when somebody wants them, because the home has another app or gives another thing. */
+    forget: () => rm(folder, { recursive: true, force: true }),
+    /** A better one than was there, because somebody just looked at it with the real home. */
+    become: async (what: What, panel: Panel, picture: Buffer) => { const saved = savedIn(what); if (saved) await save(saved, panel, picture) },
+  }
 }
+export type Drawings = ReturnType<typeof openDrawings>
 
 type Page = { contents: () => WebContents | null, act: (act: Act) => void, close: () => void }
 type Open = (slot: string, what: What, panel: Panel, how: Tried, changed: () => void) => Page
 type Shown = { number: number, bytes: Buffer }
 
-const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tried, gone: () => void) => {
+const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tried, gone: (first: Buffer | null) => void) => {
   let shown: Shown | null = null
+  /** What it was before somebody pressed anything, null before that. */
+  let first: Buffer | null = null
   let told: (() => void)[] = []
   let timer: NodeJS.Timeout | undefined
   let left: NodeJS.Timeout
@@ -82,7 +131,7 @@ const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tr
     clearTimeout(left)
     opened.close()
     for (const tell of told) tell()
-    gone()
+    gone(first ?? shown?.bytes ?? null)
   }
   const stay = () => {
     clearTimeout(left)
@@ -103,13 +152,14 @@ const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tr
       stay()
       const isInside = [[x, panel.width], [y, panel.height]].every(([at, most]) => Number.isInteger(at) && Number(at) >= 0 && Number(at) < Number(most))
       if (!isInside || !['down', 'move', 'up'].includes(String(phase))) throw new Error('Say with "phase", "x" and "y" where the finger is.')
+      first ??= shown?.bytes ?? null
       if (panel.touch !== 'none') opened.act({ kind: 'mouse', phase: phase as 'down', x: Number(x), y: Number(y) })
     },
   }
 }
 
 /** Pages that someone looks at in the app. They work like on a screen, and change something at home only when `how` says live. */
-export const openPreviews = (open: Open) => {
+export const openPreviews = (open: Open, become: Drawings['become']) => {
   let all: ReadonlyMap<string, ReturnType<typeof openPreview>> = new Map()
   const find = (id: string) => {
     const found = all.get(id)
@@ -122,7 +172,10 @@ export const openPreviews = (open: Open) => {
       const used = [...all.values()].map(({ slot }) => slot)
       const slot = Array.from({ length: MOST_OPEN }, (_, i) => `_preview${i}`).find((one) => !used.includes(one))!
       const id = randomUUID()
-      all = new Map([...all, [id, openPreview(open, slot, what, panel, how, () => { all = new Map([...all].filter(([one]) => one !== id)) })]])
+      all = new Map([...all, [id, openPreview(open, slot, what, panel, how, (first) => {
+        all = new Map([...all].filter(([one]) => one !== id))
+        if (first && how.way === 'live') become(what, panel, first).catch(({ message }) => console.error(`A picture is not saved: ${message}`))
+      })]])
       return id
     },
     next: (id: string, after: number) => find(id).next(after),

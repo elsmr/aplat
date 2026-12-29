@@ -1,6 +1,7 @@
-import type { ScreenModel } from 'aplat-design'
+import type { ScreenModel, Tones } from 'aplat-design'
 import { devices } from '../../devices/devices.ts'
-import type { Device, Does } from '../../devices/devices.ts'
+import type { Device, Does, Emulated } from '../../devices/devices.ts'
+import { onMonitor } from '../../emulator/glass.js'
 import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
 
 /** `model` is that in the settings of the server. */
@@ -14,10 +15,19 @@ const E1003 = devices['reterminal-e1003']
 /** For who has no screen yet. A dashboard is drawn for the kind of screen that somebody has, or else for this one. */
 export const noScreen = { panel: { width: E1003.width, height: E1003.height, dpi: E1003.dpi, shades: E1003.shades, touch: true, isLive: true }, model: 'reterminal-e1003', name: 'a 10 inch screen' }
 
+/** A room in which paper is nearly as bright as the page around it. With 1 a white sheet would be as bright as a monitor can be, and e-ink dark next to it. */
+export const LIGHT = 1.73
+/** Of a screen whose glass nobody described it is that of an e-reader. */
+export const glassOf = ({ model }: Pick<Screen, 'model'>): Emulated['glass'] => Object.entries<Device | Emulated>(devices).flatMap(([name, device]) => (name === model && 'glass' in device ? [device.glass] : []))[0] ?? devices['kindle-paperwhite-3'].glass
+export const tonesOf = (screen: Pick<Screen, 'model'>): Tones => {
+  const [paper, ink] = [glassOf(screen).paper, glassOf(screen).ink].map((colour) => onMonitor(colour, LIGHT) as unknown as Tones['paper'])
+  return { paper, ink }
+}
+
 export const inchesOf = ({ width, height, dpi }: Pick<Shape, 'width' | 'height' | 'dpi'>) => Math.round(Math.hypot(width, height) / dpi * 10) / 10
 /** How to draw this one. */
-export const drawn = ({ housing, hasChin }: Device, name: string, { width, height, dpi }: Pick<Shape, 'width' | 'height' | 'dpi'>): ScreenModel =>
-  ({ name, pixels: [width, height], inches: inchesOf({ width, height, dpi }), housing, chin: hasChin && height > width })
+export const drawn = ({ model, housing, hasChin }: Hardware, name: string, { width, height, dpi }: Pick<Shape, 'width' | 'height' | 'dpi'>): ScreenModel =>
+  ({ name, pixels: [width, height], inches: inchesOf({ width, height, dpi }), housing, chin: hasChin && height > width, tones: tonesOf({ model }) })
 export const drawingOf = (screen: Pick<Screen, 'model' | 'panel' | 'name'>) => drawn(deviceOf(screen), screen.name, screen.panel)
 
 export const factsOf = (screen: Pick<Screen, 'model' | 'panel'>) => {

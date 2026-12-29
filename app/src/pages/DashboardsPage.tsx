@@ -1,6 +1,6 @@
 import { Button, Card, Cards, Page, State, Tag } from 'aplat-design'
 import { useDashboards, useDrawing, useScreens } from '../api.ts'
-import { noScreen } from '../hardware.ts'
+import { noScreen, tonesOf } from '../hardware.ts'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { Maker } from '../parts/Maker.tsx'
 import { onScreens } from '../words.ts'
@@ -11,7 +11,7 @@ function One({ dashboard, screens }: { dashboard: Dashboard, screens: readonly S
   const picture = useDrawing(problem ? null : `${version}.${id}`, (screens[0] ?? noScreen).panel)
   const on = screens.filter(({ dashboards }) => dashboards.includes(id)).length
   const wrong = problem || trouble ? 'Does not work' : wantsMore ? 'Asks for more' : null
-  return <Card title={name} picture={picture} href={`/dashboards/${id}`} moves={`dashboard-${id}`} action={wrong && <Tag look="ink">{wrong}</Tag>}><Maker dashboard={dashboard} />{on > 0 && onScreens(on)}</Card>
+  return <Card title={name} picture={picture} tones={tonesOf(screens[0] ?? noScreen)} href={`/dashboards/${id}`} moves={`dashboard-${id}`} action={wrong && <Tag look="ink">{wrong}</Tag>}><Maker dashboard={dashboard} />{on > 0 && onScreens(on)}</Card>
 }
 
 /** All dashboards of a home, whether a screen shows them or not. */
