@@ -35,6 +35,8 @@ export const updateOf = ({ update }: Pick<Screen, 'update'>) => (update ? {
 export const isWaiting = ({ isOnline, lastSeen }: Pick<Screen, 'isOnline' | 'lastSeen'>) => !isOnline && !lastSeen
 export const awayOf = (screen: Pick<Screen, 'isOnline' | 'lastSeen'>, now?: Date) =>
   (screen.isOnline ? null : screen.lastSeen ? `Away since ${when(screen.lastSeen, now)}` : 'Not connected yet')
+/** One that never came is only new. */
+export const isWrong = ({ isOnline, lastSeen, troubles }: Pick<Screen, 'isOnline' | 'lastSeen' | 'troubles'>) => (!isOnline && lastSeen !== null) || Object.keys(troubles).length > 0
 export const showsOf = (screen: Screen, dashboards: readonly Pick<Dashboard, 'id' | 'name'>[]) =>
   (screen.dashboard ? `Shows ${dashboards.find(({ id }) => id === screen.dashboard)?.name ?? screen.dashboard}` : screen.hasUrl ? 'Shows a page of your own' : 'Nothing on it yet')
 

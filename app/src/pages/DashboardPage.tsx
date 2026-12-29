@@ -181,7 +181,7 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         onBack={({ version }) => change(`dashboards/${id}/back`, { version: newest, to: version, keep: true })}
         onStop={job ? () => change(`work/${job.id}`, {}, 'DELETE') : undefined}
       >
-        {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} />}
+        {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} action={{ label: 'Make a report', href: '/report' }} />}
         {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/dashboards/shared/${id}` }} />}
         <Missing takes={dashboard} />
         <Waits dashboard={dashboard} />
