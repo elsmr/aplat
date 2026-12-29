@@ -1,4 +1,6 @@
 /** A message for whoever is near a screen, whatever sent it. */
+import * as v from 'valibot'
+import { read } from '../contract.ts'
 import { SOUNDS } from '../things/kinds.ts'
 import type { Sound } from '../things/kinds.ts'
 
@@ -29,30 +31,33 @@ export type Line = { id: string, title: string, text: string, at: string, hasMor
 const need = (ok: unknown, problem: string) => {
   if (!ok) throw new Error(problem)
 }
-const isText = (value: unknown, least: number, most: number): value is string => typeof value === 'string' && value.trim().length >= least && value.length <= most
-const FIELDS = ['title', 'text', 'picture', 'level', 'at', 'buttons', 'tag', 'sound', 'screens']
+const textOf = (least: number, most: number, says: string) => v.pipe(v.string(says), v.maxLength(most, says), v.check((text) => text.trim().length >= least, says))
+const BUTTONS = `"buttons" must be a list of at most ${MOST_BUTTONS}, each with an "id" and a "title" of at most 30 letters.`
+const AT = '"at" must be a moment, like 2026-12-25T18:00:00Z.'
+const LEVEL = '"level" must be now or later.'
+/** What any app may send. The ids of the screens are only known when it comes. */
+const DRAFT = v.object({
+  title: textOf(1, 100, '"title" must be a text of at most 100 letters.'),
+  text: v.optional(textOf(0, 500, '"text" must be a text of at most 500 letters.'), ''),
+  picture: v.nullish(textOf(1, 1000, '"picture" must be an address of at most 1000 letters.'), null),
+  level: v.optional(v.picklist(['now', 'later'], LEVEL), 'later'),
+  at: v.optional(v.pipe(v.string(AT), v.transform((at) => Date.parse(at)), v.finite(AT))),
+  buttons: v.optional(v.pipe(v.array(v.object({ id: textOf(1, 100, BUTTONS), title: textOf(1, 30, BUTTONS) }, BUTTONS), BUTTONS), v.maxLength(MOST_BUTTONS, BUTTONS)), []),
+  tag: v.nullish(textOf(1, 100, '"tag" must be a text of at most 100 letters.'), null),
+  sound: v.nullish(v.picklist(SOUNDS, `"sound" must be one of: ${SOUNDS.join(', ')}.`), null),
+  screens: v.optional(v.unknown()),
+})
+const FIELDS = Object.keys(DRAFT.entries)
 
 /** Errors say what to correct. `known` are the ids of all screens. */
 export const readDraft = (input: unknown, known: readonly string[], now: number): Draft => {
   need(typeof input === 'object' && input !== null && !Array.isArray(input), 'A message must look like { "title": "Washing is done" }.')
-  const { title, text = '', picture = null, level = 'later', at = new Date(now).toISOString(), buttons = [], tag = null, sound = null, screens = known, ...more } = input as Record<string, unknown>
-  need(!Object.keys(more).length, `A message only has these fields: ${FIELDS.join(', ')}.`)
-  need(isText(title, 1, 100), '"title" must be a text of at most 100 letters.')
-  need(isText(text, 0, 500), '"text" must be a text of at most 500 letters.')
-  need(picture === null || isText(picture, 1, 1000), '"picture" must be an address of at most 1000 letters.')
-  need(level === 'now' || level === 'later', '"level" must be now or later.')
-  const moment = typeof at === 'string' ? Date.parse(at) : NaN
-  need(Number.isFinite(moment), '"at" must be a moment, like 2026-12-25T18:00:00Z.')
-  need(now - moment < DAY, 'This message is older than a day.')
-  need(Array.isArray(buttons) && buttons.length <= MOST_BUTTONS && buttons.every((one) => isText(Object(one).id, 1, 100) && isText(Object(one).title, 1, 30)),
-    `"buttons" must be a list of at most ${MOST_BUTTONS}, each with an "id" and a "title" of at most 30 letters.`)
-  need(tag === null || isText(tag, 1, 100), '"tag" must be a text of at most 100 letters.')
-  need(sound === null || SOUNDS.includes(sound as Sound), `"sound" must be one of: ${SOUNDS.join(', ')}.`)
-  need(Array.isArray(screens) && (screens.length || screens === known) && screens.every((id) => known.includes(id)), `"screens" must be a list with some of: ${known.join(', ')}.`)
-  return {
-    title, text, picture, level, tag, sound, at: Math.min(moment, now), screens: [...new Set(screens as string[])],
-    buttons: (buttons as Button[]).map(({ id, title }) => ({ id, title })),
-  } as Draft
+  need(Object.keys(input as object).every((name) => FIELDS.includes(name)), `A message only has these fields: ${FIELDS.join(', ')}.`)
+  const { at = now, screens: given, ...draft } = read(DRAFT, input)
+  need(now - at < DAY, 'This message is older than a day.')
+  const HOW = `"screens" must be a list with some of: ${known.join(', ')}.`
+  const screens = given === undefined ? known : read(v.pipe(v.array(v.picklist(known, HOW), HOW), v.minLength(1, HOW)), given)
+  return { ...draft, at: Math.min(at, now), screens: [...new Set(screens)] }
 }
 
 /** The moments at which a sender sent something, with this one. Null when it is too much. */

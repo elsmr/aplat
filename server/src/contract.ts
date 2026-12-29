@@ -19,6 +19,14 @@ export const canMiss = (schema: Any) => schema.type === 'optional' || schema.typ
 /** What is in an `optional`. */
 export const inside = (schema: Any): Any => ('wrapped' in schema ? inside(schema.wrapped as Any) : schema)
 
+/** The schema of a field, however deep. */
+const schemaAt = (whole: Any, [key, ...rest]: readonly unknown[]): Any | null => {
+  const schema = namedOf(whole)
+  if (key === undefined) return schema
+  const next = isObject(schema) ? schema.entries[String(key)] : 'item' in schema ? schema.item as Any : null
+  return next && schemaAt(inside(next), rest)
+}
+
 /** What valibot expects, as people call it. */
 const KINDS: Readonly<Record<string, string>> = { string: 'a text', number: 'a number', boolean: 'true or false', Array: 'a list', Object: 'a list with names, like { "name": ... }', integer: 'a whole number' }
 
@@ -27,7 +35,7 @@ const sentence = (whole: Any, issue: v.BaseIssue<unknown>): string => {
   const schema = namedOf(whole)
   const [path, entries] = [pathOf(issue), isObject(schema) ? schema.entries : {}]
   if (issue.type === 'strict_object' && issue.expected === 'never') return `There is no "${path}" here, only: ${Object.keys(entries).join(', ') || 'nothing'}.`
-  const missing = Object.hasOwn(entries, path) ? (entries[path] as { message?: unknown }).message : undefined
+  const missing = Object(schemaAt(whole, (issue.path ?? []).map(({ key }) => key))).message
   if (issue.received === 'undefined' && typeof missing === 'string') return missing
   if (issue.expected && issue.received === 'undefined') return [`Give "${path}"`, Object.hasOwn(entries, path) && about(entries[path])].filter(Boolean).join(': ')
   // The words of valibot are for programmers, those of our schemas are not.
