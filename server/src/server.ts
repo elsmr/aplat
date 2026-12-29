@@ -177,7 +177,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
