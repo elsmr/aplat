@@ -1,9 +1,10 @@
-import type { Chosen } from '../../devices/devices.ts'
+import type { Buttons, Chosen } from '../../devices/devices.ts'
 
 export type Shape = { width: number, height: number, dpi: number, shades: number, touch: boolean, isLive: boolean }
 export type Turns = { every: number } | { from: Record<string, string> }
 export type Update = { version: string, step: 'sending' | 'starting' | 'trial' | 'done' | 'failed', percent: number, problem: string | null }
 export type Screen = Chosen & {
+  buttons: Buttons
   id: string, name: string, model: string, panel: Shape, turn: 0 | 90 | 180 | 270
   dashboard: string | null, dashboards: string[], turns: Turns | null, hasUrl: boolean
   /** The older version of its dashboard that it still shows, null for the newest. */
