@@ -84,7 +84,8 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 
 - **Touch** a button to press it.
 - **The right button** on top goes to the next dashboard, and **the left button** to the one before, when the screen has [more than one](dashboards.md#more-than-one-on-a-screen). Two fingers to the side do the same. Dots at the bottom show where you are.
-- **The green button** cleans the screen when you see traces of an older picture.
+- **The green button** cleans the screen when you see traces of an older picture. It also closes a message.
+- Each of the three can [do something else](dashboards.md#what-the-buttons-do), like start a scene.
 - **Three fingers up** go back to the first dashboard.
 - When Aplat is away, the screen goes on with what it had. Small signs at the top right say so.
 
@@ -92,7 +93,7 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 
 Someone else opens the same address on their own phone or computer. They press "Show me a code" and type what your screens then show for a minute. After that their browser can do all that yours can.
 
-You see who may come in, and can take someone out, at **Dashboards**, "Use your own coding agent", at the bottom of that page. Two browsers can have the same name there. The time says when each came in.
+**Who has access**, small at the bottom of every page, shows all browsers and agents that can open your Aplat. Yours says "This browser". Remove anyone you do not know.
 
 **Do not make Aplat reachable from the internet.** From outside, use the VPN of your router.
 

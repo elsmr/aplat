@@ -72,6 +72,16 @@ Open **Screens**, then "Set up Kitchen". Under "On Kitchen" are its dashboards. 
 
 Behind **Add** are those of yours that are not on this screen yet. An example has to be yours first: open it and press **Keep it**.
 
+## What the buttons do
+
+The three buttons on top of the screen turn to the dashboard before, to the next one, and clean the screen. You can choose something else for each: open **Screens**, then "Set up Kitchen", and look under **Hardware**.
+
+A button can show one of the dashboards on this screen, start a scene of Home Assistant, or do nothing. Your choice counts at once.
+
+![The list of the hardware of a screen, where the left button starts the scene Film](pictures/buttons.png)
+
+While Aplat is away, the buttons do what they did at first.
+
 ## Try it for real, or not
 
 Below the picture of a dashboard that uses an app you choose how to try it:

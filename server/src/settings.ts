@@ -7,8 +7,8 @@ import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { MAIL } from './messages/messages.ts'
-import { chosenFor, known, panels, whole } from './panels/panel.ts'
-import type { Chosen, Panel } from './panels/panel.ts'
+import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
+import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
 import type { Turns } from './screens/round.ts'
 import { readAllowed } from './things/allowed.ts'
@@ -21,6 +21,7 @@ export type Screen = Omit<Chosen, 'touch'> & {
   id: string, name: string, key: Buffer, dashboard: string | null, url: string | null, home: boolean, model: string
   /** Several fingers that come together go Home. A trial. */
   pinch: boolean
+  buttons: Buttons
   dashboards: readonly string[]
   /** When it goes to the next one by itself. */
   turns: Turns | null
@@ -110,7 +111,7 @@ const readTurns = (who: string, { every, from, ...more }: Record<string, unknown
   return { from: Object.fromEntries(times) as Record<string, string> }
 }
 
-const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, model = USUAL, size, pinch = false, ...more }: Record<string, unknown>) => {
+const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, model = USUAL, size, pinch = false, buttons, ...more }: Record<string, unknown>) => {
   const isEmpty = dashboard === null && url === undefined
   const round = readRound(who, isEmpty ? {} : { dashboard, dashboards, turns })
   need(isEmpty || round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
@@ -120,7 +121,7 @@ const readPage = (who: string, { dashboard, dashboards, turns, url, home = false
   const { touch, ...chosen } = chosenFor(who, device, more)
   const panel: Panel = touch ? device : { ...device, touch: 'none' }
   need(typeof pinch === 'boolean' && (!pinch || device.touch === 'many'), `"pinch" of ${who} must be true or false, and only for a screen that hears several fingers.`)
-  return { ...round, url: (url ?? null) as string | null, home: home as boolean, model: model as string, ...chosen, pinch: pinch as boolean, ...readKind(who, panel, more) }
+  return { ...round, url: (url ?? null) as string | null, home: home as boolean, model: model as string, ...chosen, pinch: pinch as boolean, buttons: buttonsFor(who, device, buttons), ...readKind(who, panel, more) }
 }
 
 const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
