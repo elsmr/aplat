@@ -75,7 +75,7 @@ export const openUpdates = (say: (text: string) => void) => {
     },
     /** Returns what to send. */
     start: (release: Release): Buffer => {
-      if (speaks === null) throw new Error('The screen is away.')
+      if (speaks === null) throw new Error('The screen is offline.')
       if (speaks < SKIPS_UNKNOWN) throw new Error('This screen cannot get a new version over Wi-Fi yet. Install one by cable once, see docs/08.')
       if (update?.step === 'sending') throw new Error(`Version ${update.version} is still under way.`)
       update = { version: release.version, step: 'sending', percent: 0, problem: null }

@@ -133,7 +133,7 @@ const run = async () => {
     await ha.stop()
     await until('the corner says that something is away', () => home.inPage(`document.querySelector('.corner') !== null`))
     await home.go('Rooms')
-    assert.equal((await rooms()).length, 14, 'the rooms stay while Home Assistant is away')
+    assert.equal((await rooms()).length, 14, 'the rooms stay while Home Assistant is offline')
     console.log('ok: without an answer of Home Assistant the rooms stay')
   }
 

@@ -50,7 +50,7 @@ test('an app that is away, empty lists, long ones and long texts', async () => {
   const { home } = openDemo({ dashboard: about, state: 'away' })
   const view = await new Promise(home.listen)
   assert.ok(Object.values(view.things)[0].oldSince)
-  await assert.rejects(home.act('list/norish/groceries', 'tick', { item: '1', done: true }), /is away/)
+  await assert.rejects(home.act('list/norish/groceries', 'tick', { item: '1', done: true }), /is offline/)
 })
 
 test('what is chosen in Demo is of the home that does not exist, never of the real one', () => {

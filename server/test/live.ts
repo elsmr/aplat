@@ -1234,7 +1234,7 @@ const run = async () => {
   await pageOf('pretend').executeJavaScript('storm = true; change()')
   assert.equal((await pictureOf('pretend', 'chip')).code, 200)
   assert.deepEqual([await pictureOf('touched', 'chip'), await pictureOf('nobody', 'sent'), await pictureOf('pretend', 'sent', { 'sec-fetch-site': 'same-site' })].map(({ code, text }) => [code, text]),
-    [[503, 'The screen is away.\n'], [404, 'Not here'], [404, 'Not here']])
+    [[503, 'The screen is offline.\n'], [404, 'Not here'], [404, 'Not here']])
   console.log('ok: the picture that was sent and the one in the chip can be seen and compared')
 
   await wait(500)

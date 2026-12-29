@@ -90,7 +90,7 @@ export const conditionOf = (status, battery, now) => {
 /** Why something did not work, for someone who just touched it. `thing` is its name on the page. */
 export const reasonOf = (message, thing, status) => {
   const app = status?.apps.find(({ things }) => things.includes(thing))
-  if (app?.isAway || /is away|no answer|not answer|no connection/i.test(message)) return `No answer from ${app?.name ?? 'the app'}`
+  if (app?.isAway || /is offline|no answer|not answer|no connection/i.test(message)) return `No answer from ${app?.name ?? 'the app'}`
   if (/switched off/i.test(message)) return 'Changes are switched off in Aplat'
   return `${app?.name ?? 'The app'} refused it`
 }
@@ -145,7 +145,7 @@ const roomOf = (groups, lightNamed) => ([id, named]) => {
   const rows = (group ? groups.inGroup(group) : groups.inRoom(id)).map(lightNamed)
   const devices = named.filter(([, { kind }]) => kind !== 'light').map(([name, thing]) => {
     const [sign, text] = readings[thing.kind](thing)
-    return { name, kind: thing.kind, sign, label: labelOf(name, thing), text: thing.isThere ? text : 'Away', oldSince: thing.oldSince }
+    return { name, kind: thing.kind, sign, label: labelOf(name, thing), text: thing.isThere ? text : 'Offline', oldSince: thing.oldSince }
   })
   const heat = named.map(([, thing]) => thing).find(({ kind, isThere }) => kind === 'climate' && isThere)
   const warmth = heat?.current ?? heat?.target ?? null

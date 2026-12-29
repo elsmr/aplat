@@ -315,7 +315,7 @@ const stayConnected = async () => {
   const code = await connect().catch(() => null)
   if (code === 4000) return say('Open in another tab. Reload to use it here.')
   const pause = [1, 2, 4, 8][failures++] ?? 10
-  say(`Away. Trying again in ${pause} s.`)
+  say(`Offline. Trying again in ${pause} s.`)
   await wait(pause * 1000)
   stayConnected()
 }

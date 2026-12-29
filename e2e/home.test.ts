@@ -48,7 +48,7 @@ test('a lamp and a shopping list follow the home, also when it goes away and com
   assert.deepEqual(orders(home), [['update_item', { entity_id: 'todo.shopping' }]])
 
   await home.stop()
-  await aplat.says(/Home Assistant is away/)
+  await aplat.says(/Home Assistant is offline/)
   await screen.shows('that what it knows of the lamp is old', hasBox(OLD, SWITCH, TICKED, TICK))
   const again = await pretendHome(home.port)
   t.after(again.stop)

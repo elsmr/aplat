@@ -61,7 +61,7 @@ export const reportOf = ({ now, startedAt, aplat, isContainer, form, memory, may
     ]),
     ...part('Screens', screens.map((one, i) => [
       `${i + 1}: ${modelOf(one.model)}, ${numberOf(one.panel.width)} by ${numberOf(one.panel.height)}, ${numberOf(one.panel.shades)} shades, turned ${numberOf(one.turn)}`,
-      one.isOnline ? `connected since ${ago(one.since)}` : `away, last seen ${ago(one.lastSeen)}`, one.firmware === null ? 'firmware unknown' : `firmware ${versionOf(one.firmware)}`,
+      one.isOnline ? `connected since ${ago(one.since)}` : `offline, last seen ${ago(one.lastSeen)}`, one.firmware === null ? 'firmware unknown' : `firmware ${versionOf(one.firmware)}`,
       ...one.battery ? [`power ${powerOf(one.battery.power)} ${numberOf(one.battery.percent)}%`] : [], ...one.wifi !== null ? [`Wi-Fi ${numberOf(one.wifi)} dBm`] : [],
       `shows ${one.dashboard === null ? 'nothing' : dashboardOf(one.dashboard)} of ${numberOf(one.dashboards.length)}`, ...Object.entries(one.troubles).map(([id, trouble]) => `${dashboardOf(id)}: ${say(trouble)}`),
     ].join(', '))),

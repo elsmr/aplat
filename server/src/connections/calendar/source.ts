@@ -84,7 +84,7 @@ const openCalendar = ([who, address]: [string, URL], closing: AbortSignal, say: 
       problem = (error as Error).message
     }
     until = Date.now() + (problem ? AFTER_PROBLEM : BETWEEN)
-    if (problem !== before && !closing.aborted) say(problem ? `The calendar "${who}" is away: ${problem}` : `The calendar "${who}" is there again`)
+    if (problem !== before && !closing.aborted) say(problem ? `The calendar "${who}" is offline: ${problem}` : `The calendar "${who}" is there again`)
   }
   return async () => {
     if (Date.now() >= until) await (fetching ??= refresh().finally(() => { fetching = null }))

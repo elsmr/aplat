@@ -133,7 +133,7 @@ test('is fetched again only after a while, with its etag, and keeps the last ans
   t.mock.timers.setTime(Date.parse('2026-12-26T09:24:00Z'))
   const last = await ask()
   assert.deepEqual([last.events[0].title, last.late], ['Large party', []])
-  assert.deepEqual(said, ['The calendar "Noor" is away: The calendar answered 500.', 'The calendar "Noor" is there again'])
+  assert.deepEqual(said, ['The calendar "Noor" is offline: The calendar answered 500.', 'The calendar "Noor" is there again'])
 })
 
 test('each is a thing too, with the days that a page of a home shows', async (t) => {

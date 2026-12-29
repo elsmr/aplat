@@ -94,7 +94,7 @@ Back in Aplat, the page of your screen asks "What should Kitchen show?" and has 
 - **The green button** cleans the screen when you see traces of an older picture. It also closes a message.
 - Each of the three can [do something else](dashboards.md#what-the-buttons-do), like start a scene.
 - **Three fingers up** go back to the first dashboard.
-- When Aplat is away, the screen goes on with what it had. Small signs at the top right say so.
+- When Aplat is offline, the screen goes on with what it had. Small signs at the top right say so.
 
 ## Others in your home
 

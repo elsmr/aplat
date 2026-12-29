@@ -138,7 +138,7 @@ export const openDemo = ({ dashboard, screen, state = 'usual', now, store, say =
   }
   const allowed = (name, what) => {
     if (typeof what !== 'string' || !Object.hasOwn(places, name) || !places[name].can.includes(what)) throw new Error(NOT_ALLOWED)
-    if (isAway) throw new Error(`"${name}" is away.`)
+    if (isAway) throw new Error(`"${name}" is offline.`)
     return house.all()[places[name].id].thing
   }
   let letters = mayMessage.length ? MESSAGES.slice(0, facts.messages ?? (state === 'many' ? MESSAGES.length : 1)).map(([id, title, hours]) => ({ id, title, text: '', at: new Date(began.getTime() - hours * HOUR).toISOString(), hasMore: false })) : []

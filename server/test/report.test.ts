@@ -9,7 +9,7 @@ import type { Facts } from '../src/report.ts'
 const HOME = [
   'Noor', 'Kitchen of Noor', 'noor-week', 'Noor’s phone', 'light.noor_bedside', 'sensor.front_door_lock', 'MyWifi-5G Meire', 'Dentist at noon', 'Birthday of Sam', '10.77.3.122', '10.77.3.5:8123', 'fe80::1c2b', '84:F7:03:AA:BB:CC',
   'http://ourhouse.local:8123', 'https://calendar.example/ical/private-0123456789/basic.ics', 'eyJhbGciOiJIUzI1NiIs.eyJzdWIiOiIxMjM0NTY3', '0123456789abcdef'.repeat(4), 'ABCD-EFGH', 'jo@smith.net', 'Harbour Street 415', '52.5200', '/Users/jo/aplat',
-  'Noor is away', 'Noor: The calendar of Sam', 'connect ECONNREFUSED 10.77.3.5:8123', 'Hall screen',
+  'Noor is offline', 'Noor: The calendar of Sam', 'connect ECONNREFUSED 10.77.3.5:8123', 'Hall screen',
 ]
 /** What would show that a part of one came through. */
 const TRACES = /noor|sam\b|jo\b|smith|meire|mywifi|dentist|birthday|harbour|bedside|front_door|10\.77|fe80|84:f7|ourhouse|ical\/|private-|eyJ|0123456789|abcd|efgh|52\.52|kitchen of|phone|hall/i
@@ -32,9 +32,9 @@ test('the sentences of our own source are found, and enough of them', async () =
 test('a line of the log keeps our words and codes, and nothing that was filled in', async () => {
   const say = inOwnWords(await ownSentences())
   assert.deepEqual([
-    'Page is open', 'The calendar "Noor" is away: The calendar does not answer.', 'The calendar "Noor" is away: The calendar answered 503.', 'Home Assistant is away: connect ECONNREFUSED 10.77.3.5:8123', 'No sensors for "Hall screen" yet: no answer', 'Noor comes at noon', 'Noor: Sam',
-    'Somebody wants to open Aplat in a new browser. The code is ABCD-EFGH', `Home Assistant is away: ${'x'.repeat(2000)}`,
-  ].map(say), ['Page is open', 'The calendar "…" is away: The calendar does not answer.', 'The calendar "…" is away: The calendar answered 503.', 'Home Assistant is away: … ECONNREFUSED', 'No sensors for "…" yet: no answer', '…', '…',
+    'Page is open', 'The calendar "Noor" is offline: The calendar does not answer.', 'The calendar "Noor" is offline: The calendar answered 503.', 'Home Assistant is offline: connect ECONNREFUSED 10.77.3.5:8123', 'No sensors for "Hall screen" yet: no answer', 'Noor comes at noon', 'Noor: Sam',
+    'Somebody wants to open Aplat in a new browser. The code is ABCD-EFGH', `Home Assistant is offline: ${'x'.repeat(2000)}`,
+  ].map(say), ['Page is open', 'The calendar "…" is offline: The calendar does not answer.', 'The calendar "…" is offline: The calendar answered 503.', 'Home Assistant is offline: … ECONNREFUSED', 'No sensors for "…" yet: no answer', '…', '…',
     'Somebody wants to open Aplat in a new browser. The code is …', '…'])
 })
 
@@ -49,7 +49,7 @@ test('no name, address, key, network or appointment comes through, from any plac
     sentences, lines, aplat: 'Noor 1.2.3',
     screens: HOME.map((secret) => ({ id: secret, model: secret, turn: 0, panel: { width: 800, height: 480, shades: 2 }, isOnline: false, since: null, lastSeen: null, firmware: secret, battery: { power: secret, percent: 50 }, wifi: -60, dashboard: secret, dashboards: HOME, troubles: Object.fromEntries(HOME.map((one) => [one, `"${one}" does not work. ${secret}`])) })),
     dashboards: HOME.map((secret) => ({ id: secret, uses: { [secret]: [secret] }, needs: [{ isMany: false, isChosen: true }], problem: `There is no dashboard "${secret}" with a dashboard.json.`, isFromOthers: true })),
-    connections: HOME.map((secret) => ({ name: secret, id: secret, kind: secret, state: secret, awaySince: null, problem: `Home Assistant is away: ${secret}` })),
+    connections: HOME.map((secret) => ({ name: secret, id: secret, kind: secret, state: secret, awaySince: null, problem: `Home Assistant is offline: ${secret}` })),
   }))
   assert.ok(report.length > 100_000, 'all of it was written')
   assert.deepEqual(report.split('\n').filter((line) => TRACES.test(line)).slice(0, 5), [])

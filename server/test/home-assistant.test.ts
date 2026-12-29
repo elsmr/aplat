@@ -164,7 +164,7 @@ test('does what it is asked, says when that fails, and stays closed', async () =
   ])
   let news!: News
   const connection = homeAssistant.open(null, secret, ['light.lamp'], (newest) => { news = newest }, () => {})
-  await assert.rejects(connection.act('light.lamp', 'dim', 5), /is away/)
+  await assert.rejects(connection.act('light.lamp', 'dim', 5), /is offline/)
   await until(() => news && !news.isAway)
   await connection.act('light.lamp', 'dim', 5)
   assert.deepEqual(home.heard.at(-1)!.service_data, { brightness_pct: 5 })

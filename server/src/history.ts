@@ -42,7 +42,7 @@ const WRITE_EVERY = 5 * MINUTE
 
 const isLong = ({ from, to }: Away) => to === null || to - from >= SHORTEST
 
-/** The server was off from `seen` until now. The screen is away from now on, until it connects. */
+/** The server was off from `seen` until now. The screen is offline from now on, until it connects. */
 const wasOff = (one: Kept, now: number): Kept => {
   if (one.seen === null) return one
   const last = one.away.at(-1)

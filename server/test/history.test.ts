@@ -40,7 +40,7 @@ test('a screen that charges is not fuller because the server started again', asy
   assert.deepEqual(meter.state().battery, { power: 'charging', percent: 45 })
 })
 
-test('a screen is away until it is back, and a moment does not count', async () => {
+test('a screen is offline until it is back, and a moment does not count', async () => {
   const { here, gone, away } = opened()
   here(0)
   gone(MINUTE)

@@ -80,7 +80,7 @@ test('a cut connection or a refusal ends it, and it can be started again', () =>
   assert.throws(() => updates.start(readRelease(file)), /still under way/)
   updates.disconnect()
   assert.match(updates.state().update!.problem!, /connection was lost/)
-  assert.throws(() => updates.start(readRelease(file)), /away/)
+  assert.throws(() => updates.start(readRelease(file)), /offline/)
   updates.connect({ speaks: 4, firmware: 'old' })
   assert.equal(updates.hear(wants(8192)), null, 'nothing goes on by itself')
   assert.equal(stepOf(), 'failed')

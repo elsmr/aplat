@@ -42,7 +42,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | You see | Do |
 |---|---|
 | Traces of an older picture | Press the green button on top. Each night Aplat cleans it once too |
-| Small signs at the top right, and an old time | The Wi-Fi or Aplat is away. The screen goes on by itself when they are back |
+| Small signs at the top right, and an old time | The Wi-Fi or Aplat is offline. The screen goes on by itself when they are back |
 | A dashboard has made-up data | It misses an app. Its page in Aplat says which one, with **Connect** next to it |
 | Data that is old | Look at **Data**: an app that does not answer is marked there, with the reason |
 | "The new version does not work" | The screen shows the version before. Open the dashboard: it says what is wrong. Give that to your agent, or go back to an older one |

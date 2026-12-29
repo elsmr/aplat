@@ -239,7 +239,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
           return show({ ...data, isAway: true })
         }
         if (performance.now() - start > 60 * SECOND) failures = 0
-        if (!data.isAway || failures === 0) say(`Home Assistant is away: ${reasonOf(error)}`)
+        if (!data.isAway || failures === 0) say(`Home Assistant is offline: ${reasonOf(error)}`)
         data = { ...data, isAway: true }
         show(data)
       }
@@ -258,7 +258,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
     /** The connection, also when nothing was followed until now. Fails when it does not come. */
     reach: () => {
       start()
-      return inTime(arriving.promise).catch((error) => { throw new Error(reasonOf(error) === 'no answer' ? 'Home Assistant is away.' : reasonOf(error)) })
+      return inTime(arriving.promise).catch((error) => { throw new Error(reasonOf(error) === 'no answer' ? 'Home Assistant is offline.' : reasonOf(error)) })
     },
     want: (next: readonly string[]) => {
       wanted = next

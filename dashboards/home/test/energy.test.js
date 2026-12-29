@@ -51,6 +51,6 @@ test('the page is there without numbers, without a sun and without an answer', (
   assert.doesNotMatch(pageOf({}, {}), /NaN|undefined|null/)
   assert.match(pageOf({ sun: null, use: null, grid: null }, {}), />–<.*>–<.*>–</s)
   assert.doesNotMatch(pageOf({ hasSun: false, sun: null }, {}), />Sun<|>Sent</)
-  assert.match(pageOf({}, { problem: 'Home Assistant is away.' }), /Home Assistant is away/)
+  assert.match(pageOf({}, { problem: 'Home Assistant is offline.' }), /Home Assistant is offline/)
   assert.match(pageOf({ sun: 900, grid: -700 }, {}), /To the grid/)
 })

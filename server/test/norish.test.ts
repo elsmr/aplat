@@ -123,14 +123,14 @@ test('no answer is a reason, and the old list stays with its age', async (t) => 
   things.visit().listen((view) => views.push(view))
   await until('all is old', () => views.at(-1)!.things.shopping.oldSince && views.at(-1)!.things.dinners.oldSince)
   assert.equal(items().length, 3)
-  assert.ok(said.includes('The groceries are away: Norish does not answer.'))
+  assert.ok(said.includes('The groceries are offline: Norish does not answer.'))
 })
 
 test('a wrong key, too many requests and an answer from elsewhere are explained, never with the key', async (t) => {
   const { things, said } = await kitchen(t, 'wrong-key')
   await until('both fail', () => said.length === 2)
-  assert.deepEqual(said.toSorted(), ['The groceries are away: Norish does not accept the key.', 'The meals are away: Norish does not accept the key.'])
-  assert.deepEqual([things.now().things, await things.act('shopping', 'tick', { item: uuid(1), done: true })], [{}, '"shopping" is away.'])
+  assert.deepEqual(said.toSorted(), ['The groceries are offline: Norish does not accept the key.', 'The meals are offline: Norish does not accept the key.'])
+  assert.deepEqual([things.now().things, await things.act('shopping', 'tick', { item: uuid(1), done: true })], [{}, '"shopping" is offline.'])
   for (const [status, reason] of [[429, 'Norish wants fewer requests.'], [302, 'Norish answered 302.']] as const) {
     const { server, items, tick } = await kitchen(t)
     await until('groceries', items)

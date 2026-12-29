@@ -54,7 +54,7 @@ export const homeAssistant: Source<null> = {
       act: async (id, action, value) => {
         const order = orderFor(id, action, value, entities[id]?.attributes)
         const current = connection()
-        if (!current) throw new Error('Home Assistant is away.')
+        if (!current) throw new Error('Home Assistant is offline.')
         try {
           await current.sendMessagePromise({ type: 'call_service', ...order })
         } catch (error) {

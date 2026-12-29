@@ -4,7 +4,8 @@ import type { Choice, Picked } from '../words.ts'
 
 const LONGEST_SIDE = 1872
 const MOST_PICTURES = 12
-const nameOfFile = (name: string, i: number) => `photos/${name.toLowerCase().replace(/\.\w+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `photo-${i + 1}`}.jpg`
+/** Only this folder is of the home: no package has it, no update touches it, and it is never in a zip. */
+const nameOfFile = (name: string, i: number) => `own/${name.toLowerCase().replace(/\.\w+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `photo-${i + 1}`}.jpg`
 /** No screen has more pixels, and a page has to load them. */
 const smaller = async (file: File) => {
   const image = await createImageBitmap(file).catch(() => { throw new Error(`"${file.name}" is not a picture that this browser can open.`) })
@@ -75,8 +76,9 @@ export function Choices({ dashboard, version }: { dashboard: string, version: st
 
 function Pictures({ label, files, onSave }: { label: string, files: readonly string[], onSave: (names: string[], files: Record<string, unknown>) => Promise<unknown> }) {
   const add = async (chosen: File[]) => {
-    const made = await Promise.all(chosen.map(async (file, i) => [nameOfFile(file.name, i), await smaller(file)] as const))
-    await onSave([...new Set([...files, ...made.map(([name]) => name)])].slice(0, MOST_PICTURES), Object.fromEntries(made))
+    const made = await Promise.all(chosen.slice(0, Math.max(0, MOST_PICTURES - files.length)).map(async (file, i) => [nameOfFile(file.name, i), await smaller(file)] as const))
+    if (!made.length) throw new Error(`There are ${MOST_PICTURES} on it, and that is the most.`)
+    await onSave([...new Set([...files, ...made.map(([name]) => name)])], Object.fromEntries(made))
   }
   return (
     <Form<{ pictures: string }> submit="Add them" done="Your pictures are on it" onSubmit={async () => { const input = document.querySelector<HTMLInputElement>('#own-pictures'); if (!input?.files?.length) throw new Error('Choose some pictures first.'); await add([...input.files]); input.value = '' }} className="gap-2">

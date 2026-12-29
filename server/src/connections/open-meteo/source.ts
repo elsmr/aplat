@@ -99,7 +99,7 @@ export const openMeteo: Source<Place> = {
           failures = 0
         } catch (error) {
           known = { ...known, isAway: true }
-          if (!failures && !signal.aborted) say(`Open-Meteo is away: ${Object(error).message ?? error}`)
+          if (!failures && !signal.aborted) say(`Open-Meteo is offline: ${Object(error).message ?? error}`)
           failures++
         }
         if (signal.aborted) return

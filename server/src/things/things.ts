@@ -256,7 +256,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
 
   const connectionOf = (name: unknown, from: string): Connection => {
     const { connection, latest } = opened.get(from) ?? {}
-    if (!connection || (latest?.isAway ?? true)) throw new Error(`"${name}" is away.`)
+    if (!connection || (latest?.isAway ?? true)) throw new Error(`"${name}" is offline.`)
     return connection
   }
   const tellListening = (isListening: boolean) => opened.forEach(({ connection }) => connection?.listening?.(isListening))

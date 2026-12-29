@@ -214,7 +214,7 @@ export const norish: Source<null> = {
         } catch (error) {
           const { isOurs = false, seconds } = Object(Object(error).cause)
           if (parts[id]) parts = { ...parts, [id]: { ...parts[id], isOld: true, isAway: !isOurs } }
-          if (!failures && !closing.signal.aborted) say(`The ${id} are away: ${Object(error).message}`)
+          if (!failures && !closing.signal.aborted) say(`The ${id} are offline: ${Object(error).message}`)
           failures++
           atLeast = Math.min(seconds * SECOND || 0, HOUR)
         }

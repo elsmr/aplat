@@ -80,7 +80,7 @@ A button can show one of the dashboards on this screen, start a scene of Home As
 
 ![The list of the hardware of a screen, where the left button starts the scene Film](pictures/buttons.png)
 
-While Aplat is away, the buttons do what they did at first.
+While Aplat is offline, the buttons do what they did at first.
 
 ## Try it for real, or not
 

@@ -121,9 +121,9 @@ test('the corner has only what is worth knowing, and the details have all', () =
 
 test('why something did not work names the app', () => {
   const status = { apps: [{ name: 'Home Assistant', isAway: false, things: ['a.b'] }] }
-  assert.deepEqual(['"a.b" is away.', 'There is no answer.', 'Changing things is switched off in the settings.', 'Home Assistant did not do it: x'].map((text) => reasonOf(text, 'a.b', status)),
+  assert.deepEqual(['"a.b" is offline.', 'There is no answer.', 'Changing things is switched off in the settings.', 'Home Assistant did not do it: x'].map((text) => reasonOf(text, 'a.b', status)),
     ['No answer from Home Assistant', 'No answer from Home Assistant', 'Changes are switched off in Aplat', 'Home Assistant refused it'])
-  assert.equal(reasonOf('"a.b" is away.', 'a.b', null), 'No answer from the app')
+  assert.equal(reasonOf('"a.b" is offline.', 'a.b', null), 'No answer from the app')
 })
 
 test('a wish is shown as if it is done', () => {

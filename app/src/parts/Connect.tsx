@@ -51,7 +51,7 @@ export function Connect({ app, moves, onConnected }: { app: App, moves?: string,
 }
 
 const stateOf = ({ state, awaySince, problem }: Connection) =>
-  ({ works: null, unused: null, starting: 'Starting', away: `Offline${awaySince ? ` since ${when(awaySince)}` : ''}. ${problem ?? ''}`, 'signed-out': problem ?? 'Its sign-in is over.' })[state]
+  ({ works: null, unused: null, starting: 'Starting', away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.endsWith('is offline.') ? null : problem].filter(Boolean).join('. '), 'signed-out': problem ?? 'Its sign-in is over.' })[state]
 
 /** An app that is connected, what is wrong with it, and how to end that. `usedBy` are the names of dashboards. */
 export function Connected({ connection, app, usedBy, moves }: { connection: Connection, app: App | undefined, usedBy: readonly string[], moves?: string }) {

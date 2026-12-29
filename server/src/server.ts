@@ -632,7 +632,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   /** Reads the whole page back from the display chip. Nothing new is sent meanwhile, so it can be compared. */
   const look = async () => {
     const from = socket
-    if (!from) throw new Error('The screen is away.')
+    if (!from) throw new Error('The screen is offline.')
     if (isLooking) throw new Error('Someone is already looking. Try again in a moment.')
     isLooking = true
     try {
@@ -644,7 +644,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       let chip = blank(glass)
       for (const strip of wholePage(glass)) {
         const read = from === socket ? await ask(from, strip) : null
-        if (from !== socket) throw new Error('The screen went away.')
+        if (from !== socket) throw new Error('The screen went offline.')
         if (read?.y !== strip.y || read.pixels.length !== strip.width / 8 * strip.height) throw new Error('The screen does not answer.')
         chip = paste(glass, chip, strip, read.pixels)
       }
@@ -1330,7 +1330,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       if (screen && route === 'POST flash') {
         const isDone = screen.flash((await text(request)) === 'left' ? 0.5 : 1)
-        return answer(isDone ? 200 : 503, 'text/plain', isDone ? 'Done\n' : 'The screen is away or busy. Try again in a moment.\n')
+        return answer(isDone ? 200 : 503, 'text/plain', isDone ? 'Done\n' : 'The screen is offline or busy. Try again in a moment.\n')
       }
       if (screen && route === 'POST touch') {
         for (const { ms, fingers } of readTouches(screen.glass, await text(request))) {

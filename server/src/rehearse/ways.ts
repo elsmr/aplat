@@ -17,7 +17,7 @@ export const STATES: Words<State> = [
   { id: 'empty', name: 'Nothing there', what: 'Every list is empty.' },
   { id: 'many', name: 'A lot', what: 'Every list is very long.' },
   { id: 'long', name: 'Long texts', what: 'Names and texts are much longer.' },
-  { id: 'away', name: 'App away', what: 'No app answers.' },
+  { id: 'away', name: 'App offline', what: 'No app answers.' },
 ]
 const from = <T extends string>(all: Words<T>, what: string) => (id: unknown): T => {
   const found = all.find((one) => one.id === id)

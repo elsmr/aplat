@@ -49,7 +49,7 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     const late = setTimeout(() => answer.reject(new Error(`The browser does not answer: ${JSON.stringify(what).slice(0, 300)}`)), 2 * MOST)
     return answer.promise.finally(() => clearTimeout(late))
   }
-  /** Where it is, once it stands still with nothing over it. */
+  /** Where it is, once it stands still with nothing over it. With its own typeface a page can become higher, so that has to be there first. */
   const find = (name: string) => wish({ run: inPage(`"${name}"`, `() => {
     const one = find(${JSON.stringify(name)})
     one?.scrollIntoView({ block: 'center', behavior: 'instant' })
@@ -57,7 +57,7 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     const at = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
     const isStill = before === JSON.stringify(at)
     before = JSON.stringify(at)
-    if (!one || !isStill || !one.contains(document.elementFromPoint(at.x, at.y))) return null
+    if (!one || !isStill || document.fonts.status !== 'loaded' || !one.contains(document.elementFromPoint(at.x, at.y))) return null
     globalThis.isPressed = false
     addEventListener('mousedown', () => { isPressed = true }, { once: true, capture: true })
     return at

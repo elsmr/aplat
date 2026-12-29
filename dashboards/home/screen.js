@@ -141,7 +141,7 @@ export const screen = (app) => {
           return html`<div class="state">${connectionMark(state, 240)}<div><h1>${words}</h1><p>${state === 'good' && from && `Since ${whenOf(from, now)}`}</p></div></div>
             ${history?.since && strip(history, now)}
             <div class="apps">${apps.map(({ name, isAway, since: awaySince }) => html`<p>${icon(isAway ? 'x' : 'check', 60)}<b>${name}</b>${isAway && html`<span>${awaySince ? `Since ${awaySince}` : 'No answer'}</span>`}</p>`)}</div>
-            ${away.length > 0 && html`<div class="away"><h2>Away</h2>${away.slice(0, MOST_AWAY).map(({ from: start, to }) => html`<p><span>${dayAndTime(new Date(start), now)}</span><b>${lengthOf((to ? new Date(to) : now) - new Date(start))}</b></p>`)}</div>`}`
+            ${away.length > 0 && html`<div class="away"><h2>Offline</h2>${away.slice(0, MOST_AWAY).map(({ from: start, to }) => html`<p><span>${dayAndTime(new Date(start), now)}</span><b>${lengthOf((to ? new Date(to) : now) - new Date(start))}</b></p>`)}</div>`}`
         },
       },
     },

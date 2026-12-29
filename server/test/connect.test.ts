@@ -145,7 +145,7 @@ test('things are chosen from what is offered, connected to a dashboard, and leav
   await house.stop()
   await until(() => home.stateOf('house').state === 'away')
   const [away] = (await call('GET', 'connections')).body.connections
-  assert.ok(away.awaySince && /away/.test(away.problem))
+  assert.ok(away.awaySince && /offline/.test(away.problem))
   await call('DELETE', 'connections/house')
   assert.deepEqual([saved().connections, saved().things, existsSync(`${folder}/screens.json.house.secret`)], [{}, {}, false])
   assert.ok(!heard.join().includes(TOKEN))
