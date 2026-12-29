@@ -33,7 +33,7 @@ export function Access() {
   const devices = useQuery({ queryKey: ['devices'], queryFn: () => ask<Answers['GET devices']>('devices'), networkMode: 'always', refetchOnWindowFocus: true })
   const remove = async ({ id, isThis }: Device) => {
     await ask(`devices/${id}`, {}, 'DELETE')
-    if (isThis) location.assign('/')
+    if (isThis) location.assign('./')
     else await devices.refetch()
   }
   return (

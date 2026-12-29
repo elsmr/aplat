@@ -36,11 +36,11 @@ export function ConnectPage() {
   const [text, setText] = useState('')
   const [catalog, connections] = [useCatalog(), useConnections().data ?? []]
   const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const done = () => { void go('/data') }
+  const done = () => { void go('data') }
   const has = ({ id }: App) => connections.some((one) => one.id === id)
   const list = (apps: readonly App[]) => <ul className="grid gap-x-11 gap-y-1 sm:grid-cols-2 lg:grid-cols-3 [&>li>div:only-child]:h-full">{apps.map((app) => <li key={app.id}><Connect app={app} isAnother={has(app)} moves={`app-${app.id}`} onConnected={done} /></li>)}</ul>
   return (
-    <Page title="Connect an app" back={{ label: 'Data', href: '/data' }} className="gap-5">
+    <Page title="Connect an app" back={{ label: 'Data', href: 'data' }} className="gap-5">
       <Search label="Search apps, or paste an API or MCP address" value={text} onChange={setText} className="max-w-170" />
       {isAddress(text) ? <ByAddress key={text} text={text} onDone={done} /> : (
         <State query={kept(catalog)} what="apps">

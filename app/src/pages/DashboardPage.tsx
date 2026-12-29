@@ -18,7 +18,7 @@ function useDownload({ id }: Dashboard) {
   const download = async () => {
     const zip = await ask<Answers['GET share/id']>(`share/${id}`)
     setFound(zip.found)
-    location.assign(zip.file)
+    location.assign(`.${zip.file}`)
   }
   const says = found.length > 0 && <Alert tone="warning" title={`It has ${listOf([...new Set(found.map(({ what }) => WHAT[what]))])} in it`} body={`Whoever gets the zip can see that: ${listOf([...new Set(found.map(({ path, line }) => (line ? `${path}, line ${line}` : path)))])}.`} />
   return { download, says }
@@ -35,7 +35,7 @@ function useDelete({ id, name }: Dashboard) {
   return async () => {
     await ask(`dashboards/${id}`, {}, 'DELETE')
     // Away first, because here there is nothing left to ask for.
-    await go('/dashboards', true)
+    await go('dashboards', true)
     void refresh()
     void notify(`${name} is deleted`, { action: { label: 'Undo', onClick: undo } })
   }
@@ -45,12 +45,12 @@ function useDelete({ id, name }: Dashboard) {
 function OnScreens({ dashboard: { id, name }, screens }: { dashboard: Dashboard, screens: readonly Screen[] }) {
   const change = useChange()
   const has = (screen: Screen) => screen.dashboards.includes(id)
-  if (!screens.length) return <Button label="Add a screen" icon="add" intent="quiet" href="/screens/add" />
+  if (!screens.length) return <Button label="Add a screen" icon="add" intent="quiet" href="screens/add" />
   return (
     <Popover
       label={onScreens(screens.filter(has).length)} icon="screen" intent="quiet" onHover side="top"
       items={screens.toSorted((a, b) => Number(has(b)) - Number(has(a))).map((screen) => (has(screen)
-        ? { label: screen.name, icon: 'chosen', href: `/screens/${screen.id}`, ...(screen.dashboard === id && { tag: 'Now' }) }
+        ? { label: screen.name, icon: 'chosen', href: `screens/${screen.id}`, ...(screen.dashboard === id && { tag: 'Now' }) }
         : { label: `Show on ${screen.name}`, icon: 'add', done: `${name} is on ${screen.name}`, onClick: () => change(`screens/${screen.id}`, { dashboard: id }) }))}
     />
   )
@@ -67,23 +67,23 @@ function OneDashboard({ dashboard, screens }: { dashboard: Dashboard, screens: r
   const way = chosen ?? (missing.length ? 'Demo' : 'Live')
   const hasData = Object.keys(uses).length > 0 || needs.length > 0
   const on = screens.filter(({ dashboards }) => dashboards.includes(id)).map((one) => one.name)
-  const configure = `/dashboards/${id}/configure`
+  const configure = `dashboards/${id}/configure`
   return (
     <Page
-      title={name} back={{ label: 'Dashboards', href: '/dashboards' }} tags={<><Maker dashboard={dashboard} /><Update dashboard={dashboard} /></>} className="gap-5"
+      title={name} back={{ label: 'Dashboards', href: 'dashboards' }} tags={<><Maker dashboard={dashboard} /><Update dashboard={dashboard} /></>} className="gap-5"
       actions={<>
-        <Button label="Configure" icon="configure" href={configure} /><Button label="Build" icon="build" href={`/dashboards/${id}/build`} />
+        <Button label="Configure" icon="configure" href={configure} /><Button label="Build" icon="build" href={`dashboards/${id}/build`} />
         <Button label="Download" icon="download" onClick={download} />
         <Popover label="More" icon="more" iconOnly items={[
           ...(source ? [{ label: 'View source', icon: 'source', href: source } as const] : []),
-          { label: 'Make a copy', icon: 'copy', onClick: async () => { void go(`/dashboards/${(await change<Answers['POST dashboards']>('dashboards', { copy: id })).id}`) } },
+          { label: 'Make a copy', icon: 'copy', onClick: async () => { void go(`dashboards/${(await change<Answers['POST dashboards']>('dashboards', { copy: id })).id}`) } },
           { label: 'Delete', icon: 'delete', confirm: `${on.length ? `It goes off ${listOf(on)}. ` : ''}Its versions stay, so you can put it back.`, onClick: remove },
         ]} />
       </>}
     >
       {says}
-      {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version." action={{ label: 'Go back to an older one', href: configure }} /> : trouble && <Alert tone="warning" title={trouble} action={{ label: 'Report a problem', href: '/settings/report' }} />}
-      {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/dashboards/shared/${id}` }} />}
+      {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version." action={{ label: 'Go back to an older one', href: configure }} /> : trouble && <Alert tone="warning" title={trouble} action={{ label: 'Report a problem', href: 'settings/report' }} />}
+      {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `dashboards/shared/${id}` }} />}
       {missing.length > 0 && <Alert title={`It needs ${listOf(missing.map(nameOf))}`} body="Until that is connected you see it in Demo." action={{ label: 'Connect', href: configure }} />}
       {waits && !missing.length && <Alert title="It waits for you to choose what it shows" action={{ label: 'Choose', href: configure }} />}
       {behindOn(screens, id).map((one) => <Alert key={one.id} title={`${one.name} shows an older version`} action={{ label: 'Show this one', done: `${one.name} shows this version`, onClick: () => change(`screens/${one.id}`, { dashboard: id }) }} />)}
@@ -109,6 +109,6 @@ export function WithDashboard({ children }: { children: (dashboard: Dashboard, s
   const found = dashboards.data?.find((one) => one.id === id)
   if (found && screens) return <><Lost queries={[dashboards]} />{children(found, screens)}</>
   const query = { ...kept(dashboards), data: undefined, ...(dashboards.data && !found && { error: new Error('There is no such dashboard.'), isPending: false }) }
-  return <Page title="Dashboard" back={{ label: 'Dashboards', href: '/dashboards' }}><State query={query} what="dashboard">{() => null}</State></Page>
+  return <Page title="Dashboard" back={{ label: 'Dashboards', href: 'dashboards' }}><State query={query} what="dashboard">{() => null}</State></Page>
 }
 export const DashboardPage = () => <WithDashboard>{(dashboard, screens) => <OneDashboard key={dashboard.id} dashboard={dashboard} screens={screens} />}</WithDashboard>

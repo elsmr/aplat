@@ -7,7 +7,7 @@ import type { Answers, Example, Screen, Several } from '../words.ts'
 
 function BuiltIn({ example: { id, name }, screen }: { example: Example, screen: Pick<Screen, 'model' | 'panel'> }) {
   const change = useChange()
-  const install = async () => { void go(`/dashboards/${(await change<Answers['POST dashboards']>('dashboards', { example: id })).id}`) }
+  const install = async () => { void go(`dashboards/${(await change<Answers['POST dashboards']>('dashboards', { example: id })).id}`) }
   return <Card title={name} picture={useDrawing(`_example.${id}`, screen.panel)} tones={tonesOf(screen)} action={<Button label="Install" name={name} onClick={install} className="h-8.5 self-center" />} />
 }
 
@@ -20,7 +20,7 @@ function FromAddress() {
   const open = async (from: Source, folder?: string) => {
     const found = await change<Answers['POST shared']>('shared', { ...from, folder })
     if ('folders' in found) return setSeveral({ from, folders: found.folders })
-    await go(`/dashboards/shared/${found.id}`)
+    await go(`dashboards/shared/${found.id}`)
   }
   return (
     <Section title="From GitHub" className="max-w-170">
@@ -45,7 +45,7 @@ function Deleted() {
 export function InstallPage() {
   const [examples, screens] = [useExamples(), useScreens().data]
   return (
-    <Page title="Install a dashboard" back={{ label: 'Dashboards', href: '/dashboards' }} className="gap-y-9">
+    <Page title="Install a dashboard" back={{ label: 'Dashboards', href: 'dashboards' }} className="gap-y-9">
       <FromAddress />
       <Section title="Built in">
         <State query={examples} what="dashboards">{(all) => screens && <Cards label="Built in">{all.map((one) => <li key={one.id}><BuiltIn example={one} screen={screens[0] ?? noScreen} /></li>)}</Cards>}</State>

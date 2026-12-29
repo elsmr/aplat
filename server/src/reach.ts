@@ -47,14 +47,17 @@ type Parts = {
   own: () => Promise<readonly string[]>
   /** Then those numbers mean nothing in the home. */
   isContainer: boolean
+  /** Then a browser has the port of Home Assistant in its bar, and not ours. */
+  isApp?: boolean
   numbersOf: (name: string) => Promise<readonly string[]>
   /** Whether this Aplat answers there. */
   knock: (address: string) => Promise<boolean>
 }
-export const openReach = ({ port, fixed, own, isContainer, numbersOf, knock }: Parts) => {
+export const openReach = ({ port, fixed, own, isContainer, isApp = false, numbersOf, knock }: Parts) => {
   let used: { address: string, isWhole: boolean } | null = null
   const best = async (from: string | null): Promise<Reach> => {
     const page = from !== null && URL.canParse(from) ? new URL(from) : null
+    if (page && isApp) page.port = String(port)
     const isNumber = page !== null && isIPv4(page.hostname)
     const [mine, named] = await Promise.all([own(), !page ? [] : isNumber ? [page.hostname] : numbersOf(page.hostname)])
     const all = [used?.address, ...(isContainer ? [] : mine.map((one) => `${one}:${port}`)), ...(page ? guessesFrom(page, named, port) : [])]

@@ -40,6 +40,7 @@ import { suggestionFor } from './things/allowed.ts'
 import type { connect } from './things/allowed.ts'
 import { rightsOf } from './things/kinds.ts'
 import type { Field, Need, Source } from './things/kinds.ts'
+import { ownHome } from './supervisor.ts'
 import { replace, secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
 import type { Newest } from './newest.ts'
@@ -457,6 +458,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const called = title !== undefined ? { title: String(title).trim() } : another && same.length ? { title: `${appWith(id)?.name ?? id} ${same.length + 1}` } : {}
     const old = address === undefined && !given && before ? Object(secretOf(before)) : {}
     const again = signInOf(old) ? String(old.url) : null
+    if (id === 'ha' && ownHome && !same.length && address === undefined && !given && fields === undefined) return keep(freeName('ha', appWith('ha')), SOURCES.find(({ kind }) => kind === 'home-assistant')!, ownHome, called)
     const app = id === undefined ? null : appWith(id) ?? (before && appWith(appIdOf(before))) ?? (again ? null : undefined)
     if (app === undefined) throw new Error(`The catalog has no app "${id}". Give only its "address".`)
     const known = before?.name
@@ -482,7 +484,9 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   })
   const searched = (text: string) => {
     const connected = new Map(apps().map(({ id, name }) => [id, name]))
-    return search(text).map(({ check, ...app }) => ({ ...app, connection: connected.get(app.id) ?? null }))
+    /** The home that it runs in needs no address and no key. */
+    const own = ownHome && !connected.has('ha') ? { address: ownHome.url, key: null } : {}
+    return search(text).map(({ check, ...app }) => ({ ...app, ...(app.id === 'ha' && own), connection: connected.get(app.id) ?? null }))
   }
 
   /** The apps that a dashboard can use, each with the connections of it that there are, and which one it takes. */

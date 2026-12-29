@@ -3,22 +3,24 @@ import type { ComponentType } from 'react'
 import { Dialog } from '@base-ui/react/dialog'
 import { cn } from 'cn'
 import { PanelLeft } from 'lucide-react'
-import { Route, Switch, useLocation } from 'wouter'
+import { Route, Router, Switch, useLocation } from 'wouter'
 import { Anchor } from './Button.tsx'
 import { Logo } from './Logo.tsx'
 import { Messages } from './Messages.tsx'
 import { Page } from './Page.tsx'
 
 type NavItem = { label: string; href: string }
+/** As the router knows it: links have no / in front, so that they work under a longer address too. */
+const pathOf = (href: string) => `/${href.replace(/^\.?\//, '')}`
 
 function Nav({ items, look, current, list, className }: { items: readonly NavItem[]; look: string; /** Added for the page that is open. */ current: string; list?: string; className?: string }) {
   const [path] = useLocation()
-  const inside = (to: string) => path === to || path.startsWith(`${to.replace(/\/$/, '')}/`)
+  const inside = (href: string) => { const to = pathOf(href); return path === to || path.startsWith(`${to.replace(/\/$/, '')}/`) }
   return (
     <nav aria-label="Main" className={className}>
       <ul className={cn('flex w-full min-w-0 flex-col gap-0.5', list)}>
         {items.map(({ label, href }) => {
-          // The longest match wins, so "/" is not current on every page.
+          // The longest match wins, so the start page is not current on every page.
           const isCurrent = inside(href) && !items.some((other) => other.href.length > href.length && inside(other.href))
           return <li key={href} className="relative"><Anchor href={href} aria-current={isCurrent ? 'page' : undefined} className={cn('flex min-h-8 items-center rounded-md text-sm font-medium', look, isCurrent && current)}><span className="truncate">{label}</span></Anchor></li>
         })}
@@ -49,10 +51,10 @@ function Menu({ nav }: { nav: readonly NavItem[] }) {
 
 const bar = 'after:absolute after:inset-x-0 after:-bottom-0.5 after:h-0.75 hover:after:bg-foreground/40'
 
-type Props = { /** Path to component. Read ":id" with useParams() of wouter. */ pages: Record<string, ComponentType>; nav: readonly NavItem[] }
+type Props = { /** Path to component. Read ":id" with useParams() of wouter. */ pages: Record<string, ComponentType>; nav: readonly NavItem[]; /** What stands before each path, when the pages are under a longer address. */ base?: string }
 /** The frame around everything, once: one line on top with the few places there are. Only where they do not fit they are in a menu. */
-export const App = ({ pages, nav }: Props) => (
-  <>
+export const App = ({ pages, nav, base = '' }: Props) => (
+  <Router base={base}>
     <div className="on-page flex min-h-svh w-full flex-col text-base">
       {/* It moves focus itself, so that no #main entry ends up in the history of the browser. */}
       <a href="#main" onClick={(event) => { event.preventDefault(); document.getElementById('main')?.focus() }} className="fixed top-2 left-2 z-50 -translate-y-20 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground opacity-0 focus:translate-y-0 focus:opacity-100">Skip to content</a>
@@ -68,5 +70,5 @@ export const App = ({ pages, nav }: Props) => (
       </Switch>
     </div>
     <Messages />
-  </>
+  </Router>
 )

@@ -14,9 +14,13 @@ const move = async (change: () => void) => {
   await updateCallbackDone.catch(() => {})
 }
 const pathNow = () => location.pathname + location.search
+/** Where the pages begin, as the server says it in the head. Inside Home Assistant that is a longer address. */
+export const BASE = new URL(document.baseURI).pathname.replace(/\/$/, '')
 
 /** Another page. With `instead` it takes the place of this one, so that Back does not lead here. */
-export const go = async (path: string, instead = false) => {
+export const go = async (to: string, instead = false) => {
+  const { pathname, search } = new URL(to, document.baseURI)
+  const path = pathname + search
   if (path === pathNow()) return
   scrolled = new Map([...scrolled, [pathNow(), scrollY]])
   await move(() => navigate(path, { replace: instead }))
@@ -40,7 +44,7 @@ const goBack = (event: PopStateEvent) => {
 const follow = (event: MouseEvent) => {
   const link = event.target instanceof Element && event.target.closest('a')
   if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-  if (link.origin !== location.origin || link.target || link.hash || link.hasAttribute('download') || link.pathname.startsWith('/pretend')) return
+  if (link.origin !== location.origin || link.target || link.hash || link.hasAttribute('download') || link.pathname.startsWith(`${BASE}/pretend`)) return
   event.preventDefault()
   event.stopPropagation()
   void go(link.pathname + link.search)

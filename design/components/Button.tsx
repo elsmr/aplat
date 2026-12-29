@@ -3,7 +3,6 @@ import type { ComponentProps, ReactNode, RefObject } from 'react'
 import { Button as Press } from '@base-ui/react/button'
 import { cn } from 'cn'
 import { Loader2 } from 'lucide-react'
-import { Link } from 'wouter'
 import { Icon } from './Icon.tsx'
 import type { IconName } from './Icon.tsx'
 import { notify } from './Messages.tsx'
@@ -15,7 +14,6 @@ export type Intent = 'primary' | 'secondary' | 'quiet' | 'danger'
 
 /** A link that stays in the app when it can, and else opens beside it. */
 export function Anchor({ href, ...props }: { href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'aria-label'?: string; title?: string }) {
-  if (href.startsWith('/')) return <Link href={href} {...props} />
   return <a href={href} {...props} {...(/^https?:/.test(href) && { rel: 'noreferrer', target: '_blank' })} />
 }
 
