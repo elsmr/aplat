@@ -1,12 +1,17 @@
 # Node does not run in the emulator, so the parts for another processor are fetched, not built there.
 FROM --platform=$BUILDPLATFORM node:26-trixie-slim AS parts
 ARG TARGETARCH
-WORKDIR /app/server
+WORKDIR /app
 RUN npm install --global pnpm@12.5.1
-COPY server/package.json server/pnpm-lock.yaml server/pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+# All of them, or pnpm also installs what only the others need.
+COPY app/package.json app/
+COPY design/package.json design/
+COPY installer/package.json installer/
+COPY server/package.json server/
 RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
-  && pnpm install --prod --frozen-lockfile --os linux --cpu $arch --libc glibc \
-  && ELECTRON_INSTALL_ARCH=$arch node node_modules/electron/install.js
+  && pnpm install --filter screen-server --prod --frozen-lockfile --os linux --cpu $arch --libc glibc \
+  && ELECTRON_INSTALL_ARCH=$arch node server/node_modules/electron/install.js
 
 FROM debian:trixie-slim
 RUN apt-get update \
@@ -18,8 +23,9 @@ COPY docker/fonts.conf /etc/fonts/local.conf
 RUN fc-cache -s
 COPY docker/healthy /usr/local/bin/healthy
 WORKDIR /app
+COPY --from=parts /app/node_modules node_modules
 COPY --from=parts /app/server/node_modules server/node_modules
-COPY protocol/src/alone/letters.bin protocol/src/alone/letters.bin
+COPY protocol/src/alone protocol/src/alone
 COPY dashboards dashboards
 COPY devices devices
 COPY emulator emulator

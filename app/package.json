@@ -5,19 +5,17 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "tsc && etikit check",
-    "test": "node --test 'src/*.test.ts'"
+    "check": "tsc",
+    "test": "bun test"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
-    "aplat-design": "file:../../aplat-design",
-    "etikit": "file:../../aplat-design/vendor/etikit-0.1.0.tgz",
-    "lucide-react": "^1.95.0",
+    "aplat-design": "workspace:*",
+    "cn": "^0.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "wouter": "^3.13.0"
   },
-  "overrides": { "etikit": "$etikit" },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.4",

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Page, Screen, Section, State, useParams } from 'aplat-design'
+import { Button, Page, Screen, Section, State } from 'aplat-design'
+import { useParams } from 'wouter'
 import { ask, useChange, useDashboards } from '../api.ts'
 import { hardware } from '../hardware.ts'
 import { go } from '../moving.ts'

@@ -1,0 +1,32 @@
+{
+  "name": "aplat-design",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./components/index.ts",
+    "./styles.css": "./styles.css",
+    "./logos/*": "./logos/*"
+  },
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.95.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.5.0",
+    "wouter": "^3.13.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "~6.0.2",
+    "vite": "^8.4.5"
+  }
+}
