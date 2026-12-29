@@ -16,7 +16,7 @@ const EVERY = v.pipe(
   v.strictObject({ every: v.pipe(v.number(), v.integer(), v.minValue(1)), unit: v.optional(v.picklist(UNITS), 'minutes'), since: v.optional(DATE), first: v.optional(v.string()) }),
   v.check(({ every, unit }) => every <= MOST[unit], `"every" must be from 1 to ${Object.entries(MOST).map(([unit, most]) => `${most} ${unit}`).join(', ')}.`),
 )
-const PLAN = v.strictObject({ on: v.pipe(v.array(DAY), v.minLength(1, 'A plan needs at least one day.')), blocks: v.pipe(v.array(v.strictObject({ at: TIME, dashboard: v.string() })), v.minLength(1, 'A plan needs at least one time.')) })
+export const PLAN = v.strictObject({ on: v.pipe(v.array(DAY), v.minLength(1, 'A plan needs at least one day.')), blocks: v.pipe(v.array(v.strictObject({ at: TIME, dashboard: v.string() })), v.minLength(1, 'A plan needs at least one time.')) })
 /** What is on when, for some days of the week. What was on last goes on until the next time comes. `other` is on from midnight on days that no plan has, null when nothing changes then. */
 const PLANS = v.pipe(
   v.strictObject({ plans: v.pipe(v.array(PLAN), v.minLength(1, 'It needs at least one plan.')), other: v.optional(v.nullable(v.string()), null) }),

@@ -106,6 +106,9 @@ importers:
       esptool-js:
         specifier: 0.8.0
         version: 0.8.0
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
     devDependencies:
       '@types/node':
         specifier: ^22.10.6

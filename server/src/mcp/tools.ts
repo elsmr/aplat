@@ -1,7 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { names as ICONS } from '../../../kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
-import { ABOUT, CHOSEN, readChanges, readChosen } from '../dashboards/dashboard.ts'
+import { listExamples } from '../app/examples.ts'
+import { ABOUT, CHOSEN, chosenIn, readChanges, readChosen } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { Store } from '../dashboards/store.ts'
 import { known as devices, panels } from '../panels/panel.ts'
@@ -108,7 +109,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
   const troubleWith = (dashboard: string) => screens.map((screen) => screen.state().troubles?.[dashboard]).find(Boolean)
   const behindOn = (dashboard: string) => shownOn(dashboard).filter((screen) => store.isBehind(dashboard, screen))
   /** Only what somebody chose, without what is usual. */
-  const chosenIn = async (dashboard: string) => JSON.parse(String((await store.open(dashboard)).files.get(CHOSEN) ?? '{}'))
+  const chosenBy = async (dashboard: string) => chosenIn((await store.open(dashboard)).files.get(CHOSEN)?.toString())
   const why = (dashboard: string, asked: string | undefined, by: string | null, reply?: string) =>
     ({ asked: asked?.trim().slice(0, LONGEST_ASKED) || null, by, reply: reply?.trim().slice(0, LONGEST_REPLY) || null, keepFor: shownOn(dashboard) })
 
@@ -130,7 +131,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
         const all = await examples()
         if (example === undefined) {
           const [rules, style, ...code] = await Promise.all([skill('e-ink-pages/SKILL.md'), ...['kit.css', 'blocks.js', 'page.js'].map(inKit)])
-          const asked = await Promise.all(all.map(async (id) => json({ example: id, asked: JSON.parse(await inKit(`examples/${id}/${ABOUT}`)).aplat.ask })))
+          const asked = (await listExamples()).filter(({ id }) => all.includes(id)).map(({ id, ask }) => json({ example: id, asked: ask }))
           return [
             ...say(rules), ...say('=== /kit/blocks.js: each comment and the first line behind it', ...code.flatMap((one) => one.match(DOCS) ?? [])),
             ...say(`=== /kit/kit.css\n${style}`), ...say(`Icons: ${ICONS.join(', ')}`), ...say('Examples:', ...asked),
@@ -237,7 +238,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
     dashboard_configure: {
       run: async ({ dashboard, choices: wanted, things }) => {
         const [{ needs, choices }, before] = [await store.read(dashboard), await app(`GET dashboards/${dashboard}/choices`)]
-        const chosen = wanted && readChosen(choices, { ...await chosenIn(dashboard), ...wanted })
+        const chosen = wanted && readChosen(choices, { ...await chosenBy(dashboard), ...wanted })
         const { mayChange } = await app('GET things')
         for (const name of Object.keys(things ?? {})) if (!mayChange && needs[name]?.can.length) throw new Error(`"${name}" could change something at home, and that is switched off. Only the person can switch it on: Data, in the app.`)
         for (const [need, { connection, id }] of Object.entries(things ?? {})) await app(`POST dashboards/${dashboard}/need`, { need, from: connection, thing: id })

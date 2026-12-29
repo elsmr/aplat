@@ -1,8 +1,10 @@
 import { setTimeout as wait } from 'node:timers/promises'
+import * as v from 'valibot'
+import { maybe, read } from '../../contract.ts'
 import type { Forecast, News, Source, Thing } from '../../things/kinds.ts'
 
 type Place = { latitude: number, longitude: number }
-type Row = Readonly<Record<string, unknown>>
+type Row = Readonly<Record<string, number | null>>
 
 const SECOND = 1000
 const MOST_FOR_ANSWER = 10 * SECOND
@@ -25,18 +27,17 @@ const WORDS: readonly (readonly [Forecast['condition'], readonly number[]])[] = 
   ['snowy-rainy', [56, 57, 66, 67]], ['snowy', [71, 73, 75, 77, 85, 86]], ['lightning-rainy', [95, 96, 99]],
 ]
 const wordFor = ({ weather_code: code, is_day: isDay }: Row) =>
-  (code === 0 || code === 1 ? (isDay === 0 ? 'clear-night' : 'sunny') : WORDS.find(([, codes]) => codes.includes(code as number))?.[0] ?? null)
+  (code === 0 || code === 1 ? (isDay === 0 ? 'clear-night' : 'sunny') : WORDS.find(([, codes]) => codes.includes(code!))?.[0] ?? null)
 
-const numberOf = (value: unknown) => (typeof value === 'number' ? value : null)
+const NUMBER = maybe(v.number())
+/** They send one list for each value. */
+const LISTS = v.objectWithRest({ time: v.array(v.pipe(v.number(), v.finite())) }, v.fallback(v.array(NUMBER), []))
+const WEATHER = v.object({ current: v.object({ temperature_2m: v.number(), weather_code: NUMBER, is_day: NUMBER }), hourly: LISTS, daily: LISTS })
 
-/** They send one list for each value, we want one row for each moment. */
-const rowsOf = (lists: unknown): Row[] => {
-  const { time } = Object(lists)
-  if (!Array.isArray(time) || !time.every(Number.isFinite)) throw new Error('strange data')
-  return time.map((_, i) => Object.fromEntries(Object.entries(lists as object).map(([name, list]) => [name, Object(list)[i]])))
-}
+/** We want one row for each moment. */
+const rowsOf = (lists: v.InferOutput<typeof LISTS>): Row[] => lists.time.map((_, i) => Object.fromEntries(Object.entries(lists).map(([name, list]) => [name, list[i] ?? null])))
 const forecastOf = (names: typeof HOURLY & { templow?: string }) => (row: Row): Forecast => {
-  const at = (name?: string) => (name ? numberOf(row[name]) : null)
+  const at = (name?: string) => (name ? row[name] ?? null : null)
   return {
     datetime: new Date(Number(row.time) * SECOND).toISOString(),
     condition: wordFor(row),
@@ -51,11 +52,9 @@ const forecastOf = (names: typeof HOURLY & { templow?: string }) => (row: Row): 
 }
 
 export const readWeather = (json: unknown): Thing => {
-  const { current, hourly, daily } = Object(json)
-  const temperature = numberOf(Object(current).temperature_2m)
-  if (temperature === null) throw new Error('strange data')
+  const { current, hourly, daily } = read(WEATHER, json, 'strange data')
   return {
-    kind: 'weather', label: null, isThere: true, oldSince: null, state: wordFor(current), temperature, unit: '°C',
+    kind: 'weather', label: null, isThere: true, oldSince: null, state: wordFor(current), temperature: current.temperature_2m, unit: '°C',
     daily: rowsOf(daily).map(forecastOf(DAILY)), hourly: rowsOf(hourly).map(forecastOf(HOURLY)),
   }
 }

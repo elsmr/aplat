@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { readJson, v } from '../server/src/contract.ts'
 import { isDashboard } from '../server/src/dashboards/dashboard.ts'
 import type { Files } from '../server/src/share/package.ts'
 import { isWanted } from '../server/src/share/package.ts'
@@ -9,9 +10,10 @@ export const filesIn = (folder: string): Files => new Map(readdirSync(folder, { 
   .map((one) => join(one.parentPath, one.name)).map((file) => [file.slice(folder.length + 1).replaceAll('\\', '/'), file] as const)
   .filter(([path]) => isWanted(path) && !path.startsWith('node_modules/')).map(([path, file]) => [path, readFileSync(file)]))
 
+const NAME = v.object({ name: v.string() })
 /** As Aplat calls the folder of a package. */
 export const nameIn = (about: string) => {
-  const name = String(JSON.parse(about).name).replace(/^@[^/]*\//, '').replace(/^aplat-/, '')
+  const name = readJson(NAME, about).name.replace(/^@[^/]*\//, '').replace(/^aplat-/, '')
   return isDashboard(name) ? name : 'dashboard'
 }
 

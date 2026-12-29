@@ -1,5 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
+import * as v from 'valibot'
+import { readJson } from '../contract.ts'
 import { ABOUT, isDashboard, readPackage } from '../dashboards/dashboard.ts'
 import { TYPES } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
@@ -28,12 +30,13 @@ export const examples: Pick<Store, 'read' | 'file'> = {
   },
 }
 
-/** `ask` is what someone would say to get it. */
+/** `ask` is what someone would say to get it. Only those that come with Aplat have it. */
+const ASK = v.object({ aplat: v.object({ ask: v.string() }) })
 export const listExamples = async () => {
   const folders = (await readdir(KIT, { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
   return Promise.all([HOME, ...folders].map(async (id) => {
     const { name, about, uses, optional } = await examples.read(id)
-    return { id, name, about, uses, optional, ask: String(JSON.parse(await textOf(id)).aplat.ask) }
+    return { id, name, about, uses, optional, ask: readJson(ASK, await textOf(id)).aplat.ask }
   }))
 }
 

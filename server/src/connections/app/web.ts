@@ -1,6 +1,9 @@
+import * as v from 'valibot'
+import { LOOSELY, read, readOr } from '../../contract.ts'
 import { signInOf, tokenFrom } from './sign-in.ts'
 import type { Wants } from './sign-in.ts'
 import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
+import type { SecretFile } from '../../things/kinds.ts'
 
 /** An app at an address. `send` says how it wants the key: "Authorization: Bearer {key}", or "?appid={key}" behind every address. After a sign-in `key` is the newest token, and `token` gives it, or another one than was refused. */
 export type Door = { url: string, key: string, send: string, token?: (refused?: string) => Promise<string> }
@@ -9,14 +12,22 @@ export const USUAL_SEND = 'Authorization: Bearer {key}'
 const SEND = /^(?:([\w-]+): |\?([\w.-]+)=)([\x20-\x7e]*\{key\}[\x20-\x7e]*)$/
 const MOST_FOR_ANSWER = 25_000
 
+const HOW_SEND = `"send" says how the app wants the key, like "${USUAL_SEND}", "X-Api-Key: {key}" or "?key={key}".`
+const [HOW_URL, HOW_KEY] = ['The address must start with http:// or https://.', 'The key has a character that cannot be in a key.']
+const SECRET = v.pipe(LOOSELY, v.object({
+  url: v.pipe(v.string(HOW_URL), v.regex(/^https?:/, HOW_URL), v.url(HOW_URL)),
+  key: v.nullish(v.string(HOW_KEY), ''),
+  send: v.optional(v.pipe(v.string(HOW_SEND), v.regex(SEND, HOW_SEND)), USUAL_SEND),
+  /** Not in the file itself: it is that file, to write a newer token in it. */
+  file: v.optional(v.custom<SecretFile>((one) => typeof one === 'object')),
+}))
+
 /** A problem with it never shows what is in it: the address can be a secret too. */
 export const doorOf = (secret: unknown): Door => {
-  const { url, key: given = '', send = USUAL_SEND, file } = Object(secret)
+  const { url, key: given, send, file } = read(SECRET, secret)
   const signIn = signInOf(secret)
   const key = given || (signIn?.access ?? '')
-  if (typeof url !== 'string' || !/^https?:/.test(url) || !URL.canParse(url)) throw new Error('The address must start with http:// or https://.')
-  if (typeof key !== 'string' || !/^[\x21-\x7e]*$/.test(key)) throw new Error('The key has a character that cannot be in a key.')
-  if (typeof send !== 'string' || !SEND.test(send)) throw new Error(`"send" says how the app wants the key, like "${USUAL_SEND}", "X-Api-Key: {key}" or "?key={key}".`)
+  if (!/^[\x21-\x7e]*$/.test(key)) throw new Error(HOW_KEY)
   return { url, key, send, ...(signIn && file && { token: (refused?: string) => tokenFrom(file, refused) }) }
 }
 
@@ -58,13 +69,7 @@ export const ask = async (door: Door, address: URL, how: { method?: string, body
 
 export const pictureText = (type: string, bytes: Buffer) => `data:${type};base64,${bytes.toString('base64')}`
 
-const parsed = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return text
-  }
-}
+const parsed = (text: string): unknown => readOr(v.unknown(), text, text)
 
 /** What is in an answer: JSON, a picture as the address for an `img`, or else text. Null when there is nothing. */
 export const contentOf = async (door: Door, answer: Response): Promise<unknown> => {

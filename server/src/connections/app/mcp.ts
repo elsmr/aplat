@@ -1,3 +1,5 @@
+import * as v from 'valibot'
+import { LOOSELY, maybe, read, whatFits } from '../../contract.ts'
 import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Action, KnownAction, Offer } from '../../things/kinds.ts'
 import { Refused, ask, pictureText, readText, withoutKey } from './web.ts'
@@ -21,6 +23,21 @@ const GET_PICTURE: Action = {
 type Talk = { version: string, session: string | null, isAlone: boolean, name: string }
 type Json = Readonly<Record<string, unknown>>
 
+/** What we read of the answers of a server. Everything else in them is passed over. */
+const TEXT = maybe(v.string())
+const ANSWER = v.object({ jsonrpc: v.literal('2.0'), id: v.optional(v.unknown()), error: v.nullish(v.pipe(LOOSELY, v.object({ message: TEXT }))), result: v.optional(LOOSELY, {}) })
+type Answer = v.InferOutput<typeof ANSWER>
+const ABOUT = maybe(v.object({ title: TEXT, name: TEXT }))
+const GREETED = v.object({ protocolVersion: v.string(), serverInfo: ABOUT })
+const SERVER = 'io.modelcontextprotocol/serverInfo'
+const DISCOVERED = v.object({ supportedVersions: v.array(v.unknown()), _meta: maybe(v.object({ [SERVER]: ABOUT })) })
+const TOOLS = v.object({
+  nextCursor: TEXT,
+  tools: whatFits(v.object({ name: v.string(), title: TEXT, description: TEXT, inputSchema: v.optional(LOOSELY, {}), outputSchema: maybe(LOOSELY), annotations: maybe(v.object({ readOnlyHint: maybe(v.boolean()) })) })),
+})
+const PART = v.pipe(LOOSELY, v.object({ type: TEXT, text: TEXT, data: TEXT, mimeType: TEXT, uri: TEXT, name: TEXT, resource: maybe(v.object({ text: TEXT })) }))
+const CALLED = v.object({ content: maybe(v.array(PART)), structuredContent: v.optional(v.unknown()), isError: maybe(v.boolean()), resultType: TEXT })
+
 /** It answered, but not as an MCP server. */
 export class NotMcp extends Error {}
 /** The server does not know our session any more. */
@@ -41,14 +58,19 @@ async function* messagesIn(door: Door, body: AsyncIterable<Uint8Array>) {
   yield readText(door, dataOf(rest))
 }
 
-const answerIn = async (door: Door, response: Response, id: number): Promise<Json | null> => {
-  const isOurs = (message: unknown): message is Json => Object(message).jsonrpc === '2.0' && (Object(message).id === id || (Object(message).error !== undefined && Object(message).id == null))
+const answerIn = async (door: Door, response: Response, id: number): Promise<Answer | null> => {
+  const ours = (message: unknown) => {
+    const told = v.safeParse(ANSWER, message)
+    return told.success && (told.output.id === id || (told.output.error && (told.output.id ?? null) === null)) ? told.output : null
+  }
   if (typeOf(response) === 'text/event-stream' && response.body) {
-    for await (const message of messagesIn(door, response.body)) if (isOurs(message)) return message
+    for await (const message of messagesIn(door, response.body)) {
+      const answer = ours(message)
+      if (answer) return answer
+    }
     return null
   }
-  const message = readText(door, (await bytesOf(response)).toString())
-  return isOurs(message) ? message : null
+  return ours(readText(door, (await bytesOf(response)).toString()))
 }
 
 /** Every address in an answer that can be one of the app itself. */
@@ -56,10 +78,10 @@ const addressesIn = (value: unknown, origin: string): string[] => (typeof value 
   : typeof value === 'object' && value !== null ? Object.values(value).flatMap((one) => addressesIn(one, origin)) : [])
 
 /** One of the parts that a tool answers with. */
-const partOf = (door: Door, { type, text, data, mimeType, resource, uri, name }: Json) => {
-  if (type === 'text') return readText(door, String(text))
-  if (type === 'image' && PICTURES.includes(mimeType as string)) return `data:${mimeType};base64,${data}`
-  if (type === 'resource') return readText(door, String(Object(resource).text ?? ''))
+const partOf = (door: Door, { type, text, data, mimeType, resource, uri, name }: v.InferOutput<typeof PART>) => {
+  if (type === 'text') return readText(door, text ?? '')
+  if (type === 'image' && PICTURES.includes(mimeType ?? '')) return `data:${mimeType};base64,${data}`
+  if (type === 'resource') return readText(door, resource?.text ?? '')
   if (type === 'resource_link') return { uri, name }
   return null
 }
@@ -93,23 +115,25 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
     }
     const answer = await answerIn(door, response, id)
     if (!answer) throw new NotMcp(`This is not an MCP server, it answered ${response.status}.`)
-    if (answer.error) throw new Error(String(Object(answer.error).message ?? 'The app says that something is wrong.').slice(0, 300))
-    return { response, result: Object(answer.result) as Json }
+    if (answer.error) throw new Error((answer.error.message ?? 'The app says that something is wrong.').slice(0, 300))
+    return { response, result: answer.result }
   }
 
-  const nameOf = (info: unknown) => String(Object(info).title ?? Object(info).name ?? '').trim().slice(0, MOST_FOR_NAME)
+  const nameOf = (about: v.InferOutput<typeof ABOUT> | undefined) => (about?.title ?? about?.name ?? '').trim().slice(0, MOST_FOR_NAME)
   const greet = async (): Promise<Talk> => {
     const { response, result } = await send(null, 'initialize', { protocolVersion: GREETS, capabilities: {}, clientInfo: CLIENT })
-    if (typeof result.protocolVersion !== 'string') throw new NotMcp('This is not an MCP server.')
-    const talk = { version: result.protocolVersion, session: response.headers.get('mcp-session-id'), isAlone: false, name: nameOf(result.serverInfo) }
+    const told = v.safeParse(GREETED, result)
+    if (!told.success) throw new NotMcp('This is not an MCP server.')
+    const talk = { version: told.output.protocolVersion, session: response.headers.get('mcp-session-id'), isAlone: false, name: nameOf(told.output.serverInfo) }
     await send(talk, 'notifications/initialized', {}, true)
     return talk
   }
   const discover = async (): Promise<Talk> => {
     const talk = { version: EACH_ALONE, session: null, isAlone: true, name: '' }
     const { result } = await send(talk, 'server/discover')
-    if (!Array.isArray(result.supportedVersions)) throw new NotMcp('This is not an MCP server.')
-    return { ...talk, name: nameOf(Object(result._meta)['io.modelcontextprotocol/serverInfo']) }
+    const told = v.safeParse(DISCOVERED, result)
+    if (!told.success) throw new NotMcp('This is not an MCP server.')
+    return { ...talk, name: nameOf(told.output._meta?.[SERVER]) }
   }
   const start = () => {
     const started = greet().catch((error) => {
@@ -131,10 +155,9 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
     }
   }
 
-  const tools = async (cursor?: string, page = 1): Promise<Json[]> => {
-    const { tools: some, nextCursor } = await request('tools/list', cursor ? { cursor } : {})
-    if (!Array.isArray(some)) throw new Error('The app sent something strange.')
-    return nextCursor && page < MOST_PAGES ? [...some, ...await tools(nextCursor as string, page + 1)] : some
+  const tools = async (cursor?: string, page = 1): Promise<v.InferOutput<typeof TOOLS>['tools']> => {
+    const { tools: some, nextCursor } = read(TOOLS, await request('tools/list', cursor ? { cursor } : {}), 'The app sent something strange.')
+    return nextCursor && page < MOST_PAGES ? [...some, ...await tools(nextCursor, page + 1)] : some
   }
 
   /** Only what the app named itself: a page may not look around in the app with our key. */
@@ -150,9 +173,9 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
     name: async () => (await (talking ?? start())).name,
     actions: async () => {
       const own = (await tools()).map(({ name, title, description, inputSchema, outputSchema, annotations }): KnownAction => {
-        const { readOnlyHint } = Object(annotations)
+        const readOnlyHint = annotations?.readOnlyHint
         return {
-          name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true, ...(outputSchema ? { output: outputSchema } : {}),
+          name, what: description ?? title ?? '', input: inputSchema, changes: readOnlyHint !== true, ...(outputSchema ? { output: outputSchema } : {}),
           effect: () => (readOnlyHint === true ? 'looks' : readOnlyHint === false ? 'changes' : 'unknown'),
         }
       })
@@ -161,9 +184,9 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
     },
     call: async (action, input) => {
       if (action === GET_PICTURE.name && !hasOwnPictures) return picture(Object(input).address)
-      const { content, structuredContent, isError, resultType } = await request('tools/call', { name: action, arguments: Object(input) })
+      const { content, structuredContent, isError, resultType } = read(CALLED, await request('tools/call', { name: action, arguments: Object(input) }), 'The app sent something strange.')
       if (resultType === 'input_required') throw new Error('The app asks something back, and a page cannot answer that.')
-      const parts = (Array.isArray(content) ? content : []).map((one) => partOf(door, Object(one)))
+      const parts = (content ?? []).map((one) => partOf(door, one))
       if (isError) throw new Error(withoutKey(door, parts.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).join(' ')).slice(0, 300) || 'The app could not do this.')
       const answer = structuredContent ?? (parts.length > 1 ? parts : parts[0] ?? null)
       named = new Set([...named, ...addressesIn(answer, new URL(door.url).origin)].slice(-MOST_NAMED))

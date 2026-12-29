@@ -1,4 +1,5 @@
 import { realpathSync, statSync } from 'node:fs'
+import { listOf, v } from '../server/src/contract.ts'
 import { readOwn, writeOwn } from './user.ts'
 
 const FILE = 'trusted.json'
@@ -7,7 +8,7 @@ const markOf = (folder: string) => {
   const { dev, ino, birthtimeMs } = statSync(folder)
   return `${realpathSync(folder)} ${dev} ${ino} ${Math.round(birthtimeMs)}`
 }
-const all = (): readonly string[] => { const known = readOwn(FILE); return Array.isArray(known) ? known : [] }
+const all = (): readonly string[] => listOf(v.string(), readOwn(FILE))
 
 /** Whether the user said that the code in this folder may use the real home. Nothing in the folder itself can say so. */
 export const isTrusted = (folder: string) => all().includes(markOf(folder))

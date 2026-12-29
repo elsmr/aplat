@@ -1,21 +1,24 @@
 import { setTimeout as wait } from 'node:timers/promises'
+import * as v from 'valibot'
 import { Connection, ERR_INVALID_AUTH, createLongLivedTokenAuth } from 'home-assistant-js-websocket'
 import type { ConnectionOptions } from 'home-assistant-js-websocket'
+import { LOOSELY, maybe, read, readOr } from '../../contract.ts'
 import { makeOld, nothingKnown, readEntities, readEvent, readPart } from './data.ts'
 import type { HomeData } from './data.ts'
 import { placesIn } from './list.ts'
 
+/** Null when Home Assistant could not get them. */
+const FORECASTS = v.pipe(LOOSELY, v.object({ forecast: maybe(v.array(v.unknown())) }))
+const EVENTS = v.pipe(LOOSELY, v.object({ events: maybe(v.array(v.unknown())) }))
+
 type Stop = () => Promise<void>
 /** Asks until it works, for as long as a connection lives. */
 export type KeepAsking = (what: string, ask: () => Promise<Stop>) => void
-export type Access = { url: string, token: string }
+const ACCESS = v.object({ url: v.pipe(v.string(), v.url()), token: v.pipe(v.string(), v.minLength(1)) })
+export type Access = v.InferOutput<typeof ACCESS>
 
 /** A problem with it never shows what is in it. */
-export const accessOf = (secret: unknown): Access => {
-  const { url, token } = Object(secret)
-  if (typeof url === 'string' && URL.canParse(url) && typeof token === 'string' && token) return { url, token }
-  throw new Error('The address and token must be in a file like { "url": "http://homeassistant.local:8123", "token": "..." }')
-}
+export const accessOf = (secret: unknown): Access => read(ACCESS, secret, 'The address and token must be in a file like { "url": "http://homeassistant.local:8123", "token": "..." }')
 
 const SECOND = 1000
 const MOST_FOR_ANSWER = 10 * SECOND
@@ -53,6 +56,9 @@ export const explain = (error: unknown) => {
 
 type Socket = Awaited<ReturnType<ConnectionOptions['createSocket']>>
 
+/** The first messages of a connection. */
+const HELLO = v.pipe(LOOSELY, v.object({ type: maybe(v.string()), ha_version: maybe(v.string()) }))
+
 /** Signs in. The same thing in the library waits for ever when Home Assistant takes the connection and then says nothing. */
 const createSocket = ({ auth }: ConnectionOptions) => new Promise<Socket>((resolve, reject) => {
   if (!auth) return reject(new Error('no token'))
@@ -64,26 +70,18 @@ const createSocket = ({ auth }: ConnectionOptions) => new Promise<Socket>((resol
   }
   const tooLate = setTimeout(stop, MOST_FOR_ANSWER, new Error('no answer'))
   const hear = ({ data }: MessageEvent) => {
-    const { type, ha_version: haVersion } = Object(parse(data))
+    const { type, ha_version: haVersion } = readOr(HELLO, String(data), { type: null, ha_version: null })
     if (type === 'auth_required') socket.send(JSON.stringify({ type: 'auth', access_token: auth.accessToken }))
     if (type === 'auth_invalid') stop(ERR_INVALID_AUTH)
     if (type !== 'auth_ok') return
     clearTimeout(tooLate)
     socket.removeEventListener('message', hear)
-    resolve(Object.assign(socket, { haVersion: String(haVersion) }))
+    resolve(Object.assign(socket, { haVersion: haVersion ?? '' }))
   }
   socket.addEventListener('message', hear)
   socket.addEventListener('close', () => stop(new Error('no connection')))
   socket.addEventListener('error', () => stop(new Error('no connection')))
 })
-
-const parse = (text: unknown): unknown => {
-  try {
-    return JSON.parse(String(text))
-  } catch {
-    return null
-  }
-}
 
 export const connectTo = async ({ url, token }: Access) => {
   const options = { auth: createLongLivedTokenAuth(url.replace(/\/$/, ''), token), setupRetry: 0, createSocket }
@@ -128,7 +126,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
   const followForecasts = (connection: Connection, signal: AbortSignal, id: string) => {
     for (const type of ['daily', 'hourly'] as const) {
       void keepAsking(`${type} forecast of ${id}`, signal, () => connection.subscribeMessage<unknown>(
-        (message) => learn({ [type]: readPart(data[type], id, Object(message).forecast, (one) => one) }),
+        (message) => learn({ [type]: readPart(data[type], id, read(FORECASTS, message).forecast, (one) => one) }),
         { type: 'weather/subscribe_forecast', entity_id: id, forecast_type: type },
       ))
     }
@@ -148,7 +146,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
     while (!signal.aborted) {
       const start = new Date(new Date().setHours(0, 0, 0, 0))
       const stop = await keepAsking(`events of ${id}`, signal, () => connection.subscribeMessage<unknown>(
-        (message) => learn({ events: readPart(data.events, id, Object(message).events, readEvent) }),
+        (message) => learn({ events: readPart(data.events, id, read(EVENTS, message).events, readEvent) }),
         { type: 'calendar/event/subscribe', entity_id: id, start: start.toISOString(), end: new Date(+start + DAYS * DAY).toISOString() },
       ))
       if (!signal.aborted) await stopBefore().catch(() => {})

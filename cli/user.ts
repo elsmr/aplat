@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readJson, v } from '../server/src/contract.ts'
 
 /** What the command keeps of the user, never in the folder of a dashboard, and for nobody else on this computer to read. */
 const { env } = process
@@ -9,7 +10,7 @@ const folderOf = () => join(process.platform === 'win32' && env.APPDATA ? env.AP
 /** Null when it is not there or is no JSON. */
 export const readOwn = (name: string): unknown => {
   try {
-    return JSON.parse(readFileSync(join(folderOf(), name), 'utf8'))
+    return readJson(v.unknown(), readFileSync(join(folderOf(), name), 'utf8'))
   } catch {
     return null
   }

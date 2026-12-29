@@ -1,26 +1,30 @@
 import { readFileSync } from 'node:fs'
+import * as v from 'valibot'
+import { readJson } from '../contract.ts'
 import type { Source } from '../things/kinds.ts'
 
+const HOW = { steps: v.array(v.string()), help: v.string() }
 /** An app that we know how to connect. `address` has "{address}" where the owner has a server at home, else it is always the same. */
-export type App = {
-  id: string, name: string, what: string, isPopular: boolean
+const APP = v.strictObject({
+  id: v.string(), name: v.string(), what: v.string(), isPopular: v.boolean(),
   /** The `kind` of the connection. "sign-in" is an MCP server where the person signs in, or gives a key when there is a `key`. */
-  connect: 'home-assistant' | 'norish' | 'calendar' | 'mcp' | 'api' | 'sign-in'
-  address: string
+  connect: v.picklist(['home-assistant', 'norish', 'calendar', 'mcp', 'api', 'sign-in']),
+  address: v.string(),
   /** `send` says how the app wants it. Null when it needs none. */
-  key: { label: string, help: string, send?: string } | null
+  key: v.nullable(v.strictObject({ label: v.string(), help: v.string(), send: v.optional(v.string()) })),
   /** Where one finds the address in the apps that have one, a few steps each. */
-  where?: readonly { name: string, steps: readonly string[], help: string }[]
+  where: v.optional(v.array(v.strictObject({ name: v.string(), ...HOW }))),
   /** What to ask for at the sign-in, when what the app says by itself is too much, or not enough for its pictures. */
-  signIn?: { resource: string, scope: string }
+  signIn: v.optional(v.strictObject({ resource: v.string(), scope: v.string() })),
   /** A path that only answers well with the right key. */
-  check?: string
-  docs: string
+  check: v.optional(v.string()),
+  docs: v.string(),
   /** How sure we are, and why. */
-  sure: 'high' | 'medium' | 'low', why: string
-}
+  sure: v.picklist(['high', 'medium', 'low']), why: v.string(),
+})
+export type App = v.InferOutput<typeof APP>
 
-export const catalog: readonly App[] = JSON.parse(readFileSync(new URL('../../catalog.json', import.meta.url), 'utf8'))
+export const catalog: readonly App[] = readJson(v.array(APP), readFileSync(new URL('../../catalog.json', import.meta.url), 'utf8'))
 
 export const appWith = (id: unknown) => catalog.find((one) => one.id === id)
 
