@@ -98,8 +98,8 @@ const run = async () => {
     const ha = await build(house)
     const home = await open({ connections: { house: { kind: 'home-assistant', access: 'ha.json' } } }, { 'ha.json': { url: ha.url, token: TOKEN } })
     const count = [...house.rooms, ...house.loose.length ? [0] : []].length
-    await home.go('Rooms')
-    await until(`${name} shows its rooms`, async () => (await home.texts('.on-rooms .name b'))?.length >= count)
+    /** The rooms come a moment after the page, and until then there is no such page to open. */
+    await until(`${name} shows its rooms`, async () => { await home.go('Rooms'); return (await home.texts('.on-rooms .name b'))?.length >= count })
     await until(`${name} has its places`, async () => count === 1 || (await home.texts('.on-rooms .name b')).includes(house.rooms[0].name))
     assert.equal(home.saved().mayChange, true)
     assert.deepEqual([home.saved().things, home.saved().dashboards], [undefined, undefined], 'nothing is written for a lamp')
@@ -150,8 +150,7 @@ const run = async () => {
   assert.deepEqual(await nothing.inPage(`[...document.querySelectorAll('.problem')].length`), 0)
   const { url, stop } = await pretendCalendars()
   const agenda = await open({ connections: { ours: { kind: 'calendar', access: 'calendars.json' } } }, { 'calendars.json': { calendars: { Noor: `${url}/hidden-noor?export` } } })
-  await agenda.go('Apps')
-  await until('a calendar by its address is there', async () => (await agenda.texts('.grid span')).includes('Calendar'))
+  await until('a calendar by its address is there', async () => { await agenda.go('Apps'); return (await agenda.texts('.grid span')).includes('Calendar') })
   await look(agenda, 'calendar', ['Calendar'])
   stop()
   console.log('ok: without Home Assistant there are no rooms, and a calendar by its address is there')
