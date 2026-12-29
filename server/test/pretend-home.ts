@@ -107,6 +107,8 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   const send = (socket: WebSocket, message: object) => socket.send(JSON.stringify(message))
   const event = (socket: WebSocket, id: number, content: unknown) => send(socket, { id, type: 'event', event: content })
 
+  /** What is on `todo.shopping`. */
+  let todo = [{ uid: 'milk', summary: 'Milk', status: 'needs_action' }, { uid: 'bread', summary: 'Bread', status: 'completed' }]
   const holidays = [{ start: '2026-12-26', end: '2026-12-27', summary: 'Holiday' }]
   const results: Record<string, (message: Message) => unknown> = {
     get_services: () => ({
@@ -114,11 +116,17 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       lock: { unlock: {} },
       scene: { turn_on: {} },
       calendar: { get_events: { response: { optional: false } } },
+      todo: { get_items: { response: { optional: false } }, update_item: {} },
     }),
     'history/history_during_period': ({ entity_ids }) => Object.fromEntries(entity_ids!.map((id) => [id, [{ s: 'off', lu: 1782000000 }, { s: 'on', lc: 1782000060, lu: 1782000061 }]])),
     'energy/get_prefs': () => ({ energy_sources: [{ type: 'grid', stat_energy_from: 'sensor.grid_in', stat_energy_to: 'sensor.grid_out' }, { type: 'solar', stat_energy_from: 'sensor.sun' }] }),
     'recorder/statistics_during_period': statisticsOf,
-    call_service: ({ service, target, return_response: wants }) => ({ context: {}, ...(wants && service === 'get_events' && { response: Object.fromEntries((target as { entity_id: string[] }).entity_id.map((id) => [id, { events: holidays }])) }) }),
+    call_service: ({ service, target, service_data: data, return_response: wants }) => {
+      const { item, status } = Object(data)
+      if (service === 'update_item') todo = todo.map((one) => ([one.uid, one.summary].includes(item) ? { ...one, status } : one))
+      const answer = { get_events: { events: holidays }, get_items: { items: todo } }[String(service)]
+      return { context: {}, ...(wants && answer && { response: Object.fromEntries([Object(target).entity_id].flat().map((id) => [id, answer])) }) }
+    },
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
     'config/floor_registry/list': () => [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }],
     'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' }, ...options.areas ?? []],
