@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { firstSettings } from '../src/manager.ts'
 import { readSettings } from '../src/settings.ts'
-import { baseIn, connectOwnHome, isThroughHome } from '../src/supervisor.ts'
+import { baseIn, connectOwnHome, isThroughHome, withoutToken } from '../src/supervisor.ts'
 
 const homeWith = (token: string) => ({ url: 'http://supervisor/core', token })
 
@@ -23,6 +23,15 @@ test('a new Aplat has the home that it runs in, with a new token at each start, 
   const before = readFileSync(file, 'utf8')
   connectOwnHome(file, homeWith('two'))
   assert.deepEqual([secret(), readFileSync(file, 'utf8')], [homeWith('two'), before])
+
+  assert.deepEqual(readdirSync(folder).toSorted(), ['screens.json', 'screens.json.ha.secret'])
+  const copied = withoutToken(readFileSync(`${file}.ha.secret`, 'utf8'))
+  assert.deepEqual(JSON.parse(copied), { url: 'http://supervisor/core' })
+  writeFileSync(`${file}.ha.secret`, copied)
+  connectOwnHome(file, homeWith('after a copy was put back'))
+  assert.equal(secret().token, 'after a copy was put back')
+  const other = JSON.stringify({ url: 'http://192.168.0.7:8123', token: 'mine' })
+  assert.deepEqual([withoutToken(other), withoutToken('no JSON')], [other, 'no JSON'])
 
   writeFileSync(`${file}.ha.secret`, JSON.stringify({ url: 'http://192.168.0.7:8123', token: 'mine' }))
   connectOwnHome(file, homeWith('three'))

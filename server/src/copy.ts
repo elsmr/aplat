@@ -18,6 +18,7 @@ import type { Known } from './door.ts'
 import { FORM, OTHERS, PRIVATE, disk, formOf, isBefore, namedIn, readIn, renewed, textsOf } from './form.ts'
 import type { Disk } from './form.ts'
 import { readSettings } from './settings.ts'
+import { withoutToken } from './supervisor.ts'
 
 /** How this file is written, not what is in it. */
 const COPY = 1
@@ -40,7 +41,7 @@ const DAMAGED = 'This copy is damaged. Take another one.'
 
 const HEAD = v.object({ aplat: v.literal('copy', NONE), settings: v.string(NONE), copy: v.literal(COPY, 'This copy is from a newer Aplat. Update this one first.'), files: v.optional(LOOSELY, {}) })
 
-const lineOf = (file: string) => `${JSON.stringify({ aplat: 'copy', copy: COPY, form: FORM, settings: basename(file), made: new Date().toISOString(), files: Object.fromEntries(textsOf(file)) })}\n`
+const lineOf = (file: string) => `${JSON.stringify({ aplat: 'copy', copy: COPY, form: FORM, settings: basename(file), made: new Date().toISOString(), files: Object.fromEntries([...textsOf(file)].map(([name, text]) => [name, withoutToken(text)])) })}\n`
 
 /** Sends it, or fails before it said anything. A copy that breaks off never looks like a whole one: git finds that out. */
 export const giveCopy = async (file: string, store: Pick<Store, 'bundle'>, response: ServerResponse) => {

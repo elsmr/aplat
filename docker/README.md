@@ -80,7 +80,7 @@ Apps that want you to sign in work from any computer. Aplat says what to do when
 Not published yet. `docker build --target home-assistant --build-arg VERSION=0.1.0` makes the image of the app for Home Assistant OS: the same Aplat, that begins as root. `../home-assistant/aplat` says what Home Assistant shows of it, and `../repository.yaml` makes this repository one that people can add there. The version in `config.yaml` is the tag of the image.
 
 - `docker/start` gives `/data` to our user, because Home Assistant makes it as root. Then it becomes that user, without any rights and without a way back.
-- `server/src/supervisor.ts` connects the home by itself, with the token that comes with each start. Who signed in there as an admin is in without a code. That counts only from `172.30.32.2`, where nobody else can be. Port 4180 has its door as always, but nobody gets a new Aplat there with one click.
+- `server/src/supervisor.ts` connects the home by itself, with the token that comes with each start. `docker/start` takes it out of the environment, and it is in no copy. Who signed in there as an admin is in without a code. That counts only from `172.30.32.2`, the number of the Supervisor. Another app in that network could take this number with a trick, because Home Assistant does not forbid it, and then come in here as in every app with ingress. Port 4180 has its door as always, but nobody gets a new Aplat there with one click.
 - After a backup is put back, Aplat asks Home Assistant to start it again.
 - Home Assistant switches Docker's list off for all its apps. The sandbox of Chromium works all the same: tried on 29 December 2026 on Home Assistant OS 18.4 for ARM, emulated. Without a sandbox Aplat does not start.
 
