@@ -26,7 +26,7 @@ What is made at each build says what is in it:
 |---|---|
 | The app | `/assets/licenses.txt` |
 | The installer | `licenses.txt`, next to its page |
-| The firmware | `<version>.licenses.txt`, next to `<version>.bin` |
+| The firmware | `<version>.licenses.txt`, next to `<version>.bin`, and `/app/firmware/aplat.licenses.txt` in the image |
 | The image | the two of app and installer in `/app/app/dist` and `/app/installer/dist`, that of each firmware next to it; `/app/server/node_modules/electron/dist` for Electron and Chromium; `/usr/share/doc/*/copyright` for Debian; the folder of each package in `/app/node_modules/.pnpm`, and below for those without a text |
 
 The image also has these packages, which bring no text of their own:

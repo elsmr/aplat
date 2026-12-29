@@ -21,8 +21,8 @@ RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
 # The firmware is made elsewhere, with the key that the screens know: `SIGN=aplat.firmware ./run screen` in `firmware/`. A release says FIRMWARE=needed.
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS firmware
 ARG FIRMWARE=wanted
-COPY firmware/start.bin firmware/aplat.firmwar[e] /firmware/
-RUN [ -s /firmware/aplat.firmware ] || { echo "firmware/aplat.firmware is not there, so this image has no version for screens. See docs/08."; [ $FIRMWARE != needed ]; }
+COPY firmware/start.bin firmware/aplat.firmwar[e] firmware/aplat.licenses.tx[t] /firmware/
+RUN [ -s /firmware/aplat.firmware ] && [ -s /firmware/aplat.licenses.txt ] || { echo "firmware/aplat.firmware or aplat.licenses.txt is not there, so this image is not complete: screens get no new version from it. See docs/08."; [ $FIRMWARE != needed ]; }
 
 FROM debian:trixie-slim AS system
 RUN apt-get update \

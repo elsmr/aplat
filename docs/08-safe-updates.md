@@ -55,7 +55,7 @@ curl -s http://127.0.0.1:4180/api/screens    # again and again: "firmware" and "
 
 `update` goes from `sending` with a `percent` to `starting`, `trial` and after a minute `done`. With `failed` it has a `problem`. An older commit counts as new when you build it again, so this is also how to go back on purpose.
 
-**For everybody:** `SIGN=aplat.firmware ./run screen`, and then build the image. It takes `firmware/aplat.firmware` along, and every Aplat with that image offers it. When the file is not there, the build says so and goes on, and Aplat says it in its log. With `--build-arg FIRMWARE=needed` the build stops. An own file next to the settings goes first, also when it is older.
+**For everybody:** `SIGN=aplat.firmware ./run screen`, and then build the image. It takes `firmware/aplat.firmware` and `aplat.licenses.txt` along, and every Aplat with that image offers it. When one is not there, the build says so and goes on, and Aplat says it in its log. With `--build-arg FIRMWARE=needed` the build stops. An own file next to the settings goes first, also when it is older.
 
 `firmware/start.bin` is what the installer writes in front of the firmware: the bootloader and the table of partitions. `./run` makes it again each time, so commit it when it changed.
 

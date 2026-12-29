@@ -3,7 +3,7 @@
 !devices
 !docker
 !emulator
-!firmware/aplat.firmware
+!firmware/aplat.*
 !firmware/start.bin
 !kit
 !*/package.json
