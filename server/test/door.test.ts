@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
 import { openDoor } from '../src/door.ts'
 
 const PHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Safari/604.1'
@@ -114,4 +115,22 @@ test('no page can ask for a computer, a no is a no, and one that is gone leaves 
   t.mock.timers.setTime(START + 20_000)
   assert.deepEqual((await door.manage('GET', '/api/wishes', ''))!.body, [JSON.parse(all[0].body)].map(({ id, sign }) => ({ id, name: 'aplat on Desk', sign, since: new Date(START).toISOString() })))
   assert.equal(door.askedBy('GET', '/door', {}, '', ''), null)
+})
+
+test('a computer never hears no while its yes is still being written down, and can get another yes when that fails', async () => {
+  const writes: PromiseWithResolvers<void>[] = []
+  const door = openDoor({ isNew: false, begun: async () => {}, owned: () => {}, screens: () => [], kept: [], keep: () => { writes.push(Promise.withResolvers()); return writes.at(-1)!.promise }, tell: () => {} })
+  const { id } = JSON.parse(door.askedBy('POST', '/door/computers', {}, JSON.stringify({ name: 'aplat on Desk', hash: HASH }), '192.168.0.30')!.body)
+  const state = () => JSON.parse(door.askedBy('GET', `/door/computers/${id}`, SAID, '', '')!.body).state
+  const yes = () => door.manage('POST', `/api/wishes/${id}`, '{}')
+  const first = yes().catch((error: Error) => error)
+  await wait(5)
+  assert.deepEqual([state(), (await yes())!.code], ['waits', 404], 'a second click finds nothing')
+  writes[0].reject(new Error('the disk is full'))
+  await first
+  assert.deepEqual([state(), door.who(SAID)], ['waits', null])
+  const second = yes()
+  await wait(5)
+  writes[1].resolve()
+  assert.deepEqual([(await second)!.code, state(), door.who(SAID)], [200, 'yes', 'computer'])
 })

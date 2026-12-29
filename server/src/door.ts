@@ -38,7 +38,7 @@ const WISH = v.object({ name: v.pipe(v.string(HOW_WISH), v.regex(/^[\p{L}\p{N}\p
 /** `from` is the address of who asks. */
 type Request = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
 /** A computer that asks. `hash` is of the key that the computer made for itself, and that nobody else ever has. */
-type Waiting = Wish & { hash: string, from: string, until: number, seen: number, state: 'waits' | 'yes' | 'no' }
+type Waiting = Wish & { hash: string, from: string, until: number, seen: number, state: 'waits' | 'saves' | 'yes' | 'no' }
 type Answer = { code: number, type: string, body: string, more?: Record<string, string> }
 
 export class TooManyTries extends Error {}
@@ -162,11 +162,12 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
   const decide = async (id: string, isYes: boolean) => {
     const one = open().find((other) => other.id === id && other.state === 'waits')
     if (!one) return false
+    const turn = (state: Waiting['state']) => { wishes = wishes.map((other) => (other.id === id ? { ...other, state } : other)) }
     // Before it is written down, so that a second click finds nothing.
-    wishes = wishes.map((other) => (other === one ? { ...one, state: 'no' } : other))
+    turn(isYes ? 'saves' : 'no')
     if (!isYes) return true
-    await put(one.name, 'computer', one.hash)
-    wishes = wishes.map((other) => (other.id === id ? { ...other, state: 'yes' } : other))
+    await put(one.name, 'computer', one.hash).catch((error) => { turn('waits'); throw error })
+    turn('yes')
     return true
   }
 
@@ -229,14 +230,14 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
       if (method === 'GET' && id) {
         const mine = open().find((one) => one.id === id && one.hash === hashOf(keyIn(headers) ?? ''))
         if (mine) wishes = wishes.map((one) => (one === mine ? { ...one, seen: Date.now() } : one))
-        return mine ? say({ state: mine.state }) : problem(404, 'Nobody said yes in time. Ask again.')
+        return mine ? say({ state: mine.state === 'saves' ? 'waits' : mine.state }) : problem(404, 'Nobody said yes in time. Ask again.')
       }
       if (method !== 'POST' || id) return problem(405, 'Ask with POST.')
       try {
         const { id, sign } = wish(body, from)
         return say({ id, sign })
       } catch (error) {
-        return problem(error instanceof TooManyTries ? 429 : 400, error instanceof SyntaxError ? 'This is not JSON.' : (error as Error).message)
+        return problem(error instanceof TooManyTries ? 429 : 400, (error as Error).message)
       }
     },
     /** The browser that asks, as it is kept. Null for one that needs no key. */
