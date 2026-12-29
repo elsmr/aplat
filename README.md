@@ -11,13 +11,13 @@
 **Not released yet.** Today you have to build all of it yourself, so wait with buying a screen for it. [What is not ready](docs/guide/start.md#before-the-first-release)
 
 - **It runs in your own home.** There is no account. What your screens show and the keys of your apps stay on your own computer.
-- **Start from an example**, and choose what fits: the time, a month, your calendar, dinner, all of your home.
-- **Or say what you want.** A coding agent that you have, like Claude Code, makes the dashboard and looks at it. You decide what goes on the screen.
+- **Install one that is ready**, and choose what fits: the time, a month, your calendar, dinner, all of your home.
+- **Or make your own.** Tell a coding agent that you have, like Claude Code, what you want, or work in a folder with your own tools. You decide what goes on the screen.
 - **It works with what you have:** Home Assistant, calendars of Google, Apple and Outlook, recipes from Norish, tasks from Todoist, photos from Immich and more.
 
 ## What you need
 
-- **The Seeed reTerminal E1003**, 10.3 inches with touch. It is the only screen that we tried. TRMNL, Kindle, Kobo and others are in the list as *untested*.
+- **The Seeed reTerminal E1003**, 10.3 inches with touch. It is the only screen that we tried. TRMNL, Kindle, Kobo and others are in the list as *Untested*.
 - **A computer that is always on**, with Docker: a NAS, a small computer or a Raspberry Pi. Aplat lives there.
 - **A computer with Chrome or Edge and a USB cable**, once, to put Aplat on the screen.
 
@@ -27,7 +27,7 @@
 |---|---|
 | [Start](docs/guide/start.md) | from the box to the first dashboard |
 | [Connect your data](docs/guide/connect.md) | Home Assistant, calendars and other apps |
-| [Dashboards](docs/guide/dashboards.md) | examples, choices, your own agent, and going back to an older version |
+| [Dashboards](docs/guide/dashboards.md) | install one, choose what fits, make your own, and go back to an older version |
 | [Share](docs/guide/share.md) | give a dashboard to someone else, or take one |
 | [Backup and updates](docs/guide/update.md) | a backup for when something breaks, a new version, and another computer |
 | [When something does not work](docs/guide/help.md) | what you see, and what to do |

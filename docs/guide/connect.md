@@ -1,6 +1,6 @@
 # Connect your data
 
-A dashboard gets its data from your apps, and stays empty where one is not connected. You do that in **Data**, at the top of Aplat, or right on the page of a dashboard that needs it.
+A dashboard gets its data from your apps, and stays empty where one is not connected. You do that in **Data**, at the top of Aplat, or right at **Configure** of a dashboard that needs it.
 
 Aplat keeps the keys on your own computer and never shows them again. A dashboard never sees a key: it only gets the answers.
 
@@ -21,11 +21,9 @@ For lamps, heating, sensors, music, energy and more.
 
 **You see** Home Assistant under "Connected".
 
-Now open the example **Home** and press **Show on Kitchen**, or **Keep it** to only look at it here. An example is in Demo: with made-up data. As soon as it is yours, it has your own rooms, lamps, heating, music and calendars, by itself.
+Now open **Dashboards** and **Home**. It has your own rooms, lamps, heating, music and calendars, by itself.
 
-What it cannot know, like which scene is for watching TV, you choose under "It can show more" on its page. It also asks to show the messages of its screen. Those are for later, when Home Assistant [sends some](../../server/README.md#messages), like "Someone is at the door". You can leave it: the rest works without.
-
-![The example Home, with made-up data](pictures/home.png)
+What it cannot know, like which scene is for watching TV, you choose at **Configure**. It also asks to show the messages of its screen. Those are for later, when Home Assistant [sends some](../../server/README.md#messages), like "Someone is at the door". You can leave it: the rest works without.
 
 ## Calendars
 
@@ -42,7 +40,7 @@ For Google, Apple, Outlook, Nextcloud and any other that gives a secret address 
 
 Aplat looks every ten minutes. Google, Apple and Outlook themselves can take hours to put a change into that address.
 
-Do you have Home Assistant with calendars in it? The example Home takes those. The examples Today, Out the door and Our week take the ones that you add here.
+Do you have Home Assistant with calendars in it? Home takes those. Today, Out the door and Our week take the ones that you add here.
 
 ## Other apps
 
@@ -52,7 +50,7 @@ We tried Home Assistant and Norish for real. The others are made from what their
 
 **Some apps want you to sign in**, like Notion. The app then opens in a new tab and asks if Aplat may use it. After you allow it, that tab shows a page that does not open. That is how it should be. Copy its whole address, from the bar at the top, and paste it in Aplat.
 
-**Is your app not in the list?** Paste its address in the same field, when it has an API or an MCP server: a door for other programs. The app's own help says if it has one. Aplat looks what it is and asks for a key when it needs one. A dashboard for it is something for [your own agent](dashboards.md#say-what-you-want).
+**Is your app not in the list?** Paste its address in the same field, when it has an API or an MCP server: a door for other programs. The app's own help says if it has one. Aplat looks what it is and asks for a key when it needs one. A dashboard for it is something for [your own agent](dashboards.md#make-your-own).
 
 ## Disconnect
 

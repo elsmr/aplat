@@ -1,13 +1,15 @@
 # Dashboards
 
-**Dashboards**, at the top of Aplat, has all of yours, on a screen or not, and the examples.
+**Dashboards**, at the top of Aplat, has all of yours, on a screen or not. A tag says who made each: it came with Aplat, you made it, or somebody else did.
 
-## Start from an example
+## Install one that is ready
+
+Press **Install**. These come with Aplat. For one of somebody else, see [Share](share.md).
 
 | Example | Shows | Needs |
 |---|---|---|
 | **Home** | what matters now, and every room | Home Assistant, and Norish for food |
-| **Time**, **Month**, **Photo** | the time, the month, your own pictures | nothing. For Photo press **Keep it**, then add yours |
+| **Time**, **Month**, **Photo** | the time, the month, your own pictures | nothing. For Photo, add yours at **Configure** |
 | **Today** | what is still to come today and tomorrow | a calendar |
 | **Our week** | a row for each of you, and who cooks | a calendar, Norish |
 | **Out the door** | everyone's morning, counting down to the bus | a calendar, Home Assistant, Open-Meteo, BVG (Berlin) |
@@ -18,76 +20,64 @@
 | **At my desk** | the next meeting, and who waits for you | Google Calendar, GitHub, Linear |
 | **Film night** | new films and episodes, to start on the TV | Skoop, which is not public yet |
 
-Open one and press on it: it works like on the screen, and with made-up data nothing real happens. Then press **Show on Kitchen**, with the name of your screen, or **Keep it** to have it without a screen. From then on it is yours, with your own data.
+Then you see it large, as it is on your screen, and you can press on it. Below it you choose:
 
-What was on the screen before stays on it too, one press of a button away. See [More than one on a screen](#more-than-one-on-a-screen).
+- **Live:** your real data, and what you press happens for real.
+- **Demo:** a home that does not exist. Press what you like, nothing real happens. It begins in Demo while an app is missing that it cannot do without.
+- **the kind of screen** to see it on.
+- **"On 1 screen":** where it is now, and a way to put it on another. What was on that screen stays on it too, one press of a button away.
 
-## Choose
+![The dashboard Home in Demo](pictures/home.png)
 
-Most examples have choices, like "A week starts on" or "The washing machine". They are on the page of the dashboard, as soon as it is yours. Each choice is saved at once.
+On a real screen it is always live.
 
-![The dashboard Month with its choices at the left](pictures/dashboard.png)
+## Configure
 
-What you choose does not go to the screen by itself. Look at it here, then press **Show on Kitchen**.
+**Configure** has what you can choose, like "A week starts on" or "Calendars", the apps that it uses, and your scenes. What you choose counts at once, on every screen that shows it.
 
-## Say what you want
-
-Do you have a coding agent, a program that writes software for you, like Claude Code? It can change a dashboard and make new ones. Aplat has none of its own.
-
-**Connect it once:**
-
-1. Open **Dashboards** and press "Use your own coding agent".
-2. Press **Make a key**.
-3. Copy the command for Claude Code, or the address and the key for another agent that knows MCP, and give it to your agent. You see the key only now.
-
-![The page Your own coding agent, with a command to copy](pictures/agent.png)
-
-**Then ask.** For a new dashboard, type what you want at the top of **Dashboards** and press **Make it**. To change one, type it on its own page under "What should change?" and press **Send**. Aplat makes the words for your agent. Copy them and give them to it.
-
-You can also ask your agent directly, as long as you name Aplat.
-
-![A dashboard with a wish, and the text to give to the agent](pictures/ask.png)
-
-**You see** in Aplat what your agent does and what comes of it. While it works, nothing in your home changes: a lamp that it presses is only pretended. The screen changes when you press **Show on Kitchen**, or when you asked your agent to do that.
-
-An agent does not always say that it is done. Does the page still have **Stop** then? Press it. What was made stays.
-
-![The same dashboard, changed by the agent, with the button Show on Kitchen](pictures/versions.png)
+![Configure Month: its choices, and its changes](pictures/configure.png)
 
 ## Go back
 
-Each change is a version. The list at the left of a dashboard has what was asked, with the newest at the bottom.
-
-1. Press an older one. You see how it was.
-2. Press **Go back to this**, or **Stay with the newest**.
-3. Press **Show on Kitchen** to put it on the screen.
+At the bottom of **Configure**, "Your changes" has all that changed, with the newest on top and who did it. Press **Go back** at an older one. That is a change too, so you can undo it.
 
 A new version that does not work never takes the place of one that does. The screen then keeps the old one, and Aplat says what is wrong.
 
-**Delete** is on the page of a dashboard too, at the left. At the bottom of **Dashboards** you can put back what you deleted.
+**Delete** and **Make a copy** are behind the three dots of a dashboard. What you deleted is at the bottom of **Install**, to put back.
+
+## Make your own
+
+Press **Create** for a new one, or **Build** at one that you have. There are two ways.
+
+**Ask your agent.** Do you have a coding agent, a program that writes software for you, like Claude Code? It can make a dashboard in your Aplat. Aplat has none of its own.
+
+1. Press **Make a key for it**. You see the key only now.
+2. Copy the words, give them to your agent, and say at the end what you want.
+3. Watch it here: what it does, and what comes of it.
+4. Ask it to put the dashboard on a screen, or do that yourself.
+
+![The page Create, with the words for an agent and the steps](pictures/agent.png)
+
+While it works, nothing in your home changes: a lamp that it presses is only pretended. When an agent changed a dashboard that is on a screen, the screen keeps the version before, until you press **Show this one** or your agent puts it there.
+
+**On your computer.** You work in a folder, with your own tools, and see every save at once. The page has the commands. It needs [Node](https://nodejs.org).
+
+![The page Create, with the commands to type](pictures/computer.png)
 
 ## More than one on a screen
 
-Open **Screens**, then "Set up Kitchen". Under "On Kitchen" are its dashboards. Move them, take one off, and choose if the screen turns to the next one by itself.
+Open **Screens** and press your screen. **What it shows** has its dashboards. Drag them into another order, or use the arrow keys on the dots in front. **Add** has the others that you have, and the cross takes one off.
 
-Behind **Add** are those of yours that are not on this screen yet. An example has to be yours first: open it and press **Keep it**.
+"Cycle dashboards" is **Manual** at first: they turn when someone presses a button. With **Schedule** the next one comes by itself, every so many minutes or hours.
+
+![The dashboards of the screen Kitchen](pictures/shows.png)
 
 ## What the buttons do
 
-The three buttons on top of the screen turn to the dashboard before, to the next one, and clean the screen. You can choose something else for each: open **Screens**, then "Set up Kitchen", and look under **Hardware**.
+The three buttons on top of the screen turn to the dashboard before, to the next one, and clean the screen. You can choose something else for each: open **Screens**, press your screen, and then **Device**.
 
 A button can show one of the dashboards on this screen, start a scene of Home Assistant, or do nothing. Your choice counts at once.
 
-![The list of the hardware of a screen, where the left button starts the scene Film](pictures/buttons.png)
+![The settings of a screen, where the left button starts the scene Film](pictures/buttons.png)
 
 While Aplat is offline, the buttons do what they did at first.
-
-## Try it for real, or not
-
-Below the picture of a dashboard that uses an app you choose how to try it:
-
-- **Look only:** your real data, and what you press is only pretended.
-- **Live:** what you press happens for real.
-- **Demo:** a home that does not exist. All can be pressed, and nothing real happens.
-
-On a real screen it is always live.

@@ -7,11 +7,11 @@ import { onScreens } from '../words.ts'
 import type { Dashboard, Screen } from '../words.ts'
 
 function One({ dashboard, screens }: { dashboard: Dashboard, screens: readonly Screen[] }) {
-  const { id, name, version, problem, trouble, wantsMore } = dashboard
+  const { id, name, version, problem, trouble, wantsMore, update } = dashboard
   const picture = useDrawing(problem ? null : `${version}.${id}`, (screens[0] ?? noScreen).panel)
   const on = screens.filter(({ dashboards }) => dashboards.includes(id)).length
-  const wrong = problem || trouble ? 'Does not work' : wantsMore ? 'Asks for more' : null
-  return <Card title={name} picture={picture} tones={tonesOf(screens[0] ?? noScreen)} href={`/dashboards/${id}`} moves={`dashboard-${id}`} action={wrong && <Tag look="ink">{wrong}</Tag>}><Maker dashboard={dashboard} />{on > 0 && onScreens(on)}</Card>
+  const says = problem || trouble ? 'Does not work' : wantsMore ? 'Asks for more' : update ? 'Update' : null
+  return <Card title={name} picture={picture} tones={tonesOf(screens[0] ?? noScreen)} href={`/dashboards/${id}`} moves={`dashboard-${id}`} action={says && <Tag look="ink">{says}</Tag>}><Maker dashboard={dashboard} />{on > 0 && onScreens(on)}</Card>
 }
 
 /** All dashboards of a home, whether a screen shows them or not. */
