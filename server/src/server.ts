@@ -119,6 +119,8 @@ const MOST_FOR_ANSWER = 300
 /** For a page to say that it shows another of its pages. */
 const MOST_FOR_TURN = 1000
 const MINUTE = 60_000
+/** How long a finger is down in a press from a browser, which only says where it was. */
+const PRESS = 60
 /** After the last finger, and after the last change in a photo, it stays dots for so long. */
 const REST = 1000
 /** Each time that a photo goes to grey and back is a small push for its white, and thousands of those make it grey. One in which something keeps changing stays dots for a while. */
@@ -748,6 +750,13 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     },
     look,
     touch: (fingers: readonly Finger[]) => touch(fingers),
+    /** A short press on a screen that only has a browser. */
+    press: async ({ x, y }: { x: number, y: number }) => {
+      lastTouched = new Date()
+      touch([{ id: 0, x, y, size: 20 }])
+      await wait(PRESS)
+      touch([])
+    },
     /** What the page looks like when it is asked, not when it last told us. */
     now: async () => {
       const image = await top().contents()?.capturePage()

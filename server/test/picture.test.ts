@@ -32,7 +32,7 @@ const open = async (t: TestContext, more: Partial<FetchingScreen> = {}, used: Pa
   const page = { colours: greysOf(800, 480, (x) => (x < 10 ? 0 : 255)), isFresh: true }
   const state: { page: typeof page | null } = { page }
   const battery = openMeter()
-  const pictures = openPictures([{ id: 'hall', key: Buffer.from(KEY, 'hex'), panel: panels.trmnl, every: 30, turn: 0, mac: MAC, battery, capture: async () => state.page, ...more }], (who, text) => said.push(`${who}: ${text}`), used)
+  const pictures = openPictures([{ id: 'hall', key: Buffer.from(KEY, 'hex'), panel: panels.trmnl, every: 30, turn: 0, mac: MAC, battery, capture: async () => state.page, press: async () => {}, ...more }], (who, text) => said.push(`${who}: ${text}`), used)
   const server = createServer(async (request, response) => {
     const answer = await pictures.answer(request)
     response.writeHead(answer?.code ?? 404, { 'content-type': answer?.type ?? 'text/plain', ...answer?.more }).end(answer?.body)
@@ -154,4 +154,39 @@ test('a browser gets to its picture with a short address, and a device that nobo
   assert.deepEqual(pictures.strangers(), [MAC])
   pictures.take('hall')
   assert.equal((await get(path)).status, 404)
+})
+
+test('a browser with touch gets a page that takes a press on this screen, and only with its key', async (t) => {
+  const presses: object[] = []
+  const { state, page, pictures, url, get } = await open(t, { mac: null, turn: 90, panel: { ...panels.trmnl, touch: 'one' }, press: async (at) => { presses.push(at); state.page = { ...page, colours: greysOf(800, 480, (x) => (x < 50 ? 0 : 255)) } } })
+  const html = { accept: 'text/html,*/*' }
+  const answer = await get(pictures.invite('hall'), html)
+  assert.deepEqual([answer.status, new URL(answer.url).pathname, answer.headers.get('refresh')], [200, '/screens/hall/glass', '1800'])
+  assert.equal(new URL((await get(`/screens/hall/picture.png?key=${KEY}`, html)).url).pathname, '/screens/hall/glass')
+  const { width, height } = readPng(Buffer.from(await (await get(`/screens/hall/picture.png?key=${KEY}`)).arrayBuffer()))
+  assert.deepEqual([width, height], [480, 800], 'as it lies on the glass')
+  const press = (query: string) => fetch(`${url}/screens/hall/press?${query}`, { method: 'POST' })
+  const pressed = await press(`key=${KEY}&x=479&y=799`)
+  assert.equal(pressed.status, 200)
+  assert.equal(readPng(Buffer.from(await (await get(`/screens/hall/picture.png?key=${KEY}&name=${await pressed.text()}`)).arrayBuffer())).at(200, 30), 0, 'the new one')
+  assert.deepEqual(await Promise.all([`key=${KEY}&x=480&y=0`, `key=${KEY}&x=0`, `key=${KEY}&x=-1&y=0`, `key=${'cd'.repeat(32)}&x=1&y=1`, 'x=1&y=1'].map(async (query) => (await press(query)).status)), [400, 400, 400, 404, 404])
+  assert.deepEqual(presses, [{ x: 479, y: 799 }])
+})
+
+test('a screen that gets another shape was still seen, and one with another key was not', async (t) => {
+  const { pictures, get } = await open(t)
+  await get(`/screens/hall/picture.png?key=${KEY}`)
+  const seen = pictures.seen('hall')
+  assert.ok(seen)
+  const again = (key: string) => { pictures.take('hall'); pictures.put({ id: 'hall', key: Buffer.from(key, 'hex'), panel: panels.trmnl, every: 30, turn: 180, mac: null, battery: openMeter(), capture: async () => null, press: async () => {} }) }
+  again(KEY)
+  assert.deepEqual(pictures.seen('hall')?.at, seen.at)
+  again('cd'.repeat(32))
+  assert.equal(pictures.seen('hall'), null)
+})
+
+test('without touch a press goes nowhere, and the page leads back to the picture', async (t) => {
+  const { url, get } = await open(t, { mac: null, press: async () => assert.fail('It was pressed.') })
+  assert.equal(new URL((await get(`/screens/hall/glass?key=${KEY}`, { accept: 'text/html' })).url).pathname, '/screens/hall/picture.png')
+  assert.equal((await fetch(`${url}/screens/hall/press?key=${KEY}&x=1&y=1`, { method: 'POST' })).status, 400)
 })

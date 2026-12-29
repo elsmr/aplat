@@ -23,7 +23,7 @@ const BASE = v.nullish(TEXT)
 export const REQUESTS = {
   'POST newest': v.object({ asks: v.boolean() }),
   'POST signed-in': v.object({ signIn: TEXT, address: TEXT }),
-  'POST screens': v.object({ name: nameOf(100, 'Give the screen a "name" of at most 100 letters.'), model: SETTING, size: SETTING, turn: SETTING, mac: SETTING, key: v.optional(TEXT) }),
+  'POST screens': v.object({ name: nameOf(100, 'Give the screen a "name" of at most 100 letters.'), model: SETTING, size: SETTING, touch: SETTING, turn: SETTING, mac: SETTING, key: v.optional(TEXT) }),
   /** All others are settings of its parts, like "click". */
   'POST screens/id': v.looseObject({
     name: v.optional(v.pipe(TEXT, v.minLength(1, '"name" must be a text.'))), dashboard: v.optional(v.nullable(TEXT)), dashboards: v.optional(LIST), turns: SETTING, pinch: SETTING,

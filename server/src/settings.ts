@@ -9,6 +9,7 @@ import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
 import { FORM, readIn } from './form.ts'
 import { MAIL } from './messages/messages.ts'
+import { ownParts } from '../../devices/devices.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
 import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
@@ -73,7 +74,7 @@ const SIZE = v.pipe(LOOSELY, v.object({
 }))
 const readSize = (size: unknown): Panel => {
   const { width, height, inches, shades } = read(SIZE, size)
-  return { ...panels['kindle-paperwhite-3'], width: whole(width), height: whole(height), dpi: Math.round(Math.hypot(width, height) / inches), shades }
+  return { ...panels['kindle-paperwhite-3'], width: whole(width), height: whole(height), dpi: Math.round(Math.hypot(width, height) / inches), shades, parts: ownParts, touch: 'one' }
 }
 const MODELS = [...Object.keys(panels) as (keyof typeof panels)[], OTHER] as const
 const KEY = /^[0-9a-f]{64}$/i
