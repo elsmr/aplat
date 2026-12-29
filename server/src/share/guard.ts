@@ -9,7 +9,7 @@ import type { Dashboard, Picked } from '../dashboards/dashboard.ts'
  */
 const HARMLESS = ['calendar', 'climate', 'counter', 'cover', 'date', 'datetime', 'fan', 'humidifier', 'input_boolean', 'input_datetime', 'input_number', 'input_select', 'input_text', 'light', 'media_player', 'notify', 'number',
   'persistent_notification', 'remote', 'select', 'shopping_list', 'switch', 'text', 'time', 'timer', 'todo', 'tts', 'vacuum', 'water_heater', 'weather']
-const NEVER = ['lock', 'alarm_control_panel']
+export const NEVER = ['lock', 'alarm_control_panel']
 /** These do whatever the home put in them, so only the very one that the person chose. */
 const STARTS: Readonly<Record<string, readonly string[]>> = {
   scene: ['turn_on'], script: ['turn_on', 'turn_off', 'toggle'], automation: ['turn_on', 'turn_off', 'toggle', 'trigger'], button: ['press'], input_button: ['press'],
@@ -18,9 +18,9 @@ const STARTS: Readonly<Record<string, readonly string[]>> = {
 const FOR_ALL = ['turn_on', 'turn_off', 'toggle']
 
 type Json = Readonly<Record<string, unknown>>
-const kindOf = (id: string) => id.split('.')[0]
+export const kindOf = (id: string) => id.split('.')[0]
 /** Home Assistant also takes ids in one text, with commas. */
-const idsIn = (value: unknown) => (value === undefined ? [] : [value].flat().flatMap((one) => String(one).split(',')).map((one) => one.trim().toLowerCase()))
+export const idsIn = (value: unknown) => (value === undefined ? [] : [value].flat().flatMap((one) => String(one).split(',')).map((one) => one.trim().toLowerCase()))
 
 /** Why a service is refused, null when it is not. `chosen` are the ids that the person said yes to. */
 export const refusalOf = (input: unknown, chosen: readonly string[]): string | null => {
