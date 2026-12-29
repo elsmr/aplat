@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app } from 'electron'
+import { firstSettings } from './manager.ts'
 import { serve } from './server.ts'
 import { readSettings } from './settings.ts'
 
@@ -9,7 +10,7 @@ import { readSettings } from './settings.ts'
 const file = process.argv[2] ?? fileURLToPath(new URL('../screens.json', import.meta.url))
 
 const load = () => {
-  if (!existsSync(file)) writeFileSync(file, `${JSON.stringify({ port: 4180, screens: [] }, null, 2)}\n`, { mode: 0o600 })
+  if (!existsSync(file)) writeFileSync(file, firstSettings(file), { mode: 0o600 })
   try {
     return readSettings(readFileSync(file, 'utf8'), dirname(file))
   } catch (error) {

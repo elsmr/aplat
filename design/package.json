@@ -1,6 +1,7 @@
 {
   "name": "aplat-design",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./components/index.ts",

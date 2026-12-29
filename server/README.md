@@ -66,7 +66,9 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 ## From another computer
 
-Open `http://<this computer>:4180` there and ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
+Open `http://<this computer>:4180` there. **The first browser that opens a new Aplat gets it with one click**, and every later one needs a code. New is an Aplat that made its settings itself, with `"isNew": true` in them. That goes away with the first browser, with any change, and when somebody uses it on its own computer, and does not come back by itself: not after a restart, an update, or when all browsers are removed. The log says which browser it was. It is only offered to who comes from home, by a number of home or a name without an end that one can buy, and not through a proxy.
+
+For any other browser ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
 
 | Command | What it does |
 |---|---|
@@ -115,6 +117,8 @@ You choose which of the `things` below it gets for that, with the commands under
 
 It never gets more than it asks for, than you give it here, or than the thing has in `can`. So a dashboard that later asks for more has to wait for you. A need with `"optional": true` is no problem while it is not connected. What else is not connected is in the log and in the list of dashboards, and the page does not see it. `"home"` of a screen is only for a `url`.
 
+A need can have an `ask`, a few words that tell a person what it is, like `"ask": "The scene for watching TV"`. The app lets a person choose a thing for each need, those with `optional` under "It can show more".
+
 With `"many": true` a need is everything of its kind that the connections have, so nobody has to connect or list anything:
 
 ```json
@@ -143,7 +147,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `GET /api/near` | `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm` and `keyboard`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `optional`, `version`, `needs` with the `problem` of each and what is chosen for it in `now`, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version. With `"keep": true`, here and when saving, screens go on with what they have until someone shows them the newest |
@@ -301,6 +305,8 @@ Besides things, a dashboard can use the **actions** of apps: any MCP server, any
 { "name": "Dinner in time", "about": "Says when to start cooking.", "uses": { "norish": ["get_planned_recipes"], "ha": ["states", "call_service"] } }
 ```
 
+`"optional": ["ha"]` names those that the page is whole without. The app then never calls them missing, and says what more it can show with them.
+
 There is nothing more to allow: the key that you gave says what an app may do. `mayChange` and `can` are only about `things` and do not stop an action, so give a key that may do no more than your screens should.
 
 In the page:
@@ -411,7 +417,7 @@ A dashboard, a template (a dashboard with choices) and a block (one part, for in
 
 It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
 
-**Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
+**Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. One with `many` can have a `none`: what the page does while nothing is chosen, like "All of them". `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
 
 **What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
 

@@ -4,7 +4,7 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 
 - `src/install.ts`: the steps, for any page: `ways`, `choose`, `look`, `install`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
-- `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all (INK-76)? `bun one-file.ts` makes one file of it, for another computer.
+- `index.html` and `page.ts`: a plain page to try it. `usb.html`: can this browser talk to the screen at all? `bun one-file.ts` makes one file of it, for another computer.
 
 ## What it does
 
@@ -67,7 +67,7 @@ One test gives the settings to the Rust code that the firmware uses.
 
 The USB chip and its speed, the size of the flash (the emulator has 16 MB, the test changes the answer), Wi-Fi, the real `screen`, WebUSB, and what the browser says when a cable is pulled out.
 
-## For the list of networks (INK-77)
+## For the list of networks
 
 Not built. The installer would need from the firmware, over the same cable at 460,800:
 

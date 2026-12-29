@@ -2,7 +2,7 @@
 
 **Nothing here has run on the device yet.** Unit tests prove that every way there and back is balanced in every band of temperature (`it8951/tests/panel.rs`), and all programs build. The rest needs the glass.
 
-Needs a yes from the owner, because each program replaces the one on the wall for a while. In bash, in `firmware/`, with the screen on USB and no other program on its port. Times are estimates and include installing.
+Each program replaces the one on the screen for a while. In bash, in `firmware/`, with the screen on USB and no other program on its port. Times are estimates and include installing.
 
 | | Test | Time | Someone has to look |
 |---|---|---|---|
@@ -51,7 +51,7 @@ Put the screen in a room below 20 °C for an hour, then `./run cold`. The first 
 
 Both halves show the same three pictures: a chessboard, stripes, then white above and black below. The left half has the 24 pushes of today, the right half the number for this temperature.
 
-> **For the owner:** which half has fewer grey traces in the white, and which black is blacker? Left, right, or no difference?
+> **Look:** which half has fewer grey traces in the white, and which black is blacker? Left, right, or no difference?
 
 - Right: keep it.
 - No difference: keep the numbers, but they are not worth more work.
@@ -82,7 +82,7 @@ curl -X POST -d left http://127.0.0.1:4180/screens/<id>/flash
 
 The left half goes to black, to white and back, in about a second.
 
-> **For the owner:** can you see which half was cleaned?
+> **Look:** can you see which half was cleaned?
 
 - Yes: keep the flash at night.
 - No: put `"deepClean": false` at the screen in `screens.json`, and ask again after a week.
@@ -95,7 +95,7 @@ Between three and five, at the first quiet moment, the server orders the flash. 
 
 `./run click`. It shows the numbers 1 to 6 and plays each click three times, half a minute in all. Then every tap on the glass clicks. The left and right button choose another number, the green one plays the bell and the timer. Hang it on the wall first: that changes the sound more than the number does.
 
-> **For the owner:** which number is pleasant when you tap ten times, or none?
+> **Listen:** which number is pleasant when you tap ten times, or none?
 
 `curl -d '{"click": 3}' http://127.0.0.1:4180/api/screens/<id>` chooses it, 0 is none. Then look at three things:
 

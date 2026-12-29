@@ -50,7 +50,7 @@ test('a change that is known needs no question, and an answer from before it doe
   const { kept, ask, said, waiting } = app(t)
   await said('list', [1])
   const slow = kept.get('list', 0, ask)
-  kept.change('list', (list) => [...list, 2])
+  kept.change('list', (list) => [...(list as number[]), 2])
   assert.deepEqual(await kept.get('list', 50, ask), [1, 2])
   waiting[1].resolve([1])
   await new Promise(setImmediate)

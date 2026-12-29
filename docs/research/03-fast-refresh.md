@@ -1,8 +1,10 @@
 # Fast refresh without an FPGA: the ceiling (2026-12-24)
 
-Paths are relative to `.scratch/research/src/` (shallow clones and saved docs). **[calc]** = my arithmetic, **[inf]** = inference, **[unverified]** = not confirmed. Nothing here was run on Elias's unit.
+> **Old research, from December 2026.** Some of it is wrong by now and nobody corrects it. The table in the [README](../../README.md) has what we measured since.
 
-> The "one waveform at a time" limit below holds for the firmware's display command, probably not for the hardware. See [05](05-it8951-firmware.md).
+A name with a path, like `FastEPD/src/FastEPD.inl`, is a file in the project of that name, as it was then: [FastEPD](https://github.com/bitbank2/FastEPD), [Paperboy for the M5Paper](https://gitlab.com/hpsaturn/paperboy), [x-e1003-patches](https://github.com/ranse1/esphome-seeedstudio-e1003-patches), [x-it8951](https://github.com/Seagate/it8951), [inkwave](https://github.com/fread-ink/inkwave). What starts with `docs/` or `frameos-realtime.md` was saved from [FrameOS](https://github.com/FrameOS/frameos), [Tesserae](https://github.com/dmellok/tesserae), OpenDisplay and the makers of the chip and the panel. **[calc]** = my arithmetic, **[inf]** = inference, **[unverified]** = not confirmed. Nothing here was run on a screen of ours.
+
+> The "one waveform at a time" limit below holds for the firmware's display command, probably not for the hardware. See [05](../05-it8951-firmware.md).
 
 > The CPU limits for an ESP32 below assume one pixel at a time and are too low. See [06](06-60hz-on-an-esp32.md).
 
@@ -50,7 +52,7 @@ Phase counts are for `ED103TC2M1` at ~24 C from the reMarkable 2's waveform (htt
 | 256x256 | 6.6 ms | 3.3 ms | 2.7 ms |
 
 ### Custom waveform, firmware, USB
-- The IT8951's flash (U24, 4 MB) has test pads TP28-TP34 (`01-hardware.md`). Seagate's GPL tool reads, erases and writes it over USB and gives a layout with the waveform at 0x100000-0x160000, for its own 800x600 firmware (`x-it8951/README.md`). The E1003 layout is **[unverified]**.
+- The IT8951's flash (U24, 4 MB) has test pads TP28-TP34 ([01](../01-hardware.md)). Seagate's GPL tool reads, erases and writes it over USB and gives a layout with the waveform at 0x100000-0x160000, for its own 800x600 firmware (`x-it8951/README.md`). The E1003 layout is **[unverified]**.
 - Waveform tools exist: `inkwave`, Glider `utils/`, and WaveHack, which has IT8951 dumps. I found nobody running a custom waveform on an E1003.
 - A 5-phase A2 would take 5/85 = 59 ms **[calc]**, at lower contrast, and would still be serialised. Brick risk: dump U24 first.
 - **Cheaper lever:** the forced temperature (command 0x0040) picks the waveform table. 16 to 21 C cut DU from 473 to ~350 ms. Going higher should shorten it further and under-drive the ink **[inf]**.
@@ -78,7 +80,7 @@ Needs different hardware: an epdiy v7 board (`epd_board_v7_103.c`) or a TRMNL X,
 1. **Whole image, then wait (epdiy, FastEPD).** FastEPD uses 4 passes plus a neutral one, "about 32ms" each: ~160 ms, ~6 fps **[calc]** (`FastEPD.inl:1756,3730`). Its docs say under 200 ms. Shorter drive trades contrast for speed; Caster's author puts this film class at ~15 fps (https://www.hackster.io/wenting-zhang/60fps-eink-gameboy-emulator-on-m5papers3-57e4e5).
 2. **State per pixel, new image every scan (Paperboy).** Motion is sampled at 60 Hz. The costs are CPU and memory:
    - CPU: 50% of one core for 69,120 px at 60 Hz = 29 cycles/px **[calc]**. One full core gives 138,000 px (371x371), two give 276,000 (525x525). Paperboy also repeats each line 3 times, tripling the area covered.
-   - PSRAM, full screen: at 84 MB/s read and 49 MB/s write (`02-modos.md`), 4-bit state caps at 22 Hz and 2-bit at 40 Hz **[calc]**, before any CPU limit.
+   - PSRAM, full screen: at 84 MB/s read and 49 MB/s write ([02](02-modos.md)), 4-bit state caps at 22 Hz and 2-bit at 40 Hz **[calc]**, before any CPU limit.
    - Full screen needs 158 Mpx/s = 3 cycles/px over both cores **[calc]**, so 60 Hz full-screen is out. SIMD could enlarge the window; FastEPD's vector version is ARM only (`FastEPD.cpp:109`).
 
 A Linux SoC gets further with no FPGA: the reMarkable 2 scans this panel family from software every 11.9 ms, 84 Hz (https://github.com/Salakar/pluto, docs/rm2-wbf-decoder.md).

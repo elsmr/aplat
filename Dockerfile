@@ -37,6 +37,7 @@ RUN sh /collect /out /app/server/node_modules/electron/dist
 FROM scratch
 COPY --from=system /out /
 WORKDIR /app
+COPY LICENSE THIRD-PARTY.md ./
 COPY --from=parts /app/node_modules node_modules
 COPY --from=parts /app/server/node_modules server/node_modules
 COPY --from=firmware /firmware firmware

@@ -26,7 +26,7 @@ test('a connection knows only itself and the kinds, and things know no connectio
 
 const light = { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 5, isDimmable: true, area: null, floor: null, members: null, others: 0 } as const
 const there: News = { isAway: false, at: new Date(), things: { lamp: light } }
-const source = (open: Source['open']): Source => ({ kind: 'made-up', read: () => null, kindOf: () => 'light', list: async () => [], open })
+const source = (open: Source['open']): Source => ({ kind: 'made-up', label: 'Made up', fields: [], read: () => null, kindOf: () => 'light', list: async () => [], open })
 const answering = (act: Connection['act']) => source((_, _secret, _wanted, news) => {
   news(there)
   return { act, close: () => {} }

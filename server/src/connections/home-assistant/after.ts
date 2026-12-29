@@ -1,6 +1,6 @@
 import type { KnownAction } from '../../things/kinds.ts'
 
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 type Shows = NonNullable<KnownAction['shows']>
 
 const inEach = (answer: unknown, change: (one: Json) => Json) => (Array.isArray(answer) ? answer.map((one) => change(Object(one))) : answer)
@@ -16,7 +16,7 @@ const AFTER: Readonly<Record<string, { domains: readonly string[], becomes: (now
   unlock: { domains: ['lock'], becomes: () => ({ state: 'unlocked' }) },
   open_cover: { domains: ['cover'], becomes: () => ({ state: 'open', attributes: { current_position: 100 } }) },
   close_cover: { domains: ['cover'], becomes: () => ({ state: 'closed', attributes: { current_position: 0 } }) },
-  set_cover_position: { domains: ['cover'], becomes: (_, { position }) => ({ state: position > 0 ? 'open' : 'closed', attributes: { current_position: position } }) },
+  set_cover_position: { domains: ['cover'], becomes: (_, { position }) => ({ state: Number(position) > 0 ? 'open' : 'closed', attributes: { current_position: position } }) },
   media_play: { domains: ['media_player'], becomes: () => ({ state: 'playing' }) },
   media_pause: { domains: ['media_player'], becomes: () => ({ state: 'paused' }) },
   media_play_pause: { domains: ['media_player'], becomes: ({ state }) => ({ state: state === 'playing' ? 'paused' : 'playing' }) },
@@ -30,10 +30,10 @@ const AFTER: Readonly<Record<string, { domains: readonly string[], becomes: (now
 
 /** The input of `call_service` in the answers of `states`, and of `ask_service` for a list. */
 export const afterService: Shows = (input, { action, input: asked, answer }) => {
-  const { domain, service, target, data } = Object(input) as Json
+  const { domain, service, target, data }: { domain: string, service: string, target?: unknown, data?: unknown } = Object(input)
   const what = { ...Object(data), ...Object(target) } as Json
-  const ids = [what.entity_id ?? []].flat()
-  const areas = [what.area_id ?? []].flat()
+  const ids = [what.entity_id ?? []].flat() as unknown[]
+  const areas = [what.area_id ?? []].flat() as unknown[]
   if (action === 'states') {
     const after = Object.hasOwn(AFTER, service) ? AFTER[service] : null
     return inEach(answer, (one) => {
@@ -41,7 +41,7 @@ export const afterService: Shows = (input, { action, input: asked, answer }) => 
       const isMeant = ids.includes(one.entity_id) || ids.includes('all') || (one.area && areas.includes(areaOf(one.area)))
       if (!after?.domains.includes(own) || !isMeant || ![own, 'homeassistant'].includes(domain)) return one
       const { state = one.state, attributes } = after.becomes(one, what)
-      return { ...one, state, attributes: { ...one.attributes, ...attributes }, ...(state !== one.state && { last_changed: new Date().toISOString() }) }
+      return { ...one, state, attributes: { ...Object(one.attributes), ...attributes }, ...(state !== one.state && { last_changed: new Date().toISOString() }) }
     })
   }
   if (domain !== 'todo' || action !== 'ask_service' || Object(asked).service !== 'get_items') return answer
@@ -51,7 +51,7 @@ export const afterService: Shows = (input, { action, input: asked, answer }) => 
     const after = !ids.includes(id) ? items
       : service === 'add_item' ? [...items, { uid: `pretended-${what.item}`, summary: what.item, status: 'needs_action' }]
         : service === 'remove_item' ? items.filter((one) => !isIt(one))
-          : service === 'update_item' ? items.map((one) => (isIt(one) ? { ...one, ...(what.status && { status: what.status }), ...(what.rename && { summary: what.rename }) } : one)) : items
+          : service === 'update_item' ? items.map((one) => (isIt(one) ? { ...one, ...(what.status ? { status: what.status } : {}), ...(what.rename ? { summary: what.rename } : {}) } : one)) : items
     return [id, { ...Object(list), items: after }]
   }))
 }

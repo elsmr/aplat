@@ -16,16 +16,19 @@ export type Screen = Chosen & {
   air: { celsius: number, humidity: number, isRoom: boolean } | null
 }
 export type Uses = Record<string, string[]>
-export type Need = { name: string, kind: string, can: string[], problem: string | null }
+/** Something that the home has, as an app of it knows it. */
+export type Offer = { id: string, from: string, label: string }
+/** `ask` says what it is, and `now` is what someone chose for it. */
+export type Need = { name: string, ask?: string, kind: string, can: string[], optional: boolean, many?: boolean, now: Offer | null, problem: string | null }
 export type Dashboard = {
-  id: string, name: string, about: string, uses: Uses, version: string | null, way: string
+  id: string, name: string, about: string, uses: Uses, optional: string[], version: string | null, way: string
   choices: Record<string, unknown>, needs: Need[], messages: { can: string[], problem: string | null }, problem: string | null
   /** Why a screen stays with the version before, that works. */
   trouble?: string | null
   /** It is from someone else and uses more than the person said yes to. */
   wantsMore: boolean
 }
-export type Example = { id: string, name: string, about: string, uses: Uses, ask: string }
+export type Example = { id: string, name: string, about: string, uses: Uses, optional: string[], ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 export type Deleted = { id: string, name: string, at: string }
 export type Job = { id: string, said: string | null, dashboard: string | null, screen: string | null, handOver: string | null, by: string | null, steps: string[], startedAt: number, lastAt: number, isOver: boolean }
@@ -99,11 +102,31 @@ export const turnsOf = (all: readonly Version[], job: Job | null): Turn[] => {
   return [...turns, { id: job.id, version: mine[0]?.version ?? turns.at(-1)?.version ?? null, said: job.said ?? 'Your agent makes something', at: job.startedAt, by: job.by, reply: mine[0]?.reply ?? null, job }]
 }
 
-/** The ids of apps that it uses and that are not connected. */
-export const missingIn = (uses: Uses, connections: readonly Pick<Connection, 'id'>[]) => Object.keys(uses).filter((id) => !connections.some((one) => one.id === id))
+/** What a page takes from apps. It is whole without those in `optional`. */
+export type Takes = { uses: Uses, optional: readonly string[] }
+const notThere = (ids: readonly string[], connections: readonly Pick<Connection, 'id'>[]) => ids.filter((id) => !connections.some((one) => one.id === id))
+/** The ids of apps that it cannot do without and that are not connected. */
+export const missingIn = ({ uses, optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(Object.keys(uses).filter((id) => !optional.includes(id)), connections)
+/** Those that it can do without, but could do more with. */
+export const extraIn = ({ optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(optional, connections)
 /** What works at once comes first. */
 export const byReady = (examples: readonly Example[], connections: readonly Pick<Connection, 'id'>[]) =>
-  examples.toSorted((a, b) => missingIn(a.uses, connections).length - missingIn(b.uses, connections).length)
+  examples.toSorted((a, b) => missingIn(a, connections).length - missingIn(b, connections).length)
+
+const NOTHING = 'nothing'
+const keyOf = ({ from, id }: Pick<Offer, 'from' | 'id'>) => `${from} ${id}`
+const nameOfNeed = ({ name, ask }: Pick<Need, 'name' | 'ask'>) => ask ?? name.replace(/[.-]/g, ' ').replace(/^./, (first) => first.toUpperCase())
+/** What a person may choose for each need that a page can do without, when the home has something that fits. What is chosen stays in it, also while its app is away. */
+export const choosableIn = (needs: readonly Need[], offers: Readonly<Record<string, readonly Offer[]>>) => needs.filter(({ optional, many }) => optional && !many).flatMap((need) => {
+  const all = offers[need.name] ?? []
+  const those = need.now && !all.some((one) => keyOf(one) === keyOf(need.now!)) ? [need.now, ...all] : all
+  return those.length ? [{ name: need.name, label: nameOfNeed(need), value: need.now ? keyOf(need.now) : NOTHING, options: [{ value: NOTHING, label: 'Nothing' }, ...those.map((one) => ({ value: keyOf(one), label: one.label }))] }] : []
+})
+/** What the server is asked for each of them that is another one now. */
+export const changedIn = (rows: ReturnType<typeof choosableIn>, values: Readonly<Record<string, string>>) => rows.filter(({ name, value }) => values[name] && values[name] !== value).map(({ name }) => {
+  const [from, ...id] = values[name].split(' ')
+  return values[name] === NOTHING ? { name, offer: null } : { name, offer: { from, thing: id.join(' ') } }
+})
 
 /** Someone pastes an address where they could also search. */
 export const isAddress = (text: string) => /^(https?:\/\/\S+|localhost(:\d+)?(\/\S*)?|[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?)$/i.test(text.trim())

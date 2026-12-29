@@ -76,8 +76,8 @@ export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 export const MANY = ['light', 'cover', 'climate', 'fan', 'media', 'weather', 'calendar', 'list', 'meals'] as const satisfies readonly Kind[]
 export type ManyKind = typeof MANY[number]
 export const isMany = (kind: unknown): kind is ManyKind => MANY.some((one) => one === kind)
-/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. */
-export type Need = { kind: Kind, can: readonly string[], optional: boolean, many?: false } | { kind: ManyKind, can: readonly string[], optional: true, many: true }
+/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. `ask` says to a person what it is, in a few words. */
+export type Need = { can: readonly string[], ask?: string } & ({ kind: Kind, optional: boolean, many?: false } | { kind: ManyKind, optional: true, many: true })
 /** What a page calls one of many: the need, the connection and the id there. No name of its own has a slash, so a page knows them apart. */
 export type NameOfMany = `${string}/${string}/${string}`
 export const nameOfMany = (need: string, { from, id }: { from: string, id: string }): NameOfMany => `${need}/${from}/${id}`
@@ -233,6 +233,7 @@ export type SecretFile = { name: string, read: () => unknown, write: (secret: ob
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. `addresses` are several, each under a name: { "Noor": "https://..." }. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address' | 'addresses', isSecret: boolean, isOptional?: boolean }
 
+/** `any`, because in a list of sources each has settings of its own, that only it reads. */
 export type Source<Settings = any> = {
   /** Its name in the settings. */
   kind: string

@@ -7,16 +7,16 @@ export type Picked = { id: string, name: string }
 /**
  * What someone chooses for a dashboard, so that nothing of one home is in its page: one of a few words (`of`), pictures in its
  * folder (`files`), things that an app gives as the answer to `from`, or else a text. Until then it is the first word, no
- * picture, or the `example`, which is made up.
+ * picture, or the `example`, which is made up. `none` says what a page does while none of `many` is chosen, for one that is right then.
  */
 export type Choice = { ask: string } & (
   | { of: readonly string[] } | { files: 'image' } | { example: string }
-  | { from: readonly [connection: string, action: string, input: object], example: Picked | readonly Picked[], many: boolean })
+  | { from: readonly [connection: string, action: string, input: object], example: Picked | readonly Picked[], many: boolean, none?: string })
 /** What was chosen, by the name of the choice. It is in choices.json. */
 export type Chosen = Readonly<Record<string, string | readonly string[] | Picked | readonly Picked[]>>
 
-/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses, `alone` the addresses of its pages that a screen keeps for when the server is away. `block` is the file with the one part that other dashboards can use, then the page is only its example. `demo` is the address where a page that has `needs` shows a home that is made up. */
-export type Dashboard = { name: string, about: string, choices: Readonly<Record<string, Choice>>, uses: Readonly<Record<string, readonly string[]>>, needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[], block: string | null, demo: string }
+/** What a dashboard says about itself in dashboard.json. It names things in its own words, the owner connects them. `messages` is what it asks to do with those of its screen, `uses` the actions of apps that it uses, `optional` those of these apps that it is whole without, `alone` the addresses of its pages that a screen keeps for when the server is away. `block` is the file with the one part that other dashboards can use, then the page is only its example. `demo` is the address where a page that has `needs` shows a home that is made up. */
+export type Dashboard = { name: string, about: string, choices: Readonly<Record<string, Choice>>, uses: Readonly<Record<string, readonly string[]>>, optional: readonly string[], needs: Readonly<Record<string, Need>>, messages: readonly string[], alone: readonly string[], block: string | null, demo: string }
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
 
@@ -43,7 +43,7 @@ const wrongIn = (choice: Choice, value: unknown): string | null => {
 }
 
 const readChoice = (name: string, given: unknown): Choice => {
-  const { ask, of, files, from, many = false, example } = Object(given)
+  const { ask, of, files, from, many = false, example, none } = Object(given)
   const say = `The choice "${name}" in dashboard.json`
   need(/^[a-z][a-zA-Z0-9]{0,39}$/.test(name), `${say} may only have letters and digits in its name, the first a small one.`)
   need(isText(ask), `${say} needs an "ask": what someone chooses, in a few words.`)
@@ -58,7 +58,8 @@ const readChoice = (name: string, given: unknown): Choice => {
   }
   need(from === undefined || (Array.isArray(from) && isText(from[0]) && isText(from[1]) && isObject(from[2] ?? {})), `${say} needs a "from" like ["ha", "states", { "kind": "calendar" }].`)
   need(typeof many === 'boolean', `"many" of the choice "${name}" must be true or false.`)
-  const choice: Choice = from === undefined ? { ask, example } : { ask, from: [from[0], from[1], from[2] ?? {}], many, example }
+  need(none === undefined || (many && isText(none)), `"none" of the choice "${name}" must be a few words, and only with "many".`)
+  const choice: Choice = from === undefined ? { ask, example } : { ask, from: [from[0], from[1], from[2] ?? {}], many, example, ...(none !== undefined && { none }) }
   const wrong = wrongIn(choice, example)
   need(!wrong, `The "example" of the choice "${name}" ${wrong}.`)
   return choice
@@ -93,7 +94,7 @@ export const choicesFor = (choices: Dashboard['choices'], text: string | null): 
 const isPlace = (address: unknown) => typeof address === 'string' && /^(?!\/\/)[\w./?=&%+-]{0,200}$/.test(address)
 
 export const readDashboard = (text: string): Dashboard => {
-  const { name, about = '', choices = {}, needs = {}, uses = {}, messages = [], alone = [''], block = null, demo = '' } = (() => {
+  const { name, about = '', choices = {}, needs = {}, uses = {}, optional = [], messages = [], alone = [''], block = null, demo = '' } = (() => {
     try {
       return Object(JSON.parse(text))
     } catch {
@@ -103,6 +104,7 @@ export const readDashboard = (text: string): Dashboard => {
   need(typeof name === 'string' && name && name.length <= 100, 'dashboard.json needs a "name" of at most 100 letters.')
   need(typeof about === 'string' && about.length <= 300, '"about" in dashboard.json must be a sentence of at most 300 letters.')
   need(isObject(uses) && Object.values(uses).every((all) => Array.isArray(all) && all.every((one) => typeof one === 'string')), '"uses" in dashboard.json must be a list like { "norish": ["list_groceries"] }.')
+  need(Array.isArray(optional) && optional.every((app) => typeof app === 'string' && Object.hasOwn(uses, app)), '"optional" in dashboard.json must be a list with some of the apps in "uses".')
   need(isObject(choices), '"choices" in dashboard.json must be a list of names, each with an "ask".')
   need(isObject(needs), '"needs" in dashboard.json must be a list of names, each with a "kind".')
   need(Array.isArray(messages) && messages.every((what) => MAIL.includes(what)), `"messages" in dashboard.json must be a list with some of: ${MAIL.join(', ')}.`)
@@ -117,16 +119,19 @@ export const readDashboard = (text: string): Dashboard => {
     demo,
     choices: Object.fromEntries(Object.entries(choices).map(([one, choice]) => [one, readChoice(one, choice)])),
     uses: uses as Dashboard['uses'],
+    optional: [...optional],
     messages: [...messages],
     needs: Object.fromEntries(Object.entries(needs).map(([one, wish]) => {
-      const { kind, can = [], optional = false, many = false } = Object(wish)
+      const { kind, can = [], ask, optional = false, many = false } = Object(wish)
       need(/^[a-z0-9][a-z0-9.-]{0,39}$/.test(one), `The need "${one}" may only have small letters, digits, dots and dashes.`)
       need(typeof kind === 'string' && Object.hasOwn(ACTIONS, kind), `The need "${one}" must have a "kind": ${Object.keys(ACTIONS).join(', ')}.`)
       const possible = rightsOf(kind as Kind)
       need(Array.isArray(can) && can.every((what) => possible.includes(what)), `The need "${one}" can only have in "can": ${possible.join(', ') || 'nothing'}.`)
       need(typeof optional === 'boolean', `"optional" of the need "${one}" must be true or false.`)
       need(typeof many === 'boolean' && (!many || isMany(kind)), `"many" of the need "${one}" must be true or false, and true only for: ${MANY.join(', ')}.`)
-      return [one, many && isMany(kind) ? { kind, can: [...can], optional: true, many: true } : { kind: kind as Kind, can: [...can], optional }]
+      need(ask === undefined || isText(ask), `"ask" of the need "${one}" must be a few words.`)
+      const shared = { can: [...can], ...(ask !== undefined && { ask }) }
+      return [one, many && isMany(kind) ? { ...shared, kind, optional: true, many: true } : { ...shared, kind: kind as Kind, optional }]
     })),
   }
 }

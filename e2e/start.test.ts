@@ -8,12 +8,21 @@ import { cutOut, isWhite, openScreen } from './screen.ts'
 const STEP = { x: 80, y: 260, width: 1712, height: 240 }
 const NEXT = [1550, 380] as const
 
-test('from an empty folder to a dashboard that hears a finger', async () => {
-  await using aplat = await startAplat()
+test('from a new Aplat, that the first browser gets without a code, to a dashboard that hears a finger', async () => {
+  await using aplat = await startAplat({ isNew: true })
   await using browser = await openBrowser(aplat)
 
-  await browser.comesIn()
+  await browser.open('')
+  await browser.sees('This Aplat is new')
+  await browser.press('Start')
   await browser.sees('Add your first screen')
+  await aplat.startAgain()
+  await using other = await openBrowser(aplat, 'other')
+  await other.open('')
+  await other.sees('Then type its code once')
+  await other.comesIn()
+  await other.sees('Add your first screen')
+  await browser.open('')
 
   await browser.press('Add a screen')
   await browser.fill('Name', 'Kitchen')
@@ -30,5 +39,5 @@ test('from an empty folder to a dashboard that hears a finger', async () => {
 
   await screen.tap(...NEXT)
   await screen.shows('the next step', (glass) => !cutOut(glass, STEP).equals(cutOut(dinner, STEP)))
-  assert.deepEqual(browser.errors(), [])
+  assert.deepEqual([...browser.errors(), ...other.errors()], [])
 })

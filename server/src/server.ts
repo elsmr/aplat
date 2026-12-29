@@ -843,7 +843,7 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[], proved: () => v
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
+export const serve = async ({ port, isNew, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
@@ -1145,6 +1145,9 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const door = openDoor({
     kept: keptIn(devicesFileOf(file)),
     keep: (all) => keep(devicesFileOf(file), all),
+    isNew,
+    begun: manage.begun,
+    owned: (name) => log('server', `The first browser has this Aplat now: ${name}`),
     tell: (code) => {
       hideCode()
       if (!code) return log('server', 'A new browser can open Aplat now')
@@ -1209,9 +1212,13 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       if (isFromOtherPage) return answer(404, 'text/plain', 'Not here')
       if (guest === 'stranger' || (guest === 'agent' && request.url !== '/mcp')) {
         const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
-        const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '' })
+        const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '', from: request.socket.remoteAddress ?? '' })
         return answer(code, type, body, more)
       }
+      // The back button, or a second click.
+      if (/^\/door(\/|$)/.test(request.url ?? '')) return answer(303, 'text/plain', '', { location: '/' })
+      // Looking whether it is well is not using it.
+      if (request.method !== 'GET' || !request.url?.startsWith('/api/')) await door.begin()
       if (request.url === '/mcp') {
         if (request.method !== 'POST') return answer(405, 'text/plain', 'Send a message with POST.', { allow: 'POST' })
         const { code, body, more } = await answerAgent(request.headers, await text(request))

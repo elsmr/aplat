@@ -34,7 +34,7 @@ test('every need is optional, and the page asks for no more than it uses', () =>
   assert.ok(Object.values(needs).every(({ optional }) => optional))
   assert.ok(!Object.keys(needs).some((name) => /kitchen|living|bedroom/.test(name)), 'no room of one home')
   assert.ok(Object.keys(needs).every((name) => /^[a-z0-9][a-z0-9.-]{0,39}$/.test(name)))
-  for (const name of Object.keys(MOODS)) assert.deepEqual(needs[`mood.${name.toLowerCase()}`], { kind: 'scene', can: ['start'], optional: true })
+  for (const name of Object.keys(MOODS)) assert.partialDeepStrictEqual(needs[`mood.${name.toLowerCase()}`], { kind: 'scene', can: ['start'], optional: true })
 })
 
 test('rooms come from the names, and lose their own name in the labels', () => {

@@ -1,5 +1,5 @@
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { App, Connection, Dashboard, Deleted, Example, Job, Screen, Shape, Version } from './words.ts'
+import type { App, Connection, Dashboard, Deleted, Example, Job, Offer, Screen, Shape, Version } from './words.ts'
 
 const OFTEN = 3000
 const SOMETIMES = 15_000
@@ -18,7 +18,7 @@ export const ask = async <T>(path: string, body?: object, method = body ? 'POST'
 
 type Near = { strangers: string[], firmware: string | null }
 type Work = { agent: { name: string, at: number } | null, jobs: Job[] }
-export type Choice = { ask: string, of?: string[], files?: 'image', from?: unknown, many?: boolean, example?: unknown }
+export type Choice = { ask: string, of?: string[], files?: 'image', from?: unknown, many?: boolean, example?: unknown, none?: string }
 export type Picked = { id: string, name: string }
 type Choices = { choices: Record<string, Choice>, chosen: Record<string, unknown>, offers: Record<string, Picked[] | null> }
 
@@ -36,7 +36,7 @@ export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<N
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Work>('work'), refetchInterval: 1500, ...always })
 /** Asks the apps, which can take a while. */
 export const useChoices = (id: string, version: string | null) => useQuery({ queryKey: ['choices', id, version], queryFn: () => ask<Choices>(`dashboards/${id}/choices`), staleTime: SOMETIMES, ...always })
-export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey: ['offers', id], queryFn: () => ask<Record<string, { id: string, from: string, label: string }[]>>(`dashboards/${id}/offers`), enabled: isWanted, ...always })
+export const useOffers = (id: string, isWanted: boolean) => useQuery({ queryKey: ['offers', id], queryFn: () => ask<Record<string, Offer[]>>(`dashboards/${id}/offers`), enabled: isWanted, ...always })
 
 /** Asks again what may have changed. */
 export const useRefresh = () => {

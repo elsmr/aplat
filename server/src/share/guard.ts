@@ -52,10 +52,10 @@ export const guarded = <T extends Asking>(actions: T, starts: Uses): T => {
   }
   return {
     ...actions,
-    call: async (connection, action, input, how) => {
+    call: async (connection, action, input) => {
       const why = refusal(connection, action, input)
       if (why) throw new Error(why)
-      return actions.call(connection, action, input, how)
+      return actions.call(connection, action, input)
     },
     follow: (connection, action, input, how, hear) => {
       const problem = refusal(connection, action, input)

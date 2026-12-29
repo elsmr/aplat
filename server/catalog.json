@@ -3,13 +3,13 @@
     "id": "ha", "name": "Home Assistant", "what": "Lights, heating, ventilation, energy, sensors, calendars, music and weather at home", "isPopular": true,
     "connect": "home-assistant", "address": "{address}",
     "key": { "label": "Token", "help": "In Home Assistant: your profile, Security, Long-lived access tokens. Make it as a user who may only do what your screens may do." },
-    "docs": "https://developers.home-assistant.io/docs/api/websocket", "sure": "high", "why": "Built in, on its documented WebSocket. The new actions are only tried with a pretend home."
+    "docs": "https://developers.home-assistant.io/docs/api/websocket", "sure": "high", "why": "Built in, on its documented WebSocket. Its actions are only tried with a pretend home."
   },
   {
     "id": "norish", "name": "Norish", "what": "Recipes, planned dinners and groceries", "isPopular": true,
     "connect": "norish", "address": "{address}",
     "key": { "label": "API key", "help": "In Norish: account settings, API keys." },
-    "docs": "https://docs.norish.dev/reference/api/", "sure": "high", "why": "Built in, on its documented API. It has no MCP server of its own. The new actions are only tried with a pretend kitchen."
+    "docs": "https://docs.norish.dev/reference/api/", "sure": "high", "why": "Built in, on its documented API. It has no MCP server of its own. Its actions are only tried with a pretend kitchen."
   },
   {
     "id": "calendar", "name": "Calendar", "what": "Appointments from Google, Apple, Outlook, Nextcloud and others, by the secret address of a calendar", "isPopular": true,
@@ -107,12 +107,6 @@
     "id": "awattar", "name": "aWATTar", "what": "Prices of electricity for each hour in Germany", "isPopular": false,
     "connect": "api", "address": "https://api.awattar.de", "key": null, "check": "/v1/marketdata",
     "docs": "https://www.awattar.de/services/api", "sure": "high", "why": "Asked for real, without a key."
-  },
-  {
-    "id": "skoop", "name": "Skoop", "what": "Films and series to pick and play on the TV", "isPopular": false,
-    "connect": "sign-in", "address": "{address}/mcp", "key": null,
-    "signIn": { "resource": "{address}", "scope": "library:read media:read downloads:write follows:write" },
-    "docs": "https://github.com/elsmr/skoop", "sure": "high", "why": "Its README and code: it is an MCP server that only lets apps in after a sign-in. Tried with a pretend one."
   },
   {
     "id": "notion", "name": "Notion", "what": "Pages and databases of your workspace", "isPopular": false,

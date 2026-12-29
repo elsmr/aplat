@@ -9,6 +9,8 @@
 !*/package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!LICENSE
+!THIRD-PARTY.md
 !app/dist
 !installer/dist
 !protocol/src/alone
