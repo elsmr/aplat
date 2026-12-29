@@ -43,12 +43,7 @@ const MOST_PAGES = 12
 const KEYS = { left: 'Left', right: 'Right' }
 /** For a page to say that it does a gesture itself. */
 const MOST_FOR_SAYING = 300
-/** A finger does not select text or carry pictures away, but the mouse that stands in for it does. A cancelled finger ends left of the page and would still click there. */
-const NO_SELECTING = 'html { user-select: none }'
-/** Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
-const TYPED_IN = 'input { caret-animation: manual } input:focus { outline: 4px solid }'
-/** Else the places of digits depend on those beside them, as in 11, and a screen that draws them would get new places again and again. */
-const COUNTS = '[data-live] { font-kerning: none; font-variant-numeric: tabular-nums }'
+/** The mouse that stands in for a finger carries pictures away. A cancelled finger ends left of the page and would still click there. */
 const LIKE_A_FINGER = `
   addEventListener('dragstart', (event) => event.preventDefault(), true)
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
@@ -115,6 +110,7 @@ const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
 /** What every page gets, also one that may do nothing. */
 const FOR_ALL = ['hold.cjs', 'keyboard.cjs', 'scroll.cjs'].map((name) => fileURLToPath(new URL(`../../kit/${name}`, import.meta.url)))
 const LOOK_OF_KEYS = readFileSync(new URL('../../kit/keyboard.css', import.meta.url), 'utf8')
+const GIVEN = readFileSync(new URL('../../kit/given.css', import.meta.url), 'utf8')
 /** The keyboard never begins higher than this part of the screen, so there is always room for gestures. */
 const HIGHEST_KEYS = 0.35
 
@@ -320,8 +316,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
     })
     page.on('dom-ready', () => {
       forgetFinger()
-      page.insertCSS(NO_SELECTING).catch(() => {})
-      page.insertCSS(TYPED_IN + COUNTS, { cssOrigin: 'user' }).catch(() => {})
+      page.insertCSS(GIVEN, { cssOrigin: 'user' }).catch(() => {})
       void runIn(page, LIKE_A_FINGER)
       if (state === 'loading') {
         clearTimeout(timer)

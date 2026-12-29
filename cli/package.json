@@ -1,0 +1,10 @@
+{
+  "name": "aplat",
+  "version": "0.1.0",
+  "description": "Make a dashboard for an e-ink screen on your own computer.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "bin": { "aplat": "aplat.ts" },
+  "engines": { "node": ">=24" }
+}

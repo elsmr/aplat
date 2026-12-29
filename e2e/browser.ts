@@ -92,6 +92,8 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     },
     /** In the only place of the page for a file. */
     choose: (file: string) => wish({ file }),
+    /** For what has no words on it. */
+    pressAt: (at: { x: number, y: number }) => wish({ press: at }),
     resize: (width: number, height: number) => wish({ size: { width, height } }),
     run: (code: string) => wish({ run: code }),
     picture: async (part: object | 'all' = 'all') => Buffer.from(await wish({ picture: part }), 'base64'),

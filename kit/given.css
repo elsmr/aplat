@@ -1,0 +1,9 @@
+/* What every page gets, below its own styles. */
+
+/* A finger does not select text, but the mouse that stands in for it does. */
+html { user-select: none }
+/* Only for a page that says nothing about it itself. A cursor that blinks would be two changes a second. */
+input { caret-animation: manual }
+input:focus { outline: 4px solid }
+/* Else the places of digits depend on those beside them, as in 11, and a screen that draws them would get new places again and again. */
+[data-live] { font-kerning: none; font-variant-numeric: tabular-nums }
