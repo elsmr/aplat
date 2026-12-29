@@ -310,6 +310,8 @@ test('a speaker shows only what it can do, one that is gone is left out, and a f
   }, now)
   assert.deepEqual(speakers.map(({ label, isTv, can }) => [label, isTv, can.on, can.pause]), [['Box', false, false, true], ['Screen', true, true, true]])
   assert.equal(air.name, 'fans/house/fan.air')
+  const turning = (label) => homeOf(one('fans', 'fan.a', thing('fan', { isOn: true, mode: null, modes: [], speed: 40, speeds: [25, 50, 75, 100], can: ['speed'], label })), now).air
+  assert.deepEqual([turning('Ventilatie')?.speed, turning('Ventilator slaapkamer'), turning('Ceiling')], [40, null, null], 'one with only a speed is ventilation by its name')
 })
 
 test('the first weather and list get their place, and only the calendars that someone chose', () => {

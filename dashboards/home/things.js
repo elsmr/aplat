@@ -298,9 +298,11 @@ const zonesOf = (things, rooms) => Object.entries(things).filter(([, { kind }]) 
   name, room: thing.room, label: zoneName([name, thing], all), current: thing.current, target: thing.state === 'off' ? null : thing.target, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [],
   canSet: canNow(thing, 'set'), isThere: thing.isThere, oldSince: thing.oldSince,
 }))
+/** Not "ventilator", which is Dutch for a fan. */
+const VENTILATION = /ventilati|lüftung|\b(mvhr|hrv|wtw|vmc)\b/i
 const airOf = (things) => {
-  /** A fan on a ceiling has none of our strengths, and is no ventilation. */
-  const [found] = Object.entries(things).filter(([name, { kind, modes }]) => kind === 'fan' && (!isFound(name) || modes?.length > 0))
+  /** A fan on a ceiling has none of our strengths, and is no ventilation. One with only a speed is one by its name. */
+  const [found] = Object.entries(things).filter(([name, { kind, modes, speeds, label }]) => kind === 'fan' && (!isFound(name) || modes?.length > 0 || (speeds?.length > 0 && VENTILATION.test(label ?? ''))))
   if (!found) return null
   const [name, thing] = found
   return { name, isOn: thing.isOn, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [], speed: thing.speed ?? null, speeds: canNow(thing, 'speed') ? thing.speeds ?? [] : [], isThere: thing.isThere, oldSince: thing.oldSince }

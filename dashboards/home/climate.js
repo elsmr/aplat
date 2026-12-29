@@ -17,7 +17,7 @@ export const warmer = ({ target }, by) => Math.min(WARM.most, Math.max(WARM.leas
 export const heatStepper = (zone) => zone.canSet && stepper(zone.target === null ? 'Off' : degreesOf(zone.target), actOn(zone.name, 'set', warmer(zone, -1), HEAT_FAILS), actOn(zone.name, 'set', warmer(zone, 1), HEAT_FAILS))
 const named = (words, modes) => Object.keys(words).filter((one) => modes.includes(one)).map((value) => ({ what: 'mode', value, text: words[value] }))
 /** From soft to strong: its speeds, or the words for them. */
-const strengthsOf = ({ modes, speeds }) => (speeds.length ? speeds.map((value) => ({ what: 'speed', value, text: `${value}%` })) : named(STRENGTHS, modes))
+const strengthsOf = ({ modes, speeds }) => (speeds.length ? speeds.map((value) => ({ what: 'speed', value, text: percent(value) })) : named(STRENGTHS, modes))
 /** In the order in which a tap goes through them. */
 const choicesOf = (air) => [...named({ auto: AIR.auto }, air.modes), ...strengthsOf(air), ...named({ away: AIR.away }, air.modes)]
 /** A speed in between belongs to the next one up. */
@@ -28,7 +28,7 @@ export const nextAir = (air) => { const all = choicesOf(air); return all[(chosen
 const setAir = ({ name }, { what, value }) => actOn(name, what, value, AIR_FAILS)
 /** A tile or a row steps through the strengths. Without any it opens the page. */
 export const airSteps = (air) => (choicesOf(air).length > 1 ? setAir(air, nextAir(air)) : opens('Air'))
-export const airBars = (air) => { const all = air.speeds.length ? strengthsOf(air) : named(STRENGTHS, Object.keys(STRENGTHS)); return html`<span class="bars">${all.map((_, i) => html`<i class="${i <= chosenIn(all, air) && 'full'}"></i>`)}</span>` }
+export const airBars = (air) => { const all = air.speeds.length ? strengthsOf(air) : named(STRENGTHS, Object.keys(STRENGTHS)); return html`<span class="bars">${all.map((_, i) => html`<i class="${i <= chosenIn(all, air) && 'full'}" style="height: ${92 - 52 * (all.length - 1 - i) / Math.max(all.length - 1, 1)}px"></i>`)}</span>` }
 
 const dial = ({ current, target }) => {
   const [least, most] = [WARM.least, WARM.most]
@@ -48,7 +48,7 @@ export const climate = (app) => {
   const zoneNamed = (name) => app.home.zones.find((one) => one.name === name)
   /** The one that someone chose, else what plays music. */
   const speaker = () => { const { speakers } = app.home; const music = speakers.filter(({ isTv }) => !isTv); return speakers.find((one) => one.name === app.my.speaker) ?? music.find((one) => one.isPlaying) ?? music.find((one) => one.isOn) ?? speakers[0] ?? null }
-  const airText = () => { const { mode, isOn, speed } = app.home.air; return mode ? AIR[mode] : !isOn ? 'Off' : speed ? `${speed}%` : 'On' }
+  const airText = () => { const { mode, isOn, speed } = app.home.air; return mode ? AIR[mode] : !isOn ? 'Off' : speed ? percent(speed) : 'On' }
   const airTabs = () => { const { air } = app.home; const all = choicesOf(air); return all.length > 0 && tabs(all, all[chosenIn(all, air)], (one) => setAir(air, one), ({ text }) => text) }
   const now = ({ current }) => (current === null ? '' : `Now ${current}°`)
   const isHigh = () => { const { air } = app.home; const strongest = strengthsOf(air).at(-1); return strongest !== undefined && isAt(air, strongest) }

@@ -81,7 +81,7 @@ test('heating goes by half degrees between 10 and 25, and a tap on the ventilati
   assert.equal(nextAir({ mode: 'low', modes: ['away', 'low'], speeds: [] }).value, 'away')
   const speeds = [25, 50, 75, 100]
   assert.deepEqual([0, 25, 40, 50, 100].map((speed) => nextAir({ mode: null, modes: [], speed, speeds }).value), [25, 50, 75, 75, 25], 'one in between belongs to the next one up')
-  assert.deepEqual(nextAir({ mode: 'auto', modes: ['auto'], speed: 40, speeds }), { what: 'speed', value: 25, text: '25%' })
+  assert.deepEqual(nextAir({ mode: 'auto', modes: ['auto'], speed: 40, speeds }), { what: 'speed', value: 25, text: '25\u00a0%' })
 })
 
 test('a month begins on Monday', () => {
@@ -146,7 +146,7 @@ test('High for a while ends by itself, also after a restart, and only when it st
 test('ventilation with a speed is set in its steps, and goes back to what it was', async () => {
   const fan = { mode: null, modes: [], speed: 40, speeds: [25, 50, 75, 100], can: ['speed'] }
   const { view, app, did } = running(climate, { fan })
-  assert.match(textOf(view.pages.Air.draw()), /100%.*75%.*50%.*25%.*40%/s)
+  assert.match(textOf(view.pages.Air.draw()), /100\s%.*75\s%.*50\s%.*25\s%.*40\s%/s)
   await view.does.airFor(30)
   assert.deepEqual([did.at(-1), app.my.airUntil.before], [['air', 'speed', 100], 40])
   const late = running(climate, { fan: { ...fan, speed: 100 }, kept: { end: Date.now() - 1000, before: 40, minutes: 30 } })
