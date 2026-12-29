@@ -141,10 +141,10 @@ const live = async (device: Emulated, light: number) => {
       page.sendInputEvent({ type: !last ? 'mouseDown' : finger ? 'mouseMove' : 'mouseUp', x, y, button: 'left', clickCount: 1, ...(last && finger && { modifiers: ['leftbuttondown'] }) })
       last = finger
     }
-    hear()
+    void hear()
   }
   let shown: Uint8Array = new Uint8Array(device.width * device.height * Math.log2(device.shades) / 8)
-  hear()
+  void hear()
   while (true) {
     const colours: Uint8Array | null = newest
     newest = null

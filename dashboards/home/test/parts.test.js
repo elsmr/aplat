@@ -62,7 +62,7 @@ test('a photo that was there before is there at once when the page is drawn agai
   const [first, second] = [canvas(), canvas()]
   const pageWith = (one) => ({ querySelectorAll: () => [one] })
   await paintAll(pageWith(first), 'canvas', ['soup'])
-  paintAll(pageWith(second), 'canvas', ['soup'])
+  void paintAll(pageWith(second), 'canvas', ['soup'])
   assert.deepEqual([first.isPainted, second.isPainted], [true, true])
 })
 

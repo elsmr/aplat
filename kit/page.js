@@ -168,7 +168,7 @@ export const page = async ({ asks = () => ({}), draw, does = {} }) => {
   document.addEventListener('hold', () => { isPressed = false })
   document.addEventListener('click', ({ target }) => {
     const button = target.closest('[data-does]')
-    if (button) act(button.dataset.does, button.dataset.value)
+    if (button) void act(button.dataset.does, button.dataset.value)
   })
 
   const everyMinute = () => {

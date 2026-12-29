@@ -110,7 +110,7 @@ test('a day gets another dinner, and a second tap gives back the first', async (
   hear()
   const isDone = view.does.plan(thirdDay)
   assert.match(draw(), /aria-pressed="true".*Instead of Leek soup<\/small>/s)
-  view.does.plan(thirdDay)
+  void view.does.plan(thirdDay)
   await isDone
   assert.deepEqual(asked.map(([action]) => action), ['plan_recipe', 'unplan_recipe'])
   hear()

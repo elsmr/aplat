@@ -241,7 +241,7 @@ const leave = (what) => {
   }
   const before = state.leaving?.before
   set({ leaving: null })
-  if (before) dim(before)
+  if (before) void dim(before)
 }
 
 /** What someone sees there comes from an app that is only asked now and then, so it is asked again when someone looks. */
@@ -387,7 +387,7 @@ for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end,
 document.addEventListener('click', ({ target }) => {
   const d = target.closest('button')?.dataset
   if (!d) return
-  if (d.do) doIt(d)
+  if (d.do) void doIt(d)
   if (d.open) openPage(d.open)
   if ('back' in d) back()
   if (d.problem) set({ problem: null })
@@ -416,7 +416,7 @@ document.addEventListener('keydown', (event) => {
     target.value = ''
   }
   const view = viewOf(page().name)
-  if (text) trying(() => view.entered?.[target.name]?.(text), view.fails?.[target.name]?.(text) ?? `${text} did not work`, view.thing)
+  if (text) void trying(() => view.entered?.[target.name]?.(text), view.fails?.[target.name]?.(text) ?? `${text} did not work`, view.thing)
 })
 /** A page has less room while there is a keyboard. */
 document.addEventListener('focusin', ({ target }) => setTimeout(() => {
@@ -426,7 +426,7 @@ document.addEventListener('focusin', ({ target }) => setTimeout(() => {
 document.addEventListener('focusout', () => setTimeout(draw))
 
 setInterval(() => {
-  if (state.leaving && !isGone() && state.leaving.end <= Date.now()) leave('now')
+  if (state.leaving && !isGone() && state.leaving.end <= Date.now()) void leave('now')
   if (state.problem?.end <= Date.now()) set({ problem: null })
   Object.values(made).forEach((view) => view.everySecond?.())
   draw()

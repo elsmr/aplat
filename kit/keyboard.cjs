@@ -187,7 +187,7 @@ const start = (ipcRenderer) => {
     follow()
     const now = document.activeElement
     if (!typing || isPressed || now === typing.field) return
-    if (isTyped(now)) open(now)
+    if (isTyped(now)) void open(now)
     else close()
   }
 
@@ -389,7 +389,7 @@ const start = (ipcRenderer) => {
     const [target] = event.composedPath()
     if (isTyped(target)) setTimeout(() => {
       const now = document.activeElement
-      if (now === target || isInPlaceOf(now, target)) open(now)
+      if (now === target || isInPlaceOf(now, target)) void open(now)
     })
   }, true)
   /** The page hears of spoken words when they are sure, and then as if they were typed: else it would look for something else every second. */

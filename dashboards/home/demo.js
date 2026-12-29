@@ -162,7 +162,7 @@ export const aplat = {
   follow: (connection, action, input, fn) => {
     const ask = () => answerTo(connection, action, input).then((answer) => ({ answer, problem: null }), ({ message }) => ({ answer: null, problem: message })).then((news) => { if (followers.has(ask)) fn({ ...news, at: new Date().toISOString(), isSample: false }) })
     followers.add(ask)
-    ask()
+    void ask()
     return () => { followers.delete(ask) }
   },
 }

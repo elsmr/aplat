@@ -310,7 +310,7 @@ export const food = (app) => {
           <section class="week" data-scroll="week" ${today()}>${problem && answer && old(at)}${isKnown ? week().map(weekRow) : waiting({ problem }, 'The plan')}</section>
           <div class="acts">${app.home.groceries && pill(app.home.groceries.left ? `${app.home.groceries.left} to buy` : 'Groceries', html`${opens('Groceries')} data-fails="Groceries did not open"`, { sign: 'shopping-basket' })}${pill('All recipes', html`${opens('Recipes')} data-fails="The recipes did not open"`)}</div>`
       },
-      drawn: (page) => { freshField(page); paintPhotos(page) },
+      drawn: (page) => { freshField(page); void paintPhotos(page) },
     },
     Recipes: {
       isThere,
@@ -325,7 +325,7 @@ export const food = (app) => {
           ${!isTyping('recipes') && html`<div class="filters">${filtersOf(recipes()).map((one) => html`<button class="pill" ${on('filter', one)} ${pressed(app.my.filter === one)}>${capital(one)}</button>`)}</div>`}
           <div class="hits ${isTyping('recipes') && 'typing'}" data-scroll="recipes ${app.my.filter} ${plain(app.my.query)}">${shown.length ? shown.map((one, i) => hit(photo(i), day)(one)) : html`<div>${!first.answer ? waiting(first, 'The recipes') : html`<h2>${isBusy ? 'One moment' : 'Nothing found'}</h2>`}</div>`}</div>`
       },
-      drawn: (page) => { freshField(page); followList(page); paintPhotos(page) },
+      drawn: (page) => { freshField(page); followList(page); void paintPhotos(page) },
     },
     Recipe: {
       isThere,
