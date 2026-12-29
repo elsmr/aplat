@@ -4,8 +4,8 @@ import type { AddressInfo } from 'node:net'
 import { test } from 'node:test'
 import { openKnocker, openReach, readAddress } from '../src/reach.ts'
 
-const start = ({ own = [], there = [], names = {}, fixed, isContainer = false }: { own?: string[], there?: string[], names?: Record<string, string[]>, fixed?: string, isContainer?: boolean } = {}) =>
-  openReach({ port: 4180, fixed, own: async () => own, isContainer, numbersOf: async (name) => names[name] ?? [], knock: async (address) => there.includes(address) })
+const start = ({ own = [], there = [], names = {}, fixed, isContainer = false, isApp = false }: { own?: string[], there?: string[], names?: Record<string, string[]>, fixed?: string, isContainer?: boolean, isApp?: boolean } = {}) =>
+  openReach({ port: 4180, fixed, own: async () => own, isContainer, isApp, numbersOf: async (name) => names[name] ?? [], knock: async (address) => there.includes(address) })
 const [none, proven] = [{ address: null, isProven: false, others: [] }, (address: string, ...others: string[]) => ({ address, isProven: true, others })]
 
 test('an address where no screen can ever find Aplat is refused, with the reason', () => {
@@ -35,6 +35,14 @@ test('in a container it goes by the browser and by what a screen used, and else 
   assert.deepEqual(await tell({ names: { aplat: own } }, 'http://aplat:4180'), none, 'its own number is only good inside')
   assert.deepEqual(await tell({ there: ['192.168.0.5:80', '192.168.0.5:4180'] }, 'http://192.168.0.5'), proven('192.168.0.5:4180', '192.168.0.5:80'), 'a proxy comes after Aplat itself')
   for (const from of ['http://nas.local:8080', 'https://192.168.0.5', 'http://127.0.0.1:8080', 'http://100.80.1.2:8080', 'http://8.8.8.8:80']) assert.deepEqual(await tell({}, from), none, from)
+})
+
+test('in Home Assistant the port in the bar of the browser is not the one of Aplat', async () => {
+  const names = { 'homeassistant.local': ['192.168.0.7'] }
+  const tell = (from: string, there = ['192.168.0.7:4180']) => start({ isContainer: true, isApp: true, own: ['172.30.33.4'], names, there }).tell(from, null)
+  for (const from of ['http://homeassistant.local:8123', 'http://192.168.0.7:8123']) assert.deepEqual(await tell(from), proven('192.168.0.7:4180'), from)
+  assert.deepEqual(await tell('http://192.168.0.7:8123', []), { ...none, address: '192.168.0.7:4180' })
+  assert.deepEqual(await tell('https://abc.ui.nabu.casa'), none, 'from outside it asks')
 })
 
 test('what a screen used counts, and one that leaves out the port does not take away what is known', async () => {

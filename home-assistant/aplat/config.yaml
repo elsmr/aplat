@@ -1,0 +1,22 @@
+name: Aplat
+version: "0.1.0"
+slug: aplat
+description: Quiet dashboards on e-ink screens, with what your home knows
+url: https://github.com/elsmr/aplat
+image: ghcr.io/elsmr/aplat-home-assistant
+arch:
+  - aarch64
+  - amd64
+stage: experimental
+# The image has one of its own.
+init: false
+tmpfs: true
+homeassistant_api: true
+ingress: true
+ingress_port: 4180
+panel_icon: mdi:tablet-dashboard
+ports:
+  4180/tcp: 4180
+backup_exclude:
+  - "*/screens.json.speech"
+  - "*/screens.json.speech/*"
