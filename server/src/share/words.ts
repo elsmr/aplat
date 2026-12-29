@@ -2,7 +2,7 @@ import type { Picked } from '../dashboards/dashboard.ts'
 import type { Listed } from '../actions/actions.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import { ACTIONS } from '../things/kinds.ts'
-import type { Need } from '../things/kinds.ts'
+import type { Kind, Need } from '../things/kinds.ts'
 
 /** What a dashboard can do in one app. In our words and those of the app that is connected here, never in those of its maker. */
 export type AppWords = { app: string, isKnown: boolean, isConnected: boolean, reads: readonly string[], changes: readonly string[] }
@@ -37,10 +37,18 @@ const wordsOf = (uses: Dashboard['uses'], all: readonly Listed[]): AppWords[] =>
 /** A right can also be a question, like that for a recipe. */
 const changes = ({ kind, can }: Need) => can.some((what) => Object.hasOwn(ACTIONS[kind], what))
 const KINDS: Readonly<Record<string, string>> = { light: 'lights', cover: 'blinds', climate: 'heating', fan: 'ventilation', media: 'music and TV', sensor: 'sensors', weather: 'the weather', calendar: 'calendars', scene: 'scenes', list: 'lists', meals: 'meals' }
-/** Everything someone has to know before they say yes. `isGiven` when things and messages were allowed before. */
-export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' | 'messages'>, all: readonly Listed[], starts: Readonly<Record<string, readonly Picked[]>> = {}, isGiven = false): string[] => {
+/** Everything of one kind, with how much that is in this home now. */
+const everyOf = (kind: string, needs: readonly Need[], count?: Count) => {
+  const now = count === undefined ? 'What' : count === null ? 'How many that are cannot be seen now, and what' : `Now that is ${count[kind as Kind] ?? 'nothing'}, and what`
+  return `Gets all ${KINDS[kind] ?? kind} of your home at once${needs.some(changes) ? ', and can change them at any time' : ''}. ${now} comes later is in it too.`
+}
+export type Count = Readonly<Partial<Record<Kind, number>>> | null
+
+/** Everything someone has to know before they say yes. `count` is how many things of each kind this home has, null when nobody can say, left out when it is for another home. `isGiven` when things and messages were allowed before. */
+export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' | 'messages'>, all: readonly Listed[], starts: Readonly<Record<string, readonly Picked[]>> = {}, count?: Count, isGiven = false): string[] => {
   const apps = wordsOf(uses, all)
-  const kinds = Object.groupBy(Object.values(needs), ({ kind }) => kind)
+  const kinds = Object.groupBy(Object.values(needs).filter(({ many }) => !many), ({ kind }) => kind)
+  const every = Object.entries(Object.groupBy(Object.values(needs).filter(({ many }) => many), ({ kind }) => kind))
   const things = Object.entries(kinds).map(([kind, some = []]) => `${KINDS[kind] ?? kind}${some.some(changes) ? ' (and change them)' : ''}`)
   const reads = apps.some((one) => one.reads.length)
   const canSend = apps.filter(({ isKnown, changes }) => isKnown && changes.length).map(({ app }) => app)
@@ -50,9 +58,10 @@ export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' 
       ...(isConnected ? [] : [`${app} is not connected here, so that part stays made up. Your yes also counts for when you connect it. If you have another app for the same, ask your agent to change the page to it.`]),
     ])]),
     ...Object.values(starts).flat().map(({ id, name }) => `Can start ${id}, chosen as ${JSON.stringify(name)}. It does all that your home put in it.`),
+    ...every.map(([kind, some = []]) => everyOf(kind, some, count)),
     ...(things.length ? [isGiven ? `Can use what you gave this page of: ${things.join(', ')}.` : `Wants to show: ${things.join(', ')}. You choose later which ones, one by one.`] : []),
     ...(messages.length ? [isGiven ? 'Can do with the messages of its screen what you allowed.' : 'Wants to read or close the messages of its screen. You are asked for that later.'] : []),
     ...(reads && canSend.length ? [`It cannot reach the internet by itself. But what it reads it can pass on to where it may change something: ${canSend.join(', ')}.`] : []),
-    ...(canSend.length || Object.keys(starts).length || Object.values(needs).some(changes) ? [] : [apps.length || things.length ? 'It changes nothing.' : 'It asks nothing of your home and changes nothing.']),
+    ...(canSend.length || Object.keys(starts).length || Object.values(needs).some(changes) ? [] : [apps.length || things.length || every.length ? 'It changes nothing.' : 'It asks nothing of your home and changes nothing.']),
   ]
 }

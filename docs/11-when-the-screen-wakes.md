@@ -47,13 +47,13 @@ A made up weekday, `node docs/11-simulation.mjs`: 11 known changes, 48 slow, 70 
 
 **Radio sleep drops us off the network after 35 s.** esp-radio 1.0.0-rc.0 is still the newest, and no issue there describes it. New in the code: esp-radio always sets the head start before a beacon for light sleep (`wifi/sleep.rs:74`). At a highest clock of 240 MHz the library then takes 80 instead of its own 3000; for a chip that does not sleep it has another function, which sets 135 (disassembled `libpp.a`). Try in this order, ten minutes each:
 1. Call `esp_wifi_internal_update_modem_sleep_default_params()` once after `WifiController::new`. One line.
-2. If that is not enough, 3000 instead of 135, as in ESP-IDF without that option (`06-energy.md`).
+2. If that is not enough, 3000 instead of 135, as in ESP-IDF without that option.
 3. With real light sleep, because then esp-radio measures the head start itself. That is the way its makers tried.
 
 ## 4. What the glass costs
 
 - **A tick** wakes the display chip (22 ms), the panel voltage (150 ms) and moves ink for about 0.3 s. Then the voltage stays on for 20 s: of every minute with a clock, a third. **After a tick of its own the screen should rest at once**; the 20 s are for people who touch it.
-- **The chip in standby** (`hc/standby`, e97a5ac, not merged) keeps its memory. Its current is unknown, Waveshare's board suggests up to 30 mA. That would be more than ear and touch together, so **measure it first**: it decides whether a battery screen can have a clock at all. Switched off, the chip forgets the page and needs 0.6 s and all pixels again.
+- **The chip in standby**, tried apart and not built in, keeps its memory. Its current is unknown, Waveshare's board suggests up to 30 mA. That would be more than ear and touch together, so **measure it first**: it decides whether a battery screen can have a clock at all. Switched off, the chip forgets the page and needs 0.6 s and all pixels again.
 - **Seconds never on a battery**, minutes only while someone is home and awake. Else the clock goes away; a wrong time is worse than none.
 - **Putting changes together:** on a battery, what is not urgent waits for the next minute, so the panel wakes once. On a cable nothing waits.
 

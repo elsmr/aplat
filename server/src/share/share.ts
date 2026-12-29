@@ -9,7 +9,7 @@ import type { Store } from '../dashboards/store.ts'
 import type { Look } from '../mcp/look.ts'
 import { known as devices } from '../panels/panel.ts'
 import { idsOf, startsIn } from './guard.ts'
-import { join } from './grants.ts'
+import { everyIn, join } from './grants.ts'
 import type { Grants } from './grants.ts'
 import type { Uses } from '../actions/visit.ts'
 import { CHOSEN, MOST_BYTES, isForPages, isText, kindOf, readPackage, writePackage } from './package.ts'
@@ -17,6 +17,7 @@ import type { Files, Package } from './package.ts'
 import { findPrivate, swap, swapChosen, textsIn } from './private.ts'
 import type { Found, Known } from './private.ts'
 import { say } from './words.ts'
+import type { Count } from './words.ts'
 
 type Seen = { screen: string, picture: Buffer, problems: readonly string[] }
 /** Not saved: it came from someone, or is about to go to someone. */
@@ -36,6 +37,8 @@ type Parts = {
   /** Who the owner gave a calendar. */
   people: () => readonly string[]
   grants: Grants
+  /** How many things of each kind there are in this home, null when nobody can say. */
+  count: () => Promise<Count>
   /** The screens that show this dashboard. They keep what they have until someone shows them the newest. */
   shownOn: (dashboard: string) => readonly string[]
   /** Whether the owner once gave something to a dashboard with this name. */
@@ -63,7 +66,7 @@ const without = (files: Files, isGone: (path: string) => boolean): Files => new 
 const aboutFor = (dashboard: Dashboard) => `${JSON.stringify(Object.fromEntries(Object.entries(dashboard).filter(([, value]) => value && Object.keys(value).length)), null, 2)}\n`
 
 /** Dashboards that go to others and come from others. */
-export const openSharing = ({ store, folder, look, actions, ask, secrets, people: known, grants, shownOn, hasRights, given: tellGiven }: Parts) => {
+export const openSharing = ({ store, folder, look, actions, ask, secrets, people: known, grants, count, shownOn, hasRights, given: tellGiven }: Parts) => {
   let waiting: ReadonlyMap<string, Waiting> = new Map()
 
   /** Looks at it with made-up data in each size, and keeps it until the server stops or others came after it. */
@@ -141,12 +144,14 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const all = await actions.list()
     return Object.fromEntries(Object.entries(uses).filter(([app]) => all.some(({ id }) => id === app)))
   }
+  /** Only asks when it matters. */
+  const countFor = async (needs: Dashboard['needs']) => (Object.keys(everyIn(needs)).length ? count() : {})
   const told = async (id: string) => {
     const one = held(id)
     const starts = startsIn(one.dashboard, textIn(one.files, CHOSEN) || null)
-    const own = say(one.dashboard, await actions.list(), starts, one.into !== null)
+    const own = say(one.dashboard, await actions.list(), starts, await countFor(one.dashboard.needs), one.into !== null)
     const words = one.into ? [`A part from someone else goes into "${one.into.name}". From then on it can do all that this page may:`, ...own] : own
-    return { mark: markOf(words), uses: one.dashboard.uses, starts: idsOf(starts), isPart: one.into !== null, id, name: one.dashboard.name, about: one.dashboard.about, kind: kindOf(one.dashboard), looked: one.looked, choices: one.dashboard.choices, words, seen: one.seen }
+    return { mark: markOf(words), uses: one.dashboard.uses, starts: idsOf(starts), every: everyIn(one.dashboard.needs), isPart: one.into !== null, id, name: one.dashboard.name, about: one.dashboard.about, kind: kindOf(one.dashboard), looked: one.looked, choices: one.dashboard.choices, words, seen: one.seen }
   }
   /** Nothing is saved and no app is asked. */
   const take = async (bytes: Buffer) => told((await hold(readPackage(bytes))).id)
@@ -172,14 +177,16 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
   const asking = async (id: string) => {
     if (waiting.has(id)) return { ...await told(id), isNew: true }
     const dashboard = await store.read(id)
-    const { name, about, uses } = dashboard
+    const { name, about, uses, needs } = dashboard
+    const every = grants.waitingEvery(id, needs)
+    const wanted = Object.fromEntries(Object.entries(needs).filter(([, { many, kind }]) => many && Object.hasOwn(every, kind)))
     const chosen = startsIn(dashboard, (await store.file(id, CHOSEN))?.bytes.toString() ?? null)
     const isWaiting = grants.waitingStarts(id, idsOf(chosen))
     const starts = Object.fromEntries(Object.entries(isWaiting).map(([app, ids]) => [app, chosen[app].filter((one) => ids.includes(one.id))]))
     const more = await knownIn(grants.waiting(id, uses))
-    need(Object.keys(more).length || Object.keys(starts).length, `"${name}" does not wait for anything.`)
-    const words = say({ uses: more, needs: {}, messages: [] }, await actions.list(), starts)
-    return { mark: markOf(words), uses, starts: idsOf(chosen), isPart: false, id, name, about, isNew: false, words, seen: [] }
+    need([more, starts, every].some((one) => Object.keys(one).length), `"${name}" does not wait for anything.`)
+    const words = say({ uses: more, needs: wanted, messages: [] }, await actions.list(), starts, await countFor(wanted))
+    return { mark: markOf(words), uses, starts: idsOf(chosen), every: everyIn(needs), isPart: false, id, name, about, isNew: false, words, seen: [] }
   }
   /** Only for the person, and only for what they saw: `mark` is that of the words. The rights are there before the files, so that it can never do more, whatever goes wrong in between. */
   const agree = async (id: string, { name, mark }: { name?: unknown, mark?: unknown }): Promise<string> => {
@@ -188,7 +195,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     need(asked.mark === mark, 'It asks for something else than you saw. Load this page again.')
     const given = await knownIn(asked.uses)
     if (!isNew) {
-      await grants.give(id, given, asked.starts)
+      await grants.give(id, given, asked.starts, asked.every)
       tellGiven(id)
       return id
     }
@@ -196,7 +203,7 @@ export const openSharing = ({ store, folder, look, actions, ask, secrets, people
     const target = into?.name ?? name
     if (!isDashboard(target)) throw new Error('Give it a name of small letters, digits and dashes, at most 32.')
     need(into || (!(await store.versions(target)).length && !hasRights(target)), `There is or was a dashboard "${target}". Give this one another name.`)
-    await grants.give(target, given, asked.starts, into ? [String(into.base), ...store.keptOf(target)] : [])
+    await grants.give(target, given, asked.starts, asked.every, into ? [String(into.base), ...store.keptOf(target)] : [])
     await store.save(target, into?.base ?? null, files, { by: into?.by ?? 'Someone else', keepFor: shownOn(target) })
     waiting = new Map([...waiting].filter(([other]) => other !== id))
     return target

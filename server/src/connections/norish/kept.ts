@@ -17,7 +17,7 @@ export const openKept = (most: number) => {
     }
   }
   /** Not older than `age` in ms, else what `ask` gives. Fails with `Old` when there is only an older one. */
-  const get = async (key: string, age: number, ask: () => Promise<unknown>): Promise<any> => {
+  const get = async (key: string, age: number, ask: () => Promise<unknown>): Promise<unknown> => {
     const last = answers.get(key)
     if (last) put(key, last)
     if (last?.isRight && Date.now() - last.at < age) return last.answer
@@ -39,7 +39,7 @@ export const openKept = (most: number) => {
 
   return {
     get,
-    last: (key: string): any => answers.get(key)?.answer,
+    last: (key: string): unknown => answers.get(key)?.answer,
     put: (key: string, answer: unknown) => put(key, { answer, at: Date.now(), isRight: true }),
     /** All whose key starts with this are asked again, also those that are on their way: they may be from before the change. */
     forget: (start: string) => {
@@ -47,7 +47,7 @@ export const openKept = (most: number) => {
       for (const [key, last] of answers) if (key.startsWith(start)) answers.set(key, { ...last, isRight: false })
     },
     /** For a change of which we know what it did. One that is on its way may be from before it. */
-    change: (key: string, how: (answer: any) => unknown) => {
+    change: (key: string, how: (answer: unknown) => unknown) => {
       asking.delete(key)
       const last = answers.get(key)
       if (last) answers.set(key, { ...last, answer: how(last.answer) })

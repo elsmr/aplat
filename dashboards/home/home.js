@@ -56,7 +56,7 @@ export const glancesOf = ({ home, says, timers, condition, mail = [] }, now, pla
   /** One that is over is large above. */
   const [timer, ...more] = timers.filter(({ end }) => end > now)
   const clock = timer && known('timer', ticking(timer.end), more.length ? `and ${plural(more.length, 'more timer')}` : timer.name || 'Timer', leads('Clock'))
-  const zone = home.zones.find(({ name }) => name.startsWith('bedroom.'))
+  const zone = home.zones.find(({ room }) => /bedroom/i.test(room))
   const bedroom = zone?.current != null && known('thermometer', `Bedroom ${zone.current}°`, zone.target === null ? 'Heating off' : `Heating ${zone.target}°`, leads(`Heat:${zone.name}`), zone.oldSince)
   const usual = {
     Morning: [event(whole ?? nextOne), dinner], Afternoon: [event(whole), event(nextOne)], Cooking: [event(nextOne)], Evening: [event(nextOne ?? whole)], Night: [event(nextOne), bedroom],
@@ -92,7 +92,8 @@ export const dock = (app) => {
     meals && ['utensils', 'Food', 'Food'],
     ['layout-grid', 'Apps', 'Apps', 'Quick'],
   ].filter(Boolean)
-  return html`<nav class="dock">${icons.map(([sign, text, page, held]) => html`<button ${goes(page)} ${held && holds(held)}>${icon(sign, 80)}<span>${text}</span></button>`)}</nav>`
+  /** Where nothing is connected, Apps would stand alone. */
+  return html`<nav class="dock">${(icons.length > 1 ? icons : [['clock', 'Clock', 'Clock'], ...icons]).map(([sign, text, page, held]) => html`<button ${goes(page)} ${held && holds(held)}>${icon(sign, 80)}<span>${text}</span></button>`)}</nav>`
 }
 
 export const home = (app) => ({

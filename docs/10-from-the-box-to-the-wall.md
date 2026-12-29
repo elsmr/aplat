@@ -1,7 +1,7 @@
 # From the box to the wall
 
-For someone who bought a reTerminal E1003 yesterday. A plan: most of it is not built. To look at: `.scratch/onboarding/index.html`.
-**(r)** read, **(m)** measured, **(c)** reckoned; no mark is a proposal. More links: `.scratch/research/fresh/07-docker-at-home.md`.
+For someone who bought a reTerminal E1003 yesterday. A plan: most of it is not built.
+**(r)** read, **(m)** measured, **(c)** reckoned; no mark is a proposal.
 
 Aplat is one Docker image on something at home that is always on. A public page installs screens (decision 14).
 
@@ -15,11 +15,11 @@ Aplat is one Docker image on something at home that is always on. A public page 
 | 4 | Hang it up | **time, date, month** | "It works", said by the screen through the cable |
 | 5 | Connect weather, a calendar, Home Assistant | your day | each asks only for what it needs |
 
-**What a person types:** a name, with a room as the example in the field. The name and password of the Wi-Fi only if nobody ever set the screen up: Seeed keeps them readable in `nvs.net80211`, as `sta.ssid` and `sta.pswd` (m: a copy of a real screen), and the installer copies that part anyway (r: `installer/src/install.ts`, `hc/installer`). What step 1 asks on top is below.
+**What a person types:** a name, with a room as the example in the field. The name and password of the Wi-Fi only if nobody ever set the screen up: Seeed keeps them readable in `nvs.net80211`, as `sta.ssid` and `sta.pswd` (m: a copy of a real screen), and the installer copies that part anyway (r: `installer/src/install.ts`). What step 1 asks on top is below.
 
 **First Aplat, then the screen.** Installing replaces software that already shows more than a clock. Who stops halfway through step 1 has lost nothing. It is also the way with the least to build: the server draws the first page, and the key comes with the link.
 
-**The other way round** works as well, and our page offers it in small letters. The screen gets the Wi-Fi and the time zone of the browser, but no server. It shows time, date and month, and "Next: give Aplat a place at home". Later it finds Aplat, both show the same number, and you say yes and give the name. This needs new firmware: it can draw a clock alone, but no date and no month, and it has its time from the server (r: `server/src/alone/pack.ts`, `hc/alone`).
+**The other way round** works as well, and our page offers it in small letters. The screen gets the Wi-Fi and the time zone of the browser, but no server. It shows time, date and month, and "Next: give Aplat a place at home". Later it finds Aplat, both show the same number, and you say yes and give the name. This needs new firmware: it can draw a clock alone, but no date and no month, and it has its time from the server (r: `server/src/alone/pack.ts`).
 
 ## A place for Aplat
 
@@ -46,7 +46,7 @@ Someone who never heard of Docker takes the last row: it is the only one from no
   - **A stranger who answers** gets the id and the firmware of the screen, and a proof that only fits his own question. He cannot make the proof of a server from it. But who stands between both and passes on every word is believed, as anybody in the Wi-Fi who redirects traffic already is. He sees the page and touches, and can draw. He cannot listen, or install firmware.
 - **Others do this already.** [Tesserae](https://tesserae.ink/flash/) installs this screen from a public page and sends Wi-Fi and server by cable (r). We win only with what comes after: live changes, touch, pages in your words.
 
-**The worst step is still the driver on a Mac.** macOS has none for this USB chip (r: `fresh/04-device.md`). WebUSB may do without; nobody has tried it on a Mac without the driver (INK-76). Not in Safari, not from an iPhone; [Android only on some](https://groups.google.com/a/chromium.org/g/blink-dev/c/yGhvQ6mEmcY) (r).
+**The worst step is still the driver on a Mac.** macOS has none for this USB chip (r). WebUSB may do without; nobody has tried it on a Mac without the driver (INK-76). Not in Safari, not from an iPhone; [Android only on some](https://groups.google.com/a/chromium.org/g/blink-dev/c/yGhvQ6mEmcY) (r).
 
 ## When it goes wrong
 

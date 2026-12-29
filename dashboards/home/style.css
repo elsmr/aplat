@@ -54,6 +54,8 @@ h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; 
 .rest { background: var(--rest) } i.rest { position: absolute; inset: 0 }
 
 /* Pieces, see parts.js. */
+.round.none { visibility: hidden }
+.room.long, .tile.long { b { font: var(--small-bold); line-height: 1.1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere } } .room.long { padding-block: 22px; svg { width: 60px; height: 60px } }
 .pill { font: var(--text-bold); height: 116px; padding: 0 44px; border: 4px solid #000; border-radius: 58px; display: inline-flex; align-items: center; gap: 20px; white-space: nowrap; flex: none } .pill.dark { background: #000; color: #fff } .pill.dark:active { background: #fff; color: #000 }
 .round { width: 124px; height: 124px; border: 4px solid; border-radius: 50%; display: grid; place-items: center; flex: none }
 .option { display: flex; align-items: center; gap: 32px; width: 100%; min-height: 124px; border-radius: 36px; line-height: 1.2 } .option > i { width: 60px; height: 60px; border: 4px solid; border-radius: 50%; display: grid; place-items: center; flex: none } .option > span { min-width: 0; overflow: hidden; text-overflow: ellipsis }

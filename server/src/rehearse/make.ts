@@ -4,7 +4,7 @@ import type { Range, Shape } from './shape.ts'
 import type { State } from './ways.ts'
 import { isIdField, isMomentField, isWord, lengthen, phrase, sortOfText } from './words.ts'
 
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 /** `topic` is where the answer comes from. The same seed gives the same answer. */
 export type Making = { input: unknown, now: number, seed: string, topic: string, state: State }
 
@@ -66,7 +66,7 @@ export const make = (shape: Shape, how: Making): unknown => {
     const [kind, form = ''] = sort.split(' ')
     const digest = hash(seed, at.field, at.index)
     const turn = hash(seed, at.field).readUInt16BE() + at.index % 100 + Math.floor(at.index / 100) * 3
-    const words = () => (/time_?zone$/i.test(at.field) ? 'Europe/Berlin' : phrase(`${topic} ${at.around} ${at.field}`, letters, turn))
+    const words = () => (/time_?zone$/i.test(at.field) ? 'Europe/Paris' : phrase(`${topic} ${at.around} ${at.field}`, letters, turn))
     const plain = () => phrase(`${topic} ${at.around}`, { least: 0, most: 20 }, turn).toLowerCase().replace(/[^a-z0-9]+/g, '_')
     const makers: Readonly<Record<string, () => string | number>> = {
       number: () => 101 + at.index,
@@ -117,7 +117,9 @@ export const make = (shape: Shape, how: Making): unknown => {
     }
     if (!of) return []
     const [name, field] = Object.entries(of.fields?.all ?? {}).find(([, field]) => field.echo && Array.isArray(asked[field.echo])) ?? []
-    const ids: readonly unknown[] | null = field ? asked[field.echo!] : of.echo && Array.isArray(asked[of.echo]) ? asked[of.echo] : null
+    const echo = field?.echo ?? of.echo
+    const echoed = echo === undefined ? null : asked[echo]
+    const ids: readonly unknown[] | null = Array.isArray(echoed) ? echoed : null
     if (ids && !name) return state === 'empty' ? [] : ids
     const count = ids && state !== 'empty' ? ids.length : countOf(size)
     return Array.from({ length: count }, (_, i) => inside(of, i, count, ids ? [name!, ids[i]] : undefined))

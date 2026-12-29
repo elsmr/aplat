@@ -9,9 +9,10 @@ import { readEntities, readEvent } from '../src/connections/home-assistant/data.
 import type { HomeData } from '../src/connections/home-assistant/data.ts'
 import { followHome } from '../src/connections/home-assistant/follow.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import { MANY } from '../src/things/kinds.ts'
 import type { News, Thing } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
-import { readAllowed } from '../src/things/allowed.ts'
+import { connect, manyIn, readAllowed } from '../src/things/allowed.ts'
 import { SPEAKER, TOKEN, VENTILATION, ZONE, pretendHome } from './pretend-home.ts'
 
 const until = async (isTrue: () => unknown, most = 8000) => {
@@ -155,7 +156,7 @@ test('does what it is asked, says when that fails, and stays closed', async () =
   const home = await pretendHome()
   const secret = { url: home.url, token: TOKEN }
   assert.deepEqual(await homeAssistant.list(null, secret), [
-    { id: 'light.lamp', kind: 'light', label: 'Lamp' }, { id: 'light.other', kind: 'light', label: 'Other lamp' },
+    { id: 'light.lamp', kind: 'light', label: 'Lamp' }, { id: 'light.other', kind: 'light', label: 'Other lamp', isHidden: true },
     { id: 'weather.town', kind: 'weather', label: 'weather.town' }, { id: 'calendar.family', kind: 'calendar', label: 'Family' },
   ])
   let news!: News
@@ -237,4 +238,25 @@ calendar
   assert.ok(broken.code === 1 && broken.problem.includes('must be a file like') && !broken.problem.includes(TOKEN))
   await home.stop()
   assert.match((await list({ url: home.url, token: TOKEN })).problem, /does not answer/)
+})
+
+test('all of a home that nobody described: with rooms, and without what is hidden, a lock, a garage door or the light of a socket', async (t) => {
+  const house = await pretendHome(0, { places: { 'climate.living': 'kitchen', 'light.led': 'kitchen' }, minor: ['light.led'] })
+  t.after(house.stop)
+  house.set('climate.living', 'auto', ZONE)
+  house.set('light.led', 'on')
+  house.set('light.gone', 'unavailable', { restored: true })
+  house.set('cover.garage', 'closed', { device_class: 'garage' })
+  house.set('media_player.tv', 'off', { device_class: 'tv' })
+  const access = `${await mkdtemp(`${tmpdir()}/home-`)}/home.json`
+  await writeFile(access, JSON.stringify({ url: house.url, token: TOKEN }))
+  const things = openThings({ connections: new Map([['house', { source: homeAssistant, settings: null, access }]]), allowed: new Map(), mayChange: true }, () => {})
+  const needs = Object.fromEntries(MANY.map((kind) => [kind, { kind, can: [], optional: true, many: true } as const]))
+  const page = things.only(() => connect(needs, new Map(), new Map(), things.found()).allowed, manyIn(needs))
+  const seen = () => page.now().things
+  t.after(page.visit().listen(() => {}))
+  await until(() => seen()['climate/house/climate.living']?.area)
+  assert.deepEqual(Object.keys(seen()).toSorted(), ['calendar/house/calendar.family', 'climate/house/climate.living', 'light/house/light.lamp', 'media/house/media_player.tv', 'weather/house/weather.town'])
+  assert.deepEqual([seen()['climate/house/climate.living'].floor, Object(seen()['media/house/media_player.tv']).isTv], [{ name: 'Ground floor', level: 0 }, true])
+  things.become({ connections: new Map(), allowed: new Map(), mayChange: false })
 })

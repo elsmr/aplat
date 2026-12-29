@@ -66,7 +66,9 @@ On the computer that runs the server, with the `id` of a screen (the pretend scr
 
 ## From another computer
 
-Open `http://<this computer>:4180` there and ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
+Open `http://<this computer>:4180` there. **The first browser that opens a new Aplat gets it with one click**, and every later one needs a code. New is an Aplat that made its settings itself, with `"isNew": true` in them. That goes away with the first browser, with any change, and when somebody uses it on its own computer, and does not come back by itself: not after a restart, an update, or when all browsers are removed. The log says which browser it was. It is only offered to who comes from home, by a number of home or a name without an end that one can buy, and not through a proxy.
+
+For any other browser ask for a code. It is in the log and for a minute on the screens that are always on, works once and for ten minutes. Then this browser has a cookie and may do all that you may. A browser on the computer of the server needs no code, except behind a proxy.
 
 | Command | What it does |
 |---|---|
@@ -115,6 +117,19 @@ You choose which of the `things` below it gets for that, with the commands under
 
 It never gets more than it asks for, than you give it here, or than the thing has in `can`. So a dashboard that later asks for more has to wait for you. A need with `"optional": true` is no problem while it is not connected. What else is not connected is in the log and in the list of dashboards, and the page does not see it. `"home"` of a screen is only for a `url`.
 
+A need can have an `ask`, a few words that tell a person what it is, like `"ask": "The scene for watching TV"`. The app lets a person choose a thing for each need, those with `optional` under "It can show more".
+
+With `"many": true` a need is everything of its kind that the connections have, so nobody has to connect or list anything:
+
+```json
+{ "name": "Lamps", "needs": { "lights": { "kind": "light", "can": ["dim"], "many": true } } }
+```
+
+- The page gets each under a name like `lights/house/light.counter`: the need, the connection and the `id` there. What it also has under a name of its own is not given twice. `area` and `floor` say where it is.
+- It is for lights, covers, climate, fans, media, weather, calendars, lists and meals. Never for scenes, because one can have a lock in it, or for sensors. What Home Assistant hides, or only uses to set up a device, stays out.
+- It is followed only while a page that wants it is open, and nothing of it is asked when nobody looks. The server looks for new things when the connection comes back, when it changes, and every hour. Nothing of it is written in the settings.
+- Our own dashboards get it at once. One from someone else waits for a yes that says how many things it is now, see Share a dashboard.
+
 The messages of its screen are a right too. A dashboard asks for them with `"messages": ["read", "seen"]` next to its `needs`: to read and open them, and to close them. What you allow is in `messages`, see there.
 
 Each dashboard has its own address, like `http://kitchen.localhost:4180/`, only on this computer. That is the newest version. `http://hall.kitchen.localhost:4180/` is what the screen `hall` shows. It can load only its own files, so it cannot send away what it sees. Files from elsewhere, links to other folders and service workers do not work.
@@ -128,15 +143,16 @@ These commands work on the computer that runs the server, and in a browser that 
 | `DELETE /api/screens/<id>` | takes it out of the settings. Its dashboards stay |
 | `POST /api/screens/<id>/invite` | a short `path`, like `/k7m2qp`, that leads a browser to the picture of this screen. It works for ten minutes after the last time that someone asked for it here |
 | `POST /api/screens/<id>/installer` | what the installer has to know about a new reTerminal, with its key |
-| `GET /api/near` | `address`, where screens reach this server, `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
+| `GET /api/reach?from=<the address in the browser>` | `address`, where a screen reaches this server, or null when nobody knows, and `isProven` when the server found itself there. With `address=<what someone typed>` it checks that one, and says why when no screen can ever use it |
+| `GET /api/near` | `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm` and `keyboard`, which work at once |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
-| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `version`, `needs` with the `problem` of each, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
+| `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `optional`, `version`, `needs` with the `problem` of each and what is chosen for it in `now`, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
 | `GET /api/dashboards/<id>/versions` | all versions, the newest first |
 | `POST /api/dashboards/<id>/back` | `{ "version": "<the newest>", "to": "<an older one>" }` saves the old one again as a new version. With `"keep": true`, here and when saving, screens go on with what they have until someone shows them the newest |
 | `DELETE /api/dashboards/<id>` | takes it off its screens and out of sight. Its versions stay, and so does its name: `GET /api/deleted` lists those, and `POST /api/dashboards/<id>/put-back` brings one back, also to its place on each screen for which nobody chose something else since |
-| `GET /api/examples`, `POST /api/dashboards` | the examples of the kit, and `{ "example": "month" }` to start a dashboard from one |
+| `GET /api/examples`, `POST /api/dashboards` | Home and the examples of the kit, and `{ "example": "month" }` to start a dashboard from one. One that can change all things of a kind, like Home, sets `mayChange` to `true`, unless it is in the settings already |
 | `GET /api/dashboards/<id>/choices` | what there is to choose for it, what is chosen, and what the apps have for it |
 | `POST /api/dashboards/<id>/way` | how its preview is, see Try a dashboard |
 | `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0` |
@@ -220,6 +236,7 @@ Pages can show and change things from one or more connections. They only know th
 
 - **`home-assistant`**: put `{ "url": "http://homeassistant.local:8123", "token": "..." }` in a file outside git and name it in `access`. `pnpm home <that file>` lists what is in the home. It only looks.
 - **`open-meteo`**: weather without a key, for the place that you give. Its only `id` is `weather`.
+- **`calendar`**: see Calendars under Apps. The `id` of each is the name that you gave it, with the appointments of today and the seven days after it.
 - **`norish`**: put `{ "url": "https://norish.example.com", "key": "..." }` in a file outside git and name it in `access`. Make the key in Norish, in the account settings under API keys. The `id`s are `groceries` and `meals`, the planned meals of today and the six days after it. See below for how often it is asked.
 
 These commands do the same without a restart, under the same rules as those for dashboards. Only the connection that changed is opened again, and open pages get the new things without loading again.
@@ -229,7 +246,7 @@ These commands do the same without a restart, under the same rules as those for 
 | `GET /api/connections` | `connections`: `name`, `id` for `uses` in a dashboard, `title`, `kind`, `state`, `awaySince`, `problem`, `fields` without secrets, `things` and the dashboards in `usedBy`. `kinds`: what you can add, each with its `label` and `fields`: `name`, `label`, `help`, `type` (`text`, `number`, `address` or `addresses`), `isSecret` |
 | `POST /api/connections/<name>` | adds: `{ "kind": "home-assistant", "fields": { "url": "...", "token": "..." } }`. Without `kind` it changes the one that is there, and what you leave out or empty stays. Another address needs the secret again. It is tried first, for up to 30 seconds, and only saved when it works |
 | `DELETE /api/connections/<name>` | removes it with its things and its secret. Answers with the `things` and the dashboards (`usedBy`) that lost something |
-| `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`) and `names`, the short names that it has already |
+| `GET /api/connections/<name>/things` | what there is to choose from: `id`, `kind`, `label`, `possible` (what can be in `can`), `names`, the short names that it has already, and `isHidden` when the home keeps it out of sight |
 | `GET /api/things` | `mayChange`, and `things` with `name`, `label`, `from`, `id`, `kind`, `can`, `possible`, `usedBy` |
 | `POST /api/things` | `{ "mayChange": true }` or `false` |
 | `POST /api/things/<name>` | chooses: `{ "from": "house", "id": "light.example_counter", "can": ["dim"] }`. With only `can` it changes the one that is there |
@@ -243,12 +260,12 @@ These commands do the same without a restart, under the same rules as those for 
 
 Add `"home": true` to each screen whose `url` may use the things. A dashboard gets what you connect to it, see above. For the pretend screen, write `"pretend": { "url": "...", "home": true }`.
 
-Nothing outside the list reaches a page, and the server refuses everything else it asks. Pages can see lights, covers, climate, fans, media players, sensors, weather, calendars, scenes, lists and meals. They can change only lights, climate, fans, media players and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. No thing changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people cannot be in the list, and a garage door is never shown.
+Nothing reaches a page but what is in the list, or of a kind that its dashboard has all of (`many`, see Dashboards), and the server refuses everything else it asks. Pages can see lights, covers, climate, fans, media players, sensors, weather, calendars, scenes, lists and meals. They can change only lights, climate, fans, media players and lists, and start scenes. A scene does all that your home put in it, so look what that is before you choose it. No thing changes until `mayChange` is `true`. Locks, alarms, scripts, cameras and people can be in neither, and a garage door is never shown.
 
 In the page:
 
 ```js
-const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, area, floor, members, others }
+const stop = home.listen(({ things }) => draw(things['kitchen.counter'])) // { kind: 'light', label, can, isThere, oldSince, isOn, level, isDimmable, members, others, area, floor }
 await home.act('kitchen.counter', 'dim', 40) // or 'switch', true
 await home.act('shopping', 'tick', { item: item.id, done: true })
 await home.act('living.heating', 'set', 20.5) // or 'mode', 'auto'
@@ -287,6 +304,8 @@ Besides things, a dashboard can use the **actions** of apps: any MCP server, any
 ```json
 { "name": "Dinner in time", "about": "Says when to start cooking.", "uses": { "norish": ["get_planned_recipes"], "ha": ["states", "call_service"] } }
 ```
+
+`"optional": ["ha"]` names those that the page is whole without. The app then never calls them missing, and says what more it can show with them.
 
 There is nothing more to allow: the key that you gave says what an app may do. `mayChange` and `can` are only about `things` and do not stop an action, so give a key that may do no more than your screens should.
 
@@ -398,9 +417,9 @@ A dashboard, a template (a dashboard with choices) and a block (one part, for in
 
 It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
 
-**Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
+**Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. One with `many` can have a `none`: what the page does while nothing is chosen, like "All of them". `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
 
-**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
 
 **What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the file. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
 

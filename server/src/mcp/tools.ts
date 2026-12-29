@@ -11,7 +11,7 @@ import { STATES, WAYS, readState, readWay } from '../rehearse/ways.ts'
 import type { FetchingScreen } from '../screens/picture.ts'
 import { smallestText } from './look.ts'
 import type { Look, SafeWay } from './look.ts'
-import type { Content, Tool } from './mcp.ts'
+import type { Content, Input, Tool } from './mcp.ts'
 
 type Parts = {
   store: Pick<Store, 'list' | 'open' | 'versions' | 'save' | 'goBack' | 'isBehind'>
@@ -54,7 +54,7 @@ const pictureOf = async (example: string, model: string): Promise<Content> =>
   ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, KIT))).toString('base64'), mimeType: 'image/png' })
 
 /** The examples with other answers in their place. */
-export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...one }])) })
+export const mix = (samples: Samples, answers: Samples): Samples => ({ ...samples, ...Object.fromEntries(Object.entries(answers).map(([name, one]) => [name, { ...Object(samples[name]), ...Object(one) }])) })
 
 const readAnswers = (answers: Record<string, unknown>): Samples => {
   if (!Object.values(answers).every(isObject)) throw new Error('"answers" must look like sample.json: { "<connection>": { "<action>": <answer> } }.')
@@ -74,7 +74,7 @@ const MOST_TOLD = 10
 const sayPretended = (all: readonly Pretended[]) => (all.length ? ['Only pretended. On a real screen this would have been done:', ...all.slice(-MOST_TOLD).map(({ connection, action, input }) => `- ${json({ connection, action, input })}`), ...(all.length > MOST_TOLD ? [`- and ${all.length - MOST_TOLD} before`] : [])] : [])
 
 /** The screen that is meant: one of the home, or any size, also of a screen that nobody has. */
-const panelFor = (screens: Parts['screens'], { screen, width, height, inches, shades, touch }: Record<string, any>): { panel: Panel, name: string } => {
+const panelFor = (screens: Parts['screens'], { screen, width, height, inches, shades, touch }: Input): { panel: Panel, name: string } => {
   if (width === undefined && height === undefined) {
     const found = screen === undefined ? screens[0] : screens.find(({ id }) => id === screen)
     if (found) return { panel: found.panel, name: found.state().name }

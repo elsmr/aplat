@@ -103,9 +103,9 @@ export const openStore = (root: string) => {
   }
 
   /** A file of the newest version, null when there is none. */
-  const newestFile = async (name: string, path: string) => {
+  const newestFile = async (name: string, path: string): Promise<Buffer | null> => {
     const file = await find(name, path)
-    return file && readFile(file)
+    return file ? readFile(file) : null
   }
   const fileAt = (version: string) => async (name: string, path: string) => {
     await ready

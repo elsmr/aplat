@@ -338,7 +338,7 @@ const saves = async (command: Command, pageOf: (id: string) => WebContents, key:
 
 const apps = async (command: Command, pageOf: (id: string) => WebContents, key: Buffer) => {
   const washing = await pretendMcp()
-  const inPage = async (code: string) => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
+  const inPage = async (code: string): Promise<any> => pageOf('right')?.mainFrame.executeJavaScript(code).catch(() => null)
   await command('dashboards/washing', { version: null, files: {
     'dashboard.json': JSON.stringify({ name: 'Washing', about: 'Says when the washing is done.', alone: ['?kept'], uses: { 'washing-machine': ['get_washing', 'start_washing'], norish: ['search_recipes'] } }),
     'sample.json': JSON.stringify({ at: '2026-12-26T09:00:00Z', norish: { search_recipes: [] }, 'washing-machine': { get_washing: { left: 1 } } }),
@@ -512,11 +512,11 @@ const alone = async (command: Command, pageOf: (id: string) => WebContents, key:
   } })
   await command('screens/left', { dashboard: 'clock' })
   await wait(1500)
-  const glass = (below: number, name = Buffer.alloc(8), drew: readonly number[] = []) => [...Buffer.from([17, 1, below]), ...name, drew.length / 4, ...Buffer.from(Uint16Array.from(drew).buffer)]
+  const glass = (below: number, name: Buffer = Buffer.alloc(8), drew: readonly number[] = []) => [...Buffer.from([17, 1, below]), ...name, drew.length / 4, ...Buffer.from(Uint16Array.from(drew).buffer)]
   const [pages, shown] = [new Map<number, { name: Buffer, bytes: Buffer }>(), [] as Buffer[]]
   /** Takes every page that is offered, 4 KB at a time. */
   const keeping = () => {
-    let offer = { place: 0, size: 0, name: Buffer.alloc(8), parts: [] as Buffer[] }
+    let offer: { place: number, size: number, name: Buffer, parts: Buffer[] } = { place: 0, size: 0, name: Buffer.alloc(8), parts: [] }
     return (data: Buffer) => {
       if (data[0] === 21) shown.push(data.subarray(1))
       if (data[0] !== 17 && data[0] !== 18) return []
@@ -1006,7 +1006,7 @@ const keeps = async (port: number, later: number) => {
   }
   const { command, pageOf } = await start(port)
   const onDisk = () => JSON.parse(readFileSync(`${file}.pockets`, 'utf8'))
-  const run = async (page: WebContents | null | undefined, code: string) => page?.mainFrame.executeJavaScript(code).catch(() => null)
+  const run = async (page: WebContents | null | undefined, code: string): Promise<any> => page?.mainFrame.executeJavaScript(code).catch(() => null)
   const at = (address: string) => webContents.getAllWebContents().find((one) => !one.isDestroyed() && one.getURL() === address)
   const begins = (what: string, page: () => WebContents | null | undefined, before: unknown) => until(what, async () => JSON.stringify(await run(page(), 'ready')) === JSON.stringify([before]))
   const page = (text: string) => ({

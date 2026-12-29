@@ -17,7 +17,7 @@ docker compose up -d --build
 
 Set `TZ` in `compose.yml` to your time zone first, or clocks are wrong.
 
-Open `http://<that computer>:4180`. Aplat asks for a code: it is on your screens for a minute, and in `docker compose logs`. After that this browser can come in. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
+Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out under "Use your own coding agent" after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
 ## What is where
 
@@ -25,7 +25,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 
 | | |
 |---|---|
-| Another address | When Aplat tells screens a wrong address, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
+| Another address | A container does not see its own address in your home. Aplat finds it out from your browser and your screens, and asks when it cannot. To say it once for all, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
 | Update | `git pull`, then all that is under Start again. The volume stays |
 | Copy | `docker compose exec -T aplat tar -C /data -cf - . > aplat.tar`. **It has your keys in it** |
 | Put a copy back | `docker compose stop`, then `docker compose run --rm -T --entrypoint tar aplat -C /data -xf - < aplat.tar`, then `docker compose start` |

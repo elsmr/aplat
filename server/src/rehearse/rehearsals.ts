@@ -28,7 +28,7 @@ const MOST_SHAPES = 80
 
 const read = (kept: unknown): Kept => {
   const { salt, ways, shapes } = Object(kept)
-  return { salt: typeof salt === 'string' ? salt : randomBytes(16).toString('hex'), ways: isObject(ways) ? ways : {}, shapes: isObject(shapes) ? shapes : {} }
+  return { salt: typeof salt === 'string' ? salt : randomBytes(16).toString('hex'), ways: isObject(ways) ? ways as Kept['ways'] : {}, shapes: isObject(shapes) ? shapes as Kept['shapes'] : {} }
 }
 const without = <T>(all: Readonly<Record<string, T>>, isGone: (name: string) => boolean) => Object.fromEntries(Object.entries(all).filter(([name]) => !isGone(name)))
 

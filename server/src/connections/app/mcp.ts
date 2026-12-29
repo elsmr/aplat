@@ -19,7 +19,7 @@ const GET_PICTURE: Action = {
 
 /** How to talk to this server. */
 type Talk = { version: string, session: string | null, isAlone: boolean, name: string }
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 
 /** It answered, but not as an MCP server. */
 export class NotMcp extends Error {}
@@ -58,7 +58,7 @@ const addressesIn = (value: unknown, origin: string): string[] => (typeof value 
 /** One of the parts that a tool answers with. */
 const partOf = (door: Door, { type, text, data, mimeType, resource, uri, name }: Json) => {
   if (type === 'text') return readText(door, String(text))
-  if (type === 'image' && PICTURES.includes(mimeType)) return `data:${mimeType};base64,${data}`
+  if (type === 'image' && PICTURES.includes(mimeType as string)) return `data:${mimeType};base64,${data}`
   if (type === 'resource') return readText(door, String(Object(resource).text ?? ''))
   if (type === 'resource_link') return { uri, name }
   return null
@@ -79,7 +79,7 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
       headers: {
         accept: 'application/json, text/event-stream',
         ...(talk && { 'mcp-protocol-version': talk.version }), ...(talk?.session && { 'mcp-session-id': talk.session }),
-        ...(talk?.isAlone && { 'mcp-method': method, ...(params.name && { 'mcp-name': params.name }) }),
+        ...(talk?.isAlone && { 'mcp-method': method, ...(params.name ? { 'mcp-name': String(params.name) } : {}) }),
       },
       body: { jsonrpc: '2.0', ...(!isNotice && { id }), method, params: talk?.isAlone ? { ...params, _meta: about } : params },
     })
@@ -109,7 +109,7 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
     const talk = { version: EACH_ALONE, session: null, isAlone: true, name: '' }
     const { result } = await send(talk, 'server/discover')
     if (!Array.isArray(result.supportedVersions)) throw new NotMcp('This is not an MCP server.')
-    return { ...talk, name: nameOf(result._meta?.['io.modelcontextprotocol/serverInfo']) }
+    return { ...talk, name: nameOf(Object(result._meta)['io.modelcontextprotocol/serverInfo']) }
   }
   const start = () => {
     const started = greet().catch((error) => {
@@ -134,7 +134,7 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
   const tools = async (cursor?: string, page = 1): Promise<Json[]> => {
     const { tools: some, nextCursor } = await request('tools/list', cursor ? { cursor } : {})
     if (!Array.isArray(some)) throw new Error('The app sent something strange.')
-    return nextCursor && page < MOST_PAGES ? [...some, ...await tools(nextCursor, page + 1)] : some
+    return nextCursor && page < MOST_PAGES ? [...some, ...await tools(nextCursor as string, page + 1)] : some
   }
 
   /** Only what the app named itself: a page may not look around in the app with our key. */
@@ -152,7 +152,7 @@ export const openMcp = (door: Door, signal?: AbortSignal): Offer & { name: () =>
       const own = (await tools()).map(({ name, title, description, inputSchema, outputSchema, annotations }): KnownAction => {
         const { readOnlyHint } = Object(annotations)
         return {
-          name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true, ...(outputSchema && { output: outputSchema }),
+          name: String(name), what: String(description ?? title ?? ''), input: Object(inputSchema), changes: readOnlyHint !== true, ...(outputSchema ? { output: outputSchema } : {}),
           effect: () => (readOnlyHint === true ? 'looks' : readOnlyHint === false ? 'changes' : 'unknown'),
         }
       })

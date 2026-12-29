@@ -192,7 +192,7 @@ export const followHome = (access: Access, first: readonly string[], show: (data
       }
       const stop = await inTime(followEntities(connection, ids, fail))
       stopBefore().catch(() => {})
-      if (!isPlaced && ids.some((id) => id.startsWith('light.'))) {
+      if (!isPlaced) {
         isPlaced = true
         askPlaces(connection, signal)
       }

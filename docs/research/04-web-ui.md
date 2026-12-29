@@ -1,10 +1,12 @@
 # Web UI on the reTerminal E1003 (2026-12-24)
 
-Paths are relative to `.scratch/research/src/` (shallow clones). **[meas]** = I ran it on Elias's M2 Pro, headless Chromium 161, macOS (scripts in `webui-bench/`). **[calc]** = my arithmetic. **[inf]** = inference. **[unverified]** = not confirmed. Nothing here ran on an E1003.
+> **Old research, from December 2026.** Some of it is wrong by now and nobody corrects it. What was built is in [server](../../server/README.md), and the rules for pages in [kit](../../kit/rules.md).
+
+A name with a path, like `MMD/README.md`, is a file in the project of that name, as it was then: [MMD](https://github.com/mudita/MMD), [RemoteWebViewServer](https://github.com/strange-v/RemoteWebViewServer), [RemoteWebViewClient](https://github.com/strange-v/RemoteWebViewClient), [Tesserae](https://github.com/dmellok/tesserae), [tesserae-device-firmware](https://github.com/dmellok/tesserae-device-firmware), [FastEPD](https://github.com/bitbank2/FastEPD). **[meas]** = measured on a MacBook with an M2 Pro, headless Chromium 161. **[calc]** = my arithmetic. **[inf]** = inference. **[unverified]** = not confirmed. Nothing here ran on an E1003.
 
 ## Bottom line
 1. **Recommended: run the web app in headless Chromium on a home server, stream 1bpp dirty rectangles to the ESP32-S3 over one WebSocket, and send touch back.** Start from a fork of RemoteWebViewServer (MIT), which already does this with JPEG for ESP32 LCDs.
-2. Chromium and Wi-Fi are not the bottleneck. Chromium delivered 60 full-size frames/s [meas], and a full UI frame compresses to about 22 KB. The panel manages about 3 updates/s, maybe 4-7 in A2 (`03-fast-refresh.md`).
+2. Chromium and Wi-Fi are not the bottleneck. Chromium delivered 60 full-size frames/s [meas], and a full UI frame compresses to about 22 KB. The panel manages about 3 updates/s, maybe 4-7 in A2 ([03](03-fast-refresh.md)).
 3. Mudita's kit is Android only. Copy its rules, not its code. For a browser, use `@marcomattes/epaper-components` (MIT) for touch controls.
 4. Tesserae already supports the E1003 with web dashboards and touch. Try it first: it may be enough, and its source holds measured E1003 facts. It is AGPL-3.0 and sends whole 4bpp frames, not a live stream.
 
@@ -26,7 +28,7 @@ Paths are relative to `.scratch/research/src/` (shallow clones). **[meas]** = I 
 | List scroll | Jumps 4 items per drag, no fling | `LazyMMD.kt:601`, `:147` |
 | Spinner | 45 degree steps, not smooth rotation | `CircularProgressIndicatorMMD.kt:107` |
 
-- Written rules (zeroheight, saved in `webui-bench/zh.txt`):
+- Written rules (zeroheight):
   - Pure black or white only. Replace grey separators with dotted lines or raster patterns.
   - Always show a visible control for anything that scrolls or swipes; gestures are only a supplement.
   - "Follow the lines": give list cells equal height so scrolling redraws lines in the same place.
@@ -123,7 +125,7 @@ web app (any framework + epaper-components, 1872x1404)
 3. **Echo touch locally.** The server sends button rectangles; the ESP32 inverts one on touch-down without waiting for the network. Tesserae does a version of this (`tesserae-device-firmware/src/overlay.h`). Add it in phase 2.
 4. **Plan for loss.** Keep the last frame on screen, show an offline badge, and request a full frame on reconnect.
 
-**Change this choice if** you need offline use or battery life (LVGL/ESPHome, or Tesserae), or real 60 Hz (different hardware: a Glider-class board with a small Linux host running Chromium in kiosk mode, see `02-modos.md`; the web app carries over).
+**Change this choice if** you need offline use or battery life (LVGL/ESPHome, or Tesserae), or real 60 Hz (different hardware: a Glider-class board with a small Linux host running Chromium in kiosk mode, see [02](02-modos.md); the web app carries over).
 
 **Test first, in this order**
 1. A2 against DU on your panel at the correct forced temperature. Tesserae forced 14 C and measured DU at 1.07-1.33 s; its native UI uses 24 C (`it8951_gray.c:86-93,684-780`, `boards/seeed_reterminal_e1003.h:177-196`).

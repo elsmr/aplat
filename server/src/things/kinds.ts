@@ -41,10 +41,10 @@ export type Floor = { name: string, level: number | null }
 
 type Fields = {
   /**
-   * `level` from 0 to 100, 0 when it is off. One that is not `isDimmable` can only be 0 or 100. `area` and `floor` are where it is, null when the source does not say.
+   * `level` from 0 to 100, 0 when it is off. One that is not `isDimmable` can only be 0 or 100.
    * `members` is null for one lamp. For a group it has what is in it: the ids of the source, and for a page the names of those that the page has. `others` is how many more there are.
    */
-  light: { isOn: boolean, level: number, isDimmable: boolean, area: string | null, floor: Floor | null, members: readonly string[] | null, others: number }
+  light: { isOn: boolean, level: number, isDimmable: boolean, members: readonly string[] | null, others: number }
   /** `position` from 0, closed, to 100, open. */
   cover: { state: Word<'cover'>, position: number | null }
   /**
@@ -54,8 +54,8 @@ type Fields = {
   climate: { state: Word<'climate'>, target: number | null, current: number | null, mode: Word<'heating'>, modes: readonly NonNullable<Word<'heating'>>[] }
   /** `isOn` is whether it turns now: one on `auto` can stand still. `modes` are those that it has. */
   fan: { isOn: boolean, mode: Word<'fan'>, modes: readonly NonNullable<Word<'fan'>>[] }
-  /** `volume` from 0 to 100. */
-  media: { state: Word<'media'>, title: string | null, volume: number | null }
+  /** `volume` from 0 to 100. `does` are the actions that it knows itself, left out when the source does not say. */
+  media: { state: Word<'media'>, title: string | null, volume: number | null, isTv?: boolean, does?: readonly string[] }
   /** A number where it is a number. */
   sensor: { state: number | string | null, unit: string | null }
   weather: { state: Word<'weather'>, temperature: number | null, unit: '°C', daily: readonly Forecast[], hourly: readonly Forecast[] }
@@ -68,12 +68,21 @@ type Fields = {
   meals: { meals: readonly Meal[] }
 }
 export type Kind = keyof Fields
-/** `label` null when the source has no name for it. `oldSince` is null when it is right, else the last moment at which it was, like 2026-12-25T00:00:00.000Z. */
-type Common = { label: string | null, isThere: boolean, oldSince: string | null }
+/** `label` null when the source has no name for it. `area` and `floor` are where it is, null or left out when the source does not say. `oldSince` is null when it is right, else the last moment at which it was, like 2026-12-25T00:00:00.000Z. */
+type Common = { label: string | null, isThere: boolean, oldSince: string | null, area?: string | null, floor?: Floor | null }
 export type Thing = { [K in Kind]: { kind: K } & Common & Fields[K] }[Kind]
 
-/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. */
-export type Need = { kind: Kind, can: readonly string[], optional: boolean }
+/** Of these a dashboard can have all. Never of scenes, because one can have a lock in it, or of sensors, that say who is where. */
+export const MANY = ['light', 'cover', 'climate', 'fan', 'media', 'weather', 'calendar', 'list', 'meals'] as const satisfies readonly Kind[]
+export type ManyKind = typeof MANY[number]
+export const isMany = (kind: unknown): kind is ManyKind => MANY.some((one) => one === kind)
+/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. `ask` says to a person what it is, in a few words. */
+export type Need = { can: readonly string[], ask?: string } & ({ kind: Kind, optional: boolean, many?: false } | { kind: ManyKind, optional: true, many: true })
+/** What a page calls one of many: the need, the connection and the id there. No name of its own has a slash, so a page knows them apart. */
+export type NameOfMany = `${string}/${string}/${string}`
+export const nameOfMany = (need: string, { from, id }: { from: string, id: string }): NameOfMany => `${need}/${from}/${id}`
+/** Something that a connection has. `isHidden` when the home itself keeps it out of sight. */
+export type Offered = { id: string, kind: Kind, label: string, isHidden?: boolean }
 
 export type Value = boolean | number | string | { item: string, done: boolean }
 type Change = {
@@ -224,6 +233,7 @@ export type SecretFile = { name: string, read: () => unknown, write: (secret: ob
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. `addresses` are several, each under a name: { "Noor": "https://..." }. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address' | 'addresses', isSecret: boolean, isOptional?: boolean }
 
+/** `any`, because in a list of sources each has settings of its own, that only it reads. */
 export type Source<Settings = any> = {
   /** Its name in the settings. */
   kind: string
@@ -235,10 +245,12 @@ export type Source<Settings = any> = {
   offers?: readonly KnownAction[]
   /** Checks what is in the settings. Errors say what to correct. */
   read: (settings: Record<string, unknown>) => Settings
+  /** False for an app that only has actions. */
+  hasThings?: false
   /** What an id is, or null when a page can never have it. */
   kindOf: (id: string) => Kind | null
   /** What there is to choose from, before anything is chosen. */
-  list: (settings: Settings, secret: unknown) => Promise<{ id: string, kind: Kind, label: string }[]>
+  list: (settings: Settings, secret: unknown) => Promise<Offered[]>
   /** `secret` is what is in the file that the settings name in "access", or null. Errors never show it. */
   open: (settings: Settings, secret: unknown, wanted: readonly string[], news: (news: News) => void, say: (text: string) => void, screens?: Screens) => Connection
 }

@@ -23,6 +23,7 @@ COPY docker/fonts.conf /etc/fonts/local.conf
 RUN fc-cache -s
 COPY docker/healthy /usr/local/bin/healthy
 WORKDIR /app
+COPY LICENSE THIRD-PARTY.md ./
 COPY --from=parts /app/node_modules node_modules
 COPY --from=parts /app/server/node_modules server/node_modules
 COPY protocol/src/alone protocol/src/alone
@@ -34,7 +35,7 @@ COPY app/dist app/dist
 COPY installer/dist installer/dist
 COPY server server
 USER aplat
-ENV HOME=/tmp
+ENV HOME=/tmp APLAT_CONTAINER=yes
 VOLUME /data
 EXPOSE 4180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["healthy"]

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { readdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
@@ -33,6 +34,7 @@ import { rightsOf } from './things/kinds.ts'
 import type { Field, Need, Source } from './things/kinds.ts'
 import { replace, secretIn, tryOut } from './things/things.ts'
 import type { Configured, Things } from './things/things.ts'
+import type { openReach } from './reach.ts'
 import { readRelease } from './update.ts'
 
 type Parts = {
@@ -49,10 +51,11 @@ type Parts = {
   /** Opens a new screen, or one again whose shape changed. */
   put: (screen: Screen) => void
   take: (id: string) => void
-  /** Where devices at home reach this server, and those that asked for a key and are not in the settings. */
-  /** The address of the installer that this server has itself, null when it was not built. */
-  ownInstaller: () => Promise<string | null>
-  near: () => { address: string, strangers: readonly string[] }
+  /** The address of the page that installs over USB, when the settings have none. Null when there is none at all. */
+  installer: () => Promise<string | null>
+  /** Devices that asked for a key and are not in the settings. */
+  near: () => { strangers: readonly string[] }
+  reach: ReturnType<typeof openReach>['tell']
   /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
@@ -70,6 +73,11 @@ export const folderOf = (file: string, name: string) => `${file}.${name}.kept`
 export const usedFileOf = (file: string) => `${file}.used-keys`
 /** How dashboards are tried, and what answers of apps look like. */
 export const triesFileOf = (file: string) => `${file}.tries`
+/** The settings of an Aplat that nobody set up yet. What is left of another one beside it says that somebody did. */
+export const firstSettings = (file: string) => {
+  const isNew = !readdirSync(dirname(file)).some((one) => one === 'dashboards' || one.startsWith(`${basename(file)}.`))
+  return `${JSON.stringify({ port: 4180, ...(isNew && { isNew }), screens: [] }, null, 2)}\n`
+}
 /** Who may open Aplat from elsewhere: only the hash of each key. */
 export const devicesFileOf = (file: string) => `${file}.devices`
 /** What dashboards keep for themselves on each screen. */
@@ -163,7 +171,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, ownInstaller, near, invite, work, previews, rehearsals, wantsMore }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -218,11 +226,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const screen = read(text).screens.find((one) => one.id === id)
     if (screen?.panel.joins !== 'cable') throw new Error('Our own software is not for this screen.')
     const { installer } = parse(text)
-    return { installer: isWebPage(installer) ? installer : await ownInstaller(), given: { server: near().address, id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
+    return { installer: isWebPage(installer) ? installer : await usualInstaller(), given: { id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard, dashboards, turns, pinch, ...more }: Record<string, any>) => inTurn(async () => {
+  const change = (id: string, { name, dashboard, dashboards, turns, pinch, ...more }: Values) => inTurn(async () => {
     const wanted = { name, dashboard, dashboards, turns, pinch, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
     if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch" or a setting of one of its parts, like "click".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
@@ -231,7 +239,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
     const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
     for (const one of chosen) await store.read(one)
-    const text = changeScreen(await readFile(file, 'utf8'), id, wanted)
+    // `nextIn` reads the result, so what is wrong in it is never kept.
+    const text = changeScreen(await readFile(file, 'utf8'), id, wanted as Parameters<typeof changeScreen>[2])
     const next = nextIn(text, id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
@@ -253,14 +262,15 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Lets hear what gestures sound like. A `set` stays until the server starts again. `ticks` are for trying others. */
-  const playSounds = (id: string, { set, name, ticks }: Record<string, any>) => {
+  const playSounds = (id: string, { set, name, ticks }: Values) => {
     const screen = screens.find((one) => one.id === id)
     if (!screen) throw new Error(`There is no screen "${id}".`)
-    if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
-    if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
+    const isAnswer = ANSWERS.includes(name as Answer)
+    if (set !== undefined && !SETS[Number(set) - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
+    if (name !== undefined && !isAnswer) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
     if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[20, 2, 14], [20, 4, 2]]: 1 to 10 times pushes of 1 to 20 microseconds, 1 to 4 of them, and the rest after those, at least 2 milliseconds. All of it at most 80.')
-    if (set !== undefined) screen.sounds.choose(set)
-    screen.sounds.play(name && [name as Answer], ticks && [ticks])
+    if (set !== undefined) screen.sounds.choose(Number(set))
+    screen.sounds.play(name === undefined ? undefined : [name as Answer], ticks === undefined ? undefined : [ticks])
     return { plays: ticks ? ['ticks'] : name ? [name] : ANSWERS }
   }
 
@@ -288,7 +298,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     if (!known) throw new Error(`There is no example "${example}".`)
     const taken = [...await store.list(), ...await store.deleted()].map(({ id }) => id)
     const id = [example, ...taken.map((_, i) => `${example}-${i + 2}`)].find((one) => !taken.includes(one))!
-    return { id, version: await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about }) }
+    const version = await store.save(id, null, await filesOf(example), { asked: known.ask, by: 'Aplat', reply: known.about })
+    const { needs } = await store.read(id)
+    /** Whoever switched it off by hand keeps it so. */
+    if (Object.values(needs).some(({ many, can }) => many && can.length)) await changeOwned(({ mayChange = true }) => ({ mayChange }))
+    return { id, version }
   }
   const backTo = async (id: string, to: unknown) => {
     const { asked } = (await store.versions(id)).find(({ version }) => version === to) ?? {}
@@ -470,7 +484,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
 
   const needsOf = (id: string, needs: Readonly<Record<string, Need>>) => {
     const all = things()
-    return connected(id, needs).needs.map((one) => ({ ...one, suggestion: all.some(({ name }) => name === one.thing) ? null : suggestionFor(one, all) }))
+    return connected(id, needs).needs.map((one) => {
+      const now = all.find(({ name }) => name === one.thing)
+      return { ...one, now: now ? { from: now.from, id: now.id, label: now.label } : null, suggestion: one.many || now ? null : suggestionFor(one, all) }
+    })
   }
   /** Connects only the needs that are named. Null lets go of one. */
   const connectNeeds = async (id: string, wishes: Record<string, unknown>) => {
@@ -480,6 +497,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
       const known = owned().things.allowed
       const given = Object.entries(wishes).map(([name, wish]) => {
         need(Object.hasOwn(needs, name), `"${id}" has no need "${name}".`)
+        need(!needs[name].many, `"${name}" of "${id}" gets everything of its kind by itself.`)
         if (wish === null) return [name, undefined]
         const { thing, can = [] } = Object(wish)
         const found = known.get(thing)
@@ -506,6 +524,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const { needs } = await store.read(id)
     const wish = typeof name === 'string' && Object.hasOwn(needs, name) ? needs[name] : null
     if (!wish) throw new Error(`"${id}" has no need "${name}".`)
+    need(!wish.many, `"${name}" of "${id}" gets everything of its kind by itself.`)
     const offer = (await offered(String(from))).find((one) => one.id === thing)
     if (offer?.kind !== wish.kind) throw new Error(`"${from}" does not offer this.`)
     await changeOwned((settings) => {
@@ -562,11 +581,12 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
+    if (`${method} ${pathname}` === 'GET /api/reach') return reach(searchParams.get('from'), searchParams.get('address'))
     if (`${method} ${pathname}` === 'POST /api/signed-in') {
       const { signIn, address } = parse(body)
       return signIns.finish(answerIn(address, signIn))
@@ -624,7 +644,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     return undefined
   }
 
-  return async (method: string, path: string, body: string): Promise<{ code: number, body: unknown }> => {
+  const manage = async (method: string, path: string, body: string): Promise<{ code: number, body: unknown }> => {
     try {
       const answer = await carryOut(method, path, body)
       return answer === undefined ? { code: 404, body: { problem: 'There is no such command.' } } : { code: 200, body: answer }
@@ -632,4 +652,6 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
       return { code: error instanceof Outdated ? 409 : 400, body: { problem: (error as Error).message } }
     }
   }
+  /** Somebody owns it from now on. Every change of the settings says so too. */
+  return Object.assign(manage, { begun: () => changeOwned(() => ({})) })
 }

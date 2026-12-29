@@ -34,6 +34,8 @@ const isTooMuch = () => {
   return second.count > MOST_IN_A_SECOND
 }
 const isShort = (text, most = 40) => typeof text === 'string' && text.length <= most
+/** The name of a thing can have the id that its source gave it. */
+const isName = (name) => isShort(name, 300)
 /** A plain copy, or undefined when it is too big. */
 const small = (value, most = 200) => {
   const text = JSON.stringify(value)
@@ -55,24 +57,24 @@ contextBridge.exposeInMainWorld('home', {
   /** For example act('kitchen.counter', 'dim', 40). Ends when it is done, fails with the reason when that is not allowed or not possible. */
   act: async (name, what, value) => {
     const copy = small(value)
-    check(isShort(name) && isShort(what) && copy !== undefined)
+    check(isName(name) && isShort(what) && copy !== undefined)
     const problem = await ipcRenderer.invoke('home:act', name, what, copy)
     if (problem) throw new Error(problem)
   },
   /** For example ask('dinners', 'recipe', meal.recipe). Gives the answer, or fails with the reason. */
   ask: async (name, question, value) => {
     const copy = small(value)
-    check(isShort(name) && isShort(question) && copy !== undefined)
+    check(isName(name) && isShort(question) && copy !== undefined)
     return answerOf(await ipcRenderer.invoke('home:ask', name, question, copy))
   },
   /** For example img.src = await picture('dinners', meal.picture). Only for a `picture` that this page got from the same thing. */
   picture: async (name, id) => {
-    check(isShort(name) && isShort(id, 300))
+    check(isName(name) && isShort(id, 300))
     return answerOf(await ipcRenderer.invoke('home:picture', name, id))
   },
   /** For example fresh('shopping'), when someone looks at it now. What only comes now and then is asked again, at most every 30 seconds, and `listen` tells what is new. */
   fresh: (name) => {
-    check(isShort(name))
+    check(isName(name))
     ipcRenderer.send('home:fresh', name)
   },
   battery: {

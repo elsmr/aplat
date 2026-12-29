@@ -71,7 +71,7 @@ const run = async () => {
   await window.webContents.executeJavaScript(`changes = 0; WebSocket.prototype.send = ((send) => function (data) { if (new Uint8Array(data.buffer ?? data)[0] === 5) changes++; return send.call(this, data) })(WebSocket.prototype.send); 0`)
   const changes = (): Promise<number> => window.webContents.executeJavaScript('changes')
 
-  const inPage = (code: string) => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)
+  const inPage = async (code: string): Promise<any> => screen.page()?.mainFrame.executeJavaScript(code).catch(() => null)
   const HOST = `document.querySelector('[popover]')`
   const KEYS = `${HOST}?.shadowRoot`
   const middle = async (find: string): Promise<Spot> => {

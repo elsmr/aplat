@@ -135,7 +135,7 @@ test('a screen has a list of dashboards, and one alone is the same as a list of 
 })
 
 test('a dashboard is added, taken off and moved', () => {
-  const change = (before: string, round: object) => changeScreen(before, 'kitchen', round)
+  const change = (before: string, round: Record<string, unknown>) => changeScreen(before, 'kitchen', round)
   const roundOf = (one: string) => (({ dashboard, dashboards, turns }) => [dashboard, dashboards, turns])(JSON.parse(one).screens[0])
   const two = change(change(text([good]), { dashboard: 'home' }), { dashboard: 'week' })
   assert.deepEqual(roundOf(two), ['week', ['home', 'week'], undefined])

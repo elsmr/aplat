@@ -1,6 +1,6 @@
 import type { KnownAction } from '../../things/kinds.ts'
 
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 type Shows = NonNullable<KnownAction['shows']>
 
 export const afterTick: Shows = (input, { action, answer }) => {

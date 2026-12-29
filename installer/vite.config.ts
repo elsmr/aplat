@@ -1,15 +1,10 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
+import { licenses, mode } from '../design/vite.ts'
 import { seeedFlash } from './test/flash.ts'
 import { pretendPort } from './test/pretend.ts'
 import { pretendScreen } from './test/screen.ts'
-
-/** Light or dark, before the first paint. It comes before the policy in the page, which would refuse it. */
-const mode = (): Plugin => ({
-  name: 'mode',
-  transformIndexHtml: () => [{ tag: 'script', children: readFileSync(new URL('../design/mode.js', import.meta.url), 'utf8'), injectTo: 'head-prepend' }],
-})
 
 const FLASH = 'out/pretend.bin'
 
@@ -49,4 +44,4 @@ const pretend = (): Plugin => ({
   },
 })
 
-export default defineConfig({ plugins: [mode(), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
+export default defineConfig({ plugins: [mode(), licenses('licenses.txt', ['fonts/OFL.txt']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
