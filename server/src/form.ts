@@ -8,6 +8,7 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, dirname, join } from 'node:path'
+import { LOOSELY, readJson } from './contract.ts'
 import { POLICY, plainPage } from './door.ts'
 
 /** The texts of all files by their name. */
@@ -28,13 +29,7 @@ export const OTHERS = /\.(speech|kept|firmware|new)$/
 export const disk = { copyFileSync, mkdirSync, renameSync, rmSync, writeFileSync }
 export type Disk = typeof disk
 
-export const readIn = (text: string): Record<string, unknown> => {
-  try {
-    return Object(JSON.parse(text))
-  } catch {
-    throw new Error('This is not valid JSON.')
-  }
-}
+export const readIn = (text: string) => readJson(LOOSELY, text)
 export const formOf = (text: string): number => {
   const { form = 1 } = readIn(text)
   if (!Number.isInteger(form) || Number(form) < 1) throw new Error('"form" must be a number.')

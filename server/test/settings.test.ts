@@ -168,6 +168,14 @@ test('things that go away also leave the dashboards, and all else in the file st
   assert.equal(readSettings(text([])).things.connections.size, 0)
 })
 
+test('odd settings that worked go on working', () => {
+  const sky = { kind: 'open-meteo', latitude: 1, longitude: 2, title: 5, access: 5 }
+  const odd = readSettings(text([{ ...good, model: 'other', size: { width: 825, height: 1200, inches: '9.7' } }, { ...good, id: 'hall', key: 'cd'.repeat(32), url: undefined, dashboard: null, dashboards: 5, turns: 'x' }], { connections: { constructor: sky }, things: { sky: { from: 'constructor', id: 'weather' } }, dashboards: { constructor: { sky: { thing: 'sky' } } }, messages: null }))
+  const { settings: _, source, ...connection } = odd.things.connections.get('constructor')!
+  assert.deepEqual([odd.screens[0].panel.dpi, odd.screens[1].dashboards, source.kind, connection, [...odd.rights.keys()], odd.messages], [150, [], 'open-meteo', { access: null, title: null }, ['constructor'], { from: [], apps: [] }])
+  for (const none of [null, false, 5, []]) assert.equal(readSettings(text([], { connections: none, dashboards: none })).things.connections.size, 0)
+})
+
 test('mistakes are explained without showing the key', () => {
   const wrong = [null, { ...good, id: 'Kitchen!' }, { ...good, id: 'pretend' }, { ...good, name: '' }, { ...good, key: `${key}cd` }, { ...good, url: 'file:///etc/passwd' }]
   const house = { kind: 'home-assistant', access: 'x' }

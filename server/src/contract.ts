@@ -6,6 +6,8 @@ type Any = v.GenericSchema
 type ObjectSchema = Any & { entries: Readonly<Record<string, Any>> }
 
 const isObject = (schema: Any): schema is ObjectSchema => 'entries' in schema
+/** What has the names, also when something comes before it in a `pipe`. */
+const namedOf = (schema: Any): Any => ('pipe' in schema ? (schema.pipe as Any[]).find((one) => 'entries' in one) ?? schema : schema)
 const pathOf = (issue: v.BaseIssue<unknown>) => (issue.path ?? []).map(({ key }) => (typeof key === 'number' ? `[${key}]` : String(key))).join('.').replaceAll('.[', '[')
 /** What a schema says about itself, also through `optional`. */
 export const about = (schema: Any): string => v.getDescription(schema as never) ?? ('wrapped' in schema ? about(schema.wrapped as Any) : '')
@@ -18,9 +20,12 @@ export const inside = (schema: Any): Any => ('wrapped' in schema ? inside(schema
 const KINDS: Readonly<Record<string, string>> = { string: 'a text', number: 'a number', boolean: 'true or false', Array: 'a list', Object: 'a list with names, like { "name": ... }', integer: 'a whole number' }
 
 /** The first thing that is wrong, in a sentence for a person. A schema that has a sentence of its own says that. */
-const sentence = (schema: Any, issue: v.BaseIssue<unknown>): string => {
+const sentence = (whole: Any, issue: v.BaseIssue<unknown>): string => {
+  const schema = namedOf(whole)
   const [path, entries] = [pathOf(issue), isObject(schema) ? schema.entries : {}]
   if (issue.type === 'strict_object' && issue.expected === 'never') return `There is no "${path}" here, only: ${Object.keys(entries).join(', ') || 'nothing'}.`
+  const missing = Object.hasOwn(entries, path) ? (entries[path] as { message?: unknown }).message : undefined
+  if (issue.received === 'undefined' && typeof missing === 'string') return missing
   if (issue.expected && issue.received === 'undefined') return [`Give "${path}"`, Object.hasOwn(entries, path) && about(entries[path])].filter(Boolean).join(': ')
   // The words of valibot are for programmers, those of our schemas are not.
   if (!issue.message.startsWith('Invalid ')) return path.includes('.') ? `${issue.message} That is at "${path}".` : issue.message
@@ -36,6 +41,9 @@ export const jsonSchemaOf = (schema: Any) => {
   const { $schema: _, ...rest } = toJsonSchema(schema)
   return rest
 }
+
+/** Names with anything, as people have them in files: what is no such list has no names, and nothing is taken out. */
+export const LOOSELY = v.pipe(v.unknown(), v.transform((value): Readonly<Record<string, unknown>> => Object(value)))
 
 /** Any JSON with names in it. */
 export const NAMED = v.record(v.string(), v.unknown())
