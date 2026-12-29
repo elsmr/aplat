@@ -147,7 +147,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `GET /api/reach?from=<the address in the browser>` | `address`, where a screen reaches this server, or null when nobody knows, and `isProven` when the server found itself there. With `address=<what someone typed>` it checks that one, and says why when no screen can ever use it |
 | `GET /api/near` | `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm`, `keyboard` and `buttons`, which work at once. Buttons that you do not name stay as they are |
-| `GET /api/scenes` | what a button can start: for each connection with scenes a list of `id` and `name`, or `null` while it is away. One that has a lock or an alarm in it is not there, and never starts |
+| `GET /api/scenes` | what a button can start: for each connection with scenes a list of `id` and `name`, or `null` while it is away. One that has a lock or an alarm in it, also in a group, is not there, and never starts. Some scenes, like those of Hue, do not say what is in them |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `optional`, `version`, `needs` with the `problem` of each and what is chosen for it in `now`, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -408,23 +408,25 @@ The Home dashboard with its `window.home` is not part of this yet: in `look` its
 
 ## Share a dashboard
 
-A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: one file, `<name>.aplat`, with made-up data. You send it yourself. An agent makes it (`share`) and opens it (`take_over`). A person can open one at `http://127.0.0.1:4180/shared`.
+A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a folder. To share one is to put that folder, with made-up data, in a public git repository, and to take one is to paste its address. One repository can have many. In the app that is "Share it" on the page of a dashboard, and "Paste its address" under Dashboards. An agent does it with `share` and `take_over`.
 
-**What goes out.** The newest files, made-up data and on which kinds of screens it looks right. Never the versions, what was asked for, what you chose (`choices.json`), or what you connected. The server looks for what is of your home and makes no file while there is any:
+**What goes out.** The newest files with made-up data, a `README.md` that says how to take it, and a picture, in `shared/<name>/` next to the settings. Aplat sends nothing anywhere. Never the versions, what was asked for, what you chose (`choices.json`), or what you connected. The server looks for what is of your home and makes no folder while there is any:
 
 | Found | What happens |
 |---|---|
 | Keys, addresses of apps and computers, mail addresses, folders with your name | never goes, only a key of a form that nobody knows gets through |
 | Ids of things, where you live | becomes a choice, or you say that it may go |
-| Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the file, or you say that it may go |
+| Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the folder, or you say that it may go |
 
 It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
 
 **Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. One with `many` can have a `none`: what the page does while nothing is chosen, like "All of them". `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
 
-**What comes in** is from a stranger. Size, names and kinds of files are checked, and an address of somewhere else in its code is refused. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+**What comes in** is from a stranger. Git gets one commit, and of that only the files of the folder, over https and nothing else, without a password and without the settings of git on this computer. It stays packed in a temporary folder: nothing is checked out, so no hook or filter runs, and a link or a submodule is refused. It ends after 60 seconds or 50 MB. A folder has at most 100 files and 10 MB. What no page can have, like a `LICENSE` or tests, is left out and named. An address of somewhere else in its code is refused. `src/share/repository.ts` does this. A git server at home with a certificate of its own works when `GIT_SSL_CAINFO` names that certificate.
 
-**What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the file. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
+What you take stays at the commit that you saw, and its page says which. For a newer one, paste the address again. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+
+**What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the folder. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
 
 **The mark "from others" stays.** A page that takes over text or files from one of others gets it too, and waits for a yes of its own. Its versions before that stay ours, so a screen goes on until the new one is shown. What an agent writes again in its own words, or copies from an older version, is not noticed.
 
@@ -438,16 +440,13 @@ It cannot know everything: a plan from last month, a street, a number that is a 
 
 | Command | What it does |
 |---|---|
-| `POST /api/shared` | the file as the body. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, and in `seen` a picture for each kind of screen. Nothing is saved |
+| `POST /api/shared` | `{ "address": "https://github.com/ada/walls" }`. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, `from` with the commit, what was `left` out, and in `seen` a picture for each kind of screen. Nothing is saved. With several in it only the `folders`: give one as `folder` |
 | `GET /api/shared/<id>` | the same again. With the name of a dashboard: what it waits for, with `isNew` false |
 | `POST /api/shared/<id>` | the yes, with the `mark` of the words that the person saw, and a `name` like `"our-morning"` for a new one |
+| `POST /api/share/<name>` | makes the `folder` of a dashboard, or says in `found` and `missing` what is in the way. `{ "replace": { "Noor": "Ada" }, "keep": ["Family"] }` gives other words, and says what may go |
+| `GET /shared/folders/<name>.zip` | that folder as one file |
 
-**By link, or from a gallery on our website, later:**
-1. A place for files under https that checks each with `readPackage`, and draws the pictures itself.
-2. A link `/shared?from=<address>` that only fills in the page: the server loads the file itself, only from that place, at most 10 MB, and then all is as above.
-3. A name for each maker, a signature on the file, and a newer version that shows what it wants more.
-4. A person who looks before something is listed, a way to report one, and a list of those taken back that each Aplat asks for.
-5. Terms and a licence for what people give, because photos and fonts are in it too.
+Private repositories do not work, because they need a key of yours. Aplat does not say yet that there is a newer version.
 
 ## Messages
 

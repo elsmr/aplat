@@ -44,7 +44,7 @@ export function DashboardsPage() {
       )}
       <Examples title="Start from an example" />
       <Deleted />
-      <p className="text-muted-foreground">Did someone send you one? <a href="/dashboards/by/others" className="link">Open the file</a>. You see it with made-up data first.</p>
+      <p className="text-muted-foreground">Did you find one that someone else made? <a href="/dashboards/by/others" className="link">Paste its address</a>. You see it with made-up data first.</p>
     </Page>
   )
 }

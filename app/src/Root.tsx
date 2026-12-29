@@ -8,6 +8,7 @@ import { DevicesPage } from './pages/DevicesPage.tsx'
 import { ScreenPage } from './pages/ScreenPage.tsx'
 import { ScreensPage } from './pages/ScreensPage.tsx'
 import { AskedPage, MovedPage, SharedPage } from './pages/SharedPage.tsx'
+import { SharePage } from './pages/SharePage.tsx'
 
 const NAV = [{ label: 'Screens', href: '/' }, { label: 'Dashboards', href: '/dashboards' }, { label: 'Data', href: '/data' }]
 
@@ -16,7 +17,7 @@ export const Root = () => (
     nav={NAV} aside={[{ label: 'Who has access', href: '/devices' }]}
     pages={{
       '/': ScreensPage, '/screens': ScreensPage, '/screens/add': AddScreenPage, '/screens/:id': ScreenPage,
-      '/dashboards': DashboardsPage, '/dashboards/:id': DashboardPage, '/dashboards/example/:id': ExamplePage, '/dashboards/new/:id': NewDashboardPage, '/dashboards/by/agent': AgentPage,
+      '/dashboards': DashboardsPage, '/dashboards/:id': DashboardPage, '/dashboards/:id/share': SharePage, '/dashboards/example/:id': ExamplePage, '/dashboards/new/:id': NewDashboardPage, '/dashboards/by/agent': AgentPage,
       '/dashboards/by/others': SharedPage, '/dashboards/shared/:id': AskedPage, '/shared': MovedPage, '/shared/:id': MovedPage,
       '/data': DataPage, '/devices': DevicesPage,
     }}

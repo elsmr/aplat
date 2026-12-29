@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs'
 import { readFile, rm } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import type { Actions } from './actions/actions.ts'
-import type { Answers, Sent } from './api.ts'
+import type { Answers, Origin, Sent } from './api.ts'
 import { appWith, catalog, search, withIds } from './actions/catalog.ts'
 import type { App } from './actions/catalog.ts'
 import type { Scenes } from './actions/scenes.ts'
@@ -66,6 +66,8 @@ type Parts = {
   previews: ReturnType<typeof openPreviews>
   /** Whether a dashboard from someone else waits for another yes. */
   wantsMore: (id: string) => Promise<boolean>
+  /** The repository that it was taken from, null for one of our own. */
+  fromOf?: (id: string) => Origin | null
 }
 
 /** What a connection that sends messages has to remember. Secret. */
@@ -177,7 +179,7 @@ const fillIn = (fields: readonly Field[], old: Values, given: unknown): Values =
 }
 
 /** The commands under /api. */
-export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore }: Parts) => {
+export const openManager = ({ file, store, screens, connected, home, actions, scenes, owned, own, put, take, installer: usualInstaller, near, reach, invite, work, previews, rehearsals, wantsMore, fromOf = () => null }: Parts) => {
   const inTurn = oneAtATime()
   /** Trying a connection can take a while, and must not hold up the screens. */
   const connectionsInTurn = oneAtATime()
@@ -493,7 +495,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const all = things()
     return connected(id, needs).needs.map((one) => {
       const now = all.find(({ name }) => name === one.thing)
-      return { ...one, now: now ? { from: now.from, id: now.id, label: now.label } : null, suggestion: one.many || now ? null : suggestionFor(one, all) }
+      return { ...one, now: now ? { from: now.from, id: now.id, label: now.label } : null, suggestion: 'many' in one || now ? null : suggestionFor(one, all) }
     })
   }
   /** Connects only the needs that are named. Null lets go of one. */
@@ -588,7 +590,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), wantsMore: await wantsMore(id), from: fromOf(id) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')

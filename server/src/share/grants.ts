@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs'
 import type { Uses } from '../actions/visit.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { ManyKind } from '../things/kinds.ts'
+import type { Origin } from '../api.ts'
 
-/** `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `ours` are versions from before there was something from others in it. */
-type Grant = { uses: Uses, starts: Uses, every?: Every, ours: readonly string[] }
+/** `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken, and `ours` are versions from before there was something from others in it. */
+type Grant = { uses: Uses, starts: Uses, every?: Every, from?: Origin | null, ours: readonly string[] }
 /** What it may do with all things of a kind. To see them is one of it. */
 export type Every = Readonly<Partial<Record<ManyKind, readonly string[]>>>
 type Granted = Readonly<Record<string, Grant>>
@@ -47,6 +48,8 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
   }
   return {
     isFromOthers,
+    /** Null for one of our own, and for one that only has a part from others. */
+    fromOf: (dashboard: string): Origin | null => of(dashboard).from ?? null,
     /** What it gets of what it uses, and of what was chosen to be started. */
     of: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, isIn(of(dashboard).uses)) : uses),
     startsOf: (dashboard: string, chosen: Uses): Uses => only(chosen, isIn(of(dashboard).starts)),
@@ -61,8 +64,8 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     waitingEvery: (dashboard: string, needs: Needs): Every => (isFromOthers(dashboard) ? only(everyIn(needs), (kind, one) => !isIn(of(dashboard).every ?? {})(kind, one)) : {}),
     waitingStarts: (dashboard: string, chosen: Uses): Uses => (isFromOthers(dashboard) ? only(chosen, (app, one) => !isIn(of(dashboard).starts)(app, one)) : {}),
     /** All that it may do from now on. It counts once it is saved. `before` are the versions of now. */
-    give: (dashboard: string, uses: Uses, starts: Uses, every: Every, before: readonly string[] = []) =>
-      set(dashboard, { uses, starts, every, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),
+    give: (dashboard: string, { uses = {}, starts = {}, every = {}, from = of(dashboard).from ?? null }: Partial<Omit<Grant, 'ours'>>, before: readonly string[] = []) =>
+      set(dashboard, { uses, starts, every, from, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),
   }
 }
 export type Grants = ReturnType<typeof openGrants>
