@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { firstSettings } from '../src/manager.ts'
 import { readSettings } from '../src/settings.ts'
-import { connectOwnHome, throughHome } from '../src/supervisor.ts'
+import { baseIn, connectOwnHome, isThroughHome } from '../src/supervisor.ts'
 
 const homeWith = (token: string) => ({ url: 'http://supervisor/core', token })
 
@@ -33,12 +33,12 @@ test('a new Aplat has the home that it runs in, with a new token at each start, 
 })
 
 test('only Home Assistant says who signed in there, and only an admin comes in', () => {
-  const headers = { 'x-ingress-path': '/api/hassio_ingress/abc_D-1', 'x-remote-user-groups': 'system-users,system-admin' }
-  const asked = (remoteAddress: string, more = {}, isHere = true) => throughHome({ socket: { remoteAddress }, headers: { ...headers, ...more } }, isHere)
-  assert.deepEqual([asked('172.30.32.2'), asked('::ffff:172.30.32.2')], [headers['x-ingress-path'], headers['x-ingress-path']])
-  for (const one of [
-    asked('172.30.32.1'), asked('172.30.33.4'), asked('127.0.0.1'), asked('172.30.32.2', {}, false),
-    asked('172.30.32.2', { 'x-remote-user-groups': 'system-users' }), asked('172.30.32.2', { 'x-remote-user-groups': undefined }),
-    asked('172.30.32.2', { 'x-ingress-path': undefined }), asked('172.30.32.2', { 'x-ingress-path': '/"><script>' }),
-  ]) assert.equal(one, null)
+  const asked = (remoteAddress: string, groups: string | undefined = 'system-users,system-admin', isHere = true) => isThroughHome({ socket: { remoteAddress }, headers: { 'x-remote-user-groups': groups } }, isHere)
+  assert.deepEqual([asked('172.30.32.2'), asked('::ffff:172.30.32.2')], [true, true])
+  assert.deepEqual([asked('172.30.32.1'), asked('172.30.33.4'), asked('127.0.0.1'), asked('172.30.32.2', 'system-users'), asked('172.30.32.2', ''), asked('172.30.32.2', undefined, false)], Array(6).fill(false))
+  assert.equal(isThroughHome({ socket: { remoteAddress: '172.30.32.2' }, headers: {} }, true), false)
+})
+
+test('the pages have the address that Home Assistant gives them', () => {
+  assert.deepEqual(['/api/hassio_ingress/abc_D-1', undefined, '//elsewhere', '/"><script>', '/a/'].map((path) => baseIn({ 'x-ingress-path': path })), ['/api/hassio_ingress/abc_D-1/', '/', '/', '/', '/'])
 })

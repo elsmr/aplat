@@ -37,15 +37,12 @@ export const connectOwnHome = (file: string, home = ownHome) => {
   writeFileSync(file, `${JSON.stringify({ ...rest, connections: { ha: { kind: 'home-assistant', access: basename(path) } } }, null, 2)}\n`)
 }
 
-/**
- * Where the pages of Aplat are for somebody who signed in at Home Assistant, like "/api/hassio_ingress/abc". Null for a request that
- * comes another way, and for everybody who is no admin there. `isHere` is for tests.
- */
-export const throughHome = ({ socket, headers }: Pick<IncomingMessage, 'headers'> & { socket: { remoteAddress?: string } }, isHere = isApp): string | null => {
-  const { 'x-ingress-path': path, 'x-remote-user-groups': groups } = headers
-  if (!isHere || ![INGRESS, `::ffff:${INGRESS}`].includes(socket.remoteAddress ?? '')) return null
-  return typeof path === 'string' && /^\/[\w/-]+$/.test(path) && String(groups).split(',').includes('system-admin') ? path : null
-}
+/** Where the pages of Aplat are in the browser, like "/api/hassio_ingress/abc/". Whoever makes this up only gets a page that finds nothing. */
+export const baseIn = ({ 'x-ingress-path': path }: IncomingMessage['headers']) => (typeof path === 'string' && /^(\/[\w-]+)+$/.test(path) ? `${path}/` : '/')
+
+/** Whether it comes from somebody who signed in at Home Assistant as an admin. `isHere` is for tests. */
+export const isThroughHome = ({ socket, headers }: Pick<IncomingMessage, 'headers'> & { socket: { remoteAddress?: string } }, isHere = isApp) =>
+  isHere && [INGRESS, `::ffff:${INGRESS}`].includes(socket.remoteAddress ?? '') && String(headers['x-remote-user-groups']).split(',').includes('system-admin')
 
 /** Nothing starts an app again that ends by itself. */
 export const restartApp = async () => {

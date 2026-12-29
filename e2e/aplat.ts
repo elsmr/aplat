@@ -88,7 +88,7 @@ export const startAplat = async (settings: object = {}) => {
   }
   let cookie: Promise<string> | undefined
   /** As a browser on another computer, that typed its code once. */
-  const get = async (path: string, options: RequestInit = {}) => fetch(at(path), { ...options, headers: { ...ELSEWHERE, cookie: await (cookie ??= comeIn()) } })
+  const get = async (path: string, options: RequestInit = {}) => fetch(at(path), { ...options, headers: { ...ELSEWHERE, ...options.headers, cookie: await (cookie ??= comeIn()) } })
   const ask = async (path: string, body?: object, method = body ? 'POST' : 'GET') => {
     const answer = await get(`api/${path}`, { method, body: body && JSON.stringify(body) })
     const text = await answer.text()
