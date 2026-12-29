@@ -70,15 +70,19 @@ export const startAplat = async (settings: object = {}) => {
   /** The first line of its log with this, as soon as it is there. With `from`, one that comes after so many lines. */
   const says = (words: RegExp, from = 0) => until(`Aplat says ${words}`, () => said.slice(from).map((line) => line.match(words)).find(Boolean))
   const lines = () => said.length
-  /** The code that somebody asked for after so many lines. */
-  const codeAfter = async (from: number) => (await says(/The code is ([A-Z]{4}-[A-Z]{4})/, from))[1]
+  let used: readonly string[] = []
+  /** The one that counts now, which the first look at the page asked for. Each opens only once. */
+  const newestCode = async () => {
+    const code = await until('there is a code', () => said.flatMap((line) => line.match(/(?<=The code is )[A-Z]{4}-[A-Z]{4}/) ?? []).findLast((one) => !used.includes(one)))
+    used = [...used, code]
+    return code
+  }
 
   const at = (path: string) => `http://127.0.0.1:${port}/${path}`
   const comeIn = async () => {
-    const from = lines()
     const post = (path: string, body = '') => fetch(at(path), { method: 'POST', body, headers: ELSEWHERE, redirect: 'manual' })
     await post('door/code')
-    const { status, headers } = await post('door', `code=${await codeAfter(from)}`)
+    const { status, headers } = await post('door', `code=${await newestCode()}`)
     assert.equal(status, 303)
     return headers.get('set-cookie')!.split(';')[0]
   }
@@ -92,7 +96,7 @@ export const startAplat = async (settings: object = {}) => {
     return JSON.parse(text)
   }
   return {
-    port, folder, file, news, until, says, lines, codeAfter, at, get, ask, stop,
+    port, folder, file, news, until, says, lines, newestCode, at, get, ask, stop,
     read: (name: string) => readFileSync(`${folder}/${name}`, 'utf8'),
     /** Without a goodbye, as when the power is gone. `ready` is what it says when it is there. */
     startAgain: async (ready?: RegExp) => {

@@ -1,18 +1,23 @@
 import type { IncomingHttpHeaders } from 'node:http'
+import type * as v from 'valibot'
+import { TOOLS } from '../commands.ts'
+import type { CONTENT, ToolInput, ToolName, ToolOutput } from '../commands.ts'
+import { jsonSchemaOf, read } from '../contract.ts'
 
-export type Content = { type: 'text', text: string } | { type: 'image', data: string, mimeType: string }
-type Field = { type: 'string' | 'number' | 'boolean' | 'object', description: string }
-/** `any`, because `check` has looked whether each has the type of its field. */
-export type Input = Readonly<Record<string, any>>
-/** `client` is the name that the agent gives itself. Fails with a sentence that says what to do. */
-export type Tool = {
-  name: string
-  description: string
-  fields: Readonly<Record<string, Field>>
-  required?: readonly string[]
-  isReadOnly: boolean
-  run: (input: Input, client: string | null) => Promise<readonly Content[]>
-}
+export type Content = v.InferOutput<typeof CONTENT>
+/** What does the work of each tool in `commands.ts`. `run` fails with a sentence that says what to do, `client` is the name that the agent gives itself, and `tell` says it to an agent. */
+export type Doers = { [Name in ToolName]: { run: (input: ToolInput<Name>, client: string | null) => Promise<ToolOutput<Name>>, tell: (output: ToolOutput<Name>) => readonly Content[] } }
+/** One of them, whichever it is. */
+export type Tool = { name: ToolName, run: (input: Readonly<Record<string, any>>, client: string | null) => Promise<{ output: unknown, content: readonly Content[] }> }
+/** All of them, each with its input checked. */
+export const toolsFrom = (doers: Partial<Doers>): readonly Tool[] => (Object.keys(TOOLS) as ToolName[]).filter((name) => doers[name]).map((name) => {
+  const { run, tell } = doers[name] as unknown as { run: (input: unknown, client: string | null) => Promise<unknown>, tell: (output: unknown) => readonly Content[] }
+  return { name, run: async (input, client) => {
+    const output = await run(read(TOOLS[name].input, input), client)
+    return { output, content: tell(output) }
+  } }
+})
+export const say = (...lines: readonly string[]): Content[] => [{ type: 'text', text: lines.join('\n') }]
 type Answer = { code: number, body: object | null, more?: Record<string, string> }
 
 /** Since this version a request says all about itself. The ones before start with `initialize` and then have a session. */
@@ -41,21 +46,10 @@ const plain = (header: unknown) => {
   return coded === undefined ? header : Buffer.from(coded, 'base64').toString()
 }
 
-const check = ({ fields, required = [] }: Tool, input: Record<string, unknown>) => {
-  const known = Object.keys(fields).join(', ') || 'nothing'
-  for (const [name, value] of Object.entries(input)) {
-    if (!Object.hasOwn(fields, name)) throw new Error(`There is no "${name}" here, only: ${known}.`)
-    const is = Array.isArray(value) || value === null ? 'something else' : typeof value
-    if (is !== fields[name].type) throw new Error(`"${name}" must be of the type ${fields[name].type}.`)
-  }
-  for (const name of required) if (input[name] === undefined) throw new Error(`Give "${name}": ${fields[name].description}`)
+const describe = ({ name }: Tool) => {
+  const { says, input, isReadOnly } = TOOLS[name]
+  return { name, description: says, inputSchema: jsonSchemaOf(input), annotations: { readOnlyHint: isReadOnly, destructiveHint: false, openWorldHint: false } }
 }
-
-const describe = ({ name, description, fields, required = [], isReadOnly }: Tool) => ({
-  name, description,
-  inputSchema: { type: 'object', properties: fields, required, additionalProperties: false },
-  annotations: { readOnlyHint: isReadOnly, destructiveHint: false, openWorldHint: false },
-})
 
 /** Answers one message of an agent, in the way of MCP over Streamable HTTP. `met` hears the name of each agent that says hello or uses a tool. */
 export const openMcp = (tools: readonly Tool[], instructions: string, met: (client: string | null) => void = () => {}) => async (headers: IncomingHttpHeaders, body: string): Promise<Answer> => {
@@ -98,9 +92,8 @@ export const openMcp = (tools: readonly Tool[], instructions: string, met: (clie
   const client = isNew ? nameOf(params._meta[`${META}clientInfo`]) : clientIn(headers['mcp-session-id'])
   met(client)
   try {
-    const input = Object(params.arguments)
-    check(tool, input)
-    return done({ content: await tool.run(input, client), isError: false })
+    const { content } = await tool.run(Object(params.arguments), client)
+    return done({ content, isError: false })
   } catch (error) {
     return done({ content: [{ type: 'text', text: (error as Error).message }], isError: true })
   }

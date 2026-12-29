@@ -4,6 +4,7 @@
  */
 import { APPS, NAMES } from './apps.js'
 import { openHouse } from './house.js'
+import { own } from './own.js'
 
 const MANY = 40
 const LEAST = 30
@@ -82,7 +83,7 @@ export const demoChoices = (choices, chosen = {}) => {
     if (!('from' in choice)) return [name, choice.example]
     if (choice.many && choice.none) return [name, []]
     const [app, action, input] = choice.from
-    const all = pickedFrom(apps[app]?.[action]?.(input)).map((one) => ({ ...one, label: one.name, words: words[one.id] ?? '' }))
+    const all = pickedFrom(own(own(apps, app), action)?.(input ?? {})).map((one) => ({ ...one, label: one.name, words: own(words, one.id) ?? '' }))
     const best = fitting(all, name, choice.ask, used).slice(0, choice.many ? 2 : 1).map(({ id, name }) => ({ id, name }))
     for (const { id } of best) used.add(id)
     return [name, choice.many ? best : best[0] ?? null]
@@ -92,7 +93,7 @@ export const demoChoices = (choices, chosen = {}) => {
 /** Whether there is something here for this action of this app. */
 export const knows = (app, action) => {
   const all = { ...APPS, ...openHouse(() => new Date()).apps }
-  return Object.hasOwn(all, app) && Object.hasOwn(all[app], action)
+  return own(own(all, app), action) !== undefined
 }
 
 /**
@@ -148,7 +149,7 @@ export const openDemo = ({ dashboard, screen, state = 'usual', now, store, say =
     act: async (name, what, value) => {
       const thing = allowed(name, what)
       if (QUESTIONS.includes(what)) throw new Error(NOT_ALLOWED)
-      const read = READ[what] ? READ[what](value, thing) : isGo(value) || null
+      const read = own(READ, what) ? READ[what](value, thing) : isGo(value) || null
       if (read === null) throw new Error(`"${what}" does not know this value.`)
       house.act(places[name].id, what, read)
     },
@@ -158,7 +159,7 @@ export const openDemo = ({ dashboard, screen, state = 'usual', now, store, say =
       return inState(state, house.recipe(value))
     },
     picture: async (name, id) => {
-      const { meals = [] } = places[name] ? house.all()[places[name].id].thing : {}
+      const { meals = [] } = own(places, name) ? house.all()[places[name].id].thing : {}
       if (!meals.some(({ picture }) => picture && picture === id)) throw new Error('This page does not have this picture.')
       return house.plate(id)
     },
@@ -168,18 +169,19 @@ export const openDemo = ({ dashboard, screen, state = 'usual', now, store, say =
     messages: { listen: listening(() => (mayMessage.includes('read') ? letters : [])), seen: (id) => { if (mayMessage.includes('seen')) letters = letters.filter((one) => one.id !== id); house.change('light.desk', {}) }, open: () => {} },
   }
 
-  const nameOf = (app) => NAMES[app] ?? app
+  const nameOf = (app) => own(NAMES, app) ?? app
   const check = (app, action) => {
     if (typeof app !== 'string' || typeof action !== 'string' || !Object.hasOwn(uses, app) || !uses[app].includes(action)) throw new Error(`This page may not use "${action}" of "${app}". List it in "connections" in package.json.`)
   }
   const missing = new Set()
   /** What is not known is empty and not wrong, so that a page is seen as it is. */
-  const answerTo = (app, action, input = {}) => {
+  const answerTo = (app, action, given) => {
+    const input = Object(given)
     check(app, action)
     if (isAway) throw new Error(`"${nameOf(app)}" does not answer.`)
-    const given = Object.hasOwn(answers, app) && Object.hasOwn(Object(answers[app]), action) ? answers[app][action] : undefined
-    const answer = given ?? house.apps[app]?.[action]?.(input) ?? APPS[app]?.[action]?.(input, clock())
-    if (given === undefined && !knows(app, action) && !missing.has(`${app} ${action}`)) {
+    const known = own(own(answers, app), action)
+    const answer = known ?? own(own(house.apps, app), action)?.(input) ?? own(own(APPS, app), action)?.(input, clock())
+    if (known === undefined && !knows(app, action) && !missing.has(`${app} ${action}`)) {
       missing.add(`${app} ${action}`)
       say(`Demo has no answer for "${action}" of "${app}", so the page gets null.`)
     }

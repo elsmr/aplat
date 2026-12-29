@@ -87,7 +87,9 @@ export type Found = { path: string, line: number, text: string, what: 'key' | 'm
 export type Share = { file: string, found: readonly Found[] }
 /** After a press on "Update": it is done, it wants more than before and waits for a yes at `shared/<asks>`, or the person changed it and has to say `isSure` first. */
 export type Updated = { version: string } | { asks: string } | { isChanged: true }
-export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
+export type Device = { id: string, name: string, kind: 'browser' | 'agent' | 'computer', since: string }
+/** A computer that asks to come in. Its terminal shows `sign` too. */
+export type Wish = { id: string, name: string, sign: string, since: string }
 
 /** The scenes that a button can start, by connection. Null for a home that is away. */
 export type Scenes = Readonly<Record<string, readonly Picked[] | null>>
@@ -139,4 +141,6 @@ export type Answers = {
   /** `isThis` is the browser that asks. */
   'GET devices': readonly (Device & { isThis: boolean })[]
   'POST devices': Device & { key: string }
+  /** Computers with the command aplat that ask to come in. POST to `wishes/<id>` is yes, DELETE is no. */
+  'GET wishes': readonly Wish[]
 }

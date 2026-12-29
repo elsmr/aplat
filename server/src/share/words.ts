@@ -28,7 +28,8 @@ const wordsOf = (uses: Dashboard['uses'], all: readonly Listed[]): AppWords[] =>
     const action = app?.actions.find((one) => one.name === name)
     if (name === 'request' && (action || !app?.actions.length)) return { reads: ['Everything that this app has'], changes: ['Everything that this app lets others change'] }
     if (!action) return { reads: [], changes: [`"${name}", and nobody here knows what that does`] }
-    const text = (PLAIN[id] ?? (app?.actions.some((one) => one.name === 'call_service') ? PLAIN.ha : {}))[name] ?? short(action.what)
+    const plain = Object.hasOwn(PLAIN, id) ? PLAIN[id] : app?.actions.some((one) => one.name === 'call_service') ? PLAIN.ha : {}
+    const text = Object.hasOwn(plain, name) ? plain[name] : short(action.what)
     return action.changes ? { reads: [], changes: [text] } : { reads: [text], changes: [] }
   })
   return { app: app?.name ?? `"${id}"`, isKnown: app !== undefined, isConnected: app?.isConnected ?? false, reads: each.flatMap(({ reads }) => reads), changes: each.flatMap(({ changes }) => changes) }
@@ -55,7 +56,7 @@ export const say = ({ uses, needs, messages }: Pick<Dashboard, 'uses' | 'needs' 
   return [
     ...apps.flatMap(({ app, isKnown, isConnected, reads, changes }) => [...(isKnown ? [] : [`Uses ${app}, an app that this Aplat does not know. That part shows nothing. If you ever connect it, you are asked again.`]), ...(!isKnown ? [] : [
       ...reads.map((one) => `Reads in ${app}: ${one}.`), ...changes.map((one) => `Can change in ${app}: ${one}.`),
-      ...(isConnected ? [] : [`${app} is not connected here, so that part stays made up. Your yes also counts for when you connect it. If you have another app for the same, ask your agent to change the page to it.`]),
+      ...(isConnected ? [] : [`${app} is not connected here, so that part stays empty. Your yes also counts for when you connect it. If you have another app for the same, ask your agent to change the page to it.`]),
     ])]),
     ...Object.values(starts).flat().map(({ id, name }) => `Can start ${id}, chosen as ${JSON.stringify(name)}. It does all that your home put in it.`),
     ...every.map(([kind, some = []]) => everyOf(kind, some, count)),

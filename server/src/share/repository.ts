@@ -130,8 +130,8 @@ const contentsOf = async (git: Git, url: string, oids: readonly string[]): Promi
 }
 
 type Remote = { main: string | null, head: string | null, tags: readonly (Release & { version: string })[] }
-const numbersIn = (version: string) => version.match(/^v?(\d{1,6})(?:\.(\d{1,6}))?(?:\.(\d{1,6}))?$/)?.slice(1).map((one) => Number(one ?? 0)) ?? null
-/** Above 0 when the first is newer. Only tags like v1.2.0 count as versions. */
+const numbersIn = (version: string) => version.match(/^(?=v|\d+\.)v?(\d{1,6})(?:\.(\d{1,6}))?(?:\.(\d{1,6}))?$/)?.slice(1).map((one) => Number(one ?? 0)) ?? null
+/** Above 0 when the first is newer. Only tags like v1.2.0, 1.2 or v3 count as versions, and not a year. */
 const compare = (a: string, b: string) => {
   const [one, other] = [numbersIn(a) ?? [], numbersIn(b) ?? []]
   return one.map((number, i) => number - (other[i] ?? 0)).find((by) => by !== 0) ?? 0
@@ -151,7 +151,10 @@ const fetched = async (git: Git, url: string, ref: string) => {
   return (await git(['rev-parse', '--verify', 'FETCH_HEAD^{commit}'])).toString().trim()
 }
 /** What git calls the contents of a folder: the same as long as nothing in it changed. Null when it is not there. */
-const treeOf = (git: Git, commit: string, folder: string) => git(['rev-parse', '--verify', '-q', `${commit}:${folder}`]).then((oid) => oid.toString().trim(), () => null)
+const treeOf = async (git: Git, commit: string, folder: string) => {
+  const oid = await git(['rev-parse', '--verify', '-q', `${commit}:${folder}`]).then((oid) => oid.toString().trim(), () => null)
+  return oid && (await git(['cat-file', '-t', oid])).toString().trim() === 'tree' ? oid : null
+}
 const inWords = (error: unknown): never => {
   if (!(error instanceof GitFailed)) throw error
   throw new Error(error.isClosed ? 'There is no public repository at this address. One that wants a password does not work here.' : 'This address does not answer as a repository.')
@@ -207,7 +210,14 @@ export const releasesOf = async ({ address }: Origin, limits = LIMITS): Promise<
   return tags.length ? tags : head ? [{ version: null, commit: head }] : []
 }).catch(inWords)
 
-/** A newer version, when something in the folder of this dashboard is different in it. Who chose one commit or one tag by its address has no newer one. */
+/** Whether what is here already has all of this version. For that it takes the history, without any files. */
+const isIn = (address: string, { version, commit }: Release, here: string, limits: Limits) => inEmpty(limits, async (git) => {
+  await git(['fetch', '-q', '--no-tags', '--filter=tree:0', address, `refs/tags/${version}`, here])
+  const [common] = (await git(['merge-base', commit, here]).catch(() => Buffer.of())).toString().split('\n')
+  return common === commit
+})
+
+/** A newer version, when something in the folder of this dashboard is different in it. Who chose one commit or one tag by its address has no newer one, and the first tag of a repository can be older than what was taken before it. */
 export const newerOf = async ({ address, folder, commit, version = null, branch = null, tree }: Origin, limits = LIMITS): Promise<Release | null> => inEmpty(limits, async (git) => {
   const { head, tags } = await remoteOf(git, address)
   const ofBranch = async (): Promise<Release | null> => {
@@ -218,5 +228,6 @@ export const newerOf = async ({ address, folder, commit, version = null, branch 
   if (!newest || newest.commit === commit || (newest.version && version && compare(newest.version, version) <= 0)) return null
   const next = await treeOf(git, await fetched(git, address, newest.version ? `refs/tags/${newest.version}` : newest.commit), folder)
   const before = tree ?? await fetched(git, address, commit).then((known) => treeOf(git, known, folder), () => null)
-  return next === null || next === before ? null : newest
+  if (next === null || next === before) return null
+  return newest.version && !version && await isIn(address, newest, commit, limits) ? null : newest
 }).catch(inWords)

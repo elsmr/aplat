@@ -16,7 +16,7 @@ const open = ({ isNew = true, kept = null as unknown, slow = 0 } = {}) => {
   const written = { isNew, devices: kept, codes: 0, owners: [] as string[] }
   const broken = { devices: false, settings: false }
   const door = openDoor({
-    kept, isNew,
+    kept, isNew, screens: () => [],
     keep: async (all) => { await wait(slow); if (broken.devices) throw new Error('The disk is full.'); written.devices = structuredClone(all) },
     begun: async () => { await wait(slow); if (broken.settings) throw new Error('The disk is full.'); written.isNew = false },
     tell: () => { written.codes += 1 }, owned: (name) => { written.owners.push(name) },
@@ -120,7 +120,7 @@ test('on its own computer it is still new when that cannot be written down', asy
 test('who comes in with a code first has set it up too', async () => {
   const told: (string | null)[] = []
   let isNew = true
-  const door = openDoor({ kept: null, isNew, keep: async () => {}, begun: async () => { isNew = false }, tell: (code) => { told.push(code) }, owned: () => {} })
+  const door = openDoor({ screens: () => [], kept: null, isNew, keep: async () => {}, begun: async () => { isNew = false }, tell: (code) => { told.push(code) }, owned: () => {} })
   const ask = (path: string, body = '') => door.answer({ method: 'POST', path, headers: AT_HOME, body, from: '192.168.0.20' })
   await ask('/door/code')
   assert.deepEqual([(await ask('/door', 'code=BBBBBBBB')).code, isNew], [401, true])

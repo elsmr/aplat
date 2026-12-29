@@ -86,8 +86,8 @@ While Aplat is offline, the buttons do what they did at first.
 
 Below the picture of a dashboard that uses an app you choose how to try it:
 
-- **Look only:** your real data, and what you press is only pretended. As long as its app is not connected, the data is made up here too.
+- **Look only:** your real data, and what you press is only pretended.
 - **Live:** what you press happens for real.
-- **Made-up data:** also with nothing in it, with a lot, or with long texts, to see how it copes.
+- **Demo:** a home that does not exist. All can be pressed, and nothing real happens.
 
 On a real screen it is always live.

@@ -38,6 +38,10 @@ test('an app is asked and changed as at home, and what follows it hears the chan
   await assert.rejects(aplat.call('ha', 'history', {}), /may not use "history" of "ha"/)
   assert.equal(await aplat.call('tasks', 'list', {}), null)
   assert.match(said.join(), /no answer for "list" of "tasks"/)
+  const odd = openDemo({ dashboard: dashboard({ connections: { constructor: { actions: ['toString', 'name'] } } }) }).aplat
+  assert.deepEqual([await odd.call('constructor', 'toString', {}), await odd.call('constructor', 'name', null)], [null, null])
+  const { choices } = dashboard({ choices: { x: { ask: 'x', from: ['constructor', 'keys', {}] } } })
+  assert.deepEqual(demoChoices(choices), { x: null })
 })
 
 test('an app that is away, empty lists, long ones and long texts', async () => {
@@ -81,5 +85,13 @@ test('as one text it is the same, holds a clock still, and has no way to ask any
   assert.equal(first, second)
   assert.equal(one.aplat.now.getHours(), 17)
   assert.doesNotMatch(demoCode, /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|ipcRenderer|import|require)\b/)
+  assert.match(withDemo('\n<!-- by Ada -->\n<!doctype html><p>', {}), /^\n<!-- by Ada -->\n<!doctype html><script>/, 'else the page is drawn as one of long ago')
   assert.match(withDemo('<!DOCTYPE html>\n<p>', { state: '</script>' }), /^<!DOCTYPE html><script>[^]*\\u003c\/script>[^]*<\/script>\n<p>$/)
+})
+
+test('the weather of Demo agrees with itself', async () => {
+  const { aplat } = openDemo({ dashboard: dashboard({ connections: { 'open-meteo': { actions: ['request'] } } }), now: '2026-12-28T12:00' })
+  const { hourly } = await aplat.call('open-meteo', 'request', { path: '/v1/forecast', query: { hourly: 'precipitation,precipitation_probability,weather_code' } })
+  assert.ok(hourly.precipitation.some((mm) => mm > 0))
+  hourly.precipitation.forEach((mm, i) => assert.equal(mm > 0, hourly.precipitation_probability[i] > 50 && hourly.weather_code[i] === 61))
 })

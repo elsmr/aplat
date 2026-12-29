@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "name": "aplat-name",
+  "version": "0.1.0",
+  "description": "The day, and what is planned.",
+  "type": "module",
+  "aplat": {
+    "title": "Title",
+    "connections": {
+      "calendar": { "actions": ["list_events"] }
+    }
+  }
+}

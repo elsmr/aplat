@@ -6,7 +6,8 @@ import { test } from 'node:test'
 import { openStore } from '../src/dashboards/store.ts'
 import { wordsFor } from '../src/mcp/look.ts'
 import type { Found } from '../src/mcp/look.ts'
-import { openMcp } from '../src/mcp/mcp.ts'
+import { TOOLS } from '../src/commands.ts'
+import { openMcp, toolsFrom } from '../src/mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from '../src/mcp/tools.ts'
 import { panels } from '../src/panels/panel.ts'
 import { rehearse } from '../src/rehearse/rehearse.ts'
@@ -38,7 +39,7 @@ const home = () => {
     },
     show: async (screen, id) => { await store.reveal(id, screen); shows[screen] = id },
   })
-  const answer = openMcp(tools, INSTRUCTIONS)
+  const answer = openMcp(toolsFrom(tools), INSTRUCTIONS)
   /** As agents did it until 2025. */
   const agent = async (name: string) => {
     const { more } = await answer({}, JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', clientInfo: { name } } }))
@@ -48,12 +49,12 @@ const home = () => {
       return { isError, text: content.map(({ text = '' }) => text).join('\n') as string, content }
     }
   }
-  return { root, store, done, answer, agent }
+  return { root, store, done, answer, agent, tools }
 }
 const versionIn = (text: string) => text.match(/[0-9a-f]{40}/)![0]
 
 test('old and new clients can talk to us, and a wrong one hears why', async () => {
-  const { answer } = home()
+  const { answer, tools: opened } = home()
   const ask = async (message: object, headers = {}) => {
     const { code, body } = await answer(headers, JSON.stringify({ jsonrpc: '2.0', id: 1, ...message }))
     return { code, ...Object(body) }
@@ -62,7 +63,7 @@ test('old and new clients can talk to us, and a wrong one hears why', async () =
   assert.deepEqual([start.result.protocolVersion, start.result.serverInfo.name], ['2025-11-25', 'aplat'])
   assert.deepEqual(await answer({}, '{ "jsonrpc": "2.0", "method": "notifications/initialized" }'), { code: 202, body: null })
   const { result: { tools } } = await ask({ method: 'tools/list' })
-  assert.deepEqual(tools.map(({ name }: { name: string }) => name), ['start', 'kit', 'screens', 'connections', 'try_action', 'dashboards', 'write_dashboard', 'go_back', 'look', 'show', 'done'])
+  assert.deepEqual(tools.map(({ name }: { name: string }) => name), Object.keys(TOOLS).filter((name) => name in opened))
   assert.deepEqual([(await ask({ method: 'nope' })).error.code, (await answer({}, '{')).code, (await answer({}, '[]')).code], [-32601, 400, 400])
 
   const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'New' } }
@@ -70,7 +71,7 @@ test('old and new clients can talk to us, and a wrong one hears why', async () =
   const call = (name: string, more = {}) => ask({ method: 'tools/call', params: { name, _meta } }, { ...headers, ...more })
   assert.match((await call('start')).result.content[0].text, /package\.json/)
   assert.match((await call('start', { 'mcp-name': '=?base64?c3RhcnQ=?=' })).result.content[0].text, /package\.json/)
-  assert.deepEqual([(await call('screens')).error.code, (await call('start', { 'mcp-method': undefined })).error.code], [-32020, -32020])
+  assert.deepEqual([(await call('screen_list')).error.code, (await call('start', { 'mcp-method': undefined })).error.code], [-32020, -32020])
   const old = await ask({ method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '1900-01-01' } } }, { 'mcp-protocol-version': '1900-01-01', 'mcp-method': 'tools/list' })
   assert.deepEqual([old.code, old.error.code, old.error.data.supported[0]], [400, -32022, '2026-07-28'])
   assert.equal((await ask({ method: 'nope', params: { _meta } }, { ...headers, 'mcp-method': 'nope' })).code, 404)
@@ -80,51 +81,51 @@ test('an agent makes a page, and only the screen that it is shown on changes', a
   const { store, agent, done } = home()
   const use = await agent('Claude Code')
   const shown = async (screen = 'hall') => (await store.on(screen).file('washing', 'index.html'))?.bytes.toString()
-  const first = versionIn((await use('write_dashboard', { dashboard: 'washing', files: FILES, asked: 'A quiet clock,\nthat says when the "washing" is done' })).text)
+  const first = versionIn((await use('dashboard_write', { dashboard: 'washing', files: FILES, asked: 'A quiet clock,\nthat says when the "washing" is done' })).text)
   const [{ asked, by }] = await store.versions('washing')
   assert.deepEqual([asked, by], ['A quiet clock,\nthat says when the "washing" is done', 'Claude Code'])
-  assert.equal((await use('show', { dashboard: 'washing', screen: 'hall' })).text, '"hall" shows it now.')
-  await use('show', { dashboard: 'washing', screen: 'bed' })
+  assert.equal((await use('screen_show', { dashboard: 'washing', screen: 'hall' })).text, '"hall" shows it now.')
+  await use('screen_show', { dashboard: 'washing', screen: 'bed' })
 
-  const second = versionIn((await use('write_dashboard', { dashboard: 'washing', version: first, files: { 'index.html': '<p>two' } })).text)
-  await use('write_dashboard', { dashboard: 'washing', version: second, files: { 'index.html': '<p>three' } })
+  const second = versionIn((await use('dashboard_write', { dashboard: 'washing', version: first, files: { 'index.html': '<p>two' } })).text)
+  await use('dashboard_write', { dashboard: 'washing', version: second, files: { 'index.html': '<p>three' } })
   assert.deepEqual([await shown(), (await store.file('washing', 'index.html'))?.bytes.toString()], ['<p>one', '<p>three'])
-  assert.match((await use('dashboards')).text, /"stillAnOlderVersionOn":\["hall","bed"\]/)
-  const all = (await use('dashboards', { dashboard: 'washing' })).text
+  assert.match((await use('dashboard_list')).text, /"stillAnOlderVersionOn":\["hall","bed"\]/)
+  const all = (await use('dashboard_get', { dashboard: 'washing' })).text
   assert.ok(all.includes('=== index.html\n<p>three') && all.includes('"by":"Claude Code"'))
-  assert.match((await use('write_dashboard', { dashboard: 'washing', files: FILES })).text, /was changed after/)
+  assert.match((await use('dashboard_write', { dashboard: 'washing', files: FILES })).text, /was changed after/)
 
-  assert.match((await use('show', { dashboard: 'washing', screen: 'hall' })).text, /older version on: bed\./)
+  assert.match((await use('screen_show', { dashboard: 'washing', screen: 'hall' })).text, /older version on: bed\./)
   assert.deepEqual([await shown(), await shown('bed')], ['<p>three', '<p>one'])
-  await use('go_back', { dashboard: 'washing', version: (await store.versions('washing'))[0].version, to: first })
+  await use('dashboard_go_back', { dashboard: 'washing', version: (await store.versions('washing'))[0].version, to: first })
   assert.deepEqual([await shown(), await shown('bed')], ['<p>three', '<p>one'])
 
-  assert.match((await use('try_action', { connection: 'ha', action: 'call_service', input: { a: 1 } })).text, /Only pretended.*\n- {"connection":"ha","action":"call_service","input":{"a":1}}/)
+  assert.match((await use('connection_try', { connection: 'ha', action: 'call_service', input: { a: 1 } })).text, /Only pretended.*\n- {"connection":"ha","action":"call_service","input":{"a":1}}/)
   assert.deepEqual(done, [])
-  await use('try_action', { connection: 'ha', action: 'states' })
+  await use('connection_try', { connection: 'ha', action: 'states' })
   assert.deepEqual(done, [['states', {}]])
 })
 
 test('looking gives a picture for any size, and says what is missing', async () => {
   const { agent, done } = home()
   const use = await agent('x')
-  await use('write_dashboard', { dashboard: 'washing', files: FILES })
-  const { content, text } = await use('look', { dashboard: 'washing' })
+  await use('dashboard_write', { dashboard: 'washing', files: FILES })
+  const { content, text } = await use('dashboard_look', { dashboard: 'washing' })
   assert.deepEqual(content[0], { type: 'image', data: Buffer.from('png').toString('base64'), mimeType: 'image/png' })
   for (const problem of ['no action "nope"', '"gone" in "connections" is not an app', '"x" is cut off']) assert.ok(text.includes(problem), problem)
   assert.ok(text.includes('would have been done:\n- {"connection":"ha"') && text.includes('Not real, because it is not connected: ha states'))
-  await use('look', { dashboard: 'washing', state: 'empty' })
-  await use('look', { dashboard: 'washing', width: 1404, height: 1872, inches: 10.3, touch: true, answers: { ha: { states: [2] } } })
+  await use('dashboard_look', { dashboard: 'washing', state: 'empty' })
+  await use('dashboard_look', { dashboard: 'washing', width: 1404, height: 1872, inches: 10.3, touch: true, answers: { ha: { states: [2] } } })
   assert.deepEqual(done, [['washing', 800, 480, 124, 'none', {}], ['washing', 800, 480, 124, 'none', { way: 'made-up', state: 'empty' }], ['washing', 1408, 1872, 227, 'one', { way: 'made-up', answers: { ha: { states: [2] } } }]])
-  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /must be like/], [{ way: 'live' }, /Only the person/], [{ state: 'odd' }, /"state" must be one of/], [{ state: 'empty', way: 'look' }, /only for Demo/]] as const) {
-    const answer = await use('look', { dashboard: 'washing', ...input })
+  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /"answers\.ha" must be of the type object\. Other data/], [{ way: 'live' }, /Only the person/], [{ state: 'odd' }, /"state" must be one of/], [{ state: 'empty', way: 'look' }, /only for Demo/]] as const) {
+    const answer = await use('dashboard_look', { dashboard: 'washing', ...input })
     assert.ok(answer.isError)
     assert.match(answer.text, problem)
   }
-  assert.match((await use('look')).text, /Give "dashboard"/)
-  const long = { missing: [], small: [], cut: [], over: [], scrolls: ['Soup'], tooWide: 0, tooHigh: 0 } satisfies Found
+  assert.match((await use('dashboard_look')).text, /Give "dashboard"/)
+  const long = { missing: [], small: [], cut: [], over: [], under: [], scrolls: ['Soup'], tooWide: 0, tooHigh: 0 } satisfies Found
   assert.deepEqual([panels.trmnl, panels['reterminal-e1003']].map((panel) => wordsFor(panel, long).length), [1, 0], 'one finger scrolls, where there is one')
-  assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], over: [['a', 'b']], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', '"a" and "b" are on top of each other.', 'The page is 9 px higher than the screen, and that part is never seen.'])
+  assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], over: [['a', 'b']], under: [], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', '"a" and "b" are on top of each other.', 'The page is 9 px higher than the screen, and that part is never seen.'])
 })
 
 test('what screens show survives a restart, and a change by a person shows at once', async () => {

@@ -58,8 +58,7 @@ contextBridge.exposeInMainWorld('home', {
   act: async (name, what, value) => {
     const copy = small(value)
     check(isName(name) && isShort(what) && copy !== undefined)
-    const problem = await ipcRenderer.invoke('home:act', name, what, copy)
-    if (problem) throw new Error(problem)
+    answerOf(await ipcRenderer.invoke('home:act', name, what, copy))
   },
   /** For example ask('dinners', 'recipe', meal.recipe). Gives the answer, or fails with the reason. */
   ask: async (name, question, value) => {

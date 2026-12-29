@@ -25,6 +25,12 @@ export type Dashboard = {
   name: string, about: string, choices: Readonly<Record<string, Choice>>, uses: Readonly<Record<string, readonly string[]>>, optional: readonly string[], needs: Readonly<Record<string, Need>>
   messages: readonly string[], alone: readonly string[], block: string | null, author: string | null, release: string | null
 }
+/** What one home chose. It is written beside the package and never goes with it. */
+export const CHOSEN = 'choices.json'
+/** For the files that a person added, like pictures. No package may have it, so nothing in it is ever replaced by one, or goes to others. */
+export const OWN = 'own/'
+export const isOwn = (path: string) => path === CHOSEN || path.startsWith(OWN)
+
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
 
@@ -86,6 +92,10 @@ export const readChosen = (choices: Dashboard['choices'], given: unknown): Chose
     return [name, value]
   }))
 }
+
+/** The pictures that were chosen from the folder. */
+export const picturesIn = (choices: Dashboard['choices'], chosen: unknown): string[] =>
+  Object.entries(choicesFitting(choices, chosen)).flatMap(([name, value]) => ('files' in choices[name] ? [...value as readonly string[]] : []))
 
 /** Of what was chosen, all that this version still has and takes. */
 export const choicesFitting = (choices: Dashboard['choices'], chosen: unknown): Chosen =>
@@ -171,13 +181,13 @@ const isEmpty = (json: unknown) => isObject(json) && !Object.keys(json).length
 
 /** The package.json for the dashboard.json of one from before. Nothing else knows that form. */
 export const fromOld = (id: string, old: string): string => {
-  const { name, about, uses = {}, optional = [], needs = {}, demo, ask, ...more } = jsonIn(old, OLD_ABOUT) as Record<string, any>
+  const { name, about, uses = {}, optional = [], needs = {}, choices, messages, alone, block } = jsonIn(old, OLD_ABOUT) as Record<string, any>
   const required = (isRequired: boolean) => (isRequired ? { required: true } : {})
   const connections = isObject(uses) ? each(uses as Record<string, unknown>, (actions, app) => ({ actions, ...required(![optional].flat().includes(app)) })) : uses
   const things = isObject(needs) ? each(needs as Record<string, any>, (wish) => { const { optional: isOptional = false, ...rest } = Object(wish); return { ...rest, ...required(!isOptional && !rest.many) } }) : needs
   return `${JSON.stringify({
-    name: `aplat-${id}`, version: '1.0.0', description: about, type: 'module',
-    aplat: { title: name, ...(isEmpty(connections) ? {} : { connections }), ...(isEmpty(things) ? {} : { things }), ...more },
+    name: `aplat-${id}`, description: about, type: 'module',
+    aplat: { title: name, ...(isEmpty(connections) ? {} : { connections }), ...(isEmpty(things) ? {} : { things }), choices, messages, alone, block },
   }, null, 2)}\n`
 }
 

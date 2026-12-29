@@ -1,0 +1,194 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "The package.json of a dashboard for Aplat",
+  "description": "See docs/15-packages.md. All that npm knows is still allowed.",
+  "allOf": [
+    {
+      "$ref": "https://json.schemastore.org/package.json"
+    }
+  ],
+  "required": [
+    "aplat"
+  ],
+  "properties": {
+    "description": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "One sentence, that people read before they install it."
+    },
+    "aplat": {
+      "type": "object",
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "What people read."
+        },
+        "ask": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "What someone would say to an agent to get it."
+        },
+        "connections": {
+          "type": "object",
+          "description": "The apps that it asks, by their id. A page can call nothing else.",
+          "propertyNames": {
+            "pattern": "^[a-z0-9-]{1,32}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "actions"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[\\w.:/-]{1,64}$"
+                }
+              },
+              "required": {
+                "type": "boolean",
+                "default": false,
+                "description": "Only when it is of no use without this app."
+              }
+            }
+          }
+        },
+        "things": {
+          "type": "object",
+          "description": "What it shows and switches of the home, each under a name of its own.",
+          "propertyNames": {
+            "pattern": "^[a-z0-9][a-z0-9.-]{0,39}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "light",
+                  "cover",
+                  "climate",
+                  "fan",
+                  "media",
+                  "sensor",
+                  "weather",
+                  "calendar",
+                  "scene",
+                  "list",
+                  "meals"
+                ]
+              },
+              "can": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What it may do with it, like dim, set, mode, start, tick or play."
+              },
+              "ask": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "What it is, for who chooses it."
+              },
+              "many": {
+                "type": "boolean",
+                "default": false,
+                "description": "All of this kind that the home has, now and later. Not for scenes and sensors."
+              },
+              "required": {
+                "type": "boolean",
+                "default": false,
+                "description": "Only when it is of no use without this. Not with many."
+              }
+            }
+          }
+        },
+        "choices": {
+          "type": "object",
+          "description": "What someone chooses, because it is different in each home.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,39}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "ask"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "ask": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "of": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "description": "One of these. The first is usual."
+              },
+              "files": {
+                "const": "image",
+                "description": "Own pictures."
+              },
+              "from": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 3,
+                "description": "Things that an app knows: [connection, action, input]. The page gets { id, name }, or null until someone chose."
+              },
+              "many": {
+                "type": "boolean"
+              },
+              "none": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "What the page does while nothing of many is chosen."
+              },
+              "example": {
+                "description": "The usual, for a text."
+              }
+            }
+          }
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "read",
+              "seen"
+            ]
+          },
+          "description": "What it does with the messages of its screen."
+        },
+        "alone": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string"
+          },
+          "description": "Its addresses that a screen keeps for when the server is away."
+        },
+        "block": {
+          "type": "string",
+          "pattern": "\\.js$",
+          "description": "The file with one part that other dashboards can use."
+        }
+      }
+    }
+  }
+}

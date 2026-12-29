@@ -5,7 +5,9 @@ Aplat keeps a web page open for each screen and sends what changes, in black and
 | Folder | What it is |
 |---|---|
 | [`server/`](../server/README.md) | keeps a page open per screen, sends what changes, talks to apps and agents |
-| `dashboards/`, [`kit/`](../kit/rules.md) | the Home dashboard; what agents build new ones with, and examples |
+| `dashboards/`, `kit/` | the Home dashboard; what agents build new ones with, and examples |
+| [`skills/`](../skills/e-ink-pages/SKILL.md) | what we know about good pages, for coding agents. MCP and `aplat dashboard create` tell the same text |
+| [`cli/`](../cli/README.md) | the command `aplat`: make a dashboard on your own computer, without a server |
 | `app/`, [`design/`](../design/README.md) | the app: screens, dashboards and data; its brand and components |
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
 | [`installer/`](../installer/README.md) | puts the firmware on a screen over USB, from a web page |
@@ -32,6 +34,8 @@ The ESP32-S3 cannot reach the panel. It sends pixels over SPI to an IT8951, whic
 - [IT8951 firmware](05-it8951-firmware.md): why it runs one update at a time, and a way around it
 - [Ghosting and waveforms](07-ghosting-and-waveforms.md): what the chip's own tables do, and ideas to beat them
 - [When the screen wakes](11-when-the-screen-wakes.md): one design for cable and battery, and who draws the clock
+- [Packages](15-packages.md): what a dashboard is made of, what may be in it, and its versions
 - [Safe updates](08-safe-updates.md): new versions over Wi-Fi, and going back by itself
 - [Trying the driver on the device](09-driver-on-the-device.md): which tests, in which order, and what to look at
+- [A dashboard in an ordinary browser](16-dev.md): what is the same as on the glass, and what is not
 - Old notes on other hardware: [Glider and Caster](research/02-modos.md), [limits without an FPGA](research/03-fast-refresh.md), [web pages on e-ink](research/04-web-ui.md), [60 Hz on an ESP32](research/06-60hz-on-an-esp32.md)

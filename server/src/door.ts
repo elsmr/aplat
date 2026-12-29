@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import { isIPv4 } from 'node:net'
-import type { Answers } from './api.ts'
+import type { Answers, Wish } from './api.ts'
 import { oneAtATime } from './dashboards/store.ts'
 import { isHomeNumber } from './reach.ts'
 
@@ -16,18 +16,25 @@ const COOKIE = 'aplat'
 /** The longest that browsers keep one. */
 const COOKIE_LASTS = 400 * 24 * 3600
 
-/** An `agent` gets no further than `/mcp`. */
-export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
+/** How long a computer waits for a yes, and how many can at once. */
+const WISH_LASTS = 10 * MINUTE
+const MOST_WISHES = 5
+const SIGN_LENGTH = 4
+
+/** An `agent` gets no further than `/mcp`, and a `computer`, that has the command aplat, no further than `/computer`. */
+export type Device = { id: string, name: string, kind: 'browser' | 'agent' | 'computer', since: string }
 export type Known = Device & { hash: string }
 /** `from` is the address of who asks. */
-type Wish = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
+type Request = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
+/** A computer that asks. `hash` is of the key that the computer made for itself, and that nobody else ever has. */
+type Waiting = Wish & { hash: string, from: string, until: number, state: 'waits' | 'yes' | 'no' }
 type Answer = { code: number, type: string, body: string, more?: Record<string, string> }
 
 export class TooManyTries extends Error {}
 
 const hashOf = (key: string) => createHash('sha256').update(key).digest('hex')
 const newKey = () => randomBytes(32).toString('base64url')
-const newCode = () => Array.from({ length: LENGTH }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+const newCode = (length = LENGTH) => Array.from({ length }, () => LETTERS[randomInt(LETTERS.length)]).join('')
 const plain = (code: string) => code.toUpperCase().replace(/[^A-Z]/g, '')
 const readable = (code: string) => `${code.slice(0, LENGTH / 2)}-${code.slice(LENGTH / 2)}`
 
@@ -53,24 +60,40 @@ const isFromHome = ({ host = '', forwarded, 'x-forwarded-for': passedOn, 'x-real
 
 const HTML = 'text/html; charset=utf-8'
 export const POLICY = { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" }
-const CODE = `<form method="post" action="/door"><label>Code <input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false"></label> <button>Open</button></form>
-<form method="post" action="/door/code"><button>Show me a code</button></form>`
+const CODE = `<form method="post" action="/door"><label>Code <input name="code" required autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BCDF-GHJK"></label> <button class="first">Open</button></form>
+<p>Why? Aplat can switch things in your home, so not everyone on your Wi-Fi may open it. You do this once on each device.</p>
+<form method="post" action="/door/code"><button>Show the code again</button></form>`
+/** Without a screen it is only in the log, and people find that only when they know how Aplat runs. */
+const IN_LOG = 'The code is in the log of Aplat. With Docker you see it with <code>docker compose logs --tail 50</code>, on the computer that Aplat runs on, in the folder <code>aplat</code>.'
+const escaped = (text: string) => text.replace(/[&<>"]/g, (one) => `&#${one.charCodeAt(0)};`)
+/** What to look for. It is no real code. */
+const GLASS = '<div class="glass" aria-hidden="true">Code for a new device<b>BCDF-GHJK</b></div>'
+/** Where somebody finds the code. `screens` are the names of those that can show it. */
+const whereFor = (screens: readonly string[]) => {
+  const [first, ...others] = screens.map(escaped)
+  if (!first) return { glass: '', title: 'Aplat needs a code', said: `${IN_LOG} Type it here to use Aplat on this device.` }
+  const names = others.length ? `${[first, ...others.slice(0, -1)].join(', ')} and ${others.at(-1)}` : first
+  return { glass: GLASS, title: others.length ? 'Look at one of your screens' : `Look at your screen ${first}`, said: `${others.length ? `${names} show` : 'It shows'} a code for a minute. Type it here to use Aplat on this device.` }
+}
 const FIRST = '<form method="post" action="/door/first"><button>Start</button></form>'
 /** A page of Aplat without the app. */
-export const plainPage = (title: string, said: string, forms = '') => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aplat</title>
+export const plainPage = (title: string, said: string, forms = '', beside = '') => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Aplat</title>
 <style>
-  :root { color-scheme: light dark }
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box; font: 17px/1.5 system-ui, sans-serif }
-  main { max-width: 26em } h1 { font-size: 1.6em; line-height: 1.2; margin: 0 } form { margin: 20px 0 0 }
-  input, button { font: inherit; height: 48px; box-sizing: border-box; border: 1px solid; border-radius: 10px; padding: 0 16px; background: none; color: inherit }
-  input { width: 10em; letter-spacing: .1em; text-transform: uppercase }
+  :root { color-scheme: light dark; --ground: light-dark(#eee, #222); --text: light-dark(#000, #fff) }
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; padding: 24px; box-sizing: border-box; font: 17px/1.5 system-ui, sans-serif; background: var(--ground); color: var(--text) }
+  main { max-width: 28em } h1 { font-size: 1.6em; line-height: 1.2; margin: 0 } form { margin: 20px 0 0 }
+  input, button { font: inherit; height: 48px; box-sizing: border-box; border: 1px solid; border-radius: 6px; padding: 0 16px; background: none; color: inherit }
+  .first { background: var(--text); color: var(--ground); font-weight: 650 } main > p { max-width: 28em }
+  .glass { background: #dfe0d9; color: #414141; border: 14px solid light-dark(#dcdcdc, #4a4a4a); border-radius: 6px; aspect-ratio: 4 / 3; width: min(22em, 100%); box-sizing: border-box; display: grid; place-content: center; text-align: center } .glass b { font-size: 1.8em; letter-spacing: .04em }
+  @media (min-width: 900px) { body:has(.glass) { grid-template-columns: 28em 22em; gap: 56px; align-items: center } }
+  input { width: 11em; letter-spacing: .1em; text-transform: uppercase }
 </style>
 <main><h1>${title}</h1><p role="status">${said}</p>
-${forms}</main>`
+${forms}</main>${beside}`
 
-/** Lets in who is not at the computer of the server: with a code that only somebody at home can see, and then with a key that stays in their browser. `tell` shows a code, or takes it away with null.
- * The first browser of an Aplat that `isNew` needs no code. `begun` writes down that it is not new any more, and `owned` hears who it is. */
-export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unknown, keep: (all: readonly Known[]) => Promise<void>, tell: (code: string | null) => void, isNew: boolean, begun: () => Promise<void>, owned: (name: string) => void }) => {
+/** Lets in who is not at the computer of the server: with a code that only somebody at home can see, and then with a key that stays in their browser. `tell` shows a code, or takes it away with null, and `screens` are the names of those that can show one now.
+ * The first browser of an Aplat that `isNew` needs no code. `begun` writes down that it is not new any more, and `owned` hears who it is. `removed` hears of each that may not come in any more. */
+export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, removed = () => {} }: { kept: unknown, keep: (all: readonly Known[]) => Promise<void>, tell: (code: string | null) => void, screens: () => readonly string[], isNew: boolean, begun: () => Promise<void>, owned: (name: string) => void, removed?: (id: string) => void }) => {
   let known: readonly Known[] = Array.isArray(kept) ? kept : []
   let code: { text: string, until: number, toldAt: number } | null = null
   let tries: readonly number[] = []
@@ -96,20 +119,51 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
     }
   }
   const begin = async () => { if (isFree) await take(begun) }
-  const add = async (name: string, kind: Device['kind'], key = newKey()) => {
+  const put = async (name: string, kind: Device['kind'], hash: string) => {
     const device: Device = { id: randomUUID(), name, kind, since: new Date().toISOString() }
-    await become((all) => [...all, { ...device, hash: hashOf(key) }])
-    return { key, device }
+    await become((all) => [...all, { ...device, hash }])
+    return device
   }
-  const who = (headers: IncomingHttpHeaders): Device['kind'] | null => {
-    const isKnown = (key: string | undefined, kind: Device['kind']) => key !== undefined && known.some((one) => one.kind === kind && one.hash === hashOf(key))
-    if (isKnown(cookieIn(headers), 'browser')) return 'browser'
-    return isKnown(keyIn(headers), 'agent') ? 'agent' : null
+  const add = async (name: string, kind: Device['kind'], key = newKey()) => ({ key, device: await put(name, kind, hashOf(key)) })
+  /** A browser has its key in a cookie, all others say it. */
+  const deviceOf = (headers: IncomingHttpHeaders): Known | null => {
+    const find = (key: string | undefined, isRight: (kind: Device['kind']) => boolean) => (key === undefined ? undefined : known.find((one) => isRight(one.kind) && one.hash === hashOf(key)))
+    return find(cookieIn(headers), (kind) => kind === 'browser') ?? find(keyIn(headers), (kind) => kind !== 'browser') ?? null
+  }
+  const who = (headers: IncomingHttpHeaders): Device['kind'] | null => deviceOf(headers)?.kind ?? null
+
+  const forget = async (id: string) => {
+    await become((all) => all.filter((one) => one.id !== id))
+    removed(id)
   }
 
+  let wishes: readonly Waiting[] = []
+  const open = () => { wishes = wishes.filter(({ until }) => until >= Date.now()); return wishes }
+  const wish = (body: string, from: string): Waiting => {
+    const { name, hash } = Object(JSON.parse(body))
+    if (typeof name !== 'string' || !/^[\p{L}\p{N}\p{P} ]{1,60}$/u.test(name) || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) throw new Error('A computer asks with its "name" and the "hash" of its key.')
+    // One that asks again takes its own place, and cannot take that of others.
+    const others = open().filter((one) => one.from !== from || one.state !== 'waits')
+    if (others.filter(({ state }) => state === 'waits').length >= MOST_WISHES) throw new TooManyTries('Too many computers ask at once. Say yes or no to them in Aplat first.')
+    const next: Waiting = { id: randomUUID(), name, sign: newCode(SIGN_LENGTH), since: new Date().toISOString(), hash, from, until: Date.now() + WISH_LASTS, state: 'waits' }
+    wishes = [...others, next]
+    return next
+  }
+  const decide = async (id: string, isYes: boolean) => {
+    const one = open().find((other) => other.id === id && other.state === 'waits')
+    if (!one) return false
+    // Before it is written down, so that a second click finds nothing.
+    wishes = wishes.map((other) => (other === one ? { ...one, state: 'no' } : other))
+    if (!isYes) return true
+    await put(one.name, 'computer', one.hash)
+    wishes = wishes.map((other) => (other.id === id ? { ...other, state: 'yes' } : other))
+    return true
+  }
+
+  const isAsked = () => code !== null && code.until >= Date.now()
   const ask = () => {
     const now = Date.now()
-    if (!code || code.until < now) code = { text: newCode(), until: now + CODE_LASTS, toldAt: -Infinity }
+    if (!code || !isAsked()) code = { text: newCode(), until: now + CODE_LASTS, toldAt: -Infinity }
     if (now - code.toldAt < MINUTE) return
     code = { ...code, toldAt: now }
     tell(readable(code.text))
@@ -128,7 +182,13 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
   }
 
   const problem = (status: number, text: string): Answer => ({ code: status, type: 'application/json', body: JSON.stringify({ problem: text }) })
-  const show = (status: number, said: string): Answer => ({ code: status, type: HTML, body: plainPage('Is this your Aplat?', said, CODE), more: POLICY })
+  /** With the code on the screens already, so nobody has to ask for it. `problem` is what was wrong with what somebody did before. */
+  const show = (status: number, problem = '', name?: string): Answer => {
+    // Once for each code, or a page that somebody left open would light up the screens all day.
+    if (!isAsked()) ask()
+    const { title, said, glass } = whereFor(screens())
+    return { code: status, type: HTML, body: plainPage(name ?? title, problem ? `<strong>${problem}</strong> ${said}` : said, CODE, glass), more: POLICY }
+  }
   const cookieFor = (key: string) => ({ 'set-cookie': `${COOKIE}=${key}; Path=/; Max-Age=${COOKIE_LASTS}; HttpOnly; SameSite=Lax` })
   const letIn = (key: string): Answer => ({ code: 303, type: HTML, body: '', more: { location: '/', ...cookieFor(key) } })
 
@@ -149,14 +209,32 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
   }
 
   return {
-    who,
+    who, deviceOf, forget,
+    /** `/door/computers`, for a computer that asks and then waits. Null for any other address. Pages have no business here. */
+    askedBy: (method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string): Answer | null => {
+      const [, id] = path.match(/^\/door\/computers(?:\/([0-9a-f-]{36}))?$/) ?? [null]
+      if (id === undefined && path !== '/door/computers') return null
+      if (headers.origin !== undefined || headers['sec-fetch-site'] !== undefined) return problem(403, 'This is only for the command aplat.')
+      const say = (told: object): Answer => ({ code: 200, type: 'application/json', body: JSON.stringify(told) })
+      if (method === 'GET' && id) {
+        const mine = open().find((one) => one.id === id && one.hash === hashOf(keyIn(headers) ?? ''))
+        return mine ? say({ state: mine.state }) : problem(404, 'Nobody said yes in time. Ask again.')
+      }
+      if (method !== 'POST' || id) return problem(405, 'Ask with POST.')
+      try {
+        const { id, sign } = wish(body, from)
+        return say({ id, sign })
+      } catch (error) {
+        return problem(error instanceof TooManyTries ? 429 : 400, error instanceof SyntaxError ? 'This is not JSON.' : (error as Error).message)
+      }
+    },
     /** The browser that asks, as it is kept. Null for one that needs no key. */
-    knownAs: (headers: IncomingHttpHeaders): Known | null => known.find((one) => one.kind === 'browser' && one.hash === hashOf(cookieIn(headers) ?? '')) ?? null,
+    knownAs: (headers: IncomingHttpHeaders): Known | null => { const one = deviceOf(headers); return one?.kind === 'browser' ? one : null },
     /** Somebody uses it without this door, on its own computer. Then it is theirs, and nobody else is the first. */
     begin,
     isFree: () => isFree,
     /** For everybody who is not let in. */
-    answer: async ({ method, path, headers, body, from }: Wish): Promise<Answer> => {
+    answer: async ({ method, path, headers, body, from }: Request): Promise<Answer> => {
       const route = `${method} ${path}`
       if (path === '/mcp') return problem(401, 'This needs the key of an agent, as "Authorization: Bearer <key>". Aplat makes one for you.')
       if (route === 'POST /door/first') {
@@ -168,7 +246,7 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
       }
       if (route === 'POST /door/code') {
         ask()
-        return show(200, 'The code is on your screens for a minute, and in the log of Aplat.')
+        return show(200)
       }
       if (route === 'POST /door') {
         try {
@@ -180,13 +258,17 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
       }
       if (method === 'GET' && headers.accept?.includes('text/html') && isFree) {
         if (isFromHome(headers, from)) return offer('It is yours when you start it here. This browser can then open it, and every other one needs a code.')
-        return show(401, 'This Aplat is new. Open it by its number, like http://192.168.0.5:4180, and you need no code.')
+        return show(401, 'Open it by its number, like http://192.168.0.5:4180, and you need no code.', 'This Aplat is new')
       }
-      if (method === 'GET' && headers.accept?.includes('text/html')) return show(401, 'Then type its code once. After that this browser can open it.')
+      // A browser that only loads it ahead has nobody who looks at a screen.
+      if (method === 'GET' && headers.accept?.includes('text/html') && !headers['sec-purpose']) return show(401)
       return problem(401, 'Open Aplat in this browser and type the code first.')
     },
-    /** The commands under `/api/devices`, for who is in. Null for any other. `isThis` is the browser that asks. */
+    /** The commands under `/api/devices` and `/api/wishes`, for who is in. Null for any other. `isThis` is the browser that asks. */
     manage: async (method: string, path: string, body: string, headers: IncomingHttpHeaders = {}): Promise<{ code: number, body: object } | null> => {
+      const [, wished] = path.match(/^\/api\/wishes(?:\/([0-9a-f-]{36}))?$/) ?? [null]
+      if (method === 'GET' && path === '/api/wishes') return { code: 200, body: open().filter(({ state }) => state === 'waits').map(({ id, name, sign, since }) => ({ id, name, sign, since })) satisfies Answers['GET wishes'] }
+      if (wished && ['POST', 'DELETE'].includes(method)) return await decide(wished, method === 'POST') ? { code: 200, body: {} } : { code: 404, body: { problem: 'It does not ask any more.' } }
       const place = path.match(/^\/api\/devices(?:\/([0-9a-f-]{36}))?$/)
       if (!place) return null
       const id = place[1]
@@ -198,7 +280,7 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
         return { code: 200, body: { ...device, key } satisfies Answers['POST devices'] }
       }
       if (method === 'DELETE' && known.some((one) => one.id === id)) {
-        await become((all) => all.filter((one) => one.id !== id))
+        await forget(id!)
         return { code: 200, body: {} }
       }
       return null

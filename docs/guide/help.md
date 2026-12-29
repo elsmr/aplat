@@ -7,7 +7,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | You see | Do |
 |---|---|
 | The page does not open | Type `http://`, not `https://`, and `:4180` at the end. Is the number still right? Your router shows it. Is this computer in the same network, and not in the one for guests? |
-| "Is this your Aplat?" and it wants a code | You do not have to remember one: ask for a new one each time. Press "Show me a code". It is on your screens for a minute. Without a screen it is in the log. It works once, for ten minutes |
+| It wants a code | Look at your screen: it shows one for a minute. Press "Show the code again" when it is gone. Without a screen it is in the log. It works once, for ten minutes, and you do this once on each device |
 | It is new to you, but wants a code already | Another browser was first. The log says which one. Come in with a code, and remove that browser in **Settings**, at **Access** |
 | `docker compose ps` does not say `healthy` | Wait a minute. Then look in the log. `failed to load seccomp profile`: the folder `docker` has to be next to `compose.yml` |
 | A page that says that your settings are from a newer Aplat | This Aplat is older than the one before it. Nothing was changed. Update it, and all is as it was |
@@ -43,7 +43,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 |---|---|
 | Traces of an older picture | Press the green button on top. Each night Aplat cleans it once too |
 | Small signs at the top right, and an old time | The Wi-Fi or Aplat is offline. The screen goes on by itself when they are back |
-| A dashboard has made-up data | It misses an app. Its page in Aplat says which one, with **Connect** next to it |
+| A part of a dashboard is empty | It misses an app. Its page in Aplat says which one, with **Connect** next to it |
 | Data that is old | Look at **Data**: an app that does not answer is marked there, with the reason |
 | "The new version does not work" | The screen shows the version before. Open the dashboard: it says what is wrong. Give that to your agent, or go back to an older one |
 | A button does nothing | **Screens**, "Set up", then **Hardware**. It says so there when a dashboard or scene of a button is gone |

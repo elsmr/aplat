@@ -40,7 +40,7 @@ Restart the server after you change the file yourself. The commands below need n
 
 An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page: update Aplat. To stay with the older one there are two ways:
 
-- When there is a folder `before-<form>` with the number of the older one: stop Aplat, copy the files in it over those beside it, and start the older one. What you set since the update is gone, the dashboards stay.
+- When there is a folder `before-<form>` with the number of the older one: stop Aplat, copy the files in it over those beside it, and start the older one. What you set since the update is gone, the dashboards stay. One of form 1 cannot show a dashboard that has a `package.json`; the versions of it from before are still in its git.
 - Without that folder: start the older one with an empty folder, press Start, and put back a copy that you saved before the update. A copy from after it is refused.
 
 To change a form, add one function to `STEPS` in `src/form.ts`. That is only needed when Aplat would read an old file wrongly. A new field that may be missing needs nothing.
@@ -116,7 +116,7 @@ For any other browser ask for a code. It is in the log and for a minute on the s
 
 - A page gets as many pixels as the model of its screen has: 1872 x 1404 on the reTerminal E1003. Everything at least half as bright as white becomes white, the rest black. On a model with more shades each pixel gets the nearest one.
 - One finger arrives as a mouse, once it is clear what it does. A quick tap is down and up at once, after 300 ms the page sees it pressed, and after 3 mm it is a drag, which never clicks. Unless something there is longer than its place: an element with `overflow: auto` turns to its next rows, or goes with the finger, and then the page has no mouse at all (`kit/scroll.cjs`).
-- What has `data-hold` hears `hold` when a finger stays on it, or at once with a tap of two fingers, and every `<input>` that someone taps gets a keyboard, also on a page at a `url`: see [`../kit/rules.md`](../kit/rules.md). The server puts both into the page (`kit/hold.cjs`, `kit/keyboard.cjs`). While there is a keyboard, each finger on it is a tap of its own, where it landed, and none of that is in the log. Three at once are a gesture there too.
+- What has `data-hold` hears `hold` when a finger stays on it, or at once with a tap of two fingers, and every `<input>` that someone taps gets a keyboard, also on a page at a `url`: see [`../skills/e-ink-pages/SKILL.md`](../skills/e-ink-pages/SKILL.md). The server puts both into the page (`kit/hold.cjs`, `kit/keyboard.cjs`). While there is a keyboard, each finger on it is a tap of its own, where it landed, and none of that is in the log. Three at once are a gesture there too.
 - **Speaking instead of typing:** the keyboard has a key for it once the model is there: `node src/voice/files.ts <your screens.json>` fetches it, 402 MB. On the pretend screen it takes the microphone of the browser. See [`../docs/12-voice.md`](../docs/12-voice.md).
 - Two or three fingers never click. When their direction is sure, `window` gets an event `gesture` with in `detail`: `direction` (`left`, `right`, `up`, `down`), `edge` (`left`, `right`, `top`, `bottom` when they came from there, else null) and `fingers`. An event `fingers` with `detail.phase` `start` or `end` tells when they are on the screen. Four or more are a palm and do nothing.
 - **Three fingers up** take the screen to the first page of its first dashboard. The keyboard and a message that covers the page go away with it. A page that says `preventDefault` to that `gesture` keeps it for itself. Without the server the screen goes to the first page that it keeps.
@@ -137,7 +137,7 @@ For any other browser ask for a code. It is in the log and for a minute on the s
 
 ## Dashboards
 
-A dashboard is a folder in `dashboards/`, next to the settings. The server makes that folder and keeps it in git: every save is a commit. A dashboard has an `index.html`, any other files, and a `dashboard.json` with its name and what it needs, in its own words:
+A dashboard is a folder in `dashboards/`, next to the settings. The server makes that folder and keeps it in git: every save is a commit. A save that the power cut short is undone at the next start, and half of it stays as a version. A dashboard is a package: an `index.html`, any other files, and a `package.json` with an `aplat` in it, see [docs/15](../docs/15-packages.md). One from before has a `dashboard.json`, that `fromOld` in `src/dashboards/dashboard.ts` turns into the same each time it is read; nothing else knows that form. `things` is what it needs of the home, in its own words:
 
 ```json
 { "name": "Kitchen", "needs": { "lamp": { "kind": "light", "can": ["dim"] } } }
@@ -202,7 +202,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 { "id": "kitchen", "dashboards": ["home", "week", "cook"], "turns": { "every": 10 } }
 ```
 
-- The left and right button, unless they do something else, and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../kit/rules.md`: those turn first.
+- The left and right button, unless they do something else, and a swipe of two fingers go to the next one, and at the end to the first again. Dots at the bottom show where you are. A page with pages of its own says so with `aplat.pages`, see `../skills/e-ink-pages/SKILL.md`: those turn first.
 - `turns` can be left out. `{ "every": 10 }` goes on after ten minutes, but not from 23:00 to 06:00, `{ "from": { "cook": "17:00", "home": "20:00" } }` shows each from its time on. Not within ten minutes after a touch, and a message stays on top. Who turns by hand after `17:00` keeps that until `20:00`.
 - A screen that fetches pictures turns when it fetches, so one that comes every 15 minutes and has `"every": 15` gets the next one each time. It has no dots.
 - `dashboard` says which one it starts with. The server writes it when someone chooses one, not when someone turns.
@@ -212,7 +212,7 @@ What you change in the folder yourself is kept as a version of its own at the ne
 
 A screen with firmware from 27 December 2026 or later goes on alone. An older one, and the pretend screen, keep the last page and do nothing.
 
-- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in `dashboard.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
+- It keeps up to three pages in its flash, also without power: the first of each dashboard, beginning with the one that is on it, and more of them while there is room. `"alone": ["", "?page=week"]` in its `package.json` names their addresses in the dashboard; without it that is only the start. The server draws them unseen every ten minutes and after every change of the dashboard, and sends only those that are different, while nothing else goes on at the screen. In them `home.act` and `aplat.call` change nothing. When one of them has an error or is empty, the screen keeps those that it has.
 - When someone touches a button, a link or a slider, the screen says there for eight seconds that it did nothing, and that there is no Wi-Fi or no connection to Aplat. `data-fails="Cooking did not start"` gives the words, else they are made of its name: "Cooking did not work". The name ends before its first number, because that can be a countdown, and a screen stores all of this again when a word changes. So leave a number that changes out of `data-fails` too. At most 40 letters, without accents, and 24 of these on a page.
 - The left and right button turn these pages, the green one cleans the screen.
 - After a minute small signs stand at the top right: "Updated 16:22" and what is missing. On a page that it kept that is when the page was last right. Touched, they say more.
@@ -228,7 +228,7 @@ Below 20% of the battery every page gets the sign of it at the top right, except
 
 The server speaks MCP at `http://127.0.0.1:4180/mcp`. For Claude Code: `claude mcp add --transport http aplat http://127.0.0.1:4180/mcp`. On another computer use the address of the server and a key of its own, see From another computer: `--header "Authorization: Bearer <key>"`. Then ask for what you want to see, like "a quiet clock that says big when the washing is done".
 
-- The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
+- The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first, with `../skills/aplat-dashboard/files.md`. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
 - **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
 - The app shows an agent at work until it uses `show` or `done`, or until it did nothing for two minutes.
@@ -335,13 +335,13 @@ A light is where Home Assistant says: `area` is a name and `floor` is `{ name, l
 
 ## Apps
 
-Besides things, a dashboard can use the **actions** of apps: any MCP server, any HTTP API, Home Assistant and Norish. It says which ones in `dashboard.json`, by the id of the app, and can use nothing else:
+Besides things, a dashboard can use the **actions** of apps: any MCP server, any HTTP API, Home Assistant and Norish. It says which ones in its `package.json`, by the id of the app, and can use nothing else:
 
 ```json
-{ "name": "Dinner in time", "about": "Says when to start cooking.", "uses": { "norish": ["get_planned_recipes"], "ha": ["states", "call_service"] } }
+{ "description": "Says when to start cooking.", "aplat": { "title": "Dinner in time", "connections": { "norish": { "actions": ["get_planned_recipes"], "required": true }, "ha": { "actions": ["states", "call_service"] } } } }
 ```
 
-`"optional": ["ha"]` names those that the page is whole without. The app then never calls them missing, and says what more it can show with them.
+The page is whole without an app that is not `required`. Aplat then never calls it missing, and says what more it can show with it.
 
 There is nothing more to allow: the key that you gave says what an app may do. `mayChange` and `can` are only about `things` and do not stop an action, so give a key that may do no more than your screens should.
 
@@ -355,8 +355,7 @@ await aplat.call('ha', 'call_service', { domain: 'light', service: 'turn_on', ta
 
 - `follow` calls at once, and again when the answer or the problem is another one. It asks at least every `every` seconds: 300 when you leave it out, never less than 5. All pages share one answer. With a `problem`, `answer` is the last right one, from the moment `at`. After a `call` that may change something, everything from that app is asked again. An action that changes something cannot be followed.
 - `call` ends when it is done, and fails with the reason in words. Those of one action are done one by one.
-- `choices` in `dashboard.json` is what differs in each home, see `kit/rules.md`. What someone chose is in `choices.json` next to it, saved like any other file. The page gets it at `choices.json`, with the usual for what nobody chose or what does not fit any more.
-- `sample.json` next to `dashboard.json` has example answers: `{ "at": "2026-12-26T09:00:00Z", "norish": { "get_planned_recipes": [] } }`. A page gets them, with `isSample`, while the app is not connected. A key like `"request /api/memories"` is for an input with `/api/memories` in it.
+- `choices` in its `package.json` is what differs in each home, see `skills/e-ink-pages/SKILL.md`. What someone chose is in `choices.json` next to it, saved like any other file. The page gets it at `choices.json`, with the usual for what nobody chose or what does not fit any more.
 - Does an answer of an MCP server name a picture by its address, like `/images/posters/1`? The action `get_picture` with `{ address }` loads it. It takes only what an answer of that app named, from the app itself, and at most 5 MB.
 - A picture in an answer is text for the `src` of an `img`. A key never reaches a page, also not when the app repeats it.
 
@@ -423,41 +422,35 @@ While someone makes or tries a dashboard, its connections can be replaced. The p
 | Way | Reading | Changing |
 |---|---|---|
 | `live` | real | real |
-| `look` | real, and made up where an app is not connected | pretended |
-| `made-up` | made up | pretended |
+| `look` | real, and that of Demo where an app is not connected | pretended |
+| `made-up`, Demo | a home that does not exist | happens there, until the page is closed |
 
-- **A real screen is always live**, and nothing can set it otherwise. An agent gets `look`, can choose `made-up`, and never `live`. The preview in the app is `look` until you choose something else for that dashboard.
-- **Made-up data** comes from `sample.json` where that says something, else from the form of earlier real answers, else from the schema that the app gives for its answer. Without any of those the page is told what to do. The same `seed` gives the same data. `state` makes it `empty`, `many`, `long`, `missing` or `away`.
-- **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries, and planning recipes. It ends there. Scenes, scripts, history and all other apps: the call succeeds, with the example answer if there is one, and nothing else changes. We do not guess.
-- **What would have happened** is in a list: the agent gets it with `look` and `try_action`.
+- **A real screen is always live**, and nothing can set it otherwise. It never shows made-up data. An agent gets `look`, can choose `made-up`, and never `live`. The preview in the app is `look` until you choose something else for that dashboard.
+- **Demo** is in `kit/demo/`: one home with lamps, heating, calendars, recipes and what a few more apps would answer. The server puts it into the page itself, before its own scripts, at an address like `_demo-1a2b.month.localhost`. That page has no bridge to the server, so nothing in it can reach an app or a real thing. `aplat dev` uses the same code. Of what someone chose only words count there, for all else it takes something of that home. An app that Demo does not know gets an answer in the form of earlier ones or of its schema, without asking it, else `null`. `state` makes it `empty`, `many`, `long` or `away`.
+- **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries, and planning recipes. It ends there. Scenes, scripts, history and all other apps: the call succeeds, and nothing else changes. We do not guess.
+- **What would have happened** is in a list: the agent gets it with `dashboard_look` and `connection_try`.
 
 What is remembered of an answer is in `screens.json.tries` next to the settings, that only you can read: the names of its fields, how long lists and texts are, what sort of text it is, numbers and dates rounded to a range, and words like `open` or `in_progress`. Not what was in it. Two things to know: a field called `type`, `status`, `category` or alike keeps its words when they are short and look like code, and when an app uses names of people in small letters as names of fields, they can be taken for that. It is deleted with the connection, and when that gets another address or key.
 
-**What can still happen when it only looks.** A real question is a real question. It counts for limits and for what an app costs, it is in the log of the app, and some apps mark something as read or seen when it is asked for. We believe what an app says: an MCP tool that says `readOnlyHint` and changes something all the same, or an API that changes something on a `GET`, does so. With `made-up` no action is asked, only the list of what an app can do.
+**What can still happen when it only looks.** A real question is a real question. It counts for limits and for what an app costs, it is in the log of the app, and some apps mark something as read or seen when it is asked for. We believe what an app says: an MCP tool that says `readOnlyHint` and changes something all the same, or an API that changes something on a `GET`, does so. In Demo nothing is asked.
 
-The Home dashboard with its `window.home` is not part of this yet: in `look` its things are real and a change is dropped without being seen. It would take the same wrapper around `visit` and `act` of `src/things/things.ts`: remember a pretended `act` and lay it over the next view (10 kinds, but only `light`, `scene` and `list` can change), and made-up things for each kind, whose fields are all known in `src/things/kinds.ts`.
+In `look` the things of `window.home` are real, and a change of one is dropped without being seen.
 
 `src/rehearse/` does this: `rehearse.ts` is the wrapper, `shape.ts` learns, `make.ts` makes data. What the changes of an app do is with its connection, in `after.ts`.
 
 ## Share a dashboard
 
-A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a folder. To share one is to put that folder, with made-up data, in a public git repository, and to take one is to paste its address. One repository can have many. In the app that is "Share it" on the page of a dashboard, and "Paste its address" under Dashboards. An agent does it with `share` and `take_over`.
+A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a package. To share one is to put its folder in a public git repository, and to install one is to paste its address, or to give a zip. One repository can have many. An agent does it with `share` and `dashboard_install`.
 
-**What goes out.** The newest files with made-up data, a `README.md` that says how to take it, and a picture, in `shared/<name>/` next to the settings. Aplat sends nothing anywhere. Never the versions, what was asked for, what you chose (`choices.json`), or what you connected. The server looks for what is of your home and makes no folder while there is any:
+**What goes out** is one zip with the package as it is: `/shared/<name>.zip`. Only kinds of files that a page can have, and never what you chose (`choices.json`) or added (`own/`, and `photos/` from before that folder was there), the versions, what was asked for, or what you connected. Aplat sends nothing anywhere. When a page has a key, a mail address or the address of a computer in it, Aplat says so and stops nobody. `src/share/secrets.ts` looks for that. It does not know names, streets or faces: those you have to see yourself.
 
-| Found | What happens |
-|---|---|
-| Keys, addresses of apps and computers, mail addresses, folders with your name | never goes, only a key of a form that nobody knows gets through |
-| Ids of things, where you live | becomes a choice, or you say that it may go |
-| Names of people and calendars, what your apps say now, phone numbers, photos with a place in them | gets another word in the folder, or you say that it may go |
+**Choices** are in `package.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from`, for things that an app knows, or only an `example`, for a text. One with `many` can have a `none`: what the page does while nothing is chosen, like "All of them". `skills/aplat-dashboard/files.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
 
-It cannot know everything: a plan from last month, a street, a number that is a place, or a face in a photo it does not see. It compares with what your apps say now only where that takes no question, and says for which it could not. So it shows all texts of the made-up data. Read them.
+**What comes in** is from a stranger. Git gets one commit, and of that only the files of the folder, over https and nothing else, without a password and without the settings of git on this computer. It stays packed in a temporary folder: nothing is checked out, so no hook or filter runs, and a link or a submodule is refused. It ends after 60 seconds or 50 MB. A folder has at most 100 files and 10 MB. What no page can have, like a `LICENSE` or tests, is left out and named. An address of somewhere else in its code is refused. A zip has the same rules. `src/share/repository.ts` and `src/share/zip.ts` do this. No script of a package runs, and nothing that it depends on is installed. A git server at home with a certificate of its own works when `GIT_SSL_CAINFO` names that certificate.
 
-**Choices** are in `dashboard.json`, each with what it asks for (`ask`): `of`, a list of words, `files`: `"image"`, `from` with an `example`, for things that an app knows, or only an `example`, for a text. One with `many` can have a `none`: what the page does while nothing is chosen, like "All of them". `src/mcp/start.md` has examples. What was chosen is in `choices.json`, and `GET /choices.json` in a page fills in the rest.
+You see it in Demo, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
 
-**What comes in** is from a stranger. Git gets one commit, and of that only the files of the folder, over https and nothing else, without a password and without the settings of git on this computer. It stays packed in a temporary folder: nothing is checked out, so no hook or filter runs, and a link or a submodule is refused. It ends after 60 seconds or 50 MB. A folder has at most 100 files and 10 MB. What no page can have, like a `LICENSE` or tests, is left out and named. An address of somewhere else in its code is refused. `src/share/repository.ts` does this. A git server at home with a certificate of its own works when `GIT_SSL_CAINFO` names that certificate.
-
-What you take stays at the commit that you saw, and its page says which. For a newer one, paste the address again. You see it with made-up data, then what it reads and can change in which app, in our words. When it wants all lamps, or all of another kind, the yes says how many that are now, and that what comes later is in it too. It is saved after your yes, and that yes is only for what you saw: when it uses more later, that waits for you at `/shared/<name>`. The tools of an agent have no yes. It is kept in `screens.json.granted`. A part from someone else can do all that the page may that it goes into, so that asks for a yes too, with all of it, and then that page counts as one from others.
+**Versions** are the tags of the repository, like `v1.2.0`: one counts for all dashboards in it, and without any it is the newest commit. It stays at the one that you installed. While somebody has the list of dashboards open, Aplat looks at most once a day whether the folder of a dashboard is different in a newer version, and says so in the list. It never installs one by itself, and with `"asksForVersions": false` it does not look. An update keeps what you chose and added, and so does going back. It happens at once when it wants nothing more than before, else it waits for a yes. What the page may do and the page itself change together: when the save fails or the power goes, both are as they were. Did you change the dashboard yourself, then nothing is overwritten until you say so, and yours stays in the versions. You can go back, or install an older version. Each version that was installed says in git where it came from, so after going back Aplat still knows which one it is.
 
 **What such a page never gets in Home Assistant**, also after a yes: locks and alarms. A scene, script, automation or button only when it was chosen for this page and named in the yes, never because its id stands in the folder. `src/share/guard.ts` has the list of what may: lamps, heating, blinds, music, lists, messages and the like. All else is refused before Home Assistant hears of it. Our own pages have no such limit.
 
@@ -469,17 +462,19 @@ What you take stays at the commit that you saw, and its page says which. For a n
 - Show something that is not true, like "type your password at ...".
 - Talk to your agent in its files, when the agent reads them. That is why the yes is not a tool. But an agent that was talked into it can write the page again in its own words, and that one is yours and needs no yes. Or say yes itself, if it can use a terminal. So let it only take over what you want to have.
 
-**Another app for the same thing.** `uses` names an app. Is that one not there, then the page stays made up, and says so before the yes. Your agent can rewrite it for the app that you have. Nothing translates by itself, because answers differ too much.
+**Another app for the same thing.** `connections` names an app. Is that one not there, then that part of the page stays empty, and Aplat says so before the yes. Your agent can rewrite it for the app that you have. Nothing translates by itself, because answers differ too much.
 
 | Command | What it does |
 |---|---|
-| `POST /api/shared` | `{ "address": "https://github.com/ada/walls" }`. Answers with its `id`, `name`, `kind`, `choices`, the `words` to show, their `mark`, `from` with the commit, what was `left` out, and in `seen` a picture for each kind of screen. Nothing is saved. With several in it only the `folders`: give one as `folder` |
+| `POST /api/shared` | `{ "address": "https://github.com/ada/walls" }`, or `{ "zip": "<base64>" }`. Answers with its `id`, `name`, `author`, `release`, `kind`, `choices`, the `words` to show, their `mark`, `from` with the commit, what was `left` out, and in `seen` a picture for each kind of screen. Nothing is saved. With several in it only the `folders`, each with its `name` and `about`: give one as `folder` |
 | `GET /api/shared/<id>` | the same again. With the name of a dashboard: what it waits for, with `isNew` false |
 | `POST /api/shared/<id>` | the yes, with the `mark` of the words that the person saw, and a `name` like `"our-morning"` for a new one |
-| `POST /api/share/<name>` | makes the `folder` of a dashboard, or says in `found` and `missing` what is in the way. `{ "replace": { "Noor": "Ada" }, "keep": ["Family"] }` gives other words, and says what may go |
-| `GET /shared/folders/<name>.zip` | that folder as one file |
+| `GET /api/dashboards/<name>/releases` | the versions in its repository, the newest first, and the commit that is here |
+| `POST /api/dashboards/<name>/update` | `{ "version": "<newest here>" }`, and `to` with a commit for another than the newest. Answers with the new `version`, with `asks`: the id of what waits for a yes, or with `isChanged` when you changed it: then again with `"isSure": true` |
+| `GET /api/share/<name>` | the `file` to download, and in `found` where a key or an address is in it |
+| `GET /shared/<name>.zip` | that file |
 
-Private repositories do not work, because they need a key of yours. Aplat does not say yet that there is a newer version.
+Private repositories do not work, because they need a key of yours.
 
 ## Messages
 

@@ -1,14 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon, List, Row, Section, State } from 'aplat-design'
+import { Button, Icon, List, Row, Section, State, Tag } from 'aplat-design'
 import { ask } from '../api.ts'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { when } from '../words.ts'
 import type { Answers } from '../words.ts'
 
 type Device = Answers['GET devices'][number]
-const iconOf = ({ kind, name }: Device) => (kind === 'agent' ? 'agent' : /iPhone|iPad|Android/.test(name) ? 'phone' : 'screen')
+const KINDS = { agent: 'Agent, since', computer: 'Computer with aplat, since', browser: 'Since' }
+const iconOf = ({ kind, name }: Device) => (kind === 'agent' ? 'agent' : kind === 'computer' ? 'terminal' : /iPhone|iPad|Android/.test(name) ? 'phone' : 'screen')
 const lossOf = ({ kind, isThis }: Device) => (isThis ? 'You use this browser now. It goes out at once, and needs a new code to come in again.'
-  : kind === 'agent' ? 'Its key stops working at once.' : 'It goes out at once, and needs a new code to come in again.')
+  : kind !== 'browser' ? 'Its key stops working at once.' : 'It goes out at once, and needs a new code to come in again.')
+
+const OFTEN = 3000
+/** Computers that ask to come in with `aplat login`. The letters stand in the terminal too, so that nobody says yes to another one. */
+function Wishes({ onYes }: { onYes: () => unknown }) {
+  const wishes = useQuery({ queryKey: ['wishes'], queryFn: () => ask<Answers['GET wishes']>('wishes'), networkMode: 'always', refetchInterval: OFTEN })
+  if (!wishes.data?.length) return null
+  const answer = (id: string, isYes: boolean) => ask(`wishes/${id}`, {}, isYes ? 'POST' : 'DELETE').finally(() => wishes.refetch())
+  return (
+    <ul aria-label="Asks to come in" className="flex flex-col gap-3">{wishes.data.map(({ id, name, sign }) => (
+      <li key={id} className="flex flex-col gap-3 rounded-xl border border-input bg-surface p-4.5">
+        <div className="flex flex-wrap items-center gap-2.5"><Icon name="terminal" /><span className="font-medium wrap-anywhere">{name}</span>asks to come in<Tag className="font-mono">{sign}</Tag></div>
+        <p className="text-xs text-muted-foreground">The terminal shows {sign} too. It can use your connections for dashboards that you make, and put dashboards in this Aplat. Never locks or alarms.</p>
+        <div className="flex gap-2"><Button label="Yes" name={name} intent="primary" done={`${name} is in`} onClick={() => answer(id, true).then(onYes)} /><Button label="No" name={name} onClick={() => answer(id, false)} /></div>
+      </li>
+    ))}</ul>
+  )
+}
 
 /** Browsers and agents of other computers. Those on the computer of Aplat need nothing. */
 export function Access() {
@@ -21,10 +39,11 @@ export function Access() {
   return (
     <Section title="Access">
       <Lost queries={[devices]} />
+      <Wishes onYes={() => devices.refetch()} />
       <State query={kept(devices)} what="browsers and agents" empty={{ title: 'Nobody yet', body: 'A browser is here once it typed the code, and an agent once it has a key.' }}>
         {(all) => (
           <List>{all.map((one) => (
-            <Row key={one.id} before={<Icon name={iconOf(one)} />} title={one.name} note={one.isThis ? 'This browser' : `${one.kind === 'agent' ? 'Agent, since' : 'Since'} ${when(one.since)}`}>
+            <Row key={one.id} before={<Icon name={iconOf(one)} />} title={one.name} note={one.isThis ? 'This browser' : `${KINDS[one.kind]} ${when(one.since)}`}>
               <Button label="Remove" icon="takeOff" iconOnly name={one.name} intent="quiet" confirm={lossOf(one)} onClick={() => remove(one)} />
             </Row>
           ))}</List>

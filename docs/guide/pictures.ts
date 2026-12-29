@@ -130,7 +130,7 @@ await take('agent')
 const agent = await openAgent(aplat, 'Claude Code')
 await agent.use('start')
 const [{ version }] = await aplat.ask('dashboards/month/versions')
-await agent.use('write_dashboard', {
+await agent.use('dashboard_write', {
   dashboard: 'month', version, files: { 'index.html': withHoliday },
   asked: WISH, reply: 'Below the month it now says how many days are left. The month became a little smaller for it.',
 })

@@ -4,8 +4,10 @@ import type { Dashboard } from '../dashboards/dashboard.ts'
 import type { ManyKind } from '../things/kinds.ts'
 import type { Origin } from '../api.ts'
 
-/** `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken, and `ours` are versions from before there was something from others in it. */
-type Grant = { uses: Uses, starts: Uses, every?: Every, from?: Origin | null, ours: readonly string[] }
+/** `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken, and `ours` are versions from before there was something from others in it.
+ * With `pending` the files for it are not saved yet: until then what it `was` counts, null for one that is new. `base` is the version before that save. */
+type Grant = { uses: Uses, starts: Uses, every?: Every, from?: Origin | null, ours: readonly string[], pending?: { was: Grant | null, base: string | null } }
+type Given = Partial<Omit<Grant, 'ours' | 'pending'>>
 /** What it may do with all things of a kind. To see them is one of it. */
 export type Every = Readonly<Partial<Record<ManyKind, readonly string[]>>>
 type Granted = Readonly<Record<string, Grant>>
@@ -38,14 +40,22 @@ export const everyIn = (needs: Needs): Every => Object.values(needs).filter(({ m
  */
 export const openGrants = (file: string, keep: (granted: Granted) => Promise<unknown>) => {
   let granted = read(file)
-  const of = (dashboard: string): Grant => (Object.hasOwn(granted, dashboard) ? granted[dashboard] : NOTHING)
+  const asKept = (dashboard: string): Grant => (Object.hasOwn(granted, dashboard) ? granted[dashboard] : NOTHING)
+  const of = (dashboard: string): Grant => {
+    const { pending, ...grant } = asKept(dashboard)
+    return pending ? { ...pending.was ?? NOTHING, ours: grant.ours } : grant
+  }
   const isIn = (all: Uses) => (app: string, one: string) => Object.hasOwn(all, app) && all[app].includes(one)
   const isFromOthers = (dashboard: string, version: string | null = null) => Object.hasOwn(granted, dashboard) && !(version && of(dashboard).ours.includes(version))
-  const set = async (dashboard: string, grant: Grant) => {
-    const next = { ...granted, [dashboard]: grant }
+  /** It counts once it is saved. Null takes it away. */
+  const set = async (dashboard: string, grant: Grant | null) => {
+    const { [dashboard]: _, ...others } = granted
+    const next = grant ? { ...others, [dashboard]: grant } : others
     await keep(next)
     granted = next
   }
+  const next = (dashboard: string, { uses = {}, starts = {}, every = {}, from = of(dashboard).from ?? null }: Given, before: readonly string[]): Grant =>
+    ({ uses, starts, every, from, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] })
   return {
     isFromOthers,
     /** Null for one of our own, and for one that only has a part from others. */
@@ -63,11 +73,26 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     waiting: (dashboard: string, uses: Uses): Uses => (isFromOthers(dashboard) ? only(uses, (app, one) => !isIn(of(dashboard).uses)(app, one)) : {}),
     waitingEvery: (dashboard: string, needs: Needs): Every => (isFromOthers(dashboard) ? only(everyIn(needs), (kind, one) => !isIn(of(dashboard).every ?? {})(kind, one)) : {}),
     waitingStarts: (dashboard: string, chosen: Uses): Uses => (isFromOthers(dashboard) ? only(chosen, (app, one) => !isIn(of(dashboard).starts)(app, one)) : {}),
-    /** Another version of the same repository, that may do what the one before could. */
-    renew: (dashboard: string, from: Origin | null) => set(dashboard, { ...of(dashboard), from }),
-    /** All that it may do from now on. It counts once it is saved. `before` are the versions of now. */
-    give: (dashboard: string, { uses = {}, starts = {}, every = {}, from = of(dashboard).from ?? null }: Partial<Omit<Grant, 'ours'>>, before: readonly string[] = []) =>
-      set(dashboard, { uses, starts, every, from, ours: [...of(dashboard).ours, ...before.filter((version) => !isFromOthers(dashboard, version))] }),
+    /** All that it may do from now on. `before` are the versions of now. */
+    give: (dashboard: string, given: Given, before: readonly string[] = []) => set(dashboard, next(dashboard, given, before)),
+    /** The same for files that `save` brings: the rights and the page change together, or not at all. `base` is the version before it, null for a new one. */
+    giveWith: async <T>(dashboard: string, base: string | null, given: Given, before: readonly string[], save: () => Promise<T>): Promise<T> => {
+      const was = Object.hasOwn(granted, dashboard) ? granted[dashboard] : null
+      const grant = next(dashboard, given, before)
+      await set(dashboard, { ...grant, pending: { was, base } })
+      const saved = await save().catch(async (error) => {
+        await set(dashboard, was)
+        throw error
+      })
+      await set(dashboard, grant)
+      return saved
+    },
+    /** What this one may do, for a newer version that wants nothing more. */
+    keepFor: (dashboard: string, from: Origin | null): Given => ({ ...of(dashboard), from }),
+    /** After a start: ends what the power stopped, by which version is there. */
+    settle: async (newest: (dashboard: string) => Promise<string | null>) => {
+      for (const [dashboard, { pending, ...grant }] of Object.entries(granted)) if (pending) await set(dashboard, await newest(dashboard) === pending.base ? pending.was : grant)
+    },
   }
 }
 export type Grants = ReturnType<typeof openGrants>

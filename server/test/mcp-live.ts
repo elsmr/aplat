@@ -35,7 +35,7 @@ const run = async () => {
     return { text, isError: result.isError, picture: result.content.find(({ type }: { type: string }) => type === 'image')?.data as string | undefined }
   }
   const write = async (dashboard: string, html: string, version?: string) =>
-    (await use('write_dashboard', { dashboard, ...(version && { version }), files: { 'package.json': '{ "aplat": { "title": "Test" } }', 'index.html': html } })).text.match(/[0-9a-f]{40}/)![0]
+    (await use('dashboard_write', { dashboard, ...(version && { version }), files: { 'package.json': '{ "aplat": { "title": "Test" } }', 'index.html': html } })).text.match(/[0-9a-f]{40}/)![0]
   const isShown = async (what: string, screen = screens[0]) => {
     for (let i = 0; i < 100; i++, await wait(50)) if (await screen.page()?.mainFrame.executeJavaScript('document.body.textContent').then((text) => String(text).includes(what), () => false)) return
     assert.fail(`"${what}" is not on ${screen.id}`)
@@ -49,29 +49,29 @@ const run = async () => {
   for (const part of ['# Pages for e-ink', 'export const timeline = ({ items', 'export const page = async', '--mm:', 'washing-machine', '"example":"glance"']) assert.ok(kit.includes(part), part)
   const example = await use('kit', { example: 'glance' })
   assert.ok(example.picture && example.text.includes('=== index.html') && example.text.includes('=== package.json'))
-  assert.ok((await use('kit', { example: '../rules.md' })).isError)
-  await use('write_dashboard', { dashboard: 'copy', files: Object.fromEntries(example.text.split(/^=== /m).slice(1).map((one) => [one.slice(0, one.indexOf('\n')), one.slice(one.indexOf('\n') + 1)])) })
-  assert.match((await use('look', { dashboard: 'copy', width: 800, height: 480 })).text, /No mistakes found/)
+  assert.ok((await use('kit', { example: '../kit.css' })).isError)
+  await use('dashboard_write', { dashboard: 'copy', files: Object.fromEntries(example.text.split(/^=== /m).slice(1).map((one) => [one.slice(0, one.indexOf('\n')), one.slice(one.indexOf('\n') + 1)])) })
+  assert.match((await use('dashboard_look', { dashboard: 'copy', width: 800, height: 480 })).text, /No mistakes found/)
   console.log('ok: an agent gets the kit, and a copy of an example is a good page')
 
   await write('bad', BAD)
-  const bad = (await use('look', { dashboard: 'bad' })).text
+  const bad = (await use('dashboard_look', { dashboard: 'bad' })).text
   for (const problem of ['"tiny words" is too small to read: 12 px', '"a very long sentence" is cut off', 'px higher than the screen', '"one over" and "the other" are on top', 'nope.png', "reading 'x'"]) assert.ok(bad.includes(problem), `${problem}: ${bad}`)
   assert.ok(!bad.includes('The box with'), 'a finger scrolls it')
   assert.ok(!bad.includes('large enough'), bad)
   await write('restless', RESTLESS)
-  assert.match((await use('look', { dashboard: 'restless' })).text, /never comes to rest/)
+  assert.match((await use('dashboard_look', { dashboard: 'restless' })).text, /never comes to rest/)
   await write('stuck', '<body><script>for (;;);</script>')
-  assert.match((await use('look', { dashboard: 'stuck' })).text, /did not open/)
+  assert.match((await use('dashboard_look', { dashboard: 'stuck' })).text, /did not open/)
   console.log('ok: what is wrong with a page is said in words')
 
   const machine = await pretendMcp()
-  assert.match((await use('connections')).text, /"id":"ha".*"isConnected":false/)
+  assert.match((await use('connection_list')).text, /"id":"ha".*"isConnected":false/)
   assert.equal((await fetch(`http://127.0.0.1:${port}/api/connections`, { method: 'POST', body: JSON.stringify({ address: machine.url, key: MCP_KEY }) })).status, 200)
-  const { id } = JSON.parse((await use('connections')).text.split('\n')[0])
-  assert.match((await use('try_action', { connection: id, action: 'get_washing' })).text, /"left":40/)
-  assert.match((await use('try_action', { connection: id, action: 'start_washing' })).text, /Only pretended/)
-  await use('write_dashboard', { dashboard: 'washing', files: {
+  const { id } = JSON.parse((await use('connection_list')).text.split('\n')[0])
+  assert.match((await use('connection_try', { connection: id, action: 'get_washing' })).text, /"left":40/)
+  assert.match((await use('connection_try', { connection: id, action: 'start_washing' })).text, /Only pretended/)
+  await use('dashboard_write', { dashboard: 'washing', files: {
     'package.json': JSON.stringify({ aplat: { title: 'Washing', connections: { [id]: { actions: ['get_washing', 'start_washing', 'fail'] } } } }),
     'index.html': `<!doctype html><body style="margin:0;font:600 100px system-ui"><script>
       aplat.follow('${id}', 'get_washing', {}, ({ answer }) => { document.body.innerHTML = answer?.left ? '<div style="height:100vh;background:#000">' : 'done' })
@@ -81,36 +81,36 @@ const run = async () => {
     </script>`,
   } })
   const isBlack = ({ picture }: { picture?: string }) => nativeImage.createFromBuffer(Buffer.from(picture!, 'base64')).toBitmap()[0] === 0
-  const washing = await use('look', { dashboard: 'washing' })
+  const washing = await use('dashboard_look', { dashboard: 'washing' })
   assert.ok(isBlack(washing) && washing.text.includes('No water') && washing.text.includes('may not use "leak"'), washing.text)
-  assert.ok(!isBlack(await use('look', { dashboard: 'washing', answers: { [id]: { get_washing: { left: 0 } } } })))
+  assert.ok(!isBlack(await use('dashboard_look', { dashboard: 'washing', answers: { [id]: { get_washing: { left: 0 } } } })))
   assert.equal(machine.machine.starts, 0)
   assert.ok(washing.text.includes('"action":"start_washing"'), washing.text)
   const asked = machine.heard.filter(({ method }) => method === 'tools/call').length
   const heardAll = machine.heard.length
-  const demo = await use('look', { dashboard: 'washing', way: 'made-up' })
+  const demo = await use('dashboard_look', { dashboard: 'washing', way: 'made-up' })
   assert.ok(isBlack(demo) && demo.text.includes('nothing on it is real') && demo.text.includes('no answer for "fail"'), demo.text)
   assert.equal(machine.heard.length, heardAll, 'in Demo a real app hears nothing at all')
-  assert.match((await use('look', { dashboard: 'washing', state: 'away' })).text, /does not answer/)
+  assert.match((await use('dashboard_look', { dashboard: 'washing', state: 'away' })).text, /does not answer/)
   assert.deepEqual([machine.heard.filter(({ method }) => method === 'tools/call').length, machine.machine.starts], [asked, 0])
   console.log('ok: a look has real answers or those that the agent gives, and changes nothing')
 
-  await use('show', { dashboard: 'washing', screen: 'hall' })
+  await use('screen_show', { dashboard: 'washing', screen: 'hall' })
   for (let i = 0; i < 100 && !machine.machine.starts; i++) await wait(50)
   assert.equal(machine.machine.starts, 1)
 
   const api = (path: string, body?: object) => fetch(`http://127.0.0.1:${port}/api/${path}`, body && { method: 'POST', body: JSON.stringify(body) })
-  await use('show', { dashboard: 'good', screen: 'hall' })
+  await use('screen_show', { dashboard: 'good', screen: 'hall' })
   /** Else the hall draws it now and then to keep it for when it is alone, and that looks for real. */
   assert.equal((await api('screens/hall', { dashboards: ['good'] })).status, 200)
   const already = machine.machine.starts
   const starts = async () => { await wait(1500); return machine.machine.starts - already }
   const asks = () => machine.heard.filter(({ method }) => method === 'tools/call').length
   const before = asks()
-  const [address] = (await use('share', { dashboard: 'washing' })).text.match(/http:\S+\/shared\/washing\.zip/)!
+  const [address] = (await use('dashboard_share', { dashboard: 'washing' })).text.match(/http:\S+\/shared\/washing\.zip/)!
   const zip = Buffer.from(await (await fetch(address)).arrayBuffer())
   host.commit('ada/washing', Object.fromEntries(entriesOf(zip).map(({ path, read }) => [path, read(1e6)])))
-  const taken = await use('take_over', { address: `${host.url}/ada/washing` })
+  const taken = await use('dashboard_install', { address: `${host.url}/ada/washing` })
   assert.ok(taken.text.includes('Can change in'), taken.text)
   assert.deepEqual([asks(), (await api('shared/washing')).status], [before, 400])
   const waits = taken.text.match(/shared-[0-9a-f]+/)![0]
@@ -118,7 +118,7 @@ const run = async () => {
   assert.equal(isNew, true)
   assert.deepEqual([(await api(`shared/${waits}`, { name: 'theirs' })).status, (await api(`shared/${waits}`, { name: 'theirs', mark })).status], [400, 200])
   assert.equal(await starts(), 0)
-  await use('show', { dashboard: 'theirs', screen: 'hall' })
+  await use('screen_show', { dashboard: 'theirs', screen: 'hall' })
   assert.equal(await starts(), 1)
   const [{ version: yes }] = await (await api('dashboards/theirs/versions')).json()
   await api('dashboards/theirs', { version: yes, files: { 'package.json': JSON.stringify({ aplat: { title: 'Theirs', connections: { [id]: { actions: ['get_washing', 'start_washing', 'get_note'] } } } }), 'index.html': `<body><script>aplat.call('${id}', 'get_note', {}).catch(({ message }) => { document.body.textContent = message })</script>` } })
@@ -150,15 +150,15 @@ const run = async () => {
   const { id: stranger } = await (await api('shared', { address: `${host.url}/ada/film` })).json()
   const { words } = await (await api(`shared/${stranger}`)).json()
   assert.ok(words.join().includes('Never locks or alarms') && !words.join().includes('scene.other'), words.join())
-  assert.match((await use('take_over', { id: stranger, choices: { mood: film } })).text, /Can start scene\.film/)
+  assert.match((await use('dashboard_install', { id: stranger, choices: { mood: film } })).text, /Can start scene\.film/)
   await api(`shared/${stranger}`, { name: 'film', mark: (await (await api(`shared/${stranger}`)).json()).mark })
-  await use('look', { dashboard: 'film' })
+  await use('dashboard_look', { dashboard: 'film' })
   assert.deepEqual(done(), [], 'neither the look before the yes nor the one after it')
-  await use('show', { dashboard: 'film', screen: 'hall' })
+  await use('screen_show', { dashboard: 'film', screen: 'hall' })
   await isShown('said no no yes yes')
   assert.deepEqual(done().toSorted(), ['light.turn_on light.lamp', 'scene.turn_on scene.film'])
-  await use('write_dashboard', { dashboard: 'copied', files })
-  await use('show', { dashboard: 'copied', screen: 'bed' })
+  await use('dashboard_write', { dashboard: 'copied', files })
+  await use('screen_show', { dashboard: 'copied', screen: 'bed' })
   await isShown('said no no no no', screens[1])
   assert.equal(done().length, 2)
   const phones = () => house.notify('screen-attic', { message: 'Hello' })
@@ -174,14 +174,14 @@ const run = async () => {
   console.log('ok: a dashboard from someone else asks nothing before a yes, and after it only what the yes was for, and never a lock')
   console.log('ok: a real screen is live')
 
-  for (const screen of ['hall', 'bed']) await use('show', { dashboard: 'good', screen })
+  for (const screen of ['hall', 'bed']) await use('screen_show', { dashboard: 'good', screen })
   await isShown('12:30')
   await write('good', GOOD.replace('12:30', '12:31'), first)
   await wait(500)
   for (const screen of screens) screen.reload('good')
   await wait(1500)
   await isShown('12:30')
-  await use('show', { dashboard: 'good', screen: 'hall' })
+  await use('screen_show', { dashboard: 'good', screen: 'hall' })
   await isShown('12:31')
   screens[1].reload('good')
   await wait(1500)

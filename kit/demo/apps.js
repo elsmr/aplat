@@ -1,5 +1,6 @@
 /** What other apps would answer. In the form of their documentation, see the table in `kit/examples/README.md` for how sure that is. */
 import { openMeteo, prices } from './energy.js'
+import { own } from './own.js'
 
 const [MINUTE, HOUR, DAY] = [60_000, 3_600_000, 86_400_000]
 const at = (now, day, hours, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, hours, minutes)
@@ -20,10 +21,10 @@ const downloads = (now) => FILMS.map(([title, kind, episodeKey, runtimeMin, hour
 
 const PHOTOS = { reine: [7, 'Reine', '21:10'], aurora: [10, null, '11:32'] }
 const photo = (id, now) => { const [years, , clock] = PHOTOS[id]; const taken = `${now.getFullYear() - years}${dayOf(now).slice(4)}T${clock}`; return { id, type: 'IMAGE', originalFileName: `${id}.jpg`, localDateTime: taken, fileCreatedAt: taken } }
-const immich = ({ path }, now) => {
+const immich = ({ path = '' }, now) => {
   const [, id, more] = path.match(/^\/assets\/(\w+)(\/thumbnail)?$/) ?? []
   if (path === '/memories') return Object.keys(PHOTOS).map((id, i) => ({ id: `m${i}`, type: 'on_this_day', data: { year: now.getFullYear() - PHOTOS[id][0] }, memoryAt: photo(id, now).localDateTime.slice(0, 10), assets: [photo(id, now)] }))
-  if (!PHOTOS[id]) return undefined
+  if (!own(PHOTOS, id)) return undefined
   return more ? `/kit/photos/${id}.jpg` : { ...photo(id, now), exifInfo: { city: PHOTOS[id][1], state: 'Nordland', country: 'Norway', dateTimeOriginal: photo(id, now).localDateTime } }
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -8,9 +8,11 @@ import { choicesFor, fromOld, readChanges, readChosen, readPackage, usualOf } fr
 import { Outdated, openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import { connect, suggestionFor } from '../src/things/allowed.ts'
+import { MAIL } from '../src/messages/messages.ts'
 import type { Panel } from '../src/panels/panel.ts'
 import type { Screen } from '../src/settings.ts'
 import type { Allowed } from '../src/things/allowed.ts'
+import { ACTIONS } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
 
 const folder = () => mkdtempSync(`${tmpdir()}/dashboards-`)
@@ -151,9 +153,9 @@ test('a package says what the dashboard needs, and nothing is needed that it doe
 
 test('the form from before says the same in the new one', () => {
   const all = { ask: 'Calendars', none: 'All of them', from: ['ha', 'states', {}], many: true, example: [{ id: 'calendar.ada', name: 'Ada' }] }
-  const old = oldJson({ about: 'The time.', ask: 'What Jo asked', demo: '?demo', uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], needs: { film: { kind: 'scene', ask: 'For the film' }, sky: { kind: 'weather', optional: true }, lights: { kind: 'light', many: true, optional: true } }, choices: { all }, messages: ['read'], alone: ['', '?page=week'], block: 'bus.js' })
+  const old = oldJson({ about: 'The time.', ask: 'What Jo asked', demo: '?demo', title: 'Not this', connections: { bank: { actions: ['pay'] } }, things: {}, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], needs: { film: { kind: 'scene', ask: 'For the film' }, sky: { kind: 'weather', optional: true }, lights: { kind: 'light', many: true, optional: true } }, choices: { all }, messages: ['read'], alone: ['', '?page=week'], block: 'bus.js' })
   assert.deepEqual(readPackage(fromOld('clock', old)), {
-    name: 'Clock', about: 'The time.', author: null, release: '1.0.0', alone: ['', '?page=week'], block: 'bus.js', choices: { all }, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], messages: ['read'],
+    name: 'Clock', about: 'The time.', author: null, release: null, alone: ['', '?page=week'], block: 'bus.js', choices: { all }, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], messages: ['read'],
     needs: { film: { kind: 'scene', can: [], ask: 'For the film', optional: false }, sky: { kind: 'weather', can: [], optional: true }, lights: { kind: 'light', can: [], optional: true, many: true } },
   })
   assert.ok(!fromOld('clock', old).includes('Jo'))
@@ -317,4 +319,53 @@ test('dashboards from before go on as they are, with versions, choices and what 
   assert.deepEqual([await textOf(store), await store.file('clock', 'package.json'), (await store.read('clock')).uses], ['two', null, { ha: ['states'] }])
   await store.remove('clock')
   assert.deepEqual((await store.deleted()).map(({ id }) => id), ['clock'])
+})
+
+test('the schema for editors knows what the reader knows, and all our packages fit it', () => {
+  const root = new URL('../../', import.meta.url)
+  const { properties: { aplat: { properties: fields } } } = JSON.parse(readFileSync(new URL('kit/package.schema.json', root), 'utf8'))
+  assert.deepEqual([fields.things.additionalProperties.properties.kind.enum.toSorted(), fields.messages.items.enum], [Object.keys(ACTIONS).toSorted(), MAIL])
+  const inEach = (part: string) => Object.keys(fields[part].additionalProperties.properties)
+  for (const folder of ['dashboards/home', ...readdirSync(new URL('kit/examples', root), { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => `kit/examples/${name}`)]) {
+    const { aplat, repository, $schema } = JSON.parse(readFileSync(new URL(`${folder}/package.json`, root), 'utf8'))
+    assert.deepEqual([repository.directory, $schema.endsWith('/kit/package.schema.json')], [folder, true])
+    for (const field of Object.keys(aplat)) assert.ok(field in fields, `${folder} ${field}`)
+    for (const part of ['connections', 'things', 'choices']) for (const one of Object.values(aplat[part] ?? {})) for (const field of Object.keys(one as object)) assert.ok(inEach(part).includes(field), `${folder} ${part} ${field}`)
+  }
+})
+
+test('a save that the power cut short is no change of the person, nothing of it is lost, and a lock that nobody holds goes', async () => {
+  const root = folder()
+  const store = openStore(root)
+  const from = { address: 'https://git.example/a', folder: '', commit: 'c'.repeat(40) }
+  const base = await store.save('clock', null, files('one', { 'a.js': 'one' }), { by: 'Someone else', from })
+  const cut = async (name: string, before: string | null, change: () => void) => {
+    writeFileSync(join(root, '.git/aplat-saving'), JSON.stringify({ name, base: before }))
+    for (const lock of ['index.lock', 'refs/heads/main.lock']) { writeFileSync(join(root, '.git', lock), ''); utimesSync(join(root, '.git', lock), new Date(0), new Date(0)) }
+    change()
+    const again = openStore(root)
+    await again.ready
+    return again
+  }
+  const again = await cut('clock', base, () => writeFileSync(join(root, 'clock/index.html'), 'two'))
+  assert.deepEqual([await textOf(again), await again.takenFrom('clock', null)], ['one', { origin: from, isChanged: false }])
+  const half = (await again.versions('clock')).find(({ text }) => /cut short/.test(text))!
+  assert.equal((await again.at(half.version).file('clock', 'index.html'))?.bytes.toString(), 'two')
+  const other = await cut('new', null, () => { mkdirSync(join(root, 'new')); writeFileSync(join(root, 'new/index.html'), 'half') })
+  assert.deepEqual([existsSync(join(root, 'new')), (await other.list()).map(({ id }) => id)], [false, ['clock']])
+  await other.save('new', null, files('whole'))
+  writeFileSync(join(root, 'clock/index.html'), 'by hand')
+  const last = openStore(root)
+  assert.equal((await last.takenFrom('clock', null))?.isChanged, true, 'what somebody changed by hand still is')
+})
+
+test('going back changes the page, and what the person chose and added stays', async () => {
+  const store = openStore(folder())
+  const photos = { photos: { ask: 'Yours', files: 'image' } }
+  const first = await store.save('clock', null, files('one', { 'package.json': json({ choices: photos }), 'gone.js': 'x' }))
+  const second = await store.save('clock', first, readChanges({ 'index.html': 'two', 'gone.js': null }))
+  const chosen = '{ "photos": ["own/kids.jpg", "photos/old.jpg"] }'
+  const third = await store.save('clock', second, readChanges({ 'choices.json': chosen, 'own/kids.jpg': 'kids', 'photos/old.jpg': 'from before' }))
+  await store.goBack('clock', third, first)
+  assert.deepEqual(await Promise.all(['index.html', 'gone.js', 'choices.json', 'own/kids.jpg', 'photos/old.jpg'].map((path) => textOf(store, path))), ['one', 'x', chosen, 'kids', 'from before'])
 })

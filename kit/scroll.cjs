@@ -31,6 +31,8 @@ const rowsOf = (boxes) => boxes.toSorted((a, b) => a.from - b.from).reduce((rows
 }, [])
 /** What shows after each turn, as `{ from, to }`. Only a row that is longer than the place is cut. The last rows show with as many before them as fit. */
 const pagesOf = (rows, place) => {
+  // One that has no height yet, or none left.
+  if (place < 1) return []
   const parts = rows.flatMap(({ from, to }) => Array.from({ length: Math.max(1, Math.ceil((to - from) / place)) }, (_, i) => ({ from: from + i * place, to: Math.min(to, from + (i + 1) * place) })))
   if (!parts.length) return []
   const end = Math.max(...parts.map(({ to }) => to))

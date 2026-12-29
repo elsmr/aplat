@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/kit/kit.css">
+<style>
+  main { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) }
+  main > header { border-bottom: var(--line) solid; padding-bottom: calc(5 * var(--mm)) }
+</style>
+<main></main>
+<script type="module">
+import { dateOf, dayOf, html, momentOf, page, timeline } from '/kit/blocks.js'
+
+const itemsOf = (events, now) => events.filter(({ end }) => momentOf(end) > now).map(({ title, start, isAllDay }) => ({ at: isAllDay ? 'All day' : start, text: title }))
+
+page({
+  asks: ({ now }) => ({ today: ['calendar', 'list_events', { start: dayOf(now), end: dayOf(now, 1) }, 600] }),
+  draw: ({ today, now }) => html`
+    <header><h1>${dateOf(now)}</h1></header>
+    ${timeline({ from: today, items: itemsOf(today.answer?.events ?? [], now), empty: 'Nothing planned today' })}`,
+})
+</script>
+</html>

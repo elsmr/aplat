@@ -1,6 +1,6 @@
 # Connect your data
 
-Dashboards show made-up data until you connect the app that they need. You do that in **Data**, at the top of Aplat, or right on the page of a dashboard that needs it.
+A dashboard gets its data from your apps, and stays empty where one is not connected. You do that in **Data**, at the top of Aplat, or right on the page of a dashboard that needs it.
 
 Aplat keeps the keys on your own computer and never shows them again. A dashboard never sees a key: it only gets the answers.
 
@@ -21,7 +21,7 @@ For lamps, heating, sensors, music, energy and more.
 
 **You see** Home Assistant under "Connected".
 
-Now open the example **Home** and press **Show on Kitchen**, or **Keep it** to only look at it here. An example always shows made-up data. As soon as it is yours, it has your own rooms, lamps, heating, music and calendars, by itself.
+Now open the example **Home** and press **Show on Kitchen**, or **Keep it** to only look at it here. An example is in Demo: with made-up data. As soon as it is yours, it has your own rooms, lamps, heating, music and calendars, by itself.
 
 What it cannot know, like which scene is for watching TV, you choose under "It can show more" on its page. It also asks to show the messages of its screen. Those are for later, when Home Assistant [sends some](../../server/README.md#messages), like "Someone is at the door". You can leave it: the rest works without.
 
@@ -56,4 +56,4 @@ We tried Home Assistant and Norish for real. The others are made from what their
 
 ## Disconnect
 
-Point at the app under "Connected" in **Data**, and press **Disconnect**. Aplat deletes its key. Dashboards that use it show made-up data again.
+Point at the app under "Connected" in **Data**, and press **Disconnect**. Aplat deletes its key. Dashboards that use it have nothing to show there.

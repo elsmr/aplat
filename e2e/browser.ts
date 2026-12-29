@@ -28,7 +28,7 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
 })`
 
 /** Someone with a browser on another computer, who finds things by the words on them. */
-export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, name = 'browser', { host = `${NAME}:${port}`, given = [] }: { /** What stands in the bar. */ host?: string, given?: readonly string[] } = {}) => {
+export const openBrowser = async ({ port, folder, newestCode }: Aplat, name = 'browser', { host = `${NAME}:${port}`, given = [] }: { /** What stands in the bar. */ host?: string, given?: readonly string[] } = {}) => {
   const { child, gone } = startElectron(`${folder}/${name}`, [WINDOW, `--host-resolver-rules=MAP ${host} 127.0.0.1:${port}`, '--force-prefers-reduced-motion', ...given], true)
   const waiting = new Map<number, PromiseWithResolvers<any>>()
   const ready = Promise.withResolvers<void>()
@@ -82,16 +82,17 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     open, press, fill, sees,
     /** The first visit to an Aplat that somebody has, with a code. */
     comesIn: async () => {
-      const from = lines()
       await open('')
-      await press('Show me a code')
-      // The page before it has the same field.
-      await sees('The code is on')
-      await fill('Code', await codeAfter(from))
+      await sees('Type it here')
+      await fill('Code', await newestCode())
       await press('Open')
+      // The page before it has the name of the screen in it too.
+      await wish({ run: inPage('the app', `() => !document.body.innerText.includes('Type it here')`) })
     },
     /** In the only place of the page for a file. */
     choose: (file: string) => wish({ file }),
+    /** For what has no words on it. */
+    pressAt: (at: { x: number, y: number }) => wish({ press: at }),
     resize: (width: number, height: number) => wish({ size: { width, height } }),
     run: (code: string) => wish({ run: code }),
     picture: async (part: object | 'all' = 'all') => Buffer.from(await wish({ picture: part }), 'base64'),

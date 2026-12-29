@@ -12,7 +12,7 @@ test('someone makes a report of a home where much goes wrong, and it says what b
   await using aplat = await startAplat()
   using _ = await addScreen(aplat, 'Noor')
   await aplat.ask('connections/house-of-noor', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
-  await aplat.ask('dashboards/dentist', { version: null, files: files('Dentist at noon', '<script>throw new Error("Noor at 192.168.0.122")</script>', { needs: { lamp: { kind: 'light' } } }) })
+  await aplat.ask('dashboards/dentist', { version: null, files: files('Dentist at noon', '<script>throw new Error("Noor at 192.168.0.122")</script>', { things: { lamp: { kind: 'light', required: true } } }) })
   await aplat.ask('dashboards/dentist/need', { need: 'lamp', from: 'house-of-noor', thing: 'light.lamp' })
   await aplat.ask('screens/noor', { dashboard: 'dentist' })
   await aplat.says(/noor: "dentist" .*192\.168\.0\.122/)

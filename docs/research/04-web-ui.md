@@ -1,6 +1,6 @@
 # Web UI on the reTerminal E1003 (2026-12-24)
 
-> **Old research, from December 2026.** Some of it is wrong by now and nobody corrects it. What was built is in [server](../../server/README.md), and the rules for pages in [kit](../../kit/rules.md).
+> **Old research, from December 2026.** Some of it is wrong by now and nobody corrects it. What was built is in [server](../../server/README.md), and the rules for pages in [skills](../../skills/e-ink-pages/SKILL.md).
 
 A name with a path, like `MMD/README.md`, is a file in the project of that name, as it was then: [MMD](https://github.com/mudita/MMD), [RemoteWebViewServer](https://github.com/strange-v/RemoteWebViewServer), [RemoteWebViewClient](https://github.com/strange-v/RemoteWebViewClient), [Tesserae](https://github.com/dmellok/tesserae), [tesserae-device-firmware](https://github.com/dmellok/tesserae-device-firmware), [FastEPD](https://github.com/bitbank2/FastEPD). **[meas]** = measured on a MacBook with an M2 Pro, headless Chromium 161. **[calc]** = my arithmetic. **[inf]** = inference. **[unverified]** = not confirmed. Nothing here ran on an E1003.
 

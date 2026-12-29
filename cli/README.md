@@ -1,0 +1,36 @@
+# aplat
+
+Makes a dashboard on your own computer. It needs Node 24 or newer and a browser, and no Aplat.
+
+```sh
+aplat dashboard create my-dashboard   # or: aplat dashboard get https://github.com/ada/walls
+cd my-dashboard
+aplat dev                             # opens it as on the screen, and follows every save
+aplat dashboard picture               # .aplat/picture.png, and what is wrong with it
+```
+
+First a thing, then what to do with it. `aplat`, `aplat dashboard`, `aplat screen` and `aplat connection` say all that there is. Agents have the same over MCP, like `dashboard_look`: both come from one list, [`server/src/commands.ts`](../server/src/commands.ts), where each has a contract for what goes in and comes out.
+
+| With your own Aplat | |
+|---|---|
+| `aplat login` | asks to use it, and somebody says yes in the app. `aplat logout` ends that |
+| `aplat dev` | has Live beside the made-up data then. What you press happens |
+| `aplat dashboard list`, `get`, `publish` | from there and back. What somebody changed there is never replaced without `--over` |
+| `aplat screen list`, `show` | puts one on a screen |
+| `aplat connection try --live` | asks a real app |
+
+**What a computer that logged in may do:** use the connections for the pages that somebody makes on it, with only what their package.json names, and put dashboards in Aplat. Never locks or alarms, and no scenes or scripts. The key is in `~/.config/aplat/login.json`, only for the user. `aplat dev` listens on this computer only and answers no page but its own, because the connections are behind it. Under Settings, Access one takes a computer out, and it is out at once.
+
+It is not on npm yet. In a checkout of this repository: `cd cli && pnpm add -g .` puts the command `aplat` on this computer. That is a link, so it is always as new as the checkout.
+
+`aplat dev` shows the page with the [Demo](../kit/demo) home, which can be pressed. The arrow keys are the buttons of the screen, Escape cleans the glass. Other screens and data are in the bar on top, and in the address: `?screen=trmnl&state=empty&at=2026-12-29T18:00`. What is wrong stands on the page and in the terminal.
+
+**For an agent:** the terminal gives the address and all errors, `aplat dashboard picture` the picture. It ends with 1 when something is wrong. `AGENTS.md` in a new dashboard has the rules for e-ink.
+
+## Parts
+
+- `aplat.ts`: the commands and their help. A file for each does the work. `live.ts` is between a page and the own Aplat.
+- `page/`: what the browser runs. `dev.js` is the page around the glass, `draw.js` and `glass.js` bring the page into the emulator, `filter.js` is for a browser that cannot do that, and `bridge.js` is in the page itself: `window.home`, `window.aplat`, the keyboard and lists that turn.
+- `template/`: a new dashboard.
+
+What a page can ask for is in [`kit/aplat.d.ts`](../kit/aplat.d.ts). `test/contract.test.ts` holds the server and Demo to it. How true the picture is: [docs/16](../docs/16-dev.md).

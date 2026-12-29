@@ -1,6 +1,6 @@
 import { extname } from 'node:path'
 import type { Several } from '../api.ts'
-import { ABOUT, isPackage, readChanges, readPackage } from '../dashboards/dashboard.ts'
+import { ABOUT, isOwn, isPackage, readChanges, readPackage } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
 import { TYPES } from '../dashboards/store.ts'
 
@@ -15,8 +15,6 @@ const WORDS = ['.md', '.license']
 const CODE = ['.html', '.css', '.js', '.mjs', '.svg']
 /** The names of formats are written like addresses, but nobody goes there. */
 const ELSEWHERE = /\b(?:https?|wss?):\/\/(?!www\.w3\.org\/)[^\s'"`<>)]+/i
-/** Of the home that it is in, so never in a folder for others. */
-export const CHOSEN = 'choices.json'
 
 export const NONE = 'There is no dashboard here: a folder with an index.html and a package.json that has "aplat" in it.'
 
@@ -44,7 +42,7 @@ export const readFolder = (given: ReadonlyMap<string, Buffer>): Package => {
   }))
   const names = [...files.keys()].map((path) => path.toLowerCase())
   need(new Set(names).size === names.length && !names.some((one) => names.some((other) => other.startsWith(`${one}/`))), 'Two files in it have the same name.')
-  need(!files.has(CHOSEN), `"${CHOSEN}" may not be in it.`)
+  need(![...files.keys()].some(isOwn), 'It has choices or files that are only for the home that it is in.')
   const [about, page] = [ABOUT, 'index.html'].map((path) => files.get(path))
   if (!about || !page) throw new Error('There is no dashboard in it.')
   const dashboard = readPackage(about.toString())
@@ -78,5 +76,5 @@ export const folderOf = (texts: ReadonlyMap<string, string>, named: string, chos
   need(folders.length && (folder === undefined || folders.includes(folder)), NONE)
   return folder ?? all
 }
-/** Only what a page can have, and nothing that is of one home. */
-export const isWanted = (path: string) => isForPages(path) && path !== CHOSEN
+/** What goes along, out and in: only what a page can have, and nothing that is of one home. */
+export const isWanted = (path: string) => isForPages(path) && !isOwn(path)
