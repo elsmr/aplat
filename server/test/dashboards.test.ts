@@ -219,7 +219,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   const manage = openManager({
     file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
     put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
-    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), ownInstaller: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
+    near: () => ({ strangers: [] }), installer: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
   } as unknown as Parameters<typeof openManager>[0])
   const post = async (path: string, body = {}, method = 'POST') => {
     const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
@@ -232,7 +232,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   assert.deepEqual(screens.map(({ id, panel }) => [id, panel.width, panel.touch]), [['kuche-2', 800, 'none'], ['kuche', 1400, 'none']])
 
   const { installer, given } = (await post('screens/kuche/installer')).body
-  assert.deepEqual([installer, given.server, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', '192.168.0.5:4180', 'kuche', true])
+  assert.deepEqual([installer, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', 'kuche', true])
   assert.equal((await post('screens/kuche-2/installer')).code, 400)
 
   assert.equal((await post('screens/kuche', {}, 'DELETE')).code, 200)
