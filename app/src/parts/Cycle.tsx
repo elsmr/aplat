@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Button, DayBar, Dropdown, Field, Form, Section, Segmented } from 'aplat-design'
+import { useRef, useState } from 'react'
+import { Button, DayBar, Dropdown, Field, Form, notify, Section, Segmented } from 'aplat-design'
 import { useChange } from '../api.ts'
 import { DAYS, STEP, addPlan, beginAt, blocksOf, cut, daysLeft, endOf, firstPlans, minutesOf, show, split, timeOf, toggleDay, withBlocks } from '../schedule.ts'
 import type { Block, Plans } from '../schedule.ts'
@@ -13,8 +13,10 @@ const input = 'h-(--control-h) rounded-lg border border-input bg-surface px-3 di
 type DayProps = { blocks: readonly Block[], options: { value: string, label: string }[], onChange: (blocks: readonly Block[]) => void }
 /** One day, and what someone can change of the block that is open. */
 function OneDay({ blocks: saved, options, onChange }: DayProps) {
-  /** While someone drags. */
-  const [dragged, drag] = useState<readonly Block[] | null>(null)
+  /** While someone drags. The ref has it before the next drawing, for an arrow key that moves and lets go at once. */
+  const [dragged, setDragged] = useState<readonly Block[] | null>(null)
+  const latest = useRef(dragged)
+  const drag = (now: readonly Block[] | null) => { latest.current = now; setDragged(now) }
   const [at, open] = useState(0)
   const blocks = dragged ?? saved
   const i = Math.min(at, blocks.length - 1)
@@ -25,7 +27,7 @@ function OneDay({ blocks: saved, options, onChange }: DayProps) {
   const begin = (n: number, time: string) => { if (time) become(beginAt(blocks, n, minutesOf(time))) }
   return (
     <>
-      <DayBar label="A day" step={STEP} blocks={blocks.map((one) => ({ at: one.at, name: nameOf(one.dashboard), from: timeOf(one.at) }))} open={i} onOpen={open} onMove={(n, minutes) => { open(n); drag((now) => beginAt(now ?? saved, n, minutes)) }} onDone={() => { drag((now) => { if (now) onChange(now); return null }) }} />
+      <DayBar label="A day" step={STEP} blocks={blocks.map((one) => ({ at: one.at, name: nameOf(one.dashboard), from: timeOf(one.at) }))} open={i} onOpen={open} onMove={(n, minutes) => { open(n); drag(beginAt(latest.current ?? saved, n, minutes)) }} onDone={() => { const moved = latest.current; drag(null); if (moved) onChange(moved) }} />
       <div className="flex flex-wrap items-center gap-3">
         <Dropdown label="Dashboard" options={options} value={blocks[i].dashboard} onChange={(dashboard) => become(show(blocks, i, dashboard))} />
         <span>from</span><input type="time" aria-label="From" step={STEP * 60} value={timeOf(blocks[i].at)} disabled={i === 0} onChange={({ target }) => begin(i, target.value)} className={input} />
@@ -68,20 +70,25 @@ export function Cycle({ screen: { id, turns: saved, dashboards }, nameOf }: { sc
   const change = useChange()
   /** What someone chose counts here at once, until the server says it too. */
   const [chosen, choose] = useState<Screen['turns'] | undefined>()
-  const text = JSON.stringify(saved)
-  useEffect(() => choose(undefined), [text])
+  const newest = useRef({})
+  const before = useRef<Promise<unknown>>(Promise.resolve())
   const turns = chosen === undefined ? saved : chosen
+  /** One after the other, and only the newest: an answer to an older one must not take back what came after it. */
   const become = (next: Screen['turns']) => {
+    const mine = newest.current = {}
     choose(next)
-    return change(`screens/${id}`, { turns: next }).catch((error) => { choose(undefined); throw error })
+    const sent = before.current.catch(() => {}).then(() => (newest.current === mine ? change(`screens/${id}`, { turns: next }) : null))
+    before.current = sent
+    return sent.finally(() => { if (newest.current === mine) choose(undefined) })
   }
+  const press = (next: Screen['turns']) => { become(next).catch(({ message }: Error) => notify('It goes on as before', { body: message })) }
   const options = dashboards.map((one) => ({ value: one, label: nameOf(one) }))
   const isCustom = turns !== null && 'plans' in turns
   return (
-    <Section title="Cycle dashboards" actions={<Segmented label="Cycle dashboards" options={['Manual', 'Schedule']} value={turns ? 'Schedule' : 'Manual'} onChange={(way) => { void become(way === 'Manual' ? null : USUAL) }} className="self-auto" />}>
+    <Section title="Cycle dashboards" actions={<Segmented label="Cycle dashboards" options={['Manual', 'Schedule']} value={turns ? 'Schedule' : 'Manual'} onChange={(way) => press(way === 'Manual' ? null : USUAL)} className="self-auto" />}>
       {turns && (
         <div role="radiogroup" aria-label="Schedule" className="flex gap-4.5 text-xs">
-          {[['Simple', false], ['Custom', true]].map(([name, is]) => <label key={String(name)} className="flex cursor-pointer items-center gap-1.75"><input type="radio" name="schedule" checked={is === isCustom} onChange={() => { void become(is ? firstPlans(dashboards) : USUAL) }} className="size-4.25 accent-foreground" />{name}</label>)}
+          {[['Simple', false], ['Custom', true]].map(([name, is]) => <label key={String(name)} className="flex cursor-pointer items-center gap-1.75"><input type="radio" name="schedule" checked={is === isCustom} onChange={() => press(is ? firstPlans(dashboards) : USUAL)} className="size-4.25 accent-foreground" />{name}</label>)}
         </div>
       )}
       {turns && 'every' in turns && (
@@ -89,7 +96,7 @@ export function Cycle({ screen: { id, turns: saved, dashboards }, nameOf }: { sc
           <span>Next dashboard every</span><Field name="every" label="How many" type="number" min={1} max={MOST[turns.unit]} className="w-21" /><Field name="unit" label="Minutes, hours or days" type="select" options={['minutes', 'hours', 'days']} className="w-32" />
         </Form>
       )}
-      {isCustom && <Custom plans={turns} options={options} onChange={(next) => { void become(next) }} />}
+      {isCustom && <Custom plans={turns} options={options} onChange={press} />}
     </Section>
   )
 }

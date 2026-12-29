@@ -43,7 +43,8 @@ export function ScreenPage() {
   const { id } = useParams<{ id: string }>()
   const [screens, dashboards] = [useScreens(), useDashboards()]
   const screen = screens.data?.find((one) => one.id === id)
-  if (screen) return <><Lost queries={[screens]} /><OneScreen key={id} screen={screen} dashboards={dashboards.data ?? []} /></>
-  const query = { ...kept(screens), data: undefined, ...(screens.data && { error: new Error('There is no such screen.'), isPending: false }) }
+  // Without the dashboards it has their ids and not their names.
+  if (screen && !dashboards.isPending) return <><Lost queries={[screens]} /><OneScreen key={id} screen={screen} dashboards={dashboards.data ?? []} /></>
+  const query = { ...kept(screens), data: undefined, ...(screens.data && !screen && { error: new Error('There is no such screen.'), isPending: false }) }
   return <Page title="Screen" back={{ label: 'Screens', href: '/' }}><State query={query} what="screen">{() => null}</State></Page>
 }

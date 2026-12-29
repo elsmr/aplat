@@ -11,7 +11,7 @@ type Filled = { address?: string, key?: string, who?: string, title?: string }
 
 export type Wanted = Pick<App, 'id' | 'name' | 'connect' | 'address' | 'key' | 'where'>
 /** Only what this app needs. After a sign-in the app is there by itself. With `isAnother` it comes beside the one that is there, under a name of its own. */
-export function Needs({ app, isAnother = false, onDone }: { app: Wanted, isAnother?: boolean, onDone: () => void }) {
+export function Needs({ app, address: before, isAnother = false, onDone }: { app: Wanted, /** Where it is now. */ address?: string, isAnother?: boolean, onDone: () => void }) {
   const change = useChange()
   const [signIn, setSignIn] = useState<string>()
   const isCalendar = app.connect === 'calendar'
@@ -26,7 +26,7 @@ export function Needs({ app, isAnother = false, onDone }: { app: Wanted, isAnoth
   }
   if (signIn) return <SignIn name={app.name} address={signIn} onDone={onDone} />
   return (
-    <Form<Filled> submit={wantsSignIn ? 'Sign in' : 'Connect'} onSubmit={connect} className="gap-3">
+    <Form<Filled> submit={wantsSignIn ? 'Sign in' : 'Connect'} onSubmit={connect} values={before && wantsAddress ? { address: before } : {}} className="gap-3">
       {isAnother && <Field name="title" label="What you call it" placeholder={`${app.name} 2`} optional maxLength={40} />}
       {isCalendar && <Field name="who" label="Whose calendar" hint="Such as Noor, or Family" maxLength={40} />}
       {isCalendar && <Field name="address" type="password" label="Its secret address" hint="It starts with https:// or webcal://. Whoever has it can read the calendar, so it is never shown again." maxLength={2000} />}

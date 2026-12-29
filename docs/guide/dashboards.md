@@ -68,7 +68,10 @@ While it works, nothing in your home changes: a lamp that it presses is only pre
 
 Open **Screens** and press your screen. **What it shows** has its dashboards. Drag them into another order, or use the arrow keys on the dots in front. **Add** has the others that you have, and the cross takes one off.
 
-"Cycle dashboards" is **Manual** at first: they turn when someone presses a button. With **Schedule** the next one comes by itself, every so many minutes or hours.
+"Cycle dashboards" is **Manual** at first: they turn when someone presses a button. With **Schedule** they come by themselves:
+
+- **Simple:** the next one every so many minutes, hours or days. With days it changes at midnight. Minutes and hours rest at night, from 23:00 to 6:00.
+- **Custom:** a day in blocks, for the days of the week that you choose. Drag where a block begins, or press it to change its dashboard and times.
 
 ![The dashboards of the screen Kitchen](pictures/shows.png)
 

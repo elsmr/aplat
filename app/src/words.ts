@@ -98,7 +98,7 @@ export const appOf = <A extends { id: string, connect: string }>({ id, kind }: P
 export const hostOf = (address: unknown) => (typeof address === 'string' && URL.canParse(address) ? new URL(address).host : null)
 /** What is wrong with it, in words. Null when nothing is. */
 export const stateOfConnection = ({ state, awaySince, problem }: Pick<Connection, 'state' | 'awaySince' | 'problem'>) =>
-  ({ works: null, unused: null, starting: null, away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.endsWith('is offline.') ? null : problem?.replace(/\.$/, '')].filter(Boolean).join('. '), 'signed-out': problem?.replace(/\.$/, '') ?? 'Its sign-in is over' })[state]
+  ({ works: null, unused: null, starting: null, away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.replace(/^.* is offline(: |\.)/, '').replace(/\.$/, '')].filter(Boolean).join(': '), 'signed-out': problem?.replace(/\.$/, '') ?? 'Its sign-in is over' })[state]
 
 /** Someone pastes an address where they could also search. */
 export const isAddress = (text: string) => /^(https?:\/\/\S+|localhost(:\d+)?(\/\S*)?|[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?)$/i.test(text.trim())

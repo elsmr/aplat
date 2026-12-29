@@ -13,13 +13,13 @@ For lamps, heating, sensors, music, energy and more.
 1. In Home Assistant, click your name at the bottom left, then **Security**. At the bottom, under "Long-lived access tokens", press **Create token** and copy it. You see it only once.
 
    A token can do all that its user can. To give your screens less, make a user of their own in Home Assistant first, one that is not an administrator, sign in as that user and make the token there.
-2. In Aplat, open **Data**, find Home Assistant and press **Connect**.
+2. In Aplat, open **Data** and press **Connect** at the top. Then press **Connect** at Home Assistant.
 3. Type where it is, as in your browser, like `192.168.1.20:8123`. Use the number and not a name that ends in `.local`.
 4. Paste the token and press **Connect**.
 
 ![Data with Home Assistant open: a field for where it is, and one for the token](pictures/home-assistant.png)
 
-**You see** Home Assistant under "Connected".
+**You see** Home Assistant in **Data**, with "Connected".
 
 Now open **Dashboards** and **Home**. It has your own rooms, lamps, heating, music and calendars, by itself.
 
@@ -29,14 +29,14 @@ What it cannot know, like which scene is for watching TV, you choose at **Config
 
 For Google, Apple, Outlook, Nextcloud and any other that gives a secret address (iCal). Aplat only reads them. Someone who has that address can read the calendar too, so keep it to yourself.
 
-1. In Aplat, open **Data**, find Calendar and press **Connect**.
+1. In Aplat, open **Data** and press **Connect** at the top. Then press **Connect** at Calendar.
 2. Type whose calendar it is, like Noor.
 3. Press "Where it is in Google", or in Apple or Outlook, and follow the steps there.
 4. Paste the address and press **Connect**.
 
 ![Data with Calendar open: a field for whose it is and one for its secret address, and where to find that](pictures/calendar.png)
 
-**You see** Calendar under "Connected". For the next person press "Add a calendar" there.
+**You see** Calendar in **Data**, with "Connected". For the next person press the three dots there, and "Add a calendar".
 
 Aplat looks every ten minutes. Google, Apple and Outlook themselves can take hours to put a change into that address.
 
@@ -44,7 +44,7 @@ Do you have Home Assistant with calendars in it? Home takes those. Today, Out th
 
 ## Other apps
 
-Type a name in the field at the top of **Data**. Aplat knows, among others, Norish (recipes and groceries), Todoist, Immich, GitHub, Linear, n8n, Jellyfin, Mealie, Grocy, Paperless-ngx, Miniflux, Grafana and Notion, and says for each where you find its key. For the weather press **Connect** at Open-Meteo. It needs no key.
+In **Data**, press **Connect** and type a name in the field at the top. Aplat knows, among others, Norish (recipes and groceries), Todoist, Immich, GitHub, Linear, n8n, Jellyfin, Mealie, Grocy, Paperless-ngx, Miniflux, Grafana and Notion, and says for each where you find its key. For the weather press **Connect** at Open-Meteo. It needs no key.
 
 We tried Home Assistant and Norish for real. The others are made from what their makers write about them.
 
@@ -52,6 +52,12 @@ We tried Home Assistant and Norish for real. The others are made from what their
 
 **Is your app not in the list?** Paste its address in the same field, when it has an API or an MCP server: a door for other programs. The app's own help says if it has one. Aplat looks what it is and asks for a key when it needs one. A dashboard for it is something for [your own agent](dashboards.md#make-your-own).
 
-## Disconnect
+## More than one home
 
-Point at the app under "Connected" in **Data**, and press **Disconnect**. Aplat deletes its key. Dashboards that use it have nothing to show there.
+You can connect the same app twice, like the Home Assistant at home and that in a cabin: press **Connect another** and give it a name. At **Configure** of a dashboard you choose which one it takes. You can also choose **Do not use**: then it gets nothing from that app, and goes on without it.
+
+## When something is wrong
+
+An app that does not answer has "Offline" beside it in **Data**, with the reason. When its address or key is another one now, press **Reconnect** and fill them in.
+
+To end it, press the three dots and **Disconnect**. Aplat first says which dashboards use it, and then deletes its key. They get nothing from it then.

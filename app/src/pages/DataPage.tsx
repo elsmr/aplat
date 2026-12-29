@@ -27,8 +27,8 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
         <div className="min-w-40 flex-1 leading-snug">
           <p className="font-medium wrap-anywhere">{title}</p>
           <p className="text-xs text-muted-foreground">
-            {[stateOfConnection(connection) ?? (calendars.length ? listOf(calendars) : hostOf(fields.url)), users.length ? null : 'Not used yet'].filter(Boolean).join('. ')}
-            {users.length > 0 && <> Used by {users.map((one, i) => <span key={one.id}>{i > 0 && ', '}<a href={`/dashboards/${one.id}/configure`} className="link">{one.name}</a></span>)}</>}
+            {[stateOfConnection(connection) ?? (calendars.length ? listOf(calendars) : hostOf(fields.url)), users.length ? 'Used by ' : usedBy.length ? null : 'Not used yet'].filter(Boolean).join('. ')}
+            {users.length > 0 && <>{users.map((one, i) => <span key={one.id}>{i > 0 && ', '}<a href={`/dashboards/${one.id}/configure`} className="link">{one.name}</a></span>)}</>}
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2">
@@ -42,7 +42,7 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
       </div>
       {isAsked && (
         <div className="flex flex-col items-start gap-1 pt-3 pb-1 pl-11.5 max-sm:pl-0 [&>form]:w-full">
-          {wanted ? <Needs app={wanted} onDone={() => ask(false)} /> : <Alert title="Disconnect it and connect its address again" />}
+          {wanted ? <Needs app={wanted} address={typeof fields.url === 'string' ? fields.url : undefined} onDone={() => ask(false)} /> : <Alert title="Disconnect it and connect its address again" />}
           <Button label="Not now" intent="quiet" onClick={() => ask(false)} />
         </div>
       )}
