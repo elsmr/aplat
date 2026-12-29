@@ -19,10 +19,3 @@ export const STATES: Words<State> = [
   { id: 'long', name: 'Long texts', what: 'Names and texts are much longer.' },
   { id: 'away', name: 'App offline', what: 'No app answers.' },
 ]
-const from = <T extends string>(all: Words<T>, what: string) => (id: unknown): T => {
-  const found = all.find((one) => one.id === id)
-  if (!found) throw new Error(`"${what}" must be one of: ${all.map((one) => one.id).join(', ')}.`)
-  return found.id
-}
-export const readWay = from(WAYS, 'way')
-export const readState = from(STATES, 'state')

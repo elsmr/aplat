@@ -6,6 +6,8 @@ type Any = v.GenericSchema
 type ObjectSchema = Any & { entries: Readonly<Record<string, Any>> }
 
 const isObject = (schema: Any): schema is ObjectSchema => 'entries' in schema
+/** What has the names, also when something comes before it in a `pipe`. */
+const namedOf = (schema: Any): Any => ('pipe' in schema ? (schema.pipe as Any[]).find((one) => 'entries' in one) ?? schema : schema)
 const pathOf = (issue: v.BaseIssue<unknown>) => (issue.path ?? []).map(({ key }) => (typeof key === 'number' ? `[${key}]` : String(key))).join('.').replaceAll('.[', '[')
 /** What a schema says about itself, also through `optional`. */
 export const about = (schema: Any): string => v.getDescription(schema as never) ?? ('wrapped' in schema ? about(schema.wrapped as Any) : '')
@@ -14,16 +16,23 @@ export const canMiss = (schema: Any) => schema.type === 'optional' || schema.typ
 /** What is in an `optional`. */
 export const inside = (schema: Any): Any => ('wrapped' in schema ? inside(schema.wrapped as Any) : schema)
 
+/** What valibot expects, as people call it. */
+const KINDS: Readonly<Record<string, string>> = { string: 'a text', number: 'a number', boolean: 'true or false', Array: 'a list', Object: 'a list with names, like { "name": ... }', integer: 'a whole number' }
+
 /** The first thing that is wrong, in a sentence for a person. A schema that has a sentence of its own says that. */
-const sentence = (schema: Any, issue: v.BaseIssue<unknown>): string => {
+const sentence = (whole: Any, issue: v.BaseIssue<unknown>): string => {
+  const schema = namedOf(whole)
   const [path, entries] = [pathOf(issue), isObject(schema) ? schema.entries : {}]
   if (issue.type === 'strict_object' && issue.expected === 'never') return `There is no "${path}" here, only: ${Object.keys(entries).join(', ') || 'nothing'}.`
+  const missing = Object.hasOwn(entries, path) ? (entries[path] as { message?: unknown }).message : undefined
+  if (issue.received === 'undefined' && typeof missing === 'string') return missing
   if (issue.expected && issue.received === 'undefined') return [`Give "${path}"`, Object.hasOwn(entries, path) && about(entries[path])].filter(Boolean).join(': ')
   // The words of valibot are for programmers, those of our schemas are not.
   if (!issue.message.startsWith('Invalid ')) return path.includes('.') ? `${issue.message} That is at "${path}".` : issue.message
   if (issue.kind === 'schema' && ['picklist', 'literal', 'union'].includes(issue.type)) return `"${path}" must be one of: ${String(issue.expected).replace(/^\(|\)$/g, '').replaceAll(' | ', ', ').replaceAll('"', '')}.`
   const [first] = path.split(/[.[]/)
-  const is = `"${path}" must be of the type ${String(issue.expected).toLowerCase()}.`
+  const expected = String(issue.expected)
+  const is = `"${path}" must be ${KINDS[expected] ?? expected}.`
   return first !== path && Object.hasOwn(entries, first) ? `${is} ${about(entries[first])}`.trim() : is
 }
 
@@ -32,6 +41,16 @@ export const jsonSchemaOf = (schema: Any) => {
   const { $schema: _, ...rest } = toJsonSchema(schema)
   return rest
 }
+
+/** Names with anything, as people have them in files: what is no such list has no names, and nothing is taken out. */
+export const LOOSELY = v.pipe(v.unknown(), v.transform((value): Readonly<Record<string, unknown>> => Object(value)))
+
+/** For the files that Aplat writes itself: of all that is in one only what fits, as it is there. So one mistake never takes the rest along. */
+export const eachOf = <const S extends Any>(schema: S, value: unknown): Readonly<Record<string, v.InferInput<S>>> => Object.fromEntries(Object.entries(Object(value)).filter(([, one]) => v.is(schema, one))) as Record<string, v.InferInput<S>>
+/** The same one level deeper. */
+export const eachInEach = <const S extends Any>(schema: S, value: unknown) => Object.fromEntries(Object.entries(Object(value)).map(([name, one]) => [name, eachOf(schema, one)]))
+/** The same for a list. */
+export const listOf = <const S extends Any>(schema: S, value: unknown): readonly v.InferInput<S>[] => (Array.isArray(value) ? value.filter((one) => v.is(schema, one)) : [])
 
 /** Any JSON with names in it. */
 export const NAMED = v.record(v.string(), v.unknown())

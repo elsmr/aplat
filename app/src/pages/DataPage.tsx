@@ -16,7 +16,7 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
   const { name, id, title, state, fields, usedBy } = connection
   const [isBroken, isOut] = [['away', 'signed-out'].includes(state), state === 'signed-out']
   const calendars = Array.isArray(fields.calendars) ? fields.calendars as string[] : []
-  const users = dashboards.filter((one) => usedBy.includes(one.id))
+  const users = usedBy.map((user) => ({ id: user, name: dashboards.find((one) => one.id === user)?.name ?? user }))
   /** What it was connected with is asked again, for this one and not for another of the same app. */
   const wanted: Wanted | null = isOut ? { id, name: title, connect: 'sign-in', address: '', key: null } : app ? { ...app, id } : null
   const loss = `${users.length ? `${listOf(users.map((one) => one.name))} ${users.length === 1 ? 'gets' : 'get'} nothing from it then.` : 'No dashboard uses it.'} Its key is deleted here.`
@@ -27,7 +27,7 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
         <div className="min-w-40 flex-1 leading-snug">
           <p className="font-medium wrap-anywhere">{title}</p>
           <p className="text-xs text-muted-foreground">
-            {[stateOfConnection(connection) ?? (calendars.length ? listOf(calendars) : hostOf(fields.url)), users.length ? 'Used by ' : usedBy.length ? null : 'Not used yet'].filter(Boolean).join('. ')}
+            {[stateOfConnection(connection) ?? (calendars.length ? listOf(calendars) : hostOf(fields.url)), users.length ? 'Used by ' : 'Not used yet'].filter(Boolean).join('. ')}
             {users.length > 0 && <>{users.map((one, i) => <span key={one.id}>{i > 0 && ', '}<a href={`dashboards/${one.id}/configure`} className="link">{one.name}</a></span>)}</>}
           </p>
         </div>
@@ -52,12 +52,13 @@ function One({ connection, app, dashboards }: { connection: Connection, app: App
 
 /** Where dashboards get their data. */
 export function DataPage() {
-  const [catalog, connections, dashboards] = [useCatalog().data ?? [], useConnections(), useDashboards().data ?? []]
+  const [catalog, connections, dashboards] = [useCatalog().data ?? [], useConnections(), useDashboards()]
   return (
     <Page title="Data" actions={<Button label="Connect" icon="add" intent="primary" href="data/connect" />}>
       <Lost queries={[connections]} />
-      <State query={kept(connections)} what="apps" empty={{ title: 'Nothing is connected yet', body: 'Time, date and your own pictures work without anything.' }}>
-        {(all) => <List label="Connected" className="max-w-215">{all.map((one) => <One key={one.name} connection={one} app={appOf(one, catalog)} dashboards={dashboards} />)}</List>}
+      {/* With the names of the dashboards, because Disconnect says who loses what. */}
+      <State query={{ ...kept(connections), data: dashboards.isPending ? undefined : connections.data }} what="apps" empty={{ title: 'Nothing is connected yet', body: 'Time, date and your own pictures work without anything.' }}>
+        {(all) => <List label="Connected" className="max-w-215">{all.map((one) => <One key={one.name} connection={one} app={appOf(one, catalog)} dashboards={dashboards.data ?? []} />)}</List>}
       </State>
       {connections.data?.some(({ state }) => state === 'away') && <Help />}
       <p className="max-w-215 text-xs text-muted-foreground">Speaking instead of typing works with <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noreferrer" className="link">Parakeet Ultra</a> by Moondream and NVIDIA, in the form that Olicorne gave it, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="link">CC BY 4.0</a>.</p>

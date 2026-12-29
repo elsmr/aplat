@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
+import * as v from 'valibot'
 import { api, mcp } from './connections/app/source.ts'
 import { calendar } from './connections/calendar/source.ts'
 import { homeAssistant } from './connections/home-assistant/source.ts'
 import { norish } from './connections/norish/source.ts'
 import { openMeteo } from './connections/open-meteo/source.ts'
 import { isDashboard } from './dashboards/dashboard.ts'
-import { FORM } from './form.ts'
+import { FORM, readIn } from './form.ts'
 import { MAIL } from './messages/messages.ts'
 import { ownParts } from '../../devices/devices.ts'
 import { buttonsFor, chosenFor, known, panels, whole } from './panels/panel.ts'
@@ -14,7 +15,7 @@ import type { Buttons, Chosen, Panel } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
 import { ALL_LINKS } from './actions/links.ts'
 import type { Links } from './actions/links.ts'
-import { read } from './contract.ts'
+import { LOOSELY, read } from './contract.ts'
 import { onlyFor, readTurns } from './screens/schedule.ts'
 import type { Turns } from './screens/schedule.ts'
 import { readAllowed } from './things/allowed.ts'
@@ -59,95 +60,102 @@ const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)
 }
 
-const parse = (text: string) => {
-  try {
-    return Object(JSON.parse(text))
-  } catch {
-    throw new Error('This is not valid JSON.')
-  }
-}
-
 export const isWebPage = (url: unknown): url is string =>
   typeof url === 'string' && URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol)
 
+/** All that people wrote by hand and that worked goes on working: a number of `inches` may be a text, and what nobody knows is passed over. */
+const side = (says: string) => v.pipe(v.number(says), v.integer(says), v.minValue(200, says), v.maxValue(4000, says))
+const SIDES = 'The "size" of a screen needs a "width" and a "height" in pixels, each from 200 to 4000.'
+const INCHES = 'The "size" of a screen needs "inches" from corner to corner, from 2 to 60.'
+const SIZE = v.pipe(LOOSELY, v.object({
+  width: side(SIDES), height: side(SIDES),
+  inches: v.optional(v.pipe(v.unknown(), v.transform(Number), v.minValue(2, INCHES), v.maxValue(60, INCHES)), null),
+  shades: v.optional(v.picklist([2, 4, 16], '"shades" in the "size" of a screen must be 2, 4 or 16.'), 16),
+}))
 const readSize = (size: unknown): Panel => {
-  const { width, height, inches, shades = 16 } = Object(size)
-  need([width, height].every((side) => Number.isInteger(side) && side >= 200 && side <= 4000), 'The "size" of a screen needs a "width" and a "height" in pixels, each from 200 to 4000.')
-  need(inches >= 2 && inches <= 60, 'The "size" of a screen needs "inches" from corner to corner, from 2 to 60.')
-  need([2, 4, 16].includes(shades), '"shades" in the "size" of a screen must be 2, 4 or 16.')
+  const { width, height, inches, shades } = read(SIZE, size)
   return { ...panels['kindle-paperwhite-3'], width: whole(width), height: whole(height), dpi: Math.round(Math.hypot(width, height) / inches), shades, parts: ownParts, touch: 'one' }
 }
+const MODELS = [...Object.keys(panels) as (keyof typeof panels)[], OTHER] as const
+const KEY = /^[0-9a-f]{64}$/i
+const HOW_KEY = 'needs a "key" of 64 hex digits. Make one with: openssl rand -hex 32'
 
-const panelOf = (model: unknown, size: unknown): Panel => {
-  if (model === OTHER) return readSize(size)
-  need(typeof model === 'string' && Object.hasOwn(panels, model), `A "model" of a screen must be one of: ${[...Object.keys(panels), OTHER].join(', ')}.`)
-  return panels[model as keyof typeof panels]
+/** What every screen has. All others are settings of its parts, like "click". */
+const pageOf = (who: string) => {
+  const [list, minutes, mac] = [`"dashboards" of ${who} must be a list of names of dashboards.`, `"every" of ${who} must be a number of minutes, from 1 to 1440.`, `"mac" of ${who} must look like 94:A9:90:00:00:01.`]
+  return v.looseObject({
+    dashboard: v.optional(v.custom<string>(isDashboard, `"dashboard" of ${who} must be the name of a folder with a dashboard, in small letters, digits and dashes.`)),
+    dashboards: v.optional(v.array(v.custom<string>(isDashboard, list), list)),
+    turns: v.optional(v.unknown()),
+    url: v.optional(v.custom<string>(isWebPage, `"url" of ${who} must start with http:// or https://.`)),
+    home: v.optional(v.boolean(`"home" of ${who} must be true or false.`), false),
+    model: v.optional(v.picklist(MODELS, `A "model" of a screen must be one of: ${MODELS.join(', ')}.`), USUAL),
+    size: v.optional(v.unknown()),
+    pinch: v.optional(v.boolean(isPinch(who)), false),
+    buttons: v.optional(v.unknown()),
+    every: v.optional(v.pipe(v.number(minutes), v.integer(minutes), v.minValue(1, minutes), v.maxValue(1440, minutes))),
+    turn: v.optional(v.picklist([0, 90, 180, 270], `"turn" of ${who} must be 0, 90, 180 or 270.`), 0),
+    mac: v.optional(v.pipe(v.string(mac), v.regex(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i, mac), v.toUpperCase())),
+  })
 }
-
-const readKind = (who: string, panel: Panel, { every, turn, mac }: Record<string, unknown>) => {
-  need(panel.listens === 'sometimes' || [every, mac].every((one) => one === undefined), `Leave out "every" and "mac" of ${who}, because it shows changes at once.`)
-  need(every === undefined || (Number.isInteger(every) && Number(every) >= 1 && Number(every) <= 1440), `"every" of ${who} must be a number of minutes, from 1 to 1440.`)
-  need([undefined, 0, 90, 180, 270].includes(turn as number | undefined), `"turn" of ${who} must be 0, 90, 180 or 270.`)
-  need(mac === undefined || (typeof mac === 'string' && /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac)), `"mac" of ${who} must look like 94:A9:90:00:00:01.`)
-  return {
-    every: (every ?? 15) as number,
-    turn: (turn ?? 0) as Turn,
-    mac: (mac as string | undefined)?.toUpperCase() ?? null,
-    panel: { ...panel, ...(turn === 90 || turn === 270 ? { width: whole(panel.height), height: panel.width } : {}) },
-  }
-}
+type Page = v.InferOutput<ReturnType<typeof pageOf>>
+const isPinch = (who: string) => `"pinch" of ${who} must be true or false, and only for a screen that hears several fingers.`
 
 const MOST_DASHBOARDS = 12
 /** With only a `dashboard` that is all there is, with only `dashboards` it starts with the first. */
-const readRound = (who: string, { dashboard, dashboards = dashboard === undefined ? [] : [dashboard], turns = null }: Record<string, unknown>) => {
-  need(dashboard === undefined || isDashboard(dashboard), `"dashboard" of ${who} must be the name of a folder with a dashboard, in small letters, digits and dashes.`)
-  if (!Array.isArray(dashboards) || !dashboards.every(isDashboard)) throw new Error(`"dashboards" of ${who} must be a list of names of dashboards.`)
+const readRound = (who: string, { dashboard, dashboards = dashboard === undefined ? [] : [dashboard], turns = null }: Partial<Page>) => {
   need(new Set(dashboards).size === dashboards.length && dashboards.length <= MOST_DASHBOARDS, `"dashboards" of ${who} must have at most ${MOST_DASHBOARDS}, each only once.`)
-  need(dashboard === undefined || dashboards.includes(dashboard as string), `"dashboard" of ${who} must be one of its "dashboards".`)
-  return { dashboard: (dashboard ?? dashboards[0] ?? null) as string | null, dashboards, turns: turns === null ? null : readTurns(who, turns, dashboards) }
+  need(dashboard === undefined || dashboards.includes(dashboard), `"dashboard" of ${who} must be one of its "dashboards".`)
+  return { dashboard: dashboard ?? dashboards[0] ?? null, dashboards, turns: turns === null ? null : readTurns(who, turns, dashboards) }
 }
-const readPage = (who: string, { dashboard, dashboards, turns, url, home = false, model = USUAL, size, pinch = false, buttons, ...more }: Record<string, unknown>) => {
-  const isEmpty = dashboard === null && url === undefined
-  const round = readRound(who, isEmpty ? {} : { dashboard, dashboards, turns })
+const readPage = (who: string, given: Readonly<Record<string, unknown>>) => {
+  /** Nothing is on it, and then what else is said about dashboards does not count. */
+  const isEmpty = given.dashboard === null && given.url === undefined
+  const { url, home, model, size, pinch, buttons, every, turn, mac, ...more } = read(pageOf(who), isEmpty ? { ...given, dashboard: undefined, dashboards: undefined, turns: undefined } : given)
+  const round = readRound(who, more)
   need(isEmpty || round.dashboard !== null || url !== undefined, `Give ${who} a "dashboard" or a "url".`)
-  need(url === undefined || isWebPage(url), `"url" of ${who} must start with http:// or https://.`)
-  need(typeof home === 'boolean', `"home" of ${who} must be true or false.`)
-  const device = panelOf(model, size)
+  const device = model === OTHER ? readSize(size) : panels[model]
   const { touch, ...chosen } = chosenFor(who, device, more)
-  const panel: Panel = touch ? device : { ...device, touch: 'none' }
-  need(typeof pinch === 'boolean' && (!pinch || device.touch === 'many'), `"pinch" of ${who} must be true or false, and only for a screen that hears several fingers.`)
-  return { ...round, url: (url ?? null) as string | null, home: home as boolean, model: model as string, ...chosen, pinch: pinch as boolean, buttons: buttonsFor(who, device, buttons), ...readKind(who, panel, more) }
+  need(!pinch || device.touch === 'many', isPinch(who))
+  need(device.listens === 'sometimes' || (every === undefined && mac === undefined), `Leave out "every" and "mac" of ${who}, because it shows changes at once.`)
+  const isUpright = turn === 90 || turn === 270
+  const panel: Panel = { ...device, ...(!touch && { touch: 'none' }), ...(isUpright && { width: whole(device.height), height: device.width }) }
+  return { ...round, url: url ?? null, home, model, ...chosen, pinch, buttons: buttonsFor(who, device, buttons), every: every ?? 15, turn, mac: mac ?? null, panel }
 }
 
-const readScreen = ({ id, name, key, ...page }: Record<string, unknown>, i: number): Screen => {
-  need(typeof id === 'string' && /^(?!xn--)[a-z0-9-]{1,32}$/.test(id), `Screen ${i + 1} needs an "id" of small letters, digits and dashes.`)
-  need(id !== PRETEND, `The id "${PRETEND}" is taken by the pretend screen.`)
-  need(typeof name === 'string' && name, `Screen "${id}" needs a "name".`)
-  need(typeof key === 'string' && /^[0-9a-f]{64}$/i.test(key), `Screen "${id}" needs a "key" of 64 hex digits. Make one with: openssl rand -hex 32`)
-  return { id: id as string, name: name as string, key: Buffer.from(key as string, 'hex'), ...readPage(`screen "${id}"`, page) }
+/** Who it is, before the rest is read: what is wrong there is said with this id. */
+const readScreen = (given: unknown, i: number): Screen => {
+  const HOW_ID = `Screen ${i + 1} needs an "id" of small letters, digits and dashes.`
+  const { id, ...rest } = read(v.pipe(LOOSELY, v.looseObject({ id: v.pipe(v.string(HOW_ID), v.regex(/^(?!xn--)[a-z0-9-]{1,32}$/, HOW_ID), v.notValue(PRETEND, `The id "${PRETEND}" is taken by the pretend screen.`)) })), given)
+  const [who, HOW_NAME] = [`screen "${id}"`, `Screen "${id}" needs a "name".`]
+  const { name, key, ...page } = read(v.looseObject({ name: v.pipe(v.string(HOW_NAME), v.minLength(1, HOW_NAME)), key: v.pipe(v.string(`Screen "${id}" ${HOW_KEY}`), v.regex(KEY, `Screen "${id}" ${HOW_KEY}`)) }), rest)
+  return { id, name, key: Buffer.from(key, 'hex'), ...readPage(who, page) }
 }
 
-const readConnection = (name: string, settings: Record<string, unknown>, folder: string) => {
+const KINDS = [...SOURCES, ...APPS]
+/** A `title` or `access` that is no text counts for nothing. */
+const TEXT = v.optional(v.fallback(v.nullable(v.string()), null), null)
+const readConnection = (name: string, given: unknown, folder: string) => {
   need(/^[a-z0-9-]{1,32}$/.test(name), `The connection "${name}" may only have small letters, digits and dashes in its name.`)
-  const source = [...SOURCES, ...APPS].find(({ kind }) => kind === settings.kind)
-  if (!source) throw new Error(`The connection "${name}" needs a "kind": ${[...SOURCES, ...APPS].map(({ kind }) => kind).join(' or ')}.`)
+  const settings = read(LOOSELY, given)
+  const { kind, access, title } = read(v.object({ kind: v.picklist(KINDS.map((one) => one.kind), `The connection "${name}" needs a "kind": ${KINDS.map((one) => one.kind).join(' or ')}.`), access: TEXT, title: TEXT }), settings)
+  const source = KINDS.find((one) => one.kind === kind)!
   try {
-    return { source, settings: source.read(settings), access: typeof settings.access === 'string' ? resolve(folder, settings.access) : null, title: typeof settings.title === 'string' ? settings.title : null }
+    return { source, settings: source.read(settings), access: access === null ? null : resolve(folder, access), title }
   } catch (error) {
     throw new Error(`Look at the connection "${name}": ${(error as Error).message}`)
   }
 }
 
-const readThings = ({ connections = {}, things = {}, mayChange = false }: Record<string, unknown>, folder: string): ThingsSettings => {
-  need(typeof mayChange === 'boolean', '"mayChange" must be true or false.')
-  const connected = new Map(Object.entries(Object(connections)).map(([name, one]) => [name, readConnection(name, Object(one), folder)]))
-  return { connections: connected, allowed: readAllowed(things, connected), mayChange: mayChange as boolean }
+const readThings = ({ connections, things = {}, mayChange }: File, folder: string): ThingsSettings => {
+  const connected = new Map(Object.entries(connections ?? {}).map(([name, one]) => [name, readConnection(name, one, folder)]))
+  return { connections: connected, allowed: readAllowed(things, connected), mayChange }
 }
 
 /** The pretend screen is only the url of its page, or { "dashboard": "clock", "model": "trmnl" }, or { "url": "...", "home": true }. */
 const readPretend = (pretend: unknown): Screen | null => {
   if (pretend === undefined) return null
-  const page = readPage('the pretend screen', typeof pretend === 'string' ? { url: pretend } : Object(pretend))
+  const page = readPage('the pretend screen', typeof pretend === 'string' ? { url: pretend } : read(LOOSELY, pretend))
   need('glass' in page.panel, `The pretend screen can only be one of: ${[...Object.keys(known), OTHER].join(', ')}.`)
   return { id: PRETEND, name: 'Pretend screen', key: randomBytes(32), ...page }
 }
@@ -159,61 +167,70 @@ const readLinks = (given: unknown = {}) => {
     throw new Error('"links" must be like { "home": { "ha": "house" } }: the connection that a dashboard takes for an app, or null for none.')
   }
 }
-const readRights = (dashboards: unknown, allowed: Allowed): Rights => new Map(Object.entries(Object(dashboards)).map(([name, needs]) => {
+const readRights = (dashboards: File['dashboards'], allowed: Allowed): Rights => new Map(Object.entries(dashboards ?? {}).map(([name, needs]) => {
   need(isDashboard(name), `"${name}" in "dashboards" is not the name of a dashboard.`)
-  return [name, new Map(Object.entries(Object(needs)).map(([one, right]) => {
-    const { thing, can = [] } = Object(right)
-    need(typeof thing === 'string' && allowed.has(thing), `"${one}" of the dashboard "${name}" must have a "thing": one of the "things".`)
-    need(Array.isArray(can) && can.every((what) => typeof what === 'string'), `"can" of "${one}" of the dashboard "${name}" must be a list.`)
-    return [one, { thing, can }]
+  return [name, new Map(Object.entries(read(LOOSELY, needs)).map(([one, right]) => {
+    const [HOW_THING, HOW_CAN] = [`"${one}" of the dashboard "${name}" must have a "thing": one of the "things".`, `"can" of "${one}" of the dashboard "${name}" must be a list.`]
+    return [one, read(v.pipe(LOOSELY, v.object({ thing: v.pipe(v.string(HOW_THING), v.check((thing) => allowed.has(thing), HOW_THING)), can: v.optional(v.array(v.string(HOW_CAN), HOW_CAN), []) })), right)]
   }))]
 }))
 
-const readMessages = (messages: unknown): Senders => {
-  const { from = [], apps = {} } = Object(messages)
-  need(Array.isArray(from) && from.every((name) => typeof name === 'string'), '"from" of "messages" must be a list of names of "connections".')
-  const known = Object.entries(Object(apps)).map(([name, app]) => {
-    const { key, answer = null } = Object(app)
-    need(/^[a-z0-9-]{1,32}$/.test(name), `The app "${name}" in "messages" may only have small letters, digits and dashes in its name.`)
-    need(typeof key === 'string' && /^[0-9a-f]{64}$/i.test(key), `The app "${name}" in "messages" needs a "key" of 64 hex digits. Make one with: openssl rand -hex 32`)
-    need(answer === null || isWebPage(answer), `"answer" of the app "${name}" in "messages" must start with http:// or https://.`)
-    return { name, key: Buffer.from(key, 'hex'), answer }
-  })
-  return { from, apps: known }
+const namesOf = (what: string) => v.optional(v.array(v.string(what), what), [])
+const MESSAGES = v.pipe(LOOSELY, v.object({ from: namesOf('"from" of "messages" must be a list of names of "connections".'), apps: v.optional(LOOSELY), dashboards: v.optional(LOOSELY) }))
+const readApp = ([name, app]: [string, unknown]): Senders['apps'][number] => {
+  const who = `The app "${name}" in "messages"`
+  need(/^[a-z0-9-]{1,32}$/.test(name), `${who} may only have small letters, digits and dashes in its name.`)
+  const { key, answer } = read(v.pipe(LOOSELY, v.object({
+    key: v.pipe(v.string(`${who} ${HOW_KEY}`), v.regex(KEY, `${who} ${HOW_KEY}`)),
+    answer: v.optional(v.nullable(v.custom<string>(isWebPage, `"answer" of the app "${name}" in "messages" must start with http:// or https://.`)), null),
+  })), app)
+  return { name, key: Buffer.from(key, 'hex'), answer }
 }
-
-const readSensors = (sensors: unknown = []): Settings['sensors'] => {
-  need(Array.isArray(sensors) && sensors.every((name) => typeof name === 'string'), '"sensors" must be a list of names of "connections".')
-  return sensors as string[]
-}
-
-const readMail = (messages: unknown): Owned['mail'] => new Map(Object.entries(Object(Object(messages).dashboards)).map(([name, can]) => {
-  need(isDashboard(name) && Array.isArray(can) && can.every((what) => MAIL.includes(what)), `"${name}" in "dashboards" of "messages" must be the name of a dashboard, with a list of: ${MAIL.join(', ')}.`)
-  return [name, can as string[]]
+const readMail = (dashboards: Readonly<Record<string, unknown>> = {}): Owned['mail'] => new Map(Object.entries(dashboards).map(([name, can]) => {
+  const says = `"${name}" in "dashboards" of "messages" must be the name of a dashboard, with a list of: ${MAIL.join(', ')}.`
+  need(isDashboard(name), says)
+  return [name, read(v.array(v.picklist(MAIL, says), says), can)]
 }))
+
+const PORT = '"port" must be a number, like 4180.'
+/** screens.json. Each part of it that has names is read by itself, so that what is wrong is said with the name. */
+const FILE = v.looseObject({
+  form: v.optional(v.literal(FORM, '"form" says how this file is written, and only Aplat changes it.')),
+  port: v.pipe(v.number(PORT), v.integer(PORT), v.minValue(1, PORT), v.maxValue(65535, PORT)),
+  screens: v.array(v.unknown(), '"screens" must be a list. It may be empty.'),
+  isNew: v.optional(v.boolean('"isNew" must be true or false.'), false),
+  asksForVersions: v.optional(v.boolean('"asksForVersions" must be true or false.'), true),
+  mayChange: v.optional(v.boolean('"mayChange" must be true or false.'), false),
+  connections: v.optional(LOOSELY), dashboards: v.optional(LOOSELY),
+  things: v.optional(v.unknown()), pretend: v.optional(v.unknown()), links: v.optional(v.unknown()), messages: v.optional(v.unknown()),
+  sensors: namesOf('"sensors" must be a list of names of "connections".'),
+})
+type File = v.InferOutput<typeof FILE>
 
 /** Reads the text of screens.json, with the files that it names in `folder`. Errors say what to change and never show a key. */
 export const readSettings = (text: string, folder = '.'): Settings => {
-  const { form = FORM, port, screens, isNew = false, asksForVersions = true, ...more } = parse(text)
-  need(form === FORM, '"form" says how this file is written, and only Aplat changes it.')
-  need(typeof isNew === 'boolean', '"isNew" must be true or false.')
-  need(typeof asksForVersions === 'boolean', '"asksForVersions" must be true or false.')
-  need(Number.isInteger(port) && port > 0 && port < 65536, '"port" must be a number, like 4180.')
-  need(Array.isArray(screens), '"screens" must be a list. It may be empty.')
-  const list = screens.map((screen: unknown, i: number) => readScreen(Object(screen), i))
-  need(new Set(list.map(({ id }: Screen) => id)).size === list.length, 'Two screens have the same id.')
-  need(new Set(list.map(({ key }: Screen) => key.toString('hex'))).size === list.length, 'Two screens have the same key.')
-  const macs = list.flatMap(({ mac }: Screen) => mac ?? [])
-  const messages = readMessages(more.messages)
-  const keys = [...list, ...messages.apps].map(({ key }: { key: Buffer }) => key.toString('hex'))
-  need(new Set(keys).size === keys.length, 'An app in "messages" has the same key as another app or a screen.')
-  need(new Set(macs).size === macs.length, 'Two screens have the same "mac".')
-  const pretend = readPretend(more.pretend)
-  const things = readThings(more, folder)
-  need(more.things !== undefined || more.connections !== undefined || ![...list, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
-  return { port, isNew: isNew && !list.length && !Object.keys(more).length, asksForVersions, screens: list, pretend, messages, sensors: readSensors(more.sensors), things, rights: readRights(more.dashboards, things.allowed), links: readLinks(more.links), mail: readMail(more.messages) }
+  const given = readIn(text)
+  const settings = read(FILE, given)
+  const { port, asksForVersions, sensors } = settings
+  const messages = read(MESSAGES, settings.messages)
+  const screens = settings.screens.map(readScreen)
+  const [ids, keys, macs] = [screens.map(({ id }) => id), screens.map(({ key }) => key.toString('hex')), screens.flatMap(({ mac }) => mac ?? [])]
+  const isOnce = (all: readonly string[]) => new Set(all).size === all.length
+  need(isOnce(ids), 'Two screens have the same id.')
+  need(isOnce(keys), 'Two screens have the same key.')
+  need(isOnce(macs), 'Two screens have the same "mac".')
+  const apps = Object.entries(messages.apps ?? {}).map(readApp)
+  need(isOnce([...keys, ...apps.map(({ key }) => key.toString('hex'))]), 'An app in "messages" has the same key as another app or a screen.')
+  const pretend = readPretend(settings.pretend)
+  const things = readThings(settings, folder)
+  need(settings.things !== undefined || settings.connections !== undefined || ![...screens, pretend].some((one) => one?.home), 'A screen has "home": true, but there are no "things" that it may see.')
+  const isNew = settings.isNew && Object.keys(given).every((name) => ['form', 'port', 'isNew', 'asksForVersions', 'screens'].includes(name)) && !screens.length
+  return { port, isNew, asksForVersions, screens, pretend, messages: { from: messages.from, apps }, sensors, things, rights: readRights(settings.dashboards, things.allowed), links: readLinks(settings.links), mail: readMail(messages.dashboards) }
 }
 
+/** `any`, because this is what is in the file. Whoever changes it reads the whole file again with `readSettings` before it is kept. */
+type Json = Readonly<Record<string, any>>
+const inFile = (text: string): Json => readIn(text)
 /** Whatever changed, it is not new any more. */
 const textOf = (settings: object) => `${JSON.stringify({ form: FORM, ...settings, isNew: undefined }, null, 2)}\n`
 
@@ -231,7 +248,7 @@ const changeRound = (old: Round, { dashboard, dashboards, turns }: Round): Round
 
 /** The text of screens.json with another name, other dashboards, or anything else that is `more` for one screen. Without a dashboard it shows its url again, or nothing. */
 export const changeScreen = (text: string, id: string, { dashboard, dashboards, turns, ...more }: Round & Readonly<Record<string, unknown>>) => {
-  const settings = parse(text)
+  const settings = inFile(text)
   const round = { dashboard, dashboards, turns }
   /** `null` takes one out. */
   const plain = Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined).map(([what, value]) => [what, value ?? undefined]))
@@ -250,22 +267,20 @@ export const changeScreen = (text: string, id: string, { dashboard, dashboards, 
 
 /** The text of screens.json with one more screen, that has nothing on it yet. */
 export const addScreen = (text: string, screen: object) => {
-  const { screens = [], ...settings } = parse(text)
+  const { screens = [], ...settings } = inFile(text)
   return textOf({ ...settings, screens: [...screens, { ...screen, dashboard: null }] })
 }
 export const removeScreen = (text: string, id: string) => {
-  const { screens, ...settings } = parse(text)
+  const { screens, ...settings } = inFile(text)
   return textOf({ ...settings, screens: screens.filter((one: { id: string }) => one.id !== id) })
 }
 
 /** Asking is usual, so only not asking is written down. */
-export const changeAsking = (text: string, asks: boolean) => textOf({ ...parse(text), asksForVersions: asks ? undefined : false })
+export const changeAsking = (text: string, asks: boolean) => textOf({ ...inFile(text), asksForVersions: asks ? undefined : false })
 
-/** `any`, because this is what is in the file. Whoever changes it reads the whole file again with `readSettings` before it is kept. */
-type Json = Readonly<Record<string, any>>
 /** The text of screens.json with other connections, things, or what dashboards get and do. All else stays. */
 export const changeHome = (text: string, change: (settings: { connections: Json, things: Json, dashboards: Json, messages: Json, links: Json, mayChange?: unknown }) => object) => {
-  const settings = parse(text)
+  const settings = inFile(text)
   const { connections = {}, things = {}, dashboards = {}, messages = {}, links = {}, mayChange } = settings
   return textOf({ ...settings, ...change({ connections, things, dashboards, messages, links, mayChange }) })
 }

@@ -117,7 +117,7 @@ test('looking gives a picture for any size, and says what is missing', async () 
   await use('dashboard_look', { dashboard: 'washing', state: 'empty' })
   await use('dashboard_look', { dashboard: 'washing', width: 1404, height: 1872, inches: 10.3, touch: true, answers: { ha: { states: [2] } } })
   assert.deepEqual(done, [['washing', 800, 480, 124, 'none', {}], ['washing', 800, 480, 124, 'none', { way: 'made-up', state: 'empty' }], ['washing', 1408, 1872, 227, 'one', { way: 'made-up', answers: { ha: { states: [2] } } }]])
-  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /type number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /"answers\.ha" must be of the type object\. Other data/], [{ way: 'live' }, /Only the person/], [{ state: 'odd' }, /"state" must be one of/], [{ state: 'empty', way: 'look' }, /only for Demo/]] as const) {
+  for (const [input, problem] of [[{ screen: 'x' }, /only: hall, bed/], [{ width: 1000, height: 500 }, /inches/], [{ width: '1' }, /"width" must be a number/], [{ colour: 1 }, /There is no "colour"/], [{ answers: { ha: 1 } }, /"answers\.ha" must be a list with names.* Other data/], [{ way: 'live' }, /Only the person/], [{ state: 'odd' }, /"state" must be one of/], [{ state: 'empty', way: 'look' }, /only for Demo/]] as const) {
     const answer = await use('dashboard_look', { dashboard: 'washing', ...input })
     assert.ok(answer.isError)
     assert.match(answer.text, problem)

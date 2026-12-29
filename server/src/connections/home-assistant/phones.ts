@@ -1,3 +1,5 @@
+import * as v from 'valibot'
+import { eachOf } from '../../contract.ts'
 import type { SignIn } from '../../things/kinds.ts'
 import type { Access } from './follow.ts'
 
@@ -17,7 +19,7 @@ export const openPhones = ({ url, token }: Access, { kept: before, keep }: Pick<
   const base = url.replace(/\/$/, '')
   const kept = Object(before)
   /** Those of another home would tell that home a secret. */
-  let hooks: Hooks = kept.url === base ? Object(kept.hooks) : {}
+  let hooks: Hooks = kept.url === base ? eachOf(v.string(), kept.hooks) : {}
   /** A second one at the same time would make the first one worthless. */
   const signingIn = new Map<string, Promise<string>>()
   const become = (next: Hooks) => {
