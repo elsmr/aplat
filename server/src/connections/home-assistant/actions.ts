@@ -1,8 +1,10 @@
 import type { Connection } from 'home-assistant-js-websocket'
+import * as v from 'valibot'
+import { LOOSELY, NAMED, maybe, read, whatFits } from '../../contract.ts'
 import { LIST_EVENTS, answerOf, momentIn, spanOf, today } from '../../things/appointments.ts'
 import type { KnownAction, Offer } from '../../things/kinds.ts'
 import { afterService } from './after.ts'
-import { metersIn, rowsOf, spanOf as rowsAsked } from './energy.ts'
+import { metersIn, readStatistics, rowsOf, spanOf as rowsAsked } from './energy.ts'
 import { readEntities } from './data.ts'
 import type { HomeData } from './data.ts'
 import { reasonOf } from './follow.ts'
@@ -10,7 +12,13 @@ import { placesIn } from './list.ts'
 
 type Entities = HomeData['entities']
 /** `response` is there when it answers. It is not `optional` for a service that only answers and changes nothing. */
-type Services = Readonly<Record<string, Readonly<Record<string, { response?: { optional?: boolean } }>>>>
+/** By domain, and then by name. `response` is there when it can answer. */
+const SERVICES = v.record(v.string(), v.record(v.string(), v.pipe(LOOSELY, v.object({ response: maybe(v.object({ optional: maybe(v.boolean()) })) }))))
+type Services = v.InferOutput<typeof SERVICES>
+const SERVED = v.pipe(LOOSELY, v.object({ response: v.optional(v.unknown(), null) }))
+const EVENTS = v.pipe(LOOSELY, v.record(v.string(), v.pipe(LOOSELY, v.object({ events: v.optional(v.fallback(whatFits(NAMED), []), []) }))))
+const HISTORY = v.record(v.string(), whatFits(v.object({ s: v.optional(v.unknown()), lc: maybe(v.number()), lu: maybe(v.number()) })))
+const STRANGE = 'Home Assistant sent something strange.'
 type Json = Readonly<Record<string, unknown>>
 
 const HOUR = 3_600_000
@@ -112,9 +120,9 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
     }
   }
 
-  const send = async <T>(message: { type: string } & Json) => {
+  const send = async (message: { type: string } & Json): Promise<unknown> => {
     const connection = await reach()
-    return connection.sendMessagePromise<T>(message).catch((error) => { throw new Error(`Home Assistant did not do it: ${reasonOf(error)}`) })
+    return connection.sendMessagePromise<unknown>(message).catch((error) => { throw new Error(`Home Assistant did not do it: ${reasonOf(error)}`) })
   }
   const metersFor = async (given: unknown) => {
     if (given) return { from: idsIn({ ids: Object(given).from }) ?? [], sun: idsIn({ ids: Object(given).sun }) ?? [], to: idsIn({ ids: Object(given).to }) ?? [], hasBattery: false }
@@ -125,15 +133,26 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
   }
   /** The list is long, so what we know is good enough until something is not in it. */
   let services: Services = {}
-  const readServices = async () => { services = await send<Services>({ type: 'get_services' }); return services }
+  const readServices = async () => { services = read(SERVICES, await send({ type: 'get_services' }), STRANGE); return services }
   const serve = async ({ domain, service, target, data }: Call, mustOnlyAnswer: boolean) => {
     const known = services[domain]?.[service] ?? (await readServices())[domain]?.[service]
     if (!known) throw new Error(`Home Assistant has no service "${domain}.${service}".`)
     if (mustOnlyAnswer && !onlyAnswers(known)) throw new Error(`"${domain}.${service}" may change something. Use call_service.`)
-    const { response } = await send<Json>({
+    const { response } = read(SERVED, await send({
       type: 'call_service', domain, service, ...(target && { target }), ...(data && { service_data: data }), ...(known.response && { return_response: true }),
-    })
-    return response ?? null
+    }))
+    return response
+  }
+
+  /** The appointments of each calendar. */
+  const calendar = async (input: Json) => {
+    const ids = idsIn(input) ?? Object.keys((await homeNow()).entities).filter((id) => id.startsWith('calendar.'))
+    if (!ids.length) return {}
+    const answer = await serve({
+      domain: 'calendar', service: 'get_events', target: { entity_id: ids },
+      data: { start_date_time: momentOf(input.start, today()), end_date_time: momentOf(input.end, today(7)) },
+    }, true)
+    return Object.fromEntries(Object.entries(read(EVENTS, answer, STRANGE)).map(([id, { events }]) => [id, events]))
   }
 
   const answers: Readonly<Record<string, (input: Json) => Promise<unknown>>> = {
@@ -149,19 +168,11 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
     },
     call_service: (input) => serve(input as Call, false),
     ask_service: (input) => serve(input as Call, true),
-    calendar: async (input) => {
-      const ids = idsIn(input) ?? Object.keys((await homeNow()).entities).filter((id) => id.startsWith('calendar.'))
-      if (!ids.length) return {}
-      const answer = await serve({
-        domain: 'calendar', service: 'get_events', target: { entity_id: ids },
-        data: { start_date_time: momentOf(input.start, today()), end_date_time: momentOf(input.end, today(7)) },
-      }, true)
-      return Object.fromEntries(Object.entries(Object(answer)).map(([id, one]) => [id, Object(one).events ?? []]))
-    },
+    calendar,
     list_events: async (input) => {
       const span = spanOf(input)
       const { entities } = await homeNow()
-      const all = Object(await answers.calendar({ start: span.from.toISOString(), end: span.to.toISOString() })) as Readonly<Record<string, readonly Json[]>>
+      const all = await calendar({ start: span.from.toISOString(), end: span.to.toISOString() })
       return answerOf(Object.entries(all).flatMap(([id, events]) => events.map(({ summary, location, start, end }) => ({
         who: String(entities[id]?.attributes.friendly_name ?? id), title: summary, place: location, isAllDay: String(start).length === 10, start: momentIn(start, span.from), end: momentIn(end, span.from),
       }))), span)
@@ -169,10 +180,10 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
     history: async (input) => {
       const ids = idsIn(input)
       if (!ids) throw new Error('Say in "ids" what the history is of.')
-      const answer = await send<Readonly<Record<string, readonly Json[]>>>({
+      const answer = read(HISTORY, await send({
         type: 'history/history_during_period', entity_ids: ids, minimal_response: true, no_attributes: true,
         start_time: momentOf(input.start, new Date(Date.now() - 24 * HOUR)), end_time: momentOf(input.end, new Date()),
-      })
+      }), STRANGE)
       return Object.fromEntries(Object.entries(answer).map(([id, all]) => [id, all.map(({ s, lc, lu }) => ({ state: s, last_changed: dateOf(lc ?? lu) }))]))
     },
     energy_history: async (input) => {
@@ -180,10 +191,10 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
       const { hasBattery, ...meters } = await metersFor(input.meters)
       const ids = Object.values(meters).flat()
       if (!ids.length) throw new Error('Home Assistant has no energy dashboard yet. Fill it in there, or say in "meters" which statistics count.')
-      const statistics = asked.starts.length ? await send<Parameters<typeof rowsOf>[0]>({
+      const statistics = asked.starts.length ? readStatistics(await send({
         type: 'recorder/statistics_during_period', start_time: asked.from.toISOString(), end_time: asked.until.toISOString(),
         statistic_ids: ids, period: asked.part, units: { energy: 'kWh' }, types: ['change'],
-      }) : {}
+      })) : {}
       return { unit: 'kWh', rows: rowsOf(statistics, meters, asked, hasBattery) }
     },
   }

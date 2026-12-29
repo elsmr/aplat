@@ -1,4 +1,6 @@
+import * as v from 'valibot'
 import type { Connection } from 'home-assistant-js-websocket'
+import { LOOSELY, maybe, read } from '../../contract.ts'
 import { SOUNDS, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Post, Sender } from '../../things/kinds.ts'
 import { reasonOf } from './follow.ts'
@@ -13,19 +15,23 @@ const ALL = { id: 'all-screens', name: 'All screens', screens: undefined }
 
 type Target = Phone & { screens: readonly string[] | undefined }
 
-const cut = (value: unknown, most: number) => String(value ?? '').trim().slice(0, most)
-const tagOf = (data: unknown) => cut(Object(data).tag, 100)
-
 /** What an automation wrote. A strange or empty field must not stop the doorbell. */
-const readPush = (push: unknown, screens: Target['screens']) => {
-  const { title: given, message, data } = Object(push)
-  const { level, at, camera, actions, sound } = Object(data)
-  const [title, text] = [cut(given, 100), cut(message, 500)]
+const cut = (most: number) => v.optional(v.pipe(v.unknown(), v.transform((value) => String(value ?? '').trim().slice(0, most))), '')
+const PUSH = v.pipe(LOOSELY, v.object({
+  title: cut(100), message: cut(500),
+  data: v.optional(v.pipe(LOOSELY, v.object({
+    tag: cut(100), camera: cut(1000), level: maybe(v.string()), at: maybe(v.pipe(v.string(), v.check((at) => !Number.isNaN(Date.parse(at))))), sound: maybe(v.picklist(SOUNDS)),
+    actions: maybe(v.array(v.pipe(LOOSELY, v.object({ action: cut(100), title: cut(30) })))),
+  })), {}),
+}))
+type Push = v.InferOutput<typeof PUSH>
+
+const draftOf = ({ title, message: text, data: { tag, camera, level, at, sound, actions } }: Push, screens: Target['screens']) => {
   const isShort = !title && text.length > 0 && text.length <= 100
   return {
     title: title || (isShort ? text : 'Home Assistant'), text: isShort ? '' : text, level: level === 'now' ? 'now' : 'later',
-    picture: cut(camera, 1000) || undefined, at: Number.isNaN(Date.parse(at)) ? undefined : String(at), tag: tagOf(data) || undefined, sound: SOUNDS.includes(sound) ? sound : undefined, screens,
-    buttons: (Array.isArray(actions) ? actions : []).map((one) => ({ id: cut(Object(one).action, 100), title: cut(Object(one).title, 30) }))
+    picture: camera || undefined, at: at ?? undefined, tag: tag || undefined, sound: sound ?? undefined, screens,
+    buttons: (actions ?? []).map(({ action: id, title }) => ({ id, title }))
       .filter(({ id, title }) => id && title).slice(0, 2),
   }
 }
@@ -48,10 +54,10 @@ export const takeMessages = (phones: Phones, post: Pick<Post, 'screens' | 'send'
     },
   })
   const hear = (target: Target) => (push: unknown) => {
-    const { message, data } = Object(push)
     try {
-      if (message === 'clear_notification') post.withdraw(tagOf(data), target.id)
-      else post.send(readPush(push, target.screens), senderFor(target))
+      const told = read(PUSH, push)
+      if (told.message === 'clear_notification') post.withdraw(told.data.tag, target.id)
+      else post.send(draftOf(told, target.screens), senderFor(target))
     } catch (error) {
       say(`A message was refused. ${reasonOf(error)}`)
     }

@@ -1,4 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
+import * as v from 'valibot'
+import { LOOSELY } from '../../contract.ts'
 import type { Sensed, SignIn } from '../../things/kinds.ts'
 import { reasonOf } from './follow.ts'
 import { phoneOf } from './phones.ts'
@@ -37,7 +39,8 @@ export const statesOf = (sensed: Sensed): ReadonlyMap<Sensor, State> => new Map(
 }))
 
 /** Home Assistant says "all right" to an id that it does not know, so only what is in the answer counts. */
-const isDone = (answer: unknown) => Object(answer).success === true
+const DONE = v.object({ success: v.literal(true) })
+const isDone = (answer: unknown) => v.is(DONE, answer)
 class Unknown extends Error {}
 
 /**
@@ -59,7 +62,7 @@ export const tellSensors = (phones: Phones, screens: SignIn['screens'], read: (i
     }
     const changed = [...states].filter(([sensor, state]) => told.has(sensor) && told.get(sensor) !== state)
     const answer = changed.length ? await send('update_sensor_states', changed.map(bodyOf)) : null
-    if (!changed.every(([{ unique_id: id }]) => isDone(Object(answer)[id]))) throw new Unknown('Home Assistant does not know this sensor.')
+    if (!changed.every(([{ unique_id: id }]) => isDone(v.parse(LOOSELY, answer)[id]))) throw new Unknown('Home Assistant does not know this sensor.')
     const others = [...told].filter(([{ unique_id: id }]) => ![...states.keys()].some((sensor) => sensor.unique_id === id))
     return { hook, states: new Map([...others, ...states]) }
   }

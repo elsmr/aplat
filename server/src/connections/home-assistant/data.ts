@@ -1,6 +1,8 @@
+import * as v from 'valibot'
+import { NAMED, maybe, read, whatFits } from '../../contract.ts'
 import type { Event, Floor } from '../../things/kinds.ts'
 
-/** `changed` is when it got this state, in seconds since 1970. */
+/** `changed` is when it got this state, in seconds since 1970. What is in `attributes` depends on the thing, so whoever reads one looks at what it is. */
 export type Entity = { state: string, attributes: Readonly<Record<string, unknown>>, changed?: number }
 type Forecast = Readonly<Record<string, unknown>>
 /** A list that arrives as a whole. `isOld` when nothing says any more that it is still right; `at` is when it was. */
@@ -22,34 +24,31 @@ export const nothingKnown: HomeData = { isAway: true, at: null, entities: {}, da
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** All in order, or an error: half a message would leave us with a wrong picture of the home. */
-const objectsIn = (value: unknown = {}): [string, Record<string, unknown>][] => {
-  const entries = isObject(value) ? Object.entries(value) : []
-  if (!isObject(value) || !entries.every((entry): entry is [string, Record<string, unknown>] => isObject(entry[1]))) throw new Error('strange data')
-  return entries as [string, Record<string, unknown>][]
-}
+/** For valibot a list is an object too. */
+const noList = <const S extends v.GenericSchema>(schema: S) => v.pipe(v.unknown(), v.check((one) => !Array.isArray(one)), schema)
+/** Home Assistant sends short names: `a` added, `c` changed, `r` removed, and inside those `s` state, `a` attributes and `lc` when it got this state. */
+const MORE = noList(v.object({ s: maybe(v.string()), a: v.nullish(noList(NAMED), {}), lc: maybe(v.number()) }))
+const LESS = noList(v.object({ a: v.nullish(whatFits(v.string()), []) }))
+const CHANGES = noList(v.object({
+  a: v.optional(noList(v.record(v.string(), MORE)), {}),
+  c: v.optional(noList(v.record(v.string(), noList(v.object({ '+': v.optional(MORE), '-': v.optional(LESS) })))), {}),
+  r: v.optional(whatFits(v.string()), []),
+}))
 
-const change = (entity: Entity, more: Record<string, unknown>, less: Record<string, unknown>): Entity => {
-  const [added, removed] = [more.a ?? {}, less.a ?? []]
-  const changed = typeof more.lc === 'number' ? more.lc : entity.changed
-  if (!isObject(added) || !Array.isArray(removed)) throw new Error('strange data')
+const change = (entity: Entity, more?: v.InferOutput<typeof MORE>, less?: v.InferOutput<typeof LESS>): Entity => {
+  const changed = more?.lc ?? entity.changed
   return {
-    state: typeof more.s === 'string' ? more.s : entity.state,
-    attributes: Object.fromEntries(Object.entries({ ...entity.attributes, ...added }).filter(([name]) => !removed.includes(name))),
+    state: more?.s ?? entity.state,
+    attributes: Object.fromEntries(Object.entries({ ...entity.attributes, ...more?.a }).filter(([name]) => !less?.a.includes(name))),
     ...(changed !== undefined && { changed }),
   }
 }
 
-/** Home Assistant sends short names: `a` added, `c` changed, `r` removed, and inside those `s` state and `a` attributes. */
+/** All of a message, or an error: half of one would leave us with a wrong picture of the home. */
 export const readEntities = (entities: HomeData['entities'], message: unknown): HomeData['entities'] => {
-  if (!isObject(message)) throw new Error('strange data')
-  const { a, c, r = [] } = message
-  if (!Array.isArray(r)) throw new Error('strange data')
-  const added = objectsIn(a).map(([id, one]) => [id, change({ state: '', attributes: {} }, one, {})] as const)
-  const changed = objectsIn(c).filter(([id]) => entities[id]).map(([id, one]) => {
-    const parts = new Map(objectsIn(one))
-    return [id, change(entities[id], parts.get('+') ?? {}, parts.get('-') ?? {})] as const
-  })
+  const { a, c, r } = read(CHANGES, message, 'strange data')
+  const added = Object.entries(a).map(([id, one]) => [id, change({ state: '', attributes: {} }, one)] as const)
+  const changed = Object.entries(c).filter(([id]) => entities[id]).map(([id, one]) => [id, change(entities[id], one['+'], one['-'])] as const)
   const all = { ...entities, ...Object.fromEntries(added), ...Object.fromEntries(changed) }
   return Object.fromEntries(Object.entries(all).filter(([id]) => !r.includes(id)))
 }
@@ -65,8 +64,10 @@ const allOld = <T>(parts: Parts<T>): Parts<T> => Object.fromEntries(Object.entri
 /** After a new connection nothing is sure until it arrives again. */
 export const makeOld = (data: HomeData): HomeData => ({ ...data, daily: allOld(data.daily), hourly: allOld(data.hourly), events: allOld(data.events) })
 
-const textOf = (value: unknown) => (typeof value === 'string' ? value : '')
-
+const TEXT = v.optional(v.fallback(v.string(), ''), '')
+const EVENT = v.object({ summary: TEXT, start: TEXT, end: TEXT, location: TEXT })
 /** A whole day has a date without a time as its start and end. */
-export const readEvent = ({ summary, start, end, location }: Record<string, unknown>): Event =>
-  ({ title: textOf(summary), start: textOf(start), end: textOf(end), place: textOf(location) })
+export const readEvent = (one: unknown): Event => {
+  const { summary, start, end, location } = read(EVENT, one)
+  return { title: summary, start, end, place: location }
+}

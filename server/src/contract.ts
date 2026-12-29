@@ -55,20 +55,29 @@ export const listOf = <const S extends Any>(schema: S, value: unknown): readonly
 /** Any JSON with names in it. */
 export const NAMED = v.record(v.string(), v.unknown())
 
-/** The value as its schema says. Fails with what is wrong. */
-export const read = <const S extends Any>(schema: S, value: unknown): v.InferOutput<S> => {
+/**
+ * A field in the answer of an app that we can do without: null when it is not there, or is something else than we know. An app gets new versions
+ * without us, so only what a page cannot be without may stop it, and a field that nobody here knows is always passed over.
+ */
+export const maybe = <const S extends Any>(schema: S) => v.optional(v.fallback(v.nullable(schema), null), null)
+
+/** A list in the answer of an app, without the rows that are something else than we know. */
+export const whatFits = <const S extends Any>(schema: S) => v.pipe(v.array(v.unknown()), v.transform((rows) => rows.flatMap((one): v.InferOutput<S>[] => { const told = v.safeParse(schema, one); return told.success ? [told.output] : [] })))
+
+/** The value as its schema says. Fails with what is wrong, or with `says` when that is of no use to a person, as in the answer of an app. */
+export const read = <const S extends Any>(schema: S, value: unknown, says?: string): v.InferOutput<S> => {
   const told = v.safeParse(schema, value)
   if (told.success) return told.output
-  throw new Error(sentence(schema, told.issues[0]))
+  throw new Error(says ?? sentence(schema, told.issues[0]))
 }
 /** The same for a text that has to be JSON. */
-export const readJson = <const S extends Any>(schema: S, text: string): v.InferOutput<S> => {
+export const readJson = <const S extends Any>(schema: S, text: string, says?: string): v.InferOutput<S> => {
   const value = (() => {
     try {
       return JSON.parse(text)
     } catch {
-      throw new Error('This is not valid JSON.')
+      throw new Error(says ?? 'This is not valid JSON.')
     }
   })()
-  return read(schema, value)
+  return read(schema, value, says)
 }

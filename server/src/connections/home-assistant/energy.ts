@@ -1,9 +1,14 @@
+import * as v from 'valibot'
+import { LOOSELY, maybe, read } from '../../contract.ts'
 import { momentIn, textOf } from '../../things/appointments.ts'
 
 type Json = Readonly<Record<string, unknown>>
 /** The meters of a home, by the ids of their statistics. Several count together. */
 export type Meters = Readonly<Record<'from' | 'sun' | 'to', readonly string[]>>
-type Part = { start: number, end: number, change?: number | null }
+const STATISTICS = v.record(v.string(), v.array(v.object({ start: v.number(), end: v.number(), change: maybe(v.number()) })))
+export type Statistics = v.InferOutput<typeof STATISTICS>
+type Part = Statistics[string][number]
+export const readStatistics = (answer: unknown): Statistics => read(STATISTICS, answer, STRANGE)
 
 const HOUR = 3_600_000
 const MOST_ROWS = 400
@@ -23,18 +28,22 @@ const PERIODS = {
 } as const
 type Period = keyof typeof PERIODS
 
-type Source =
-  | { type: 'grid', stat_energy_from?: string | null, stat_energy_to?: string | null, flow_from?: readonly { stat_energy_from: string }[], flow_to?: readonly { stat_energy_to: string }[] }
-  | { type: 'solar', stat_energy_from: string }
-  | { type: 'battery' | 'gas' | 'water' }
+const METER = v.nullish(v.string())
+/** A meter that we cannot read is refused: without it the sum would be wrong, and nobody would see that. */
+const SOURCE = v.object({
+  type: v.string(), stat_energy_from: METER, stat_energy_to: METER,
+  flow_from: v.nullish(v.array(v.object({ stat_energy_from: v.string() }))), flow_to: v.nullish(v.array(v.object({ stat_energy_to: v.string() }))),
+})
+const PREFS = v.pipe(LOOSELY, v.object({ energy_sources: v.nullish(v.array(SOURCE), []) }))
+const STRANGE = 'Home Assistant sent something strange.'
 /** What the owner filled in for the energy dashboard of Home Assistant. Before 2026 one connection to the grid could have several meters. */
 export const metersIn = (prefs: unknown): Meters & { hasBattery: boolean } => {
-  const sources: readonly Source[] = Object(prefs).energy_sources ?? []
+  const sources = read(PREFS, prefs, STRANGE).energy_sources
   const grid = sources.filter((one) => one.type === 'grid')
   return {
-    from: grid.flatMap(({ stat_energy_from: id, flow_from: all = [] }) => id ?? all.map((one) => one.stat_energy_from)),
-    sun: sources.filter((one) => one.type === 'solar').map(({ stat_energy_from: id }) => id),
-    to: grid.flatMap(({ stat_energy_to: id, flow_to: all = [] }) => id ?? all.map((one) => one.stat_energy_to)),
+    from: grid.flatMap(({ stat_energy_from: id, flow_from: all }) => id ?? all?.map((one) => one.stat_energy_from) ?? []),
+    sun: sources.filter((one) => one.type === 'solar').flatMap(({ stat_energy_from: id }) => id ?? []),
+    to: grid.flatMap(({ stat_energy_to: id, flow_to: all }) => id ?? all?.map((one) => one.stat_energy_to) ?? []),
     hasBattery: sources.some(({ type }) => type === 'battery'),
   }
 }
@@ -57,7 +66,7 @@ export const spanOf = ({ period = 'day', start, end }: Json, now: Date) => {
 const round = (value: number) => Math.round(value * 1000) / 1000
 
 /** `statistics` are the parts of each meter, as Home Assistant gives them. Null for what nobody knows. */
-export const rowsOf = (statistics: Readonly<Record<string, readonly Part[]>>, { from, sun, to }: Meters, { period, starts }: Pick<ReturnType<typeof spanOf>, 'period' | 'starts'>, hasBattery = false) => {
+export const rowsOf = (statistics: Statistics, { from, sun, to }: Meters, { period, starts }: Pick<ReturnType<typeof spanOf>, 'period' | 'starts'>, hasBattery = false) => {
   const { startOf, most } = PERIODS[period]
   const isUse = ({ change }: Part) => typeof change === 'number' && change >= -ROUNDED && change <= most
   /** The middle of a part is in the right day, also when Home Assistant is in another time zone. */

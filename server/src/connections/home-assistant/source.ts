@@ -1,10 +1,10 @@
 import type { Source } from '../../things/kinds.ts'
 import { OFFERS, openOffer } from './actions.ts'
-import type { Entity, HomeData } from './data.ts'
+import type { HomeData } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'
 import { takeMessages } from './messages.ts'
 import { openPhones } from './phones.ts'
-import { placesIn } from './list.ts'
+import { STATES, askFor, placesIn } from './list.ts'
 import { tellSensors } from './sensors.ts'
 import { KINDS, isSafe, kindOf, orderFor, textOf, thingsOf } from './translate.ts'
 
@@ -26,7 +26,7 @@ export const homeAssistant: Source<null> = {
     const connection = await connectTo(accessOf(secret)).catch((error) => { throw new Error(explain(error)) })
     try {
       const [states, places] = await Promise.all([
-        inTime(connection.sendMessagePromise<(Entity & { entity_id: string })[]>({ type: 'get_states' })), inTime(placesIn(connection)).catch(() => new Map() as Awaited<ReturnType<typeof placesIn>>),
+        inTime(askFor(connection, 'get_states', STATES)), inTime(placesIn(connection)).catch(() => new Map() as Awaited<ReturnType<typeof placesIn>>),
       ])
       return states.flatMap(({ entity_id: id, attributes }) => {
         const kind = kindOf(id)

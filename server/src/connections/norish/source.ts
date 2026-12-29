@@ -1,11 +1,13 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
+import * as v from 'valibot'
+import { LOOSELY, maybe, read, readJson } from '../../contract.ts'
 import { Old, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Kind, Picture, Source, Thing } from '../../things/kinds.ts'
 import { OFFERS, SLOTS } from './actions.ts'
 import { openAlbum } from './album.ts'
 import { openKept } from './kept.ts'
-import { itemsOf, linesOf, mealsOf, recipeOf, rowsOf } from './translate.ts'
+import { STRANGE, itemsOf, linesOf, mealsOf, recipeOf, rowsOf } from './translate.ts'
 import type { Row } from './translate.ts'
 
 const SECOND = 1000
@@ -44,13 +46,11 @@ const IDS: ReadonlyMap<string, { kind: Kind, label: string }> = new Map([
 const READ_HERE: Readonly<Record<string, string>> = { list_groceries: 'groceries', get_planned_recipes: 'meals' }
 
 /** A key with a strange character would be shown in the error of `fetch`. */
+const ACCESS = v.object({ url: v.pipe(v.string(), v.regex(/^https?:/), v.url()), key: v.pipe(v.string(), v.regex(/^[\x21-\x7e]+$/)) })
 export const accessOf = (secret: unknown) => {
-  const { url, key } = Object(secret)
-  if (typeof url === 'string' && /^https?:/.test(url) && URL.canParse(url) && typeof key === 'string' && /^[\x21-\x7e]+$/.test(key)) {
-    const { origin, pathname } = new URL(url)
-    return { base: `${origin}${pathname.replace(/\/+$/, '')}`, key }
-  }
-  throw new Error('The address and key must be in a file like { "url": "https://norish.example.com", "key": "..." }')
+  const { url, key } = read(ACCESS, secret, 'The address and key must be in a file like { "url": "https://norish.example.com", "key": "..." }')
+  const { origin, pathname } = new URL(url)
+  return { base: `${origin}${pathname.replace(/\/+$/, '')}`, key }
 }
 
 /** What was asked in the last hour. `spend` throws when that is `most` already, and gives what takes it back. */
@@ -74,6 +74,11 @@ const dayAfter = (days: number) => {
   const now = new Date()
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toLocaleDateString('sv')
 }
+
+/** What was changed, and whether somebody else had done that before. */
+const CHANGED = v.pipe(LOOSELY, v.object({ stale: maybe(v.boolean()), grocery: v.optional(LOOSELY) }))
+const FOUND = v.pipe(LOOSELY, v.object({ recipes: maybe(v.array(LOOSELY)) }))
+const LINED = v.looseObject({ systemUsed: v.optional(v.unknown()), recipeIngredients: v.array(v.unknown()), steps: v.array(v.unknown()) })
 
 /** For what is still of use when it is old. */
 const lastOf = (error: unknown) => {
@@ -140,11 +145,7 @@ export const norish: Source<null> = {
     }
     const api = async (path: string, how: Request): Promise<unknown> => {
       const { bytes } = await load(`/api/v1${path}`, how)
-      try {
-        return JSON.parse(bytes.toString())
-      } catch {
-        throw new Error('Norish sent something strange.')
-      }
+      return readJson(v.unknown(), bytes.toString(), STRANGE)
     }
 
     const tell = () => {
@@ -160,19 +161,18 @@ export const norish: Source<null> = {
     const changed = (id: string) => { for (const one of watching) if (one.id === id) one.changed() }
 
     /** The same for everybody who asks it, while it is not older than `age`. */
-    const read = (path: string, age: number, most: number, { body, make = (answer) => answer }: { body?: object, make?: (answer: unknown) => unknown } = {}) =>
+    const fetched = (path: string, age: number, most: number, { body, make = (answer) => answer }: { body?: object, make?: (answer: unknown) => unknown } = {}) =>
       kept.get(`${path}${body ? JSON.stringify(body) : ''}`, age, async () => make(await api(path, { ...request(most, body), method: 'POST' })))
-    const readPlanned = (start: string, end: string, age: number, most: number) => read(`/planned-recipes?${new URLSearchParams({ start, end, include: 'notes' })}`, age, most)
+    const readPlanned = (start: string, end: string, age: number, most: number) => fetched(`/planned-recipes?${new URLSearchParams({ start, end, include: 'notes' })}`, age, most)
     const pathOf = (recipe: unknown) => `/recipes/${encodeURIComponent(String(recipe))}`
-    const readRecipe = (id: unknown) => read(pathOf(id), AGES.recipe, UP_TO.reading, {
-      make: (answer) => { const recipe = Object(answer); return { ...recipe, recipeIngredients: linesOf(recipe.recipeIngredients, recipe), steps: linesOf(recipe.steps, recipe) } },
+    const readRecipe = (id: unknown) => fetched(pathOf(id), AGES.recipe, UP_TO.reading, {
+      make: (answer) => { const recipe = read(LINED, answer, STRANGE); return { ...recipe, recipeIngredients: linesOf(recipe.recipeIngredients, recipe), steps: linesOf(recipe.steps, recipe) } },
     })
     /** A list says the version of each recipe, so those that are another one now are asked again. */
     const forgetOlder = (list: unknown) => {
-      const { recipes } = Object(list)
-      for (const { id, version, updatedAt } of Array.isArray(recipes) ? recipes.map(Object) : []) {
+      for (const { id, version, updatedAt } of read(FOUND, list, STRANGE).recipes ?? []) {
         const last = kept.last(pathOf(id))
-        const known = Object(last)
+        const known = read(LOOSELY, last)
         if (last && (known.version !== version || known.updatedAt !== updatedAt)) kept.forget(pathOf(id))
       }
       return list
@@ -194,8 +194,8 @@ export const norish: Source<null> = {
     const listNow = (): Thing => ({ kind: 'list', ...common, items: itemsOf(rowsOf(kept.last('/groceries')), rowsOf(kept.last('/stores'))) })
     const readers: Readonly<Record<string, () => Promise<Thing>>> = {
       groceries: async () => {
-        await read('/stores', AGES.stores, UP_TO.us).catch(lastOf)
-        await read('/groceries', JUST_NOW, UP_TO.us)
+        await fetched('/stores', AGES.stores, UP_TO.us).catch(lastOf)
+        await fetched('/groceries', JUST_NOW, UP_TO.us)
         return listNow()
       },
       meals: async () => ({ kind: 'meals', ...common, meals: mealsOf(rowsOf(await readPlanned(dayAfter(0), dayAfter(DAYS - 1), JUST_NOW, UP_TO.us))) }),
@@ -254,11 +254,11 @@ export const norish: Source<null> = {
     /** Norish does nothing when the version is not the newest, and says that it was stale. */
     const tick = async (item: string, done: boolean) => {
       const how = request(UP_TO.person)
-      const readGroceries = async () => rowsOf(await read('/groceries', Infinity, UP_TO.person))
+      const readGroceries = async () => rowsOf(await fetched('/groceries', Infinity, UP_TO.person))
       const mark = async (rows: readonly Row[]) => {
         const row = rows.find(({ id }) => id === item)
         if (!row) throw new Error('This is not on the list any more.')
-        return Object(await api(`/groceries/${encodeURIComponent(item)}/${done ? 'done' : 'undone'}`, { ...how, change: { version: row.version } }))
+        return read(CHANGED, await api(`/groceries/${encodeURIComponent(item)}/${done ? 'done' : 'undone'}`, { ...how, change: { version: row.version } }))
       }
       const again = () => { kept.forget('/groceries'); return readGroceries() }
       const first = await mark(await readGroceries())
@@ -278,9 +278,9 @@ export const norish: Source<null> = {
       },
       get_recipe: ({ id }) => readRecipe(id),
       search_recipes: ({ search, limit, cursor, tags, maxCookingTime }) =>
-        read('/recipes/search', AGES.lists, UP_TO.reading, { body: { search, limit, cursor, tags, maxCookingTime }, make: forgetOlder }),
-      list_groceries: () => read('/groceries', AGES.groceries, UP_TO.reading),
-      list_stores: () => read('/stores', AGES.stores, UP_TO.reading),
+        fetched('/recipes/search', AGES.lists, UP_TO.reading, { body: { search, limit, cursor, tags, maxCookingTime }, make: forgetOlder }),
+      list_groceries: () => fetched('/groceries', AGES.groceries, UP_TO.reading),
+      list_stores: () => fetched('/stores', AGES.stores, UP_TO.reading),
       get_picture: async ({ path }) => {
         if (typeof path !== 'string' || !path.startsWith('/')) throw new Error('"path" must be a recipeImage or image of Norish.')
         const { type, bytes } = await readPicture(path)
@@ -306,7 +306,7 @@ export const norish: Source<null> = {
       },
       unplan_recipe: async ({ id, version }) => {
         if (typeof id !== 'string' || !Number.isInteger(version)) throw new Error('Give the "id" and "version" of what is planned.')
-        const { stale } = Object(await change(`/planned-recipes/${encodeURIComponent(id)}?version=${version}`))
+        const { stale } = read(CHANGED, await change(`/planned-recipes/${encodeURIComponent(id)}?version=${version}`))
         if (stale) throw new Error('Someone else changed this at the same moment.')
         renew('meals', '/planned-recipes')
         return null

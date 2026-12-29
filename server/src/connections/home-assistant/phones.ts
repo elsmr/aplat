@@ -1,10 +1,11 @@
 import * as v from 'valibot'
-import { eachOf } from '../../contract.ts'
+import { eachOf, read } from '../../contract.ts'
 import type { SignIn } from '../../things/kinds.ts'
 import type { Access } from './follow.ts'
 
 const MOST_FOR_ANSWER = 10_000
 
+const REGISTERED = v.object({ webhook_id: v.pipe(v.string(), v.minLength(1)) })
 type Hooks = Readonly<Record<string, string>>
 export type Phone = { id: string, name: string }
 export type Phones = ReturnType<typeof openPhones>
@@ -43,8 +44,7 @@ export const openPhones = ({ url, token }: Access, { kept: before, keep }: Pick<
       device_id: id, app_id: 'screen_server', app_name: 'Screen server', app_version: '1', device_name: name, manufacturer: 'Screen server', model: 'Screen',
       os_name: 'Screen server', os_version: '1', supports_encryption: false, app_data: { push_websocket_channel: true },
     })
-    const { webhook_id: hook } = Object(await answer.json())
-    if (typeof hook !== 'string' || !hook) throw new Error('Home Assistant gave no id.')
+    const { webhook_id: hook } = read(REGISTERED, await answer.json(), 'Home Assistant gave no id.')
     await become({ ...hooks, [id]: hook })
     return hook
   }
