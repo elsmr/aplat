@@ -33,6 +33,6 @@ Agents write the dashboards, so each runs in a sandbox of Chromium, as if a stra
 |---|---|
 | ask your connected apps for what it says it uses | see a key, or the address of an app |
 | change something in them, when its dashboard may | ask or change what its dashboard does not name |
-| write a message through an app that it may use, like any change | load or send anything on the internet by itself |
+| send something out through such an app, like a message | load or send anything on the internet by itself |
 
 What an app lets a page change ends at the rights of the key that you gave. So give a key that can do no more than your screens should. A dashboard from someone else shows first what it reads and changes, and waits for your yes.
