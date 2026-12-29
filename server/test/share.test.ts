@@ -55,7 +55,7 @@ const home = (all: readonly Listed[] = [HA]) => {
   const file = `${root}/granted`
   const grants = openGrants(file, async (granted) => writeFileSync(file, JSON.stringify(granted)))
   const parts: Parameters<typeof openSharing>[0] = {
-    store, grants, repositories, actions: { list: async () => [...all] }, secrets: () => [TOKEN], hasRights: (name) => name === 'known', count: async () => ({ light: 60 }), shownOn: () => ['hall'], given: (name) => { reloads.push(name) },
+    store, grants, repositories, actions: { list: async () => [...all], ids: () => all.map(({ id }) => id) }, secrets: () => [TOKEN], hasRights: (name) => name === 'known', count: async () => ({ light: 60 }), shownOn: () => ['hall'], given: (name) => { reloads.push(name) },
     look: async (id, _, wish) => { looks.push([id.startsWith('shared-'), wish]); return { picture: Buffer.from('png'), problems: [], pretended: [], madeUp: [] } },
   }
   const sharing = openSharing(parts)
@@ -82,7 +82,7 @@ test('a zip has the package and nothing of this home, and another Aplat can inst
   assert.deepEqual([theirs.looks.every((one) => JSON.stringify(one) === '[true,{"way":"made-up"}]'), await theirs.store.list()], [true, []])
   await yes(theirs, told.id, told.suggested)
   assert.partialDeepStrictEqual(await theirs.sharing.whence('mornings', await theirs.store.read('mornings')), { madeBy: 'others', from: null, update: null, wantsMore: false })
-  await assert.rejects(theirs.sharing.update('mornings', {}), /not from a repository/)
+  await assert.rejects(theirs.sharing.update('mornings', { version: '' }), /not from a repository/)
 })
 
 test('one from before goes out as a package, without what was asked for or made up', async () => {
@@ -146,6 +146,18 @@ test('a folder from a stranger is refused when anything in it is not as it shoul
   assert.ok(read({ ...SENT, 'a.svg': '<svg xmlns="http://www.w3.org/2000/svg">', 'README.md': 'https://example.org' }))
 })
 
+test('an app that does not answer never holds up the list, which still says who waits for a yes', async () => {
+  const { store, grants, parts } = home()
+  const asked: string[] = []
+  const sharing = openSharing({ ...parts, actions: { ...parts.actions, list: () => { asked.push('actions'); return new Promise(() => {}) } }, count: () => { asked.push('things'); return new Promise(() => {}) } })
+  await store.save('board', null, bytesOf(FILES))
+  const waits = async () => (await sharing.whence('board', null)).wantsMore
+  await grants.give('board', { uses: { ha: ['calendar'] } })
+  assert.equal(await waits(), true)
+  await grants.give('board', { uses: { ha: ['calendar', 'call_service'] }, starts: {} })
+  assert.deepEqual([await waits(), asked], [false, []])
+})
+
 test('a dashboard of a stranger gets what the person said yes to, and later nothing more by itself', async () => {
   const { store, sharing, file } = home()
   const { id } = await take({ sharing }, packed(SENT))
@@ -173,7 +185,7 @@ test('a dashboard of a stranger gets what the person said yes to, and later noth
     writeFileSync(file, broken)
     assert.throws(() => openGrants(file, async () => {}), /Please correct/)
   }
-  await assert.rejects(sharing.take({}), /address/)
+  assert.match(String((await answerShared(sharing, 'POST', '/api/shared', async () => '{}'))?.body), /Give the ..address/)
 })
 
 test('the words are ours, also when nobody knows an action', async () => {
@@ -629,6 +641,6 @@ test('the list of dashboards asks git no more for those from others, as long as 
   renameSync(`${root}/away`, `${root}/dashboards/.git`)
   const address = [...places.keys()].at(-1)!
   packed({ ...SENT, 'index.html': 'two' }, address)
-  await sharing.update('theirs', { version })
+  await sharing.update('theirs', { version: version! })
   assert.equal(await ask(await store.newest('theirs')), places.get(address)!.release.commit, 'after an update it is the new one')
 })

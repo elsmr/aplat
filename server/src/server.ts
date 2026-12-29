@@ -15,6 +15,8 @@ import { Gone, openScenes } from './actions/scenes.ts'
 import type { Scene } from './actions/scenes.ts'
 import { openSniffer } from './air.ts'
 import type { Sniffer } from './air.ts'
+import { listOf } from './contract.ts'
+import { readIn } from './form.ts'
 import { marksOf, openDrawer, touchesOf } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
@@ -47,7 +49,7 @@ import { openDoor } from './door.ts'
 import type { Answer } from './gestures.ts'
 import { noHistory, openHistories } from './history.ts'
 import type { Diary } from './history.ts'
-import { devicesFileOf, folderOf, historyFileOf, keptFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
+import { devicesFileOf, folderOf, historyFileOf, keptFileOf, openManager, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
@@ -1101,7 +1103,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const used = keptIn(usedFileOf(file))
   const knocker = openKnocker()
   const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, isContainer, numbersOf, knock: knocker.knock })
-  const pictures = openPictures([], log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
+  const pictures = openPictures([], log, { all: listOf(v.string(), used), keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: Opened) => {
     const seen = pictures.seen(id)
@@ -1241,7 +1243,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (!(Number(request.headers['content-length']) <= MOST_FOR_MESSAGE)) return problem(413, `A message has at most ${MOST_FOR_MESSAGE} bytes.`)
     const body = await text(request)
     try {
-      return { code: 200, body: { id: desk.send(known.sender, parse(body)) } }
+      return { code: 200, body: { id: desk.send(known.sender, readIn(body)) } }
     } catch (error) {
       return problem(error instanceof TooMany ? 429 : 400, (error as Error).message)
     }

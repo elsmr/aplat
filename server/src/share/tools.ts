@@ -36,7 +36,7 @@ export const shareTools = (sharing: Sharing, origin: string, versionOf: (dashboa
   const tell = (content: readonly Content[]) => content
   return {
     dashboard_update: {
-      run: async ({ dashboard, over = false }) => sharing.update(dashboard, { version: await versionOf(dashboard), isSure: over }),
+      run: async ({ dashboard, over = false }) => sharing.update(dashboard, { version: await versionOf(dashboard) ?? '', isSure: over }),
       tell: (told) => [text('version' in told ? `It is version ${told.version} now.` : 'asks' in told ? `The new version wants more than the one before. Only the person can say yes to that: ${origin}/shared/${told.asks}`
         : 'It was changed here since it was installed, and those changes would go. Ask the person, and then call it again with "over".')],
     },

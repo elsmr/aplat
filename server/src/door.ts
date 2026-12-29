@@ -1,8 +1,11 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
 import { isIPv4 } from 'node:net'
+import * as v from 'valibot'
 import type { Answers, Wish } from './api.ts'
+import { listOf, readJson } from './contract.ts'
 import { oneAtATime } from './dashboards/store.ts'
+import { asked } from './requests.ts'
 import { isNameOfAplat } from './names.ts'
 import { isHomeNumber } from './reach.ts'
 
@@ -25,8 +28,13 @@ const MOST_FROM_ONE = 2
 const SIGN_LENGTH = 4
 
 /** An `agent` gets no further than `/mcp`, and a `computer`, that has the command aplat, no further than `/computer`. */
-export type Device = { id: string, name: string, kind: 'browser' | 'agent' | 'computer', since: string }
-export type Known = Device & { hash: string }
+const KNOWN = v.object({ id: v.string(), name: v.string(), kind: v.picklist(['browser', 'agent', 'computer']), since: v.string(), hash: v.string() })
+export type Known = v.InferOutput<typeof KNOWN>
+export type Device = Omit<Known, 'hash'>
+/** Those in the file of the devices. */
+export const devicesIn = (kept: unknown) => listOf(KNOWN, kept)
+const HOW_WISH = 'A computer asks with its "name" and the "hash" of its key.'
+const WISH = v.object({ name: v.pipe(v.string(HOW_WISH), v.regex(/^[\p{L}\p{N}\p{P} ]{1,60}$/u, HOW_WISH)), hash: v.pipe(v.string(HOW_WISH), v.regex(/^[0-9a-f]{64}$/, HOW_WISH)) })
 /** `from` is the address of who asks. */
 type Request = { method: string, path: string, headers: IncomingHttpHeaders, body: string, from: string }
 /** A computer that asks. `hash` is of the key that the computer made for itself, and that nobody else ever has. */
@@ -97,7 +105,7 @@ ${forms}</main>${beside}`
 /** Lets in who is not at the computer of the server: with a code that only somebody at home can see, and then with a key that stays in their browser. `tell` shows a code, or takes it away with null, and `screens` are the names of those that can show one now.
  * The first browser of an Aplat that `isNew` needs no code. `begun` writes down that it is not new any more, and `owned` hears who it is. `removed` hears of each that may not come in any more. */
 export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, removed = () => {} }: { kept: unknown, keep: (all: readonly Known[]) => Promise<void>, tell: (code: string | null) => void, screens: () => readonly string[], isNew: boolean, begun: () => Promise<void>, owned: (name: string) => void, removed?: (id: string) => void }) => {
-  let known: readonly Known[] = Array.isArray(kept) ? kept : []
+  let known = devicesIn(kept)
   let code: { text: string, until: number, toldAt: number } | null = null
   let tries: readonly number[] = []
   /** Once there was a list of who may come in, it is not new, whatever the settings say. */
@@ -143,8 +151,7 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
   let wishes: readonly Waiting[] = []
   const open = () => { wishes = wishes.filter(({ until, seen }) => until >= Date.now() && seen >= Date.now() - ASKS_AGAIN); return wishes }
   const wish = (body: string, from: string): Waiting => {
-    const { name, hash } = Object(JSON.parse(body))
-    if (typeof name !== 'string' || !/^[\p{L}\p{N}\p{P} ]{1,60}$/u.test(name) || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) throw new Error('A computer asks with its "name" and the "hash" of its key.')
+    const { name, hash } = readJson(WISH, body)
     if (isNameOfAplat(name)) throw new Error('This is the name of Aplat itself. Take another one.')
     const waiting = open().filter(({ state }) => state === 'waits')
     if (waiting.filter((one) => one.from === from).length >= MOST_FROM_ONE || waiting.length >= MOST_WISHES) throw new TooManyTries('Too many computers ask at once. Say yes or no to them in Aplat first.')
@@ -278,10 +285,14 @@ export const openDoor = ({ kept, keep, tell, screens, isNew, begun, owned, remov
       const id = place[1]
       if (method === 'GET' && !id) return { code: 200, body: known.map(({ hash, ...device }) => ({ ...device, isThis: device.kind === 'browser' && hash === hashOf(cookieIn(headers) ?? '') })) satisfies Answers['GET devices'] }
       if (method === 'POST' && !id) {
-        const { name } = Object(JSON.parse(body || '{}'))
-        if (typeof name !== 'string' || !name.trim() || name.length > 60 || isNameOfAplat(name)) return { code: 400, body: { problem: 'Give the agent a "name" of its own, of at most 60 letters.' } }
-        const { key, device } = await add(name.trim(), 'agent')
-        return { code: 200, body: { ...device, key } satisfies Answers['POST devices'] }
+        try {
+          const { name } = asked('POST devices', body || '{}')
+          if (isNameOfAplat(name)) throw new Error('This is the name of Aplat itself. Take another one.')
+          const { key, device } = await add(name, 'agent')
+          return { code: 200, body: { ...device, key } satisfies Answers['POST devices'] }
+        } catch (error) {
+          return { code: 400, body: { problem: (error as Error).message } }
+        }
       }
       if (method === 'DELETE' && known.some((one) => one.id === id)) {
         await forget(id!)
