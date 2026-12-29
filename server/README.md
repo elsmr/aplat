@@ -39,7 +39,10 @@ Restart the server after you change the file yourself. The commands below need n
 
 `"form"` in `screens.json` is one number for the settings and for every `screens.json.*` beside it. Without it they have the first form. When a newer Aplat writes them in another way, it goes through all forms in between, so nobody has to install every version. The files from before stay in `before-<form>` beside the settings, with the keys in them, and only the newest of those folders. The new number is written last: when the power goes in between, it begins again from the old files.
 
-An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page that says what to do.
+An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page: update Aplat. To stay with the older one there are two ways:
+
+- When there is a folder `before-<form>` with the number of the older one: stop Aplat, copy the files in it over those beside it, and start the older one. What you set since the update is gone, the dashboards stay.
+- Without that folder: start the older one with an empty folder, press Start, and put back a copy that you saved before the update. A copy from after it is refused.
 
 To change a form, add one function to `STEPS` in `src/form.ts`. That is only needed when Aplat would read an old file wrongly. A new field that may be missing needs nothing.
 
@@ -73,6 +76,14 @@ For the models `trmnl` and `kindle-paperwhite-3`, a screen can also have:
 - **Anything that shows an address**: open `http://<this computer>:4180/screens/<id>/picture.png?key=<key>`. A browser gets a new picture by itself.
 
 While the page loads there is no picture, only the answer 503. The key of such a screen travels over your network unencrypted, so it opens nothing but this picture.
+
+## When something does not work
+
+The app has "Something is wrong" at the end of every page: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
+
+It takes only what is in a list of what may: versions, models of screens, kinds of connections, numbers, states, and ids that everybody has, like those of the examples and the apps in the catalog. All else is `…`, and screens, dashboards and connections have a number for a name. Of the log it has the last 200 lines, that the server keeps in memory, so none from before it started. Each is compared with the sentences in our own source, and only those words go in, with `…` for what was filled in: `The calendar "…" is away: The calendar does not answer.` So a new line in the log can never give away a name. `src/report.ts` and `src/lately.ts` do this.
+
+The log itself has names, addresses of apps and the code for a new browser in it. Do not send that as it is.
 
 ## See what is on a screen
 
@@ -170,7 +181,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `GET /api/reach?from=<the address in the browser>` | `address`, where a screen reaches this server, or null when nobody knows, and `isProven` when the server found itself there. With `address=<what someone typed>` it checks that one, and says why when no screen can ever use it |
 | `GET /api/near` | `strangers`, TRMNL devices that ask to come in, and `firmware`, the newest version that a screen can get |
 | `POST /api/screens/<id>` | any of `{ "name": "Hall", "dashboard": "kitchen", "dashboards": ["home", "kitchen"], "turns": { "every": 10 } }`. `dashboard` shows it now, and adds it at the end when the screen does not have it. `dashboards` is the whole new list: to add, take off and move. `"dashboard": null` goes back to the `url` in the settings, or to nothing, `"turns": null` stops turning by itself. Also `click`, `tooWarm`, `keyboard` and `buttons`, which work at once. Buttons that you do not name stay as they are |
-| `GET /api/scenes` | what a button can start: for each connection with scenes a list of `id` and `name`, or `null` while it is away. One that has a lock or an alarm in it is not there, and never starts |
+| `GET /api/scenes` | what a button can start: for each connection with scenes a list of `id` and `name`, or `null` while it is away. One that has a lock or an alarm in it, also in a group, is not there, and never starts. Some scenes, like those of Hue, do not say what is in them |
 | `POST /api/screens/<id>/update` | gives this screen the new version, see New versions |
 | `GET /api/dashboards` | all dashboards: `id`, `name`, `about`, `uses`, `optional`, `version`, `needs` with the `problem` of each and what is chosen for it in `now`, `messages` with what it asks for in `can` and its `problem`, `problem` when it cannot be shown, `trouble` when a screen shows it and it does not work, and `wantsMore` when it is from someone else and waits for another yes |
 | `POST /api/dashboards/<id>` | saves: `{ "version": "<the one you started from>", "files": { "index.html": "...", "logo.png": { "base64": "..." }, "old.js": null } }`. `null` deletes a file, what you leave out stays. `version` is `null` for a new dashboard. Answers 409 when someone else saved in between |
@@ -221,13 +232,14 @@ The server speaks MCP at `http://127.0.0.1:4180/mcp`. For Claude Code: `claude m
 - The agent sees your screens and connections, writes dashboards, and looks at pictures of them, also in the size of a screen that you do not have. `src/mcp/start.md` is what it reads first. Then it gets the rules, blocks and examples of `../kit`, so that its pages look like they belong together.
 - **A screen changes only with `show`.** Until then it keeps the version that it has, also after a restart. Choosing the dashboard for a screen with a command shows the newest version too. Both only on that screen: others that have the same dashboard keep theirs. Saving with a command shows the newest on all of them.
 - Every write is a version. In `GET /api/dashboards/<id>/versions`, `asked` is what someone asked for and `by` is the name that the agent gives itself. Both are `null` for what a person saved.
+- The app shows an agent at work until it uses `show` or `done`, or until it did nothing for two minutes.
 - While an agent looks or tries, nothing in your home changes, see Try a dashboard.
 
 **For agents that cannot send a key** this needs a sign-in, which is not there yet. The server has to be reached with https at a fixed name, because tokens may not travel in the open. `/mcp` answers 401 and names a page that says who gives out the keys (`/.well-known/oauth-protected-resource`). That is a small sign-in service of its own, in this server or next to it, with OAuth 2.1 and PKCE: the agent opens it in your browser, you say yes once in the manager, and the agent gets a token only for this server, that ends by itself and that you can take back per agent. Agents say who they are with the address of a page about them (Client ID Metadata Documents), older ones by registering. The check of `Host` then also allows the fixed name.
 
 ## New versions of a screen
 
-Screens get their firmware over Wi-Fi, one at a time and only when you say so. The server offers the file `screens.json.firmware` next to the settings; `../docs/08-safe-updates.md` says how to make it. The screen checks who signed it, and goes back to the old version by itself when the new one does not work.
+Screens get their firmware over Wi-Fi, one at a time and only when you say so. The server offers the file `screens.json.firmware` next to the settings, and without that one the version that came with Aplat, `../firmware/aplat.firmware`. The Docker image has it. The installer writes the same one over the cable. `../docs/08-safe-updates.md` says how to make either. The screen checks who signed it, and goes back to the old version by itself when the new one does not work.
 
 `update` of a screen is `null` until you start one, then:
 

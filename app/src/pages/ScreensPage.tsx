@@ -2,10 +2,11 @@ import { Alert, Button, Page, ScreenPage, State, Status, Wall } from 'aplat-desi
 import { useDashboards, useDrawing, useGlass, useNear, useNewest, useScreens } from '../api.ts'
 import { drawingOf, drawn, factsOf, hardware, hintOf, shapeOf } from '../hardware.ts'
 import { Examples } from '../parts/Examples.tsx'
+import { Help } from '../parts/Help.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { Make } from '../parts/Make.tsx'
 import { UpdateNote } from '../parts/UpdateNote.tsx'
-import { awayOf, batteryOf, showsOf } from '../words.ts'
+import { awayOf, batteryOf, isWrong, showsOf } from '../words.ts'
 import type { Dashboard, Screen } from '../words.ts'
 
 const trmnl = hardware.find(({ joins }) => joins === 'trmnl')!
@@ -51,6 +52,7 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
         {batteryOf(screen) && <p className="text-muted-foreground">{batteryOf(screen)}</p>}
         {state && <Status tone={screen.lastSeen ? 'danger' : 'neutral'}>{state}</Status>}
         {Object.values(screen.troubles ?? {}).map((trouble) => <Status key={trouble} tone="danger">{trouble}</Status>)}
+        {isWrong(screen) && <Help />}
         <UpdateNote screen={screen} />
         <div className="mt-4.5 flex flex-wrap items-center gap-x-5.5 gap-y-3">
           <Button label={shown ? `Change ${shown.name}` : 'Put something on it'} intent="primary" href={placeOf(screen)} />
@@ -78,6 +80,7 @@ function ManyScreens({ screens, dashboards }: { screens: readonly Screen[], dash
           says: awayOf(screen) ?? dashboards.find(({ id }) => id === screen.dashboard)?.name ?? showsOf(screen, dashboards),
         }))}
       />
+      {screens.some(isWrong) && <Help />}
       <Make title="Make something new" />
       <Examples title="Or start from one of these" />
     </Page>

@@ -11,7 +11,11 @@ export type Link = {
   key: string
 }
 /** `hasBattery` is false for a screen whose battery was taken out, see docs/01. */
-export type Settings = Link & { wifi: Wifi, hasBattery?: boolean }
+export type Settings = Link & {
+  /** Null when nobody knows it yet. Our firmware then waits for it on the cable. */
+  wifi: Wifi | null
+  hasBattery?: boolean
+}
 export type Part = { address: number, data: Uint8Array }
 /**
  * What is on a screen: our software, other software for an E1003, ours that was only half written, or it does not say.
@@ -54,11 +58,16 @@ export const givenIn = (message: unknown): Given => {
   return { ...checked({ server, id, key }), version }
 }
 
+export const checkedWifi = ({ name, password }: Wifi): Wifi => {
+  if (!isLine(name, 1, 32)) throw new Stuck('wifi-name')
+  if (!isLine(password, 8, 63)) throw new Stuck('wifi-password')
+  return { name, password }
+}
+
 /** The settings partition, as `protocol/src/settings.rs` reads it. */
 export const settingsPart = ({ wifi, hasBattery = true, ...link }: Settings): Part => {
-  if (!isLine(wifi.name, 1, 32)) throw new Stuck('wifi-name')
-  if (!isLine(wifi.password, 8, 63)) throw new Stuck('wifi-password')
-  const all = { wifi: wifi.name, password: wifi.password, ...checked(link), ...(hasBattery ? {} : { battery: 'none' }) }
+  const known = wifi && checkedWifi(wifi)
+  const all = { ...(known && { wifi: known.name, password: known.password }), ...checked(link), ...(hasBattery ? {} : { battery: 'none' }) }
   const data = erased(SETTINGS.bytes)
   data.set(new TextEncoder().encode(Object.entries(all).map(([key, value]) => `${key}=${value}\n`).join('')))
   return { address: SETTINGS.at, data }

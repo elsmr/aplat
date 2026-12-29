@@ -27,7 +27,7 @@ const PLAN: Option<&str> = option_env!("APLAT_PLAN");
 #[main]
 fn main() -> ! {
     let mut peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(CpuClock::max()));
-    start_log(peripherals.UART0, peripherals.GPIO43);
+    let _ = start_log(peripherals.UART0, peripherals.GPIO43, peripherals.GPIO44);
     info!("BOOT trial, version {}", update::VERSION);
     esp_rtos::start(TimerGroup::new(peripherals.TIMG0).timer0);
     let trial = Trial::start(peripherals.FLASH.reborrow());

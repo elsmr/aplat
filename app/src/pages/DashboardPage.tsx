@@ -13,7 +13,7 @@ import { kept, Lost } from '../parts/Lost.tsx'
 import { useAskFor } from '../parts/Make.tsx'
 import { More } from '../parts/More.tsx'
 import { Preview } from '../parts/Preview.tsx'
-import type { Shown, Tried } from '../parts/Preview.tsx'
+import type { Shown, Told, Tried } from '../parts/Preview.tsx'
 import { Try } from '../parts/Try.tsx'
 import { Waits } from '../parts/Waits.tsx'
 import { isAddress, listOf, missingIn, placeOf, shownOn, turnsOf, when } from '../words.ts'
@@ -72,6 +72,7 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
   const last = turns.at(-1)!
   const [openId, open] = useState<string | null>(null)
   const [tried, tryIt] = useState<Tried>({ way: firstWay })
+  const [told, setTold] = useState<Told | null>(null)
   const turn = turns.find(({ id }) => id === openId) ?? last
   const isLast = turn === last
   const shown = shownOf(turn)
@@ -92,7 +93,7 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
   }
   const more = ({ id, name }: Pick<Screen, 'id' | 'name'>) => (
     <>
-      {shown && hasData && !isExample && <Try tried={tried} onChange={choose} />}
+      {shown && hasData && !isExample && <Try tried={tried} madeUp={told && told.madeUp.map(nameOf)} isAll={Object.keys(uses).every((app) => told?.madeUp.includes(app))} onChange={choose} />}
       {id && <Button label={`Set up ${name}`} intent="quiet" href={`/screens/${id}`} />}
     </>
   )
@@ -122,7 +123,7 @@ function OneDashboard({ name, moves, turns, shownOf, screens, uses, firstWay, ch
             label: screen.name,
             content: (
               <div className="@container">
-                {shown ? <Preview key={screen.id} shown={shown} screen={screen} tried={isExample ? { way: 'made-up' } : tried} moves={moves} nameOf={nameOf} />
+                {shown ? <Preview key={screen.id} shown={shown} screen={screen} tried={isExample ? { way: 'made-up' } : tried} moves={moves} nameOf={nameOf} onTold={setTold} />
                   : <div className="relative max-md:mx-auto w-fit"><Drawn screen={drawingOf(screen)} picture={PAPER} alt="" moves={moves} within={['100cqw', 'var(--high)']} /><p className="absolute inset-0 grid place-items-center p-[15%] text-center text-(--kit-housing)">It appears here as soon as your agent has something to show.</p></div>}
                 <div className="flex min-h-11 items-center justify-end gap-x-6 max-lg:mt-3 lg:absolute lg:right-0 lg:bottom-0">
                   <div className="hidden items-center gap-x-6 xl:flex">{more(screen)}</div>
@@ -144,13 +145,13 @@ const Loading = ({ query, what }: { query: { data: unknown, error: Error | null,
 
 function Known({ dashboard }: { dashboard: Dashboard }) {
   const { id, name, uses, problem, trouble, wantsMore, way, from } = dashboard
-  const [versions, work, screens] = [useVersions(id), useWork(), useScreens().data]
+  const [versions, work, screens, dashboards] = [useVersions(id), useWork(), useScreens().data, useDashboards()]
   const [openChoice, setOpenChoice] = useState<string | null>(null)
   const [change, refresh, askFor] = [useChange(), useRefresh(), useAskFor()]
   const job = work.data?.jobs.findLast((one) => one.dashboard === id && !one.isOver) ?? null
   const newest = versions.data?.[0]?.version ?? null
-  // Each step of an agent can be a new version.
-  useEffect(() => { void versions.refetch() }, [job?.steps.length, job?.isOver])
+  // Each step of an agent can be a new version, with other choices.
+  useEffect(() => { void versions.refetch(); void dashboards.refetch() }, [job?.steps.length, job?.id])
   if (!versions.data || !screens) return <Loading query={kept(versions)} what="dashboard" />
   const on = screens.filter((screen) => screen.dashboards.includes(id)).map((screen) => screen.name)
   /** The kit leaves a message with an action open, so this closes it. */
@@ -180,7 +181,7 @@ function Known({ dashboard }: { dashboard: Dashboard }) {
         onBack={({ version }) => change(`dashboards/${id}/back`, { version: newest, to: version, keep: true })}
         onStop={job ? () => change(`work/${job.id}`, {}, 'DELETE') : undefined}
       >
-        {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} />}
+        {problem ? <Alert tone="danger" title={problem} body="No screen can show the newest version. Go back to an older one." /> : trouble && <Alert tone="warning" title={trouble} action={{ label: 'Make a report', href: '/report' }} />}
         {wantsMore && <Alert title="It asks for more than you said yes to" body="It goes on without that until you say yes." action={{ label: 'See what it asks', href: `/dashboards/shared/${id}` }} />}
         <Missing takes={dashboard} />
         <Waits dashboard={dashboard} />

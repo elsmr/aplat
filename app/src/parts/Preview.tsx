@@ -13,8 +13,10 @@ export type Shown = { id: string, version: string | null }
 export type Tried = { way: string, state?: string }
 export const whatOf = ({ id, version }: Shown) => (version ? `${version}.${id}` : `_example.${id}`)
 
-/** A page of the server that works like on a screen. Gives its newest picture, null until there is one, and what to do with a finger. */
-const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { way, state }: Tried) => {
+/** What is known of an open preview. */
+export type Told = Answers['GET previews/id']
+/** A page of the server that works like on a screen. Gives its newest picture, null until there is one, and what to do with a finger. `onTold` gets null while nobody knows. */
+const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { way, state }: Tried, onTold: (told: Told | null) => void) => {
   const [picture, setPicture] = useState<string | null>(null)
   const [pretended, setPretended] = useState<readonly string[]>([])
   const opened = useRef<string | null>(null)
@@ -32,6 +34,8 @@ const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { 
           if (isGone || !next.number) continue
           after = next.number
           setPicture(next.src)
+          const told = await ask<Told>(`previews/${opened.current}`)
+          if (!isGone) onTold(told)
         } catch {
           // The server closes one that nobody looked at for a while.
           opened.current = null
@@ -47,6 +51,7 @@ const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { 
     }
     setPicture(null)
     setPretended([])
+    onTold(null)
     // Whoever only passes by does not open a page.
     const start = setTimeout(watch, 250)
     return () => { clearTimeout(start); close() }
@@ -58,16 +63,16 @@ const useLive = ({ id, version }: Shown, { panel }: Pick<OneScreen, 'panel'>, { 
     if (!preview) return
     last.current = last.current.then(async () => {
       await ask(`previews/${preview}`, { phase, x, y })
-      if (phase === 'up') setPretended((await wait(300).then(() => ask<Answers['GET previews/id']>(`previews/${preview}`))).pretended)
+      if (phase === 'up') setPretended((await wait(300).then(() => ask<Told>(`previews/${preview}`))).pretended)
     }).catch(() => {})
   }
   return { picture, pretended, touch }
 }
 
 /** A dashboard on this screen as it would be there. What someone presses really happens on its page. */
-export function Preview({ shown, screen, tried, moves, nameOf }: { shown: Shown, screen: Pick<OneScreen, 'name' | 'model' | 'panel'>, tried: Tried, moves: string, nameOf: (app: string) => string }) {
+export function Preview({ shown, screen, tried, moves, nameOf, onTold }: { shown: Shown, screen: Pick<OneScreen, 'name' | 'model' | 'panel'>, tried: Tried, moves: string, nameOf: (app: string) => string, onTold: (told: Told | null) => void }) {
   const still = useDrawing(whatOf(shown), screen.panel)
-  const { picture, pretended, touch } = useLive(shown, screen, tried)
+  const { picture, pretended, touch } = useLive(shown, screen, tried, onTold)
   const isDown = useRef(false)
   const { width, height, touch: canTouch } = screen.panel
   const tell = (phase: 'down' | 'move' | 'up') => (event: PointerEvent<HTMLDivElement>) => {

@@ -2,7 +2,7 @@
 
 use it8951::Area;
 use protocol::{
-    Contact, FromServer, Hand, Level, MAX_BITS, ToServer,
+    Contact, FromServer, Hand, Level, MAX_BITS, ToServer, Trouble,
     alone::{Action, Alone, Flash, Moment, Now, Order, SECTOR, Shelf, Zone},
 };
 use sha2::{Digest, Sha256};
@@ -90,7 +90,7 @@ fn at(moment: Moment) -> Now {
         up: u64::from(moment - NOW),
         moment: Some(moment),
         battery: Level::Fine,
-        has_wifi: true,
+        trouble: Trouble::NoServer,
     }
 }
 

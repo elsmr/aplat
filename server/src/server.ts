@@ -24,7 +24,7 @@ import { sameTouches } from './alone/pack.ts'
 import type { Packed, Touch } from './alone/pack.ts'
 import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
-import { demoOf, examples } from './app/examples.ts'
+import { demoOf, examples, listExamples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
@@ -41,6 +41,7 @@ import { openPockets, openTrial } from './dashboards/pockets.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { openDoor } from './door.ts'
+import { FORM } from './form.ts'
 import type { Answer } from './gestures.ts'
 import { noHistory, openHistories } from './history.ts'
 import type { Diary } from './history.ts'
@@ -50,6 +51,7 @@ import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Message } from './messages/messages.ts'
 import { webSender } from './messages/web.ts'
+import { lately, ownSentences, remember } from './lately.ts'
 import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
@@ -62,6 +64,7 @@ import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, cha
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
 import { openNewest } from './newest.ts'
 import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
+import { reportOf } from './report.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
 import { withDots } from './screens/dots.ts'
@@ -91,7 +94,7 @@ import { follow as followPinch } from './pinch.ts'
 import type { Pinch } from './pinch.ts'
 import { HOLD, THREE, cut, follow, hold, letGo, noHand, noTyping, readTouches, spend, typed } from './touch.ts'
 import type { Finger, Gesture } from './touch.ts'
-import { openUpdates } from './update.ts'
+import { forCable, newestRelease, openUpdates } from './update.ts'
 import type { Release } from './update.ts'
 import { openEar } from './voice/ear.ts'
 import { speechFolderOf } from './voice/files.ts'
@@ -155,7 +158,10 @@ const REPLACED = 4000
 type Hello = Extract<FromScreen, { kind: 'hello' }>
 type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
-const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
+const log = (who: string, text: string) => {
+  remember({ at: Date.now(), who, text })
+  console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
+}
 
 /** Only a browser on this computer that asked for this computer by name. A proxy here speaks for others, and often says that name. */
 const isLocal = ({ socket, headers }: IncomingMessage, port: number, names = ['127.0.0.1', 'localhost']) =>
@@ -185,16 +191,17 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|aplat|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|devices|aplat|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
   })
   return { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes }
 }
-/** What `bun run build` made in the folder "installer". Null for all else. */
-const readInstaller = async (address: string) => {
-  const name = address === '/' ? 'index.html' : address.match(/^\/(((assets|firmware)\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
+/** What `bun run build` made in the folder "installer", and the firmware that it writes: the one that the app offers too, whatever version it asks for. Null for all else. */
+const readInstaller = async (address: string, settings: string) => {
+  if (/^\/firmware\/[\w.-]+\.bin$/.test(address)) return newestRelease(settings).then(forCable).then((bytes) => ({ type: 'application/octet-stream', bytes }), () => null)
+  const name = address === '/' ? 'index.html' : address.match(/^\/((assets\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
   const bytes = name && await readFile(new URL(`../../installer/dist/${name}`, import.meta.url)).catch(() => null)
   return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
@@ -1119,7 +1126,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       tellHomes()
       for (const kept of [pockets, histories]) kept.forget(id).catch(({ message }) => log(id, `What was kept of it is not deleted: ${message}`))
     },
-    installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
+    installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/', file) ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ strangers: pictures.strangers() }),
     reach: reach.tell,
     newest: openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() }),
@@ -1149,6 +1156,13 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   })
   const tools = [...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)]
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
+  const report = async () => reportOf({
+    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, form: FORM, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
+    screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }),
+    dashboards: (await store.list()).map(({ id, dashboard, problem }) => ({ id, problem, uses: dashboard?.uses ?? {}, isFromOthers: grants.isFromOthers(id), needs: dashboard ? connected(id, dashboard.needs).needs.map((one) => ({ isMany: 'many' in one, isChosen: one.thing !== null })) : [] })),
+    connections: withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ name, id, source }) => ({ name, id, kind: source.kind, ...home.stateOf(name) })),
+    lines: lately(), sentences: await ownSentences().catch(() => []), examples: (await listExamples()).map(({ id }) => id), apps: catalog.map(({ id }) => id),
+  })
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })
@@ -1232,8 +1246,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       // These files are for everybody, and hold nothing of this home.
       if (request.headers.host === `${hostOf(INSTALLER)}:${port}`) {
-        const file = request.method === 'GET' ? await readInstaller(new URL(request.url!, 'http://localhost').pathname) : null
-        return file ? answer(200, file.type, file.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
+        const found = request.method === 'GET' ? await readInstaller(new URL(request.url!, 'http://localhost').pathname, file) : null
+        return found ? answer(200, found.type, found.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
       }
       if (isLocal(request, port, [hostOf(HELLO)])) return answer(200, 'text/html; charset=utf-8', HELLO_PAGE, { 'content-security-policy': POLICY })
       if (knocker.hear(request.url)) return answer(204, 'text/plain', '')
@@ -1283,6 +1297,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }
       }
       if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), before: await listBefore(file) } satisfies Answers['GET aplat']))
+      if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ text: await report() } satisfies Answers['GET report']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
         const { code, body } = await door.manage(request.method!, request.url, given, request.headers) ?? await manage(request.method!, request.url, given)
@@ -1336,6 +1351,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   })
 
   await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(port, resolve) })
+  if (isContainer) newestRelease(file).catch(({ message }) => log('server', `No firmware for screens: ${message}`))
   log('server', `Ready on port ${port}${pretend ? `, pretend screen on http://127.0.0.1:${port}/pretend` : ''}`)
   return { screens: all, seen: pictures.seen }
 }

@@ -9,23 +9,38 @@ COPY app/package.json app/
 COPY design/package.json design/
 COPY installer/package.json installer/
 COPY server/package.json server/
+# Then away with what only installs Electron, draws on graphics cards or tells of crashes, and all of onnxruntime-web but the one build that Node loads.
 RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
   && pnpm install --filter screen-server --prod --frozen-lockfile --os linux --cpu $arch --libc glibc \
-  && ELECTRON_INSTALL_ARCH=$arch node server/node_modules/electron/install.js
+  && ELECTRON_INSTALL_ARCH=$arch node server/node_modules/electron/install.js \
+  && rm -r node_modules/.pnpm/@electron* node_modules/.pnpm/@types* node_modules/.pnpm/undici* \
+  && find -L server/node_modules/electron/dist \( -name 'libvulkan*' -o -name '*swiftshader*' -o -name 'chrome_crashpad*' -o -name chrome-sandbox -o -path '*/locales/*' ! -name en-US.pak \) -type f -delete \
+  && find -L server/node_modules/onnxruntime-web/dist -type f ! -name ort.node.min.mjs ! -name 'ort-wasm-simd-threaded.mjs' ! -name 'ort-wasm-simd-threaded.wasm' -delete \
+  && find node_modules/.pnpm -type f \( -name '*.map' -o -name '*.d.ts' \) -delete
 
-FROM debian:trixie-slim
+# The firmware is made elsewhere, with the key that the screens know: `SIGN=aplat.firmware ./run screen` in `firmware/`. A release says FIRMWARE=needed.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS firmware
+ARG FIRMWARE=wanted
+COPY firmware/start.bin firmware/aplat.firmwar[e] firmware/aplat.licenses.tx[t] /firmware/
+RUN [ -s /firmware/aplat.firmware ] && [ -s /firmware/aplat.licenses.txt ] || { echo "firmware/aplat.firmware or aplat.licenses.txt is not there, so this image is not complete: screens get no new version from it. See docs/08."; [ $FIRMWARE != needed ]; }
+
+FROM debian:trixie-slim AS system
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-inter git libasound2t64 libgbm1 libgtk-3-0t64 libnss3 tini tzdata \
-  && rm -rf /var/lib/apt/lists/* \
-  && useradd --uid 1000 --no-create-home aplat \
-  && install -d -o aplat -g aplat /data
+  && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core fonts-dejavu-mono fonts-inter git libasound2t64 libgbm1 libgtk-3-0t64 libnss3 tini tzdata \
+  && useradd --uid 1000 --no-create-home aplat
 COPY docker/fonts.conf /etc/fonts/local.conf
-RUN fc-cache -s
 COPY docker/healthy /usr/local/bin/healthy
+COPY docker/collect /collect
+COPY --from=parts /app /app
+RUN sh /collect /out /app/server/node_modules/electron/dist
+
+FROM scratch
+COPY --from=system /out /
 WORKDIR /app
 COPY LICENSE THIRD-PARTY.md ./
 COPY --from=parts /app/node_modules node_modules
 COPY --from=parts /app/server/node_modules server/node_modules
+COPY --from=firmware /firmware firmware
 COPY protocol/src/alone protocol/src/alone
 COPY dashboards dashboards
 COPY devices devices
@@ -39,5 +54,6 @@ ENV HOME=/tmp APLAT_CONTAINER=yes
 VOLUME /data
 EXPOSE 4180
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["healthy"]
-# Without a size for the screen that is not there, windows are one pixel large.
-ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--log-level=3"]
+# Without a size for the screen that is not there, windows are one pixel large. The process of its own that Chromium has for the network is in no sandbox on Linux,
+# so it guards nothing here.
+ENTRYPOINT ["tini", "--", "server/node_modules/electron/dist/electron", "server", "/data/screens.json", "--ozone-platform=headless", "--ozone-override-screen-size=1872,1404", "--enable-features=NetworkServiceInProcess2", "--log-level=3"]

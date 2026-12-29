@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, partsOf, shapeOf, turnsOn } from './hardware.ts'
-import { batteryOf, byReady, canUpdate, changedIn, choosableIn, extraIn, foundOnce, isAddress, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
+import { batteryOf, byReady, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, isWrong, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
 import type { Example, Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
-  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, touch: true, keyboard: 'QWERTY', click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, isOnline: true, lastSeen: null, update: null, battery: null,
+  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, troubles: {}, touch: true, keyboard: 'QWERTY', click: 0, tooWarm: null, deepClean: true, buttons: { left: { does: 'previous' }, right: { does: 'next' }, green: { does: 'clean' } }, air: null, isOnline: true, lastSeen: null, update: null, battery: null,
   firmware: 'abc1234 2026-12-26 10:00', panel: { width: 1872, height: 1404, dpi: 227, shades: 2, touch: true, isLive: true },
 }
 const version = (version: string, asked: string | null, more: Partial<Version> = {}): Version => ({ version, at: `2026-12-27T10:0${version}:00Z`, text: 'Saved today', asked, by: 'Claude Code', reply: null, ...more })
@@ -26,6 +26,10 @@ test('all that was saved for one wish is one turn, and what is being made is the
 test('a screen is on the version that it shows, also when that is an older one', () => {
   const others = [screen, { ...screen, name: 'Hall', olderVersion: '1' }, { ...screen, name: 'Bed', dashboard: 'week' }]
   assert.deepEqual([shownOn(others, 'today', '2', '2'), shownOn(others, 'today', '1', '2')], [['Kitchen'], ['Hall']])
+})
+
+test('a screen that is away or shows trouble is wrong, one that never came is not', () => {
+  assert.deepEqual([screen, { ...screen, isOnline: false }, { ...screen, isOnline: false, lastSeen: '2026-12-29T10:00:00Z' }, { ...screen, troubles: { today: 'Does not work' } }].map(isWrong), [false, false, true, true])
 })
 
 test('a new version is only offered when it is newer and the screen can get it', () => {
@@ -82,6 +86,10 @@ test('a screen shows the parts that its device has, and no others', () => {
   assert.deepEqual(partsOf(less, { ...screen, air }).map(({ name, says }) => [name, says]), [['Back', null], ['Thermometer', '21.5 °C inside the device']])
   assert.deepEqual(partsOf(devices.trmnl, screen).map(({ name, says }) => [name, says]), [['Display', '7.5 inch, 800 by 480']])
   assert.deepEqual(partsOf(devices['reterminal-e1003'], screen).flatMap(({ settings = [] }) => settings.map(({ name }) => name)), ['deepClean', 'touch', 'keyboard', 'click', 'tooWarm'])
+})
+
+test('a preview says of which apps the data is made up', () => {
+  assert.deepEqual([dataOf([], true), dataOf(['Norish'], true), dataOf(['Norish', 'Todoist'], false)], ['Real data.', 'The data of Norish is made up.', 'The data of Norish and Todoist is made up, the rest is real.'])
 })
 
 test('a button can do what is on the screen and in the home, and says when that is gone', () => {

@@ -31,6 +31,7 @@ export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<A
 export const useAplat = () => useQuery({ queryKey: ['aplat'], queryFn: () => ask<Answers['GET aplat']>('aplat'), ...always })
 /** The server asks at most once a day, so this may be asked by every page. */
 export const useNewest = () => useQuery({ queryKey: ['newest'], queryFn: () => ask<Answers['GET newest']>('newest'), staleTime: 60 * 60_000, networkMode: 'always' })
+export const useReport = () => useQuery({ queryKey: ['report'], queryFn: () => ask<Answers['GET report']>('report'), staleTime: Infinity, gcTime: 0, ...always, refetchOnWindowFocus: false })
 /** What agents do, while someone looks. */
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Answers['GET work']>('work'), refetchInterval: 1500, ...always })
 /** Asks the apps, which can take a while. */

@@ -1,0 +1,62 @@
+# When something does not work
+
+Look for what you see. The log often says more: `docker compose logs --tail 50`, on the computer that Aplat runs on, in the folder `aplat`.
+
+## Opening Aplat
+
+| You see | Do |
+|---|---|
+| The page does not open | Type `http://`, not `https://`, and `:4180` at the end. Is the number still right? Your router shows it. Is this computer in the same network, and not in the one for guests? |
+| "Is this your Aplat?" and it wants a code | You do not have to remember one: ask for a new one each time. Press "Show me a code". It is on your screens for a minute. Without a screen it is in the log. It works once, for ten minutes |
+| It is new to you, but wants a code already | Another browser was first. The log says which one. Come in with a code, and remove that browser at **Who has access**, at the bottom of the page |
+| `docker compose ps` does not say `healthy` | Wait a minute. Then look in the log. `failed to load seccomp profile`: the folder `docker` has to be next to `compose.yml` |
+| A page that says that your settings are from a newer Aplat | This Aplat is older than the one before it. Nothing was changed. Update it, and all is as it was |
+| The clocks are wrong | Write your time zone in the file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, then `docker compose up -d` |
+
+## Installing the screen
+
+| You see | Do |
+|---|---|
+| The screen is not in the list of the browser | Slide the switch on its back to ON and press the green button on top. It sleeps after 30 seconds |
+| Still not, and a red light is on | That cable only charges. Take the one from the box |
+| Still not, on a Mac | It needs a driver, and your yes in the settings: [how](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/) |
+| Still not, on Windows | Wait a minute with the cable in. Windows gets the driver by itself |
+| "This browser cannot talk to a screen" | Use Chrome or Edge on a computer. Safari, an iPhone and an iPad cannot do it |
+| "Another program is using the screen" | Close other pages and programs that talk to it |
+| The connection broke off | Leave the cable in and start again. Nothing is lost |
+| "This works only on the computer that runs Aplat" | The public installer is not there yet, see [Before the first release](start.md#before-the-first-release) |
+
+<!-- FILL IN (hc/setup-page): what the screen itself says, with the words of protocol/src/notice.rs: Wrong Wi-Fi password, I can't find your Wi-Fi, and so on. -->
+
+## The screen does not connect
+
+| Look at | Do |
+|---|---|
+| The Wi-Fi | The screen only hears 2.4 GHz, and cannot do WPA3 alone. Set the router to WPA2, or WPA2 and WPA3 |
+| The password | Capital letters count |
+| The address | The number has to be that of the computer that Aplat runs on. Did your router give it another one? Give it the old one back. Otherwise the screen has to go on the cable again, with the new address |
+| A firewall on that computer | Let port 4180 through |
+
+## The screen shows the wrong thing
+
+| You see | Do |
+|---|---|
+| Traces of an older picture | Press the green button on top. Each night Aplat cleans it once too |
+| Small signs at the top right, and an old time | The Wi-Fi or Aplat is away. The screen goes on by itself when they are back |
+| A dashboard has made-up data | It misses an app. Its page in Aplat says which one, with **Connect** next to it |
+| Data that is old | Look at **Data**: an app that does not answer is marked there, with the reason |
+| "The new version does not work" | The screen shows the version before. Open the dashboard: it says what is wrong. Give that to your agent, or go back to an older one |
+| A button does nothing | **Screens**, "Set up", then **Hardware**. It says so there when a dashboard or scene of a button is gone |
+| It hangs upside down | **Screens**, "Set up", then "Turn it around" |
+
+## I want the software of Seeed back
+
+You can do that at any time, over the cable, on [their page](https://sensecraft.seeed.cc/hmi/tools/firmware), in Chrome or Edge on a computer. Switch the screen on and press the green button first, as when you put Aplat on it. Choose the reTerminal E1003 there, and "Full Flash".
+
+Take the screen out of Aplat too: **Screens**, "Set up", "Remove this screen". Its dashboards stay.
+
+## Still stuck?
+
+Write what you did and what you saw in an [issue](https://github.com/elsmr/aplat/issues). Read your log before you put it there: it can have names of things in your home. Never put a copy of your Aplat there, because it has your keys in it.
+
+Did you find something that is not safe? Then read [SECURITY.md](../../SECURITY.md) first.

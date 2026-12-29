@@ -18,6 +18,7 @@ const WORDS = {
   'wifi-name': ['The name of a Wi-Fi has 1 to 32 letters.', 'Type it as your router shows it.'],
   'wifi-password': ['The password of a Wi-Fi has 8 to 63 letters.', 'A Wi-Fi without a password does not work with this screen.'],
   link: ['Aplat did not say what the screen has to know.', 'Go back to Aplat and press "Add a screen" again.'],
+  'not-kept': ['The screen does not take this over the cable.', 'Put the newest version of Aplat on it. That always works.'],
   image: ['The software for the screen is damaged.', 'Load this page again. Nothing was changed on the screen.'],
 } as const satisfies Record<string, readonly [say: string, next: string]>
 
@@ -49,12 +50,19 @@ export const NOT_IN_THE_LIST = [
 /** The way back. */
 export const WAY_BACK = { say: 'You can always put the software of Seeed back, by cable, on their page.', link: 'https://sensecraft.seeed.cc/hmi/tools/firmware' } as const
 
-/** What the screen says about its connection after the start. */
+/**
+ * What became of the connection. The glass of the screen says the same, from `protocol/src/notice.rs`, and a test compares
+ * them. Only the next step is another one where the person is at the cable already.
+ */
 export const REACHED = {
-  server: ['It works.', ''],
-  'no-wifi': ['Aplat is on the screen, but it cannot join the Wi-Fi.', 'Is the password right? The screen hears only 2.4 GHz and cannot do WPA3 alone. Install again with the right one.'],
-  'no-server': ['The screen is in the Wi-Fi, but it does not find Aplat.', 'Is it the same Wi-Fi as the one of this computer, not the guest one? If this computer has a firewall, let Aplat through.'],
-  empty: ['Aplat is on the screen, but its battery is empty.', 'Leave it on a charger for a while. Then slide the switch on its back to OFF and to ON again.'],
-  refused: ['The screen found Aplat, but Aplat does not know it.', 'Install it again: then both get a new key.'],
+  server: ['It works.', 'You can take the cable out.'],
+  'no-wifi': ['No Wi-Fi', 'Try it once more, or take another one.'],
+  'not-found': ["I can't find your Wi-Fi", 'Is the router on? I need 2.4 GHz'],
+  security: ["I can't join this Wi-Fi", 'Set the router to WPA2, not only WPA3'],
+  password: ['Wrong Wi-Fi password', 'Type it again. Capital letters count.'],
+  'no-address': ['No address from the router', 'Switch it off and on again'],
+  'no-server': ['No connection to Aplat', 'Is the Aplat server running?'],
+  refused: ["Aplat doesn't know me", 'Open Aplat to add me again'],
+  empty: ['The battery is empty', 'Leave the screen on a charger for a while. Then slide the switch on its back to OFF and to ON again.'],
 } as const satisfies Record<string, readonly [say: string, next: string]>
 export type Reached = keyof typeof REACHED

@@ -27,7 +27,7 @@ use shelf::Step;
 pub use shelf::{Flash, Name, Owner, PLACES, Record, SECTOR, Shelf};
 pub use time::{Moment, Ticking, Zone, from_chip, to_chip};
 
-use crate::{Contact, FromServer, HEIGHT, Hand, Level, Look, ToServer, WIDTH};
+use crate::{Contact, FromServer, HEIGHT, Hand, Level, Look, ToServer, Trouble, WIDTH};
 
 /// Every part that goes on, the lines of the screen itself, and a message with its tip.
 const MOST_DRAWN: usize = MOST_PARTS + LINES + 2;
@@ -58,7 +58,8 @@ pub struct Now {
     /// Nothing if it is not sure.
     pub moment: Option<Moment>,
     pub battery: Level,
-    pub has_wifi: bool,
+    /// Only counts while there is no connection.
+    pub trouble: Trouble,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -355,11 +356,11 @@ impl<F: Flash> Alone<F> {
         self.message = None;
         let mut signs = self.lines.iter().flatten().map(Line::area);
         if let Some(signs) = signs.find(|&signs| is_on(signs, x, y)) {
-            self.say([trouble(now), TRYING], signs, Some(x), now);
+            self.say(trouble(now), signs, Some(x), now);
         } else if let (Some(shelf), Some(from)) = (&mut self.shelf, self.from)
             && let Some((button, words)) = touched(&mut Reader(shelf, from), x, y)
         {
-            self.say([&words, trouble(now)], button, Some(x), now);
+            self.say([&words, trouble(now)[0]], button, Some(x), now);
         }
     }
 
@@ -407,7 +408,7 @@ impl<F: Flash> Alone<F> {
         };
         match next {
             Some(page) => self.turn_to = Some(page),
-            None => self.say([NO_OTHER_PAGE, trouble(now)], say::CORNER, None, now),
+            None => self.say([NO_OTHER_PAGE, trouble(now)[0]], say::CORNER, None, now),
         }
     }
 
@@ -698,7 +699,7 @@ impl<F: Flash> Alone<F> {
         let updated = since.zip(self.zone).zip(now.moment);
         Some(Line::Corner {
             updated: updated.and_then(|((since, zone), now)| words_for(since, zone, now)),
-            has_wifi: now.has_wifi,
+            has_wifi: !now.trouble.is_wifi(),
         })
     }
 
@@ -733,8 +734,14 @@ fn goes_up(from: &Hand, now: &Hand) -> bool {
     up >= UP && 2 * up >= 3 * across
 }
 
-fn trouble(now: Now) -> &'static str {
-    if now.has_wifi { NO_SERVER } else { NO_WIFI }
+/// Whoever has pages set the screen up before. So when it is not sure what is wrong, it says that it
+/// goes on by itself.
+fn trouble(now: Now) -> [&'static str; 2] {
+    match now.trouble {
+        Trouble::NoServer | Trouble::NoSettings => [NO_SERVER, TRYING],
+        Trouble::NoWifi => [NO_WIFI, TRYING],
+        sure => sure.notice().words(),
+    }
 }
 
 fn words_for(since: Moment, zone: Zone, now: Moment) -> Option<String<16>> {
@@ -755,6 +762,23 @@ mod tests {
         shelf::tests::{Chip, OWNER, name_of, store},
         *,
     };
+    use crate::Notice;
+
+    #[test]
+    fn the_words_for_each_trouble_fit_in_a_message() {
+        for trouble in [
+            Trouble::NotFound,
+            Trouble::Security,
+            Trouble::Password,
+            Trouble::NoAddress,
+            Trouble::Stranger,
+        ] {
+            for line in trouble.notice().words() {
+                assert!(line.len() <= say::MOST_LETTERS, "{line}");
+                assert!(line.bytes().all(|letter| (b' '..=b'z').contains(&letter)));
+            }
+        }
+    }
 
     /// 2026-12-27 13:45:26 in UTC, 14:45 here.
     const NOW: Moment = 1_798_379_126;
@@ -965,7 +989,7 @@ mod tests {
             up,
             moment: Some(NOW + up as u32),
             battery: Level::Fine,
-            has_wifi: true,
+            trouble: Trouble::NoServer,
         }
     }
 
@@ -1044,7 +1068,7 @@ mod tests {
             up: 9,
             moment: None,
             battery: Level::Fine,
-            has_wifi: true,
+            trouble: Trouble::NoServer,
         };
         panel.settle(&mut alone, unsure);
         assert!(cut(&panel.glass, CLOCK).iter().all(|&cell| cell == 0xFF));
@@ -1301,7 +1325,7 @@ mod tests {
 
         alone.touch(&Hand::NONE, at(19));
         let no_wifi = Now {
-            has_wifi: false,
+            trouble: Trouble::NoWifi,
             ..at(19)
         };
         alone.touch(&finger(210, 1100), no_wifi);
@@ -1383,7 +1407,7 @@ mod tests {
         alone.touch(&Hand::NONE, at(60));
         assert_eq!(panel.settle(&mut alone, at(60)).line(), "Updated 14:45");
         let now = Now {
-            has_wifi: false,
+            trouble: Trouble::NoWifi,
             battery: Level::Low,
             ..at(70)
         };
@@ -1391,6 +1415,13 @@ mod tests {
         assert!(panel.has(&corner("Updated 14:45", false)) && panel.has(&battery(Level::Low)));
         alone.touch(&finger(1700, 60), now);
         let message = Message::new([NO_WIFI, TRYING], say::CORNER, Some(1700), 78);
+        assert_eq!(alone.message, Some(message));
+        alone.press(1, now);
+        panel.settle(&mut alone, now);
+        alone.touch(&Hand::NONE, now);
+        let trouble = Trouble::Password;
+        alone.touch(&finger(1700, 60), Now { trouble, ..now });
+        let message = Message::new(Notice::Password.words(), say::CORNER, Some(1700), 78);
         assert_eq!(alone.message, Some(message));
         alone.press(1, now);
         panel.settle(&mut alone, now);

@@ -1,0 +1,37 @@
+#!/bin/bash
+# docker/measure <image> [screens] [seconds of rest] [touches] [more words for Electron]
+# What a release is held against: size, memory, processor at rest and the time from a tap to the first changed area. Memory is PSS, so what processes share counts once.
+set -euo pipefail
+image=$1 count=${2:-1} rest=${3:-60} touches=${4:-40}; shift $(($# < 4 ? $# : 4))
+here=$(cd "$(dirname "$0")/.." && pwd) tools=node:26-trixie-slim name=aplat-measure
+end() { docker rm -f $name $name-hands >/dev/null 2>&1 || true; docker volume rm $name >/dev/null 2>&1 || true; }
+trap end EXIT; end
+
+docker run --rm -v $name:/data -v "$here:/aplat:ro" $tools sh -c "node /aplat/docker/measure.mjs folder /data $count && chown -R 1000:1000 /data"
+docker run -d --name $name -v $name:/data -e TZ=Europe/Berlin --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --security-opt "seccomp=$here/docker/seccomp.json" "$image" "$@" >/dev/null
+for ((i = 0; i < 60; i++)); do [ "$(docker logs $name 2>&1 | grep -c 'Page is open')" -lt "$count" ] || break; sleep 0.5; done
+docker run -d --name $name-hands --network container:$name -v "$here:/aplat:ro" $tools node /aplat/docker/measure.mjs touch "$count" "$touches" >/dev/null
+
+# In milliseconds of one core, since it started.
+used() { docker exec $name bash -c 'while read -r name value; do [ "$name" != usage_usec ] || echo $((value / 1000)); done </sys/fs/cgroup/cpu.stat'; }
+memory() {
+  docker run --rm -i --privileged --pid container:$name $tools sh <<'IN' | sort | awk -v when="$1" '{ all += $2; print } END { printf "%-14s %4.0f MB in %d processes\n", when, all, NR }'
+for one in /proc/[0-9]*; do
+  line=$(tr '\0' ' ' <$one/cmdline) || continue
+  case $line in tini*) continue ;; *electron*) ;; *) continue ;; esac
+  kind=$(echo "$line" | sed -nE 's/.*--type=([a-z-]+).*/\1/p')
+  awk -v kind="${kind:-server}" '/^Pss:/ { printf "  %-12s %4.0f MB\n", kind, $2 / 1024 }' $one/smaps_rollup
+done 2>/dev/null
+IN
+}
+
+sleep 10
+before=$(used); sleep "$rest"; after=$(used)
+echo "$image, $count screens: $(($(docker image inspect "$image" --format '{{.Size}}') / 1000000)) MB to download"
+memory "after $rest s"
+awk -v used=$((after - before)) -v rest="$rest" 'BEGIN { printf "at rest        %.1f %% of a core\n", used / rest / 10 }'
+[ "$touches" -gt 0 ] || exit 0
+docker kill -s USR1 $name-hands >/dev/null
+for ((i = 0; i < 200; i++)); do ! docker logs $name-hands 2>&1 | grep -E 'touched|lost' || break; sleep 1; done
+memory 'after touches'

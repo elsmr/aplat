@@ -7,15 +7,20 @@ export type Scene = { from: string, id: string, name: string }
 /** The scene or its connection is not there any more, or it got something in it that a button never may do. */
 export class Gone extends Error {}
 
-/** A home says of most scenes what is in them. */
-const isSafe = (attributes: unknown) => !idsIn(Object(attributes).entity_id).some((id) => NEVER.includes(kindOf(id)))
+type Known = { entity_id: string, attributes?: { friendly_name?: unknown, entity_id?: unknown } }
+/** All that is in it, also in the groups in it. A home says this of most scenes. */
+const insideOf = (one: Known | undefined, groups: readonly Known[], seen: readonly string[] = []): readonly string[] =>
+  idsIn(one?.attributes?.entity_id).flatMap((id) => (seen.includes(id) ? [] : [id, ...(kindOf(id) === 'group' ? insideOf(groups.find((group) => group.entity_id === id), groups, [...seen, id]) : [])]))
 
 /** The scenes of all homes that a button of a screen may start: never one with a lock or an alarm in it. `apps` says which id each connection has for `actions`. */
 export const openScenes = (actions: Asking, apps: () => readonly { id: string, name: string }[]) => {
   let underWay: readonly string[] = []
   const of = async (app: string) => {
-    const all = await actions.call(app, 'states', { kind: 'scene' })
-    return (Array.isArray(all) ? all : []).filter(({ attributes }) => isSafe(attributes)).map(({ entity_id: id, attributes }) => ({ id: String(id), name: String(Object(attributes).friendly_name ?? id) }))
+    const [scenes, groups] = await Promise.all(['scene', 'group'].map(async (kind) => {
+      const all = await actions.call(app, 'states', { kind })
+      return Array.isArray(all) ? all as readonly Known[] : []
+    }))
+    return scenes.filter((scene) => !insideOf(scene, groups).some((id) => NEVER.includes(kindOf(id)))).map(({ entity_id: id, attributes }) => ({ id, name: String(attributes?.friendly_name ?? id) }))
       .toSorted((a, b) => a.name.localeCompare(b.name))
   }
   /** Returns the id of its connection. */

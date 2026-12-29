@@ -276,5 +276,13 @@ export const openTools = ({ store, screens, actions, rehearse, look, show }: Par
         return say(`"${screen}" shows it now.`, ...(behind.length ? [`Still an older version on: ${behind.join(', ')}.`] : []))
       },
     },
+    {
+      name: 'done', isReadOnly: true, required: ['dashboard'], fields: { dashboard: DASHBOARD },
+      description: 'Says in the app that you are ready with a dashboard. Until then the person cannot choose anything for it there. Not needed after show, which says it too.',
+      run: async ({ dashboard }) => {
+        const { version } = await store.open(dashboard)
+        return say(`The person sees that version ${version} is ready.`)
+      },
+    },
   ]
 }

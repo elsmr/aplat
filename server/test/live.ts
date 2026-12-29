@@ -23,6 +23,7 @@ import { serve } from '../src/server.ts'
 import { readSettings } from '../src/settings.ts'
 import { isNight } from '../src/speaker.ts'
 import { freePort } from './port.ts'
+import { pretendGit } from './pretend-git.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
@@ -377,13 +378,16 @@ const strangers = async (command: Command, key: Buffer) => {
   const home = await pretendHome()
   assert.equal((await command('connections/house', { fields: { url: home.url, token: TOKEN } })).code, 200)
   const wishes = [['lock', 'unlock', 'lock.front'], ['scene', 'turn_on', 'scene.other'], ['light', 'turn_on', 'light.lamp']]
-  const { body: { id } } = await command('shared', { aplat: 1, files: {
+  const host = await pretendGit()
+  process.env.GIT_SSL_CAINFO = host.ca
+  host.commit('ada/theirs', {
     'dashboard.json': JSON.stringify({ name: 'Theirs', alone: ['?kept'], uses: { ha: ['call_service', 'ask_service'] } }),
     'index.html': `<body>Theirs<script type="module">
       const said = await Promise.all(${JSON.stringify(wishes)}.map(([domain, service, entity_id]) => aplat.call('ha', 'call_service', { domain, service, target: { entity_id } }).then(() => 'yes', () => 'no')))
       if (location.search) aplat.call('ha', 'ask_service', { domain: 'calendar', service: 'get_events', target: { entity_id: ['calendar.' + said.join('_')] } })
     </script>`,
-  } })
+  })
+  const { body: { id } } = await command('shared', { address: `${host.url}/ada/theirs` })
   const { mark } = (await command(`shared/${id}`)).body
   assert.equal((await command(`shared/${id}`, { name: 'theirs', mark })).code, 200)
   const heard = () => home.heard.filter(({ type }) => type === 'call_service').map(({ domain, service, target }) => `${domain}.${service} ${Object(target).entity_id}`)
@@ -395,6 +399,7 @@ const strangers = async (command: Command, key: Buffer) => {
   await screen
   assert.deepEqual(heard().slice(1), ['calendar.get_events calendar.no_no_yes'])
   await home.stop()
+  host.stop()
   console.log('ok: a page from someone else that is drawn to be kept is refused a lock and a scene that nobody chose')
 }
 

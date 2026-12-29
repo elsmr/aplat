@@ -104,7 +104,8 @@ export type Answers = {
   'GET work': { agent: { name: string, at: number } | null, jobs: readonly Job[] }
   'POST work': Job
   'POST previews': { id: string }
-  'GET previews/id': { pretended: readonly string[] }
+  /** `pretended` are calls like "ha call_service", `madeUp` the apps whose data on it is not real. */
+  'GET previews/id': { pretended: readonly string[], madeUp: readonly string[] }
   'POST shared': { id: string } | Several
   'GET shared/id': Asked
   'POST shared/id': { dashboard: string }
@@ -115,6 +116,8 @@ export type Answers = {
   'GET aplat': { startedAt: string, before: readonly { folder: string, at: string }[] }
   /** The names of what is in it. What is `broken` came along and cannot be shown. It counts from the next start, and with `restarts` that comes by itself. */
   'POST copy': { screens: readonly string[], dashboards: readonly string[], broken: readonly string[], restarts: boolean }
+  /** For someone who helps, without anything of the home. */
+  'GET report': { text: string }
   /** `isThis` is the browser that asks. */
   'GET devices': readonly (Device & { isThis: boolean })[]
   'POST devices': Device & { key: string }

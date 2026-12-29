@@ -6,11 +6,14 @@ Please not in a public issue. Use [Report a vulnerability](https://github.com/el
 
 ## What Aplat keeps
 
-All of it is on your own computer, next to `screens.json` (in Docker in the volume `data`). Nothing goes to us: there is no account and nothing that counts what you do.
+All of it is on your own computer, next to `screens.json` (in Docker in the volume `data`). There is no account, and nothing that counts what you do.
+
+A released version asks GitHub at most once a day, while someone has Aplat open, if there is a newer one. That says nothing about your home, but GitHub sees your internet address. You can switch it off at "Copies and updates".
 
 | | |
 |---|---|
-| Keys of your screens, keys or sign-ins of your apps, and their addresses | as plain text in files that only the user of the server can read. Whoever has that folder or a copy of it has your keys |
+| Keys of your screens, keys or sign-ins of your apps, and their addresses | as plain text in files that only the user of the server can read. Whoever has that folder, or a copy that you saved, has your keys |
+| What was there before an update, or before you put back a copy | in a folder beside it, with your keys in it. You can delete it |
 | Browsers and agents that may come in | only a hash of their key |
 | Your dashboards, with all their versions | |
 | What answers of your apps look like, to make up data | names of fields, lengths, rounded numbers and words like `open`. Not what was in them |
@@ -22,6 +25,7 @@ All of it is on your own computer, next to `screens.json` (in Docker in the volu
 
 - The computer of the server itself, a browser with a code that is on your screens for a minute, and an agent with its own key, which opens nothing but `/mcp`.
 - A reTerminal and the server prove to each other that they have the same key, without sending it. A screen that fetches pictures, like a TRMNL, does send its key.
+- When Aplat is away, a reTerminal looks for it on your network and stays only with one that has the key. A stranger who answers learns the name and version of the screen. Someone who stands between both and passes every word on can see what it shows, but cannot listen or install firmware.
 - **Your own network has to be safe.** Aplat speaks http. Only what someone says to a screen is encrypted. Who listens in your network can see what is on your screens and take the key of a browser or an agent. So do not put Aplat on the internet, and use a VPN from outside.
 - A screen takes new firmware only with the signature of the key that is built into it.
 

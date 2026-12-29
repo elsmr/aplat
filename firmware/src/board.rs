@@ -20,7 +20,7 @@ use esp_hal::{
     },
     system::{Cpu, software_reset},
     time::{Duration, Instant, Rate},
-    uart::{Config as UartConfig, UartTx},
+    uart::{Config as UartConfig, Uart, UartRx, UartTx},
 };
 use it8951::{Controller, SpiLink};
 use log::LevelFilter;
@@ -97,6 +97,8 @@ pub struct Radio {
     #[cfg(feature = "screen")]
     pub microphone: Microphone,
     pub bus: &'static Bus,
+    /// What the computer says.
+    pub cable: UartRx<'static, Blocking>,
 }
 
 /// The SHT40 in the case, for temperature and humidity. It can be warmer than the glass.
@@ -136,7 +138,7 @@ impl Board {
     ///
     /// * `spi_clock` - at most 24 MHz for writing; reading needs about 4 MHz
     pub fn with_radio(peripherals: Peripherals, spi_clock: Rate) -> (Self, Controls, Radio) {
-        start_log(peripherals.UART0, peripherals.GPIO43);
+        let cable = start_log(peripherals.UART0, peripherals.GPIO43, peripherals.GPIO44);
         hold_digital(false);
         learn_about_holding();
         pause_between_crashes();
@@ -206,6 +208,7 @@ impl Board {
                 peripherals.GPIO16,
             ),
             bus: i2c,
+            cable,
         };
         (board, controls, radio)
     }
@@ -513,14 +516,18 @@ fn output(pin: impl OutputPin + 'static, level: Level) -> Output<'static> {
     Output::new(pin, level, OutputConfig::default())
 }
 
-/// Writes the log to the USB port.
+/// Writes the log to the USB port. Returns what comes in there.
 pub fn start_log(
     uart: esp_hal::peripherals::UART0<'static>,
     tx: esp_hal::peripherals::GPIO43<'static>,
-) {
+    rx: esp_hal::peripherals::GPIO44<'static>,
+) -> UartRx<'static, Blocking> {
     static WRITER: StaticCell<UartTx<'static, Blocking>> = StaticCell::new();
-    let writer = UartTx::new(uart, UartConfig::default().with_baudrate(LOG_BAUD))
+    let (cable, writer) = Uart::new(uart, UartConfig::default().with_baudrate(LOG_BAUD))
         .expect("baud rate out of range")
-        .with_tx(tx);
+        .with_tx(tx)
+        .with_rx(rx)
+        .split();
     esp_log::init_with_level(WRITER.init(writer), LevelFilter::Info);
+    cable
 }

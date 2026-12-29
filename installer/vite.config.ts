@@ -1,12 +1,20 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
+import { licenses, mode } from '../design/vite.ts'
 import { seeedFlash } from './test/flash.ts'
 import { pretendPort } from './test/pretend.ts'
+import { pretendScreen } from './test/screen.ts'
 
 const FLASH = 'out/pretend.bin'
 
-/** A new screen from Seeed for each start of the dev server, see `test/pretend.ts`. */
+/** It takes about as long as a real one. */
+const PATIENCE = 1_500
+
+/**
+ * A new screen from Seeed for each start of the dev server, see `test/pretend.ts`. Without `QEMU` it is one that has Aplat
+ * already, but no Wi-Fi: only the conversation over the cable works then.
+ */
 const pretend = (): Plugin => ({
   name: 'pretend',
   apply: 'serve',
@@ -15,7 +23,7 @@ const pretend = (): Plugin => ({
     const flash = new Uint8Array(16 << 20).fill(0xff)
     flash.set(seeedFlash())
     writeFileSync(FLASH, flash)
-    const { port, unplug } = pretendPort(FLASH, { cutAfter: Number(process.env.CUT_AFTER ?? Infinity) })
+    const { port, unplug } = pretendPort(FLASH, { cutAfter: Number(process.env.CUT_AFTER ?? Infinity), ...(!process.env.QEMU && { program: pretendScreen(FLASH, null, PATIENCE) }) })
     httpServer?.on('close', unplug)
     const does: Record<string, (given: never) => Promise<unknown>> = {
       open: async () => {
@@ -36,4 +44,4 @@ const pretend = (): Plugin => ({
   },
 })
 
-export default defineConfig({ plugins: [pretend()], build: { target: 'esnext', license: { fileName: 'licenses.txt' } } })
+export default defineConfig({ plugins: [mode(), licenses('licenses.txt', ['fonts/OFL.txt']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
