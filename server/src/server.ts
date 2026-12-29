@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
 import { dirname, extname, resolve } from 'node:path'
-import { buffer, text } from 'node:stream/consumers'
+import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
 import type { WebSocket } from 'ws'
@@ -68,7 +68,7 @@ import type { Owned, Screen, Settings } from './settings.ts'
 import { openGrants } from './share/grants.ts'
 import { guarded, idsOf, startsIn } from './share/guard.ts'
 import { markedStore } from './share/origin.ts'
-import { CHOSEN, MOST_BYTES } from './share/package.ts'
+import { CHOSEN } from './share/package.ts'
 import { secretsIn } from './share/private.ts'
 import { openSharing } from './share/share.ts'
 import type { Sharing } from './share/share.ts'
@@ -1069,7 +1069,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
   const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
   const work = openWork({ maker: ownAgent, nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const manage = openManager({
-    file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, wantsMore: (id) => sharing.wantsMore(id),
+    file, store: written, screens: all, connected, home, actions, work, previews, rehearsals, wantsMore: (id) => sharing.wantsMore(id), fromOf: grants.fromOf,
     put: (screen) => { put(screen); tellHomes() },
     take: (id) => {
       take(id)
@@ -1223,8 +1223,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
         const { code, body, more } = await answerAgent(request.headers, await text(request))
         return answer(code, 'application/json', body ? JSON.stringify(body) : '', more)
       }
-      const isTooMuch = Number(request.headers['content-length'] ?? 0) > MOST_BYTES
-      const shared = await answerShared(sharing, request.method!, request.url!, async () => { if (isTooMuch) throw new Error(`This is too large: at most ${MOST_BYTES / 1_000_000} MB.`); return buffer(request) })
+      const shared = await answerShared(sharing, request.method!, request.url!, () => text(request))
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''

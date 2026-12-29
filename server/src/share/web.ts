@@ -4,19 +4,23 @@ type Answer = { code: number, type: string, body: string | Buffer, more?: Record
 
 const JSON_TYPE = 'application/json'
 
-/** The commands behind the page of the app where a person opens a file and says yes, and the files that go out. Null for any other address. */
-export const answerShared = async (sharing: Sharing, method: string, path: string, body: () => Promise<Buffer>): Promise<Answer | null> => {
-  const [, api, what = ''] = path.match(/^(\/api)?\/shared(?:\/([a-z0-9-]+|files\/[a-z0-9-]+\.aplat))?$/) ?? []
-  if (!api && !what.startsWith('files/')) return null
+/** The commands behind the pages of the app where a person takes a dashboard of someone else and says yes, or gives one away. Null for any other address. */
+export const answerShared = async (sharing: Sharing, method: string, path: string, body: () => Promise<string>): Promise<Answer | null> => {
+  const [, zipped] = path.match(/^\/shared\/folders\/([a-z0-9-]+)\.zip$/) ?? []
+  const [, given] = path.match(/^\/api\/share\/([a-z0-9-]+)$/) ?? []
+  const [isTaking, id] = path.match(/^\/api\/shared(?:\/([a-z0-9-]+))?$/) ?? []
+  if (!zipped && !given && !isTaking) return null
   const json = (value: unknown): Answer => ({ code: 200, type: JSON_TYPE, body: JSON.stringify(value, (name, one) => (name === 'picture' ? Buffer.from(one.data ?? one).toString('base64') : one)) })
   try {
-    if (!api && method === 'GET') {
-      const file = await sharing.sent(what.slice('files/'.length, -'.aplat'.length))
-      if (file) return { code: 200, type: JSON_TYPE, body: file, more: { 'content-disposition': `attachment; filename="${what.slice('files/'.length)}"` } }
+    if (zipped && method === 'GET') {
+      const file = await sharing.zip(zipped)
+      if (file) return { code: 200, type: 'application/zip', body: file, more: { 'content-disposition': `attachment; filename="${zipped}.zip"` } }
     }
-    if (api && method === 'GET' && what) return json(await sharing.asking(what))
-    if (api && method === 'POST' && !what) return json(await sharing.take(await body()))
-    if (api && method === 'POST') return json({ dashboard: await sharing.agree(what, Object(JSON.parse((await body()).toString()))) })
+    if (id && method === 'GET') return json(await sharing.asking(id))
+    const said = method === 'POST' ? Object(JSON.parse(await body())) : null
+    if (said && given) return json(await sharing.share(given, said.replace, said.keep))
+    if (said && id) return json({ dashboard: await sharing.agree(id, said) })
+    if (said && isTaking) return json(await sharing.take(said.address, said.folder))
     return { code: 404, type: JSON_TYPE, body: '{"problem":"There is no such page."}' }
   } catch (error) {
     return { code: 400, type: JSON_TYPE, body: JSON.stringify({ problem: (error as Error).message }) }
