@@ -20,7 +20,7 @@ function useDownload({ id }: Dashboard) {
     setFound(zip.found)
     location.assign(zip.file)
   }
-  const says = found.length > 0 && <Alert tone="warning" title={`It has ${listOf([...new Set(found.map(({ what }) => WHAT[what]))])} in it`} body={`Whoever gets the zip can read that: ${listOf([...new Set(found.map(({ path, line }) => (line ? `${path}, line ${line}` : path)))])}.`} />
+  const says = found.length > 0 && <Alert tone="warning" title={`It has ${listOf([...new Set(found.map(({ what }) => WHAT[what]))])} in it`} body={`Whoever gets the zip can see that: ${listOf([...new Set(found.map(({ path, line }) => (line ? `${path}, line ${line}` : path)))])}.`} />
   return { download, says }
 }
 
