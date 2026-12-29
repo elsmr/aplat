@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, shapeOf } from './hardware.ts'
-import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, isAddress, isWrong, makerOf, missingIn, placeOf, when, withStart } from './words.ts'
+import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, isAddress, isWrong, issueFor, makerOf, missingIn, placeOf, when, withStart } from './words.ts'
 import type { Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
@@ -92,4 +92,15 @@ test('a button can do what is on the screen and in the home, and says when that 
   assert.deepEqual([problemOf(film, { house: [] }), problemOf(film, { hut: house })], Array(2).fill('Film is gone, so this does nothing'))
   assert.equal(problemOf({ does: 'dashboard', id: 'food' }, {}), 'Food is not on Kitchen, so this does nothing')
   assert.equal(choicesOf(film, screen, [today], {}).options.at(-1)?.label, 'Start Film')
+})
+
+test('an issue has what a person wrote, and as many of the newest lines of the log as fit', () => {
+  const read = ({ address }: { address: string }) => Object.fromEntries(new URL(address).searchParams)
+  const short = issueFor({ what: 'It stays white & "blank"', about: 'Aplat 1.4.0\nScreens: none', log: null })
+  assert.deepEqual([read(short), short.isWhole], [{ template: 'problem.yml', title: 'It stays white & "blank"', what: 'It stays white & "blank"', report: 'Aplat 1.4.0\nScreens: none' }, true])
+  const log = Array.from({ length: 200 }, (_, i) => `15:00:00 kitchen: Line ${i}, with “signs” that become longer`).join('\n')
+  const long = issueFor({ what: 'White', about: 'Aplat', log })
+  assert.ok(long.address.length <= 6000 && !long.isWhole)
+  assert.ok(log.endsWith(`\n${read(long).log}`) && read(long).log.split('\n').length > 20)
+  assert.equal(issueFor({ what: 'White', about: 'Aplat', log: 'One line' }).isWhole, true)
 })

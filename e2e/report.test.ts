@@ -6,7 +6,7 @@ import { openBrowser } from './browser.ts'
 import { files } from './pages.ts'
 import { addScreen } from './screen.ts'
 
-test('someone makes a report of a home where much goes wrong, and it says what but not whose', async (t) => {
+test('someone reports a problem of a home where much goes wrong, and the log goes along only when they say so', async (t) => {
   const home = await pretendHome()
   t.after(home.stop)
   await using aplat = await startAplat()
@@ -22,14 +22,18 @@ test('someone makes a report of a home where much goes wrong, and it says what b
   await using browser = await openBrowser(aplat)
   await browser.comesIn()
   await browser.press('Make a report')
-  await browser.sees('A report of Aplat')
-  await browser.sees('Home Assistant is offline')
-  const { text } = await aplat.ask('report')
-  assert.match(text, /\n {2}1: reterminal-e1003, 1872 by 1404,.* shows dashboard 1 of 1, dashboard 1: .+\n/)
-  assert.match(text, /\nConnections\n {2}1: home-assistant, ha, away, since /)
-  assert.match(text, / ago, connection 1: Home Assistant is offline: /)
-  assert.match(text, / ago, screen 1: "…" does not work\. …\n/)
-  assert.doesNotMatch(text, /noor|dentist|lamp|192\.168|127\.0\.0\.1|made-up|localhost/i)
-  assert.ok(!text.includes(String(home.port)) && !text.includes(TOKEN) && !text.includes(aplat.folder))
+  await browser.fill('What went wrong?', 'The dentist is not on it')
+  const issue = async () => Object.fromEntries(new URL(await browser.run(`[...document.querySelectorAll('a')].find(({ innerText }) => innerText === 'Open on GitHub').href`)).searchParams)
+  const without = await issue()
+  assert.equal(without.what, 'The dentist is not on it')
+  assert.match(without.report, /\n- reterminal-e1003 1872x1404,.* a dashboard does not work\n[^]*\n- home-assistant: offline$/)
+  assert.doesNotMatch(without.report, /noor|dentist|lamp|192\.168|127\.0\.0\.1/i)
+  assert.equal(without.log, undefined, 'no log without a yes')
+  await browser.press('Include logs')
+  await browser.sees('Everybody can read an issue on GitHub')
+  const { log } = await issue()
+  assert.match(log, /noor: "dentist" .*192\.168\.0\.122/, 'as it was')
+  assert.match(log, /house-of-noor: Home Assistant is offline/)
+  assert.ok(!log.includes(TOKEN) && !/The code is/.test(log))
   assert.deepEqual(browser.errors(), [])
 })

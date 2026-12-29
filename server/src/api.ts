@@ -136,8 +136,8 @@ export type Answers = {
   'GET aplat': { startedAt: string, isContainer: boolean, before: readonly { folder: string, at: string }[] }
   /** The names of what is in it. What is `broken` came along and cannot be shown. It counts from the next start, and with `restarts` that comes by itself. */
   'POST copy': { screens: readonly string[], dashboards: readonly string[], broken: readonly string[], restarts: boolean }
-  /** For someone who helps, without anything of the home. */
-  'GET report': { text: string }
+  /** For someone who helps. `about` has nothing of the home in it, the `log` is as it was. */
+  'GET report': { about: string, log: string }
   /** `isThis` is the browser that asks. */
   'GET devices': readonly (Device & { isThis: boolean })[]
   'POST devices': Device & { key: string }

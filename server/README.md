@@ -78,11 +78,9 @@ While the page loads there is no picture, only the answer 503. The key of such a
 
 ## When something does not work
 
-The app has "Report a problem" in its settings: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
+The app has "Report a problem" in its settings. It opens a new issue at GitHub that is filled in, and the person sends it there: Aplat itself sends nothing. `GET /api/report` gives what goes in: `about` has versions, models of screens, kinds of connections and how they are, and no name of the home. `log` is the last 200 lines, that the server keeps in memory, so none from before it started.
 
-It takes only what is in a list of what may: versions, models of screens, kinds of connections, numbers, states, and ids that everybody has, like those of the examples and the apps in the catalog. All else is `…`, and screens, dashboards and connections have a number for a name. Of the log it has the last 200 lines, that the server keeps in memory, so none from before it started. Each is compared with the sentences in our own source, and only those words go in, with `…` for what was filled in: `The calendar "…" is away: The calendar does not answer.` So a new line in the log can never give away a name. `src/report.ts` and `src/lately.ts` do this.
-
-The log itself has names, addresses of apps and the code for a new browser in it. Do not send that as it is.
+The log goes along only when the person ticks it, as it is, with names and addresses of the home in it. No key gets into it, whoever says it: each line is compared with the keys of all apps and screens first (`src/lately.ts`). The code for a new browser is in the log of the server and not in the report.
 
 ## See what is on a screen
 

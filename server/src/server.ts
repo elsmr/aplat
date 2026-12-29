@@ -24,7 +24,7 @@ import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
 import { demoChoices } from '../../kit/demo/demo.js'
 import { withDemo } from '../../kit/demo/script.js'
-import { examples, listExamples } from './app/examples.ts'
+import { examples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
@@ -42,7 +42,6 @@ import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { MOST_BYTES as MOST_FROM_COMPUTER, answerComputer, openComputers } from './computer.ts'
 import { openDoor } from './door.ts'
-import { FORM } from './form.ts'
 import type { Answer } from './gestures.ts'
 import { noHistory, openHistories } from './history.ts'
 import type { Diary } from './history.ts'
@@ -52,7 +51,7 @@ import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Message } from './messages/messages.ts'
 import { webSender } from './messages/web.ts'
-import { lately, ownSentences, remember } from './lately.ts'
+import { keysIn, lately, remember, withoutKeys } from './lately.ts'
 import { openLook } from './mcp/look.ts'
 import { openMcp, toolsFrom } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
@@ -165,9 +164,12 @@ const REPLACED = 4000
 type Hello = Extract<FromScreen, { kind: 'hello' }>
 type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
-const log = (who: string, text: string) => {
-  remember({ at: Date.now(), who, text })
-  console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
+/** What must never be read in the log, looked up at each line because apps get new keys. */
+let secrets: () => readonly string[] = () => []
+const log = (who: string, text: string, { isKept = true } = {}) => {
+  const said = withoutKeys(text, secrets())
+  if (isKept) remember({ at: Date.now(), who, text: said })
+  console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${said}`)
 }
 
 /** Only a browser on this computer that asked for this computer by name. A proxy here speaks for others, and often says that name. */
@@ -912,6 +914,10 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     }
   }
   const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
+  secrets = () => [
+    ...[...owned.things.connections].flatMap(([name, { access }]) => [access && keptIn(access), keptIn(keptFileOf(file, name))]).flatMap(keysIn),
+    ...[...messages.apps, ...all].map(({ key }) => key.toString('hex')),
+  ]
   const histories = openHistories(keptIn(historyFileOf(file)), (all) => keep(historyFileOf(file), all))
   setInterval(() => { histories.beat().catch(({ message }) => log('server', `What screens can look back at is not kept: ${message}`)) }, MINUTE).unref()
   const meterFor = (id: string) => {
@@ -1160,11 +1166,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const tools = toolsFrom({ ...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`) })
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
   const report = async () => reportOf({
-    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, form: FORM, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
-    screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }),
-    dashboards: (await store.list()).map(({ id, dashboard, problem }) => ({ id, problem, uses: dashboard?.uses ?? {}, isFromOthers: grants.isFromOthers(id), needs: dashboard ? connected(id, dashboard.needs).needs.map((one) => ({ isMany: 'many' in one, isChosen: one.thing !== null })) : [] })),
-    connections: withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ name, id, source }) => ({ name, id, kind: source.kind, ...home.stateOf(name) })),
-    lines: lately(), sentences: await ownSentences().catch(() => []), examples: (await listExamples()).map(({ id }) => id), apps: catalog.map(({ id }) => id),
+    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, memory: process.memoryUsage().rss, lines: lately(),
+    screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }), dashboards: await store.list(),
+    connections: [...owned.things.connections].map(([name, { source }]) => ({ kind: source.kind, state: home.stateOf(name).state })),
   })
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
@@ -1214,7 +1218,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     tell: (code) => {
       hideCode()
       if (!code) return log('server', 'A new browser can open Aplat now')
-      log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`)
+      log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`, { isKept: false })
       const live = codeScreens()
       if (!live.length) return
       desk.send(ownSender, { title: code, text: 'The code for a new device. Did you not ask? Then do nothing.', level: 'now', tag: 'code', screens: live.map(({ id }) => id) })
@@ -1348,7 +1352,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }
       }
       if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), isContainer, before: await listBefore(file) } satisfies Answers['GET aplat']))
-      if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ text: await report() } satisfies Answers['GET report']))
+      if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify(await report() satisfies Answers['GET report']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
         const { code, body } = await door.manage(request.method!, request.url, given, request.headers) ?? await manage(request.method!, request.url, given)

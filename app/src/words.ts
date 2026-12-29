@@ -105,3 +105,14 @@ export const makerOf = ({ madeBy, author, from }: Pick<Dashboard, 'madeBy' | 'au
   aplat: 'Built in', you: 'Made by you', others: author ?? from?.address.match(/^https:\/\/[^/]+\/([^/]+)/)?.[1] ?? 'Installed',
 })[madeBy]
 export const onScreens = (count: number) => (count ? `On ${count} ${count === 1 ? 'screen' : 'screens'}` : 'Not on a screen')
+
+const ISSUES = 'https://github.com/elsmr/aplat/issues/new'
+/** GitHub answered to 6500 letters and not to 7000, tried on 29 December 2026, also for who has to sign in first. */
+const LONGEST = 6000
+/** The address of a new issue at GitHub with all of it filled in, by the ids in `.github/ISSUE_TEMPLATE/problem.yml`. Of the log only the newest lines that fit. */
+export const issueFor = ({ what, about, log }: { what: string, about: string, log: string | null }): { address: string, isWhole: boolean } => {
+  const addressWith = (lines: readonly string[]) => `${ISSUES}?${new URLSearchParams({ template: 'problem.yml', title: what.slice(0, 80), what, report: about, ...(lines.length && { log: lines.join('\n') }) })}`
+  const lines = log ? log.split('\n') : []
+  const from = lines.findIndex((_, i) => addressWith(lines.slice(i)).length <= LONGEST)
+  return { address: addressWith(from < 0 ? [] : lines.slice(from)), isWhole: from === 0 || !lines.length }
+}

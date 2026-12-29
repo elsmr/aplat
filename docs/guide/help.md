@@ -57,6 +57,6 @@ Take the screen out of Aplat too: **Screens**, "Set up", "Remove this screen". I
 
 ## Still stuck?
 
-Write what you did and what you saw in an [issue](https://github.com/elsmr/aplat/issues). Read your log before you put it there: it can have names of things in your home. Never put a backup of your Aplat there, because it has your keys in it.
+In Aplat, open **Settings** and **Report a problem**. Write what went wrong and press **Open on GitHub**: the issue is filled in, and you send it there. The log only goes along when you tick it, and it can have names of things in your home. Does Aplat not start? Then write an [issue](https://github.com/elsmr/aplat/issues) yourself. Never put a backup of your Aplat there, because it has your keys in it.
 
 Did you find something that is not safe? Then read [SECURITY.md](../../SECURITY.md) first.
