@@ -10,6 +10,9 @@ for link in /lib /bin /lib64; do [ ! -L $link ] || { cp -P $link "$out/"; mkdir 
 # What a person or our server starts by its name. `tar` is for copies of the data.
 for name in bash git tar tini healthy; do cp -L "$(command -v $name)" "$out/usr/bin/"; done
 ln -s bash "$out/usr/bin/sh"
+# With this one git gets dashboards from elsewhere.
+mkdir -p "$out/usr/lib/git-core"
+cp -L /usr/lib/git-core/git-remote-https "$out/usr/lib/git-core/"
 # Nobody names these before they are needed.
 for name in libsoftokn3.so libfreebl3.so libfreeblpriv3.so libnss_dns.so.2 libnss_files.so.2; do cp -L "$lib/$name" "$out$lib/"; done
 find "$electron" "$out/usr" -type f \( -name '*.so*' -o -perm -100 \) | while read -r file; do ldd "$file" 2>/dev/null || true; done \
