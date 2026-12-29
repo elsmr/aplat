@@ -5,24 +5,14 @@ import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { BrowserWindow, app, session } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
-import { openVisit } from './actions/visit.ts'
-import type { Grant } from './actions/visit.ts'
-import type { Sniffer, Told } from './air.ts'
 import { blank, pasteColours } from './areas.ts'
 import type { Picture } from './areas.ts'
-import type { Battery, Meter } from './battery.ts'
-import type { Pocket } from './dashboards/pockets.ts'
-import type { History } from './history.ts'
-import type { Mail } from './messages/desk.ts'
-import type { Line } from './messages/messages.ts'
+import { REFUSED, openBridge } from './bridge.ts'
+import type { Gets, Wire } from './bridge.ts'
 import type { Panel, Size } from './panels/panel.ts'
 import { EMPTY, inShades, isEmpty } from './screens/picture.ts'
 import { ONE_PAGE } from './screens/round.ts'
-import type { Pages } from './screens/round.ts'
 import type { Screen } from './settings.ts'
-import type { State, Status } from './status.ts'
-import type { View } from './things/allowed.ts'
-import type { Home } from './things/things.ts'
 import type { Act, Gesture } from './touch.ts'
 import type { Ear } from './voice/ear.ts'
 import type { News } from './voice/stream.ts'
@@ -38,8 +28,6 @@ const LOOK_AGAIN = 250
 const MOST_FOR_TURN = 200
 const LOOK_AGAIN_LATE = 5000
 const MOST_REMEMBERED = 10
-/** Dots for more would not fit. */
-const MOST_PAGES = 12
 const KEYS = { left: 'Left', right: 'Right' }
 /** For a page to say that it does a gesture itself. */
 const MOST_FOR_SAYING = 300
@@ -49,8 +37,6 @@ const LIKE_A_FINGER = `
   addEventListener('click', (event) => { if (event.clientX < 0) event.stopImmediatePropagation() }, true)
   0`
 
-/** What a page gets from us. `aplat` is only for dashboards. `needs` are the names of things that it cannot do without. */
-export type Gets = { home: Home, mail: Mail, battery: Meter, air: Sniffer, status: Status, aplat: Grant & { pocket: Pocket, ring: (ends: readonly number[]) => Promise<void>, history: () => History } | null, needs?: readonly string[] }
 /** Hears how a dashboard does. Nothing of a page goes to the screen before it `works`. */
 export type Judge = {
   /** Comes before each opening. */
@@ -388,7 +374,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
   }
   app.on('before-quit', stop)
   /** Answers only the page itself, at the address in the settings, and nothing that it embeds. */
-  const offer = ({ home, mail, battery, air, status, aplat, needs = [] }: Gets, page: WebContents) => {
+  const offer = (gets: Gets, page: WebContents) => {
     const isOurs = (frame: WebFrameMain | null) => {
       try {
         return frame !== null && frame === page.mainFrame && frame.origin === new URL(url).origin
@@ -396,91 +382,30 @@ export const openPage = ({ id, name = id, url, panel, dashboard, keyboard = () =
         return false // A frame that just died throws at every question.
       }
     }
-    const tell = (what: 'home' | 'messages' | 'battery' | 'air' | 'status', news: View | Line[] | Battery | Told | State) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, news) }
-    const refused = 'This page may not do that.'
-    const noted = <T>(answer: T): T => {
-      const why = typeof answer === 'string' ? answer : Object(answer).problem
-      if (why) refusals = [...refusals.filter((one) => one !== why), why].slice(-MOST_REMEMBERED)
-      return answer
+    const wire: Wire = {
+      on: (what, fn) => { page.ipc.on(what, ({ senderFrame }, ...given) => { if (isOurs(senderFrame)) fn(...given) }) },
+      handle: (what, fn) => { page.ipc.handle(what, ({ senderFrame }, ...given) => (isOurs(senderFrame) ? fn(...given) : { problem: REFUSED })) },
+      tell: (what, ...news) => { if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send(what, ...news) },
     }
-    const visit = home.visit()
-    let stop = () => {}
-    page.ipc.on('home:listen', ({ senderFrame }) => {
-      if (!isOurs(senderFrame)) return
-      stop()
-      stop = visit.listen((view) => {
-        lacking = needs.filter((name) => view.things[name]?.oldSince ?? !view.things[name])
-        tell('home', view)
-        if (isHeld) drawn(page).then(letGo, () => {})
-      })
+    const goOn = () => { if (isHeld) drawn(page).then(letGo, () => {}) }
+    const bridge = openBridge(gets, wire, {
+      hear,
+      refused: (why) => { refusals = [...refusals.filter((one) => one !== why), why].slice(-MOST_REMEMBERED) },
+      sawHome: ({ things }) => {
+        lacking = (gets.needs ?? []).filter((name) => things[name]?.oldSince ?? !things[name])
+        goOn()
+      },
+      sawAnswer: (isWhole) => { if (isWhole) goOn() },
+      showsStatus: () => { showsStatus = true },
+      /** The dots go with the picture of that page, because a small change on its way holds up a large one. */
+      hasPages: (next) => {
+        if (next.count === pages.count && next.at === pages.at) return
+        pages = next
+        drawn(page).then(() => { if (isWhole && !isHeld && !isClosed) show(picture) }, () => {})
+      },
     })
-    page.ipc.handle('home:act', ({ senderFrame }, name, what, value) => (isOurs(senderFrame) ? home.act(name, what, value).then(noted) : refused))
-    page.ipc.handle('home:ask', ({ senderFrame }, name, question, value) => (isOurs(senderFrame) ? visit.ask(name, question, value).then(noted) : { problem: refused }))
-    page.ipc.handle('home:picture', ({ senderFrame }, name, id) => (isOurs(senderFrame) ? visit.picture(name, id).then(noted) : { problem: refused }))
-    page.ipc.on('home:fresh', ({ senderFrame }, name) => { if (isOurs(senderFrame)) visit.fresh(name) })
-    let stopMail = () => {}
-    page.ipc.on('messages:listen', ({ senderFrame }) => {
-      if (!isOurs(senderFrame)) return
-      stopMail()
-      let last = ''
-      stopMail = mail.listen(() => {
-        const lines = mail.lines()
-        if (JSON.stringify(lines) === last) return
-        last = JSON.stringify(lines)
-        tell('messages', lines)
-      })
-    })
-    page.ipc.on('messages:seen', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail.seen(id) })
-    page.ipc.on('messages:open', ({ senderFrame }, id) => { if (isOurs(senderFrame)) mail.open(id) })
-    let stopBattery = () => {}
-    page.ipc.on('battery:listen', ({ senderFrame }) => {
-      if (!isOurs(senderFrame)) return
-      stopBattery()
-      stopBattery = battery.listen((newest) => tell('battery', newest))
-    })
-    let stopAir = () => {}
-    page.ipc.on('air:listen', ({ senderFrame }) => {
-      if (!isOurs(senderFrame)) return
-      stopAir()
-      stopAir = air.listen((newest) => tell('air', newest))
-    })
-    let stopStatus = () => {}
-    page.ipc.on('status:listen', ({ senderFrame }) => {
-      if (!isOurs(senderFrame)) return
-      stopStatus()
-      showsStatus = true
-      stopStatus = status.listen((newest) => tell('status', newest))
-    })
-    page.ipc.on('screen:clean', ({ senderFrame }) => { if (isOurs(senderFrame)) status.clean() })
-    const apps = aplat && openVisit(aplat, (number, told) => {
-      if (told.problem) hear(noted(told).problem!)
-      if (!page.isDestroyed() && !page.isCrashed() && isOurs(page.mainFrame)) page.send('aplat', number, told)
-      if (isHeld && apps?.isWhole()) drawn(page).then(letGo, () => {})
-    })
-    isWaiting = () => apps?.isWhole() === false
-    /** The dots go with the picture of that page, because a small change on its way holds up a large one. */
-    const has = (next: Pages) => {
-      if (next.count === pages.count && next.at === pages.at) return
-      pages = next
-      drawn(page).then(() => { if (isWhole && !isHeld && !isClosed) show(picture) }, () => {})
-    }
-    page.ipc.on('aplat:start', ({ senderFrame }) => {
-      if (!isOurs(senderFrame)) return
-      apps?.close()
-      has(ONE_PAGE)
-    })
-    page.ipc.on('aplat:pages', ({ senderFrame }, count, at) => { if (isOurs(senderFrame) && count >= 1 && count <= MOST_PAGES && (at === null || (at >= 0 && at < count))) has({ count, at }) })
-    page.ipc.on('aplat:follow', ({ senderFrame }, number, connection, action, input, every) => { if (isOurs(senderFrame)) apps?.follow(number, connection, action, input, every) })
-    page.ipc.on('aplat:end', ({ senderFrame }, number) => { if (isOurs(senderFrame)) apps?.end(number) })
-    page.ipc.handle('aplat:call', ({ senderFrame }, connection, action, input) => (isOurs(senderFrame) && apps
-      ? apps.call(connection, action, input).then((answer) => ({ answer }), ({ message }) => { hear(message); return noted({ problem: message }) }) : { problem: refused }))
-    page.ipc.handle('aplat:kept', ({ senderFrame }, name) => (isOurs(senderFrame) && aplat ? { answer: aplat.pocket.kept(name) } : { problem: refused }))
-    page.ipc.handle('aplat:keep', ({ senderFrame }, name, value) => (isOurs(senderFrame) && aplat
-      ? aplat.pocket.keep(name, value).then(() => ({}), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
-    page.ipc.handle('aplat:ring', ({ senderFrame }, ends) => (isOurs(senderFrame) && aplat
-      ? aplat.ring(ends).then(() => ({}), ({ message }) => { hear(message); return { problem: message } }) : { problem: refused }))
-    page.ipc.handle('aplat:history', ({ senderFrame }) => (isOurs(senderFrame) && aplat ? { answer: aplat.history() } : { problem: refused }))
-    page.on('destroyed', () => { stop(); stopMail(); stopBattery(); stopAir(); stopStatus(); apps?.close() })
+    isWaiting = bridge.isWaiting
+    page.on('destroyed', bridge.close)
   }
 
   refuseEverything(own)

@@ -40,6 +40,7 @@ import { judgeOnce, openGuarded } from './dashboards/guard.ts'
 import { openPockets, openTrial } from './dashboards/pockets.ts'
 import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import { MOST_BYTES as MOST_FROM_COMPUTER, answerComputer, openComputers } from './computer.ts'
 import { openDoor } from './door.ts'
 import { FORM } from './form.ts'
 import type { Answer } from './gestures.ts'
@@ -127,6 +128,8 @@ const MOST_FOR_STRIP = 5000
 const MOST_FOR_MESSAGE = 10_000
 /** From somebody who is not let in yet. */
 const MOST_FOR_DOOR = 1000
+/** All files of a dashboard as text, which makes them a third larger. */
+const MOST_FOR_PUBLISH = 15_000_000
 /** Shorter than a message covers a screen. After that a dashboard could read the code. */
 const CODE_SHOWS = 55_000
 /** Between two looks at what is worth keeping for a screen that is alone, and the first one after something new. */
@@ -143,6 +146,8 @@ const NEARLY = 30_000
 const COVER = '_message'
 /** For pictures of the newest version. No screen can have this id. */
 const LOOK = '_look'
+/** For the pages that somebody makes on another computer. */
+const MAKING = '_making'
 /** Before the id of a screen, for the pages that it keeps. */
 const KEPT = '_kept-'
 /** The page that puts Aplat on a screen over USB, on an origin of its own. A browser allows USB on any name under localhost. */
@@ -1201,6 +1206,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const codeScreens = () => all.filter((one) => isLive(one) && one.state().isOnline)
   const door = openDoor({
     screens: () => codeScreens().map((one) => one.state().name),
+    removed: (id) => computers.remove(id),
     kept: keptIn(devicesFileOf(file)),
     keep: (all) => keep(devicesFileOf(file), all),
     isNew,
@@ -1217,6 +1223,12 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     },
   })
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
+  /** Without anything that was chosen for it, because what stands in a folder on another computer nobody here said yes to. */
+  const computers = openComputers(({ needs, uses }) => ({
+    home: homeFor(MAKING, needs), mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: { ...statusOf(MAKING, Object.keys(uses), () => connected(MAKING, needs).allowed), clean: () => {} },
+    aplat: { uses, actions: guarded(rehearsals.open({ way: 'live' }), {}, 'A page in aplat dev'), pocket: openTrial(), ring: noRing, history: noHistory },
+  }))
+  const computerSockets = new WebSocketServer({ noServer: true, maxPayload: MOST_FROM_COMPUTER })
 
   const server = createServer(async (request, response) => {
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
@@ -1266,6 +1278,30 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         const { code, body } = await receive(request)
         return answer(code, 'application/json', JSON.stringify(body))
       }
+      if (!isFromOtherPage && request.url?.startsWith('/door/computers')) {
+        const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
+        const asked = door.askedBy(request.method!, request.url, request.headers, isTyped ? await text(request) : '', request.socket.remoteAddress ?? '')
+        if (asked) return answer(asked.code, asked.type, asked.body)
+      }
+      if (!isFromOtherPage && /^\/computer(\/|$)/.test(request.url ?? '')) {
+        const device = origin === undefined ? door.deviceOf(request.headers) : null
+        if (device?.kind !== 'computer') return answer(401, 'application/json', JSON.stringify({ problem: 'This needs a yes in Aplat first: aplat login' }))
+        if (request.url === '/computer' && request.method === 'DELETE') {
+          await door.forget(device.id)
+          return answer(200, 'application/json', '{}')
+        }
+        if (Number(request.headers['content-length'] ?? 0) > MOST_FOR_PUBLISH) return answer(413, 'application/json', JSON.stringify({ problem: 'This is too large.' }))
+        const told = await answerComputer({
+          store: written, changesFor: sharing.changesFor, zip: sharing.zip, isWaiting: (id) => grants.isFromOthers(id), mark: (id) => grants.give(id, {}),
+          save: async (id, base, changes, by) => {
+            const version = await written.save(id, base, changes, { by })
+            for (const one of all) if (one.state().dashboards.includes(id)) one.reload(id)
+            return version
+          },
+          screens: () => all.map(({ id, state }) => ({ id, name: state().name })), show,
+        }, request.method!, request.url!, () => text(request), device.name)
+        return told ? answer(told.code, told.type, told.body, told.more) : answer(404, 'application/json', JSON.stringify({ problem: 'There is no such command.' }))
+      }
       const guest = isLocal(request, port) ? null : door.who(request.headers) ?? 'stranger'
       if ((!guest || guest === 'browser') && request.method === 'GET' && request.url?.startsWith('/signed-in?')) {
         const { body } = await manage('GET', `/api${request.url}`, '')
@@ -1274,7 +1310,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         return answer(problem ? 400 : 200, 'text/html; charset=utf-8', page, { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'", 'referrer-policy': 'no-referrer' })
       }
       if (isFromOtherPage) return answer(404, 'text/plain', 'Not here')
-      if (guest === 'stranger' || (guest === 'agent' && request.url !== '/mcp')) {
+      if (guest === 'stranger' || guest === 'computer' || (guest === 'agent' && request.url !== '/mcp')) {
         const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
         const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '', from: request.socket.remoteAddress ?? '' })
         return answer(code, type, body, more)
@@ -1351,6 +1387,12 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   server.on('upgrade', (request, socket, head) => {
     socket.on('error', () => {})
     const { origin, host } = request.headers
+    if (request.url === '/computer') {
+      // Only the command has a key of this kind, and no page can send it.
+      const device = origin === undefined ? door.deviceOf(request.headers) : null
+      if (device?.kind !== 'computer') return socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n')
+      return computerSockets.handleUpgrade(request, socket, head, (connection) => computers.meet(connection, device.id))
+    }
     const isPretend = (isLocal(request, port) || door.who(request.headers) === 'browser') && origin === `http://${host}`
     if (request.url !== '/screen' || (origin !== undefined && !isPretend)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
     const allowed = all.filter((one) => (origin === undefined ? isLive(one) : one.id === pretend?.id))

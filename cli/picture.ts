@@ -78,9 +78,18 @@ const oneOf = (what: string, all: readonly string[], given: string | undefined) 
   return given ?? all[0]
 }
 
+/** Like 2026-12-29T18:00. A time alone is of today. */
+const momentOf = (given: string | undefined) => {
+  if (given === undefined) return null
+  const moment = /^\d\d:\d\d$/.test(given) ? `${new Date().toLocaleDateString('sv')}T${given}` : given
+  if (Number.isNaN(Date.parse(moment))) throw new Error(`"${given}" is not a moment. Give a time like 18:00, or 2026-12-29T18:00.`)
+  return moment
+}
+
 /** Writes what a screen would show, dot for dot, and says what is wrong with it. */
-export const takePicture = async (folder: string, given: { screen?: string, state?: string, out?: string, browser?: string }) => {
+export const takePicture = async (folder: string, given: { screen?: string, state?: string, at?: string, out?: string, browser?: string }) => {
   const [screen, state] = [oneOf('screen', SCREENS, given.screen), oneOf('state', STATES, given.state)]
+  const at = momentOf(given.at)
   const path = browserFor(given.browser)
   const { address, close } = await startDev(folder, { port: '0', say: () => {} })
   try {
@@ -88,7 +97,7 @@ export const takePicture = async (folder: string, given: { screen?: string, stat
     try {
       const { width, height } = devices[screen as keyof typeof devices]
       await browser.ask('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
-      await browser.ask('Page.navigate', { url: `${address}?plain&screen=${screen}&state=${state}` })
+      await browser.ask('Page.navigate', { url: `${address}?plain&screen=${screen}&state=${state}${at ? `&at=${at}` : ''}` })
       const looked = `new Promise((done) => { const again = () => (globalThis.looked ? done(looked) : setTimeout(again, 20)); again() })`
       const { result, exceptionDetails } = await inTime(browser.ask('Runtime.evaluate', { expression: looked, awaitPromise: true, returnByValue: true }), MOST_FOR_PICTURE, 'The page does not answer. Does it have a loop that never ends?')
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)

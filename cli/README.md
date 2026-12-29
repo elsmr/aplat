@@ -11,7 +11,7 @@ aplat picture               # .aplat/picture.png, and what is wrong with it
 
 It is not on npm yet. In a checkout of this repository: `cd cli && pnpm add -g .` puts the command `aplat` on this computer. That is a link, so it is always as new as the checkout.
 
-`aplat dev` shows the page with the [Demo](../kit/demo) home, which can be pressed. The arrow keys are the buttons of the screen, Escape cleans the glass. Other screens and data are in the bar on top, and in the address: `?screen=trmnl&state=empty`. What is wrong stands on the page and in the terminal.
+`aplat dev` shows the page with the [Demo](../kit/demo) home, which can be pressed. The arrow keys are the buttons of the screen, Escape cleans the glass. Other screens and data are in the bar on top, and in the address: `?screen=trmnl&state=empty&at=2026-12-29T18:00`. What is wrong stands on the page and in the terminal.
 
 **For an agent:** the terminal gives the address and all errors, `aplat picture` the picture. It ends with 1 when something is wrong. `AGENTS.md` in a new dashboard has the rules for e-ink.
 

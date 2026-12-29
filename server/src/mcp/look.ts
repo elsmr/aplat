@@ -13,7 +13,7 @@ import { measure } from './measure.js'
 export type SafeWay = Exclude<Way, 'live'>
 export type Wish = Tried & { way?: SafeWay }
 export type Look = (dashboard: string, panel: Panel, wish: Wish) => Promise<{ picture: Buffer, problems: readonly string[], pretended: readonly Pretended[], madeUp: readonly string[] }>
-export type Found = { missing: string[], small: { text: string, size: number }[], cut: string[], over: [string, string][], scrolls: string[], tooWide: number, tooHigh: number }
+export type Found = { missing: string[], small: { text: string, size: number }[], cut: string[], over: [string, string][], under: string[], scrolls: string[], tooWide: number, tooHigh: number }
 type Page = { contents: () => WebContents | null, isWaiting: () => boolean, trial: () => Trial | null, close: () => void }
 type Open = (dashboard: string, panel: Panel, wish: Wish, changed: () => void, hear: (error: string) => void) => Page
 
@@ -27,11 +27,12 @@ const MOST_ERRORS = 10
 
 export const smallestText = (panel: Panel) => pixels(panel, SMALLEST)
 
-export const wordsFor = (panel: Panel, { missing, small, cut, over, scrolls, tooWide, tooHigh }: Found) => [
+export const wordsFor = (panel: Panel, { missing, small, cut, over, under, scrolls, tooWide, tooHigh }: Found) => [
   ...missing.map((name) => `The page wants the file "${name}", which is not in the dashboard.`),
   ...small.map(({ text, size }) => `"${text}" is too small to read: ${size} px. On this screen text needs at least ${smallestText(panel)} px (${SMALLEST} mm).`),
   ...cut.map((text) => `"${text}" is cut off.`),
   ...over.map(([a, b]) => `"${a}" and "${b}" are on top of each other.`),
+  ...under.map((text) => `"${text}" is behind something else.`),
   ...(panel.touch === 'none' ? scrolls : []).map((text) => `The box with "${text}" is too full and scrolls. Nobody can touch this screen: show less.`),
   ...(tooHigh ? [`The page is ${tooHigh} px higher than the screen, and that part is never seen.`] : []),
   ...(tooWide ? [`The page is ${tooWide} px wider than the screen, and that part is never seen.`] : []),

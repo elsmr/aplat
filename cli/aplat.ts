@@ -15,7 +15,9 @@ const HELP = `Make a dashboard for an e-ink screen on your own computer.
   aplat picture [folder]    writes a picture of it, and says what is wrong
   aplat ask [app] [action] [input]
                             what an app answers in the made-up home, and which it knows
-  aplat skills              teaches your coding agent to make good dashboards
+  aplat skills              teaches your coding agent to make good dashboards, in ~/.agents and ~/.claude
+
+Every page is made of blocks. While aplat dev runs they are at /kit/blocks.js, each with a comment.
 
 For dev:
   --port <number>           usually 4190
@@ -23,6 +25,7 @@ For dev:
 For picture:
   --screen <name>           ${SCREENS.join(', ')}
   --state <name>            ${STATES.join(', ')}
+  --at <time>               as at 18:00, or at 2026-12-29T18:00
   --out <file>              usually .aplat/picture.png in the folder
   --browser <path>          a Chrome, Edge or Chromium, when it is not found. Or set APLAT_BROWSER`
 
@@ -33,7 +36,7 @@ const run = async () => {
     allowPositionals: true,
     options: {
       port: { type: 'string' }, 'no-open': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-      screen: { type: 'string' }, state: { type: 'string' }, out: { type: 'string' }, browser: { type: 'string' },
+      screen: { type: 'string' }, state: { type: 'string' }, at: { type: 'string' }, out: { type: 'string' }, browser: { type: 'string' },
     },
   })
   if (!command || values.help) return say(HELP)

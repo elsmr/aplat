@@ -22,13 +22,14 @@ export const kindOf = (id: string) => id.split('.')[0]
 /** Home Assistant also takes ids in one text, with commas. */
 export const idsIn = (value: unknown) => (value === undefined ? [] : [value].flat().flatMap((one) => String(one).split(',')).map((one) => one.trim().toLowerCase()))
 
+const FROM_OTHERS = 'A page with something from others in it'
 /** Why a service is refused, null when it is not. `chosen` are the ids that the person said yes to. */
-export const refusalOf = (input: unknown, chosen: readonly string[]): string | null => {
+export const refusalOf = (input: unknown, chosen: readonly string[], who = FROM_OTHERS): string | null => {
   const { domain, service, target, data } = Object(input) as Json
   const [goal, more] = [Object(target), Object(data)] as Json[]
   const ids = [...idsIn(goal.entity_id), ...idsIn(more.entity_id)]
   const name = `${domain}.${service}`
-  if (NEVER.includes(String(domain)) || ids.some((id) => NEVER.includes(kindOf(id)))) return `A page with something from others in it never gets locks or alarms, so not "${name}".`
+  if (NEVER.includes(String(domain)) || ids.some((id) => NEVER.includes(kindOf(id)))) return `${who} never gets locks or alarms, so not "${name}".`
   if (HARMLESS.includes(String(domain))) return null
   /** Nothing but ids: a room can have a script in it, and what goes along could name a lock. */
   const isOnlyIds = [goal, more].every((one) => Object.keys(one).every((field) => field === 'entity_id'))
@@ -41,14 +42,14 @@ export const refusalOf = (input: unknown, chosen: readonly string[]): string | n
     return fits && (!isStart || chosen.includes(id))
   }
   if (isKnown && isOnlyIds && wanted.length && wanted.every(mayBe)) return null
-  return `A page with something from others in it may start only the scenes, scripts, automations and buttons that you chose for it, and "${name}" is not one.`
+  return `${who} may start only the scenes, scripts, automations and buttons that you chose for it, and "${name}" is not one.`
 }
 
-/** The same actions, without what such a page may not do. Whatever stands behind them never hears of it. */
-export const guarded = <T extends Asking>(actions: T, starts: Uses): T => {
+/** The same actions, without what such a page may not do. Whatever stands behind them never hears of it. `who` is for the reason. */
+export const guarded = <T extends Asking>(actions: T, starts: Uses, who?: string): T => {
   const refusal = (connection: string, action: string, input: unknown) => {
-    if (action === 'call_service') return refusalOf(input, starts[connection] ?? [])
-    return action === 'ask_service' && NEVER.includes(String(Object(input).domain)) ? refusalOf(input, []) : null
+    if (action === 'call_service') return refusalOf(input, starts[connection] ?? [], who)
+    return action === 'ask_service' && NEVER.includes(String(Object(input).domain)) ? refusalOf(input, [], who) : null
   }
   return {
     ...actions,

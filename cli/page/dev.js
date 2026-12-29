@@ -60,7 +60,7 @@ const entitle = ({ title, problem }) => {
 const drawing = isPlain ? null : await canDraw()
 /** What `bridge.js` takes from here, for the page. `measure` comes from there. */
 globalThis.forPage = {
-  screen: { name: 'Demo', width, height, dpi, shades, touch, isLive: listens === 'always' }, state, tell, smallest: smallest[name],
+  screen: { name: 'Demo', width, height, dpi, shades, touch, isLive: listens === 'always' }, state, now: asked.get('at') ?? undefined, tell, smallest: smallest[name],
   isShifted: drawing?.isShifted ?? false,
   changed: () => { changedAt = performance.now() },
   measure: null, turn: null, clean: null,

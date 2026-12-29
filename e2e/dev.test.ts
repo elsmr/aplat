@@ -82,13 +82,14 @@ test('a picture has the dots of the screen, and says what is wrong', async () =>
   // For a browser with the arguments of Chrome. The Electron of the tests wants to know its program too.
   const browser = `${files.folder}/chromium`
   writeFileSync(browser, `#!/bin/sh\nexec "${fromServer('electron')}" "${CHROMIUM}" "$@"\n`, { mode: 0o755 })
-  writeFileSync(`${files.folder}/try/index.html`, PAGE.replace('<p>', '<p style="font-size: 9px">'))
+  writeFileSync(`${files.folder}/try/index.html`, PAGE.replace('<p>', '<p style="font-size: 9px">').replace('</p>', '</p><h1 style="position: absolute; left: 20px; top: 20px">Hidden</h1><div style="position: absolute; inset: 0 50% 80% 0; background: #000"></div>'))
   const run = (...more: string[]) => new Promise<{ out: string, code: number }>((done) => {
     execFile(process.execPath, [APLAT, 'picture', `${files.folder}/try`, ...more], (error, out, problem) => done({ out: out + problem, code: Number(error?.code ?? 0) }))
   })
   const { out, code } = await run('--browser', browser, '--screen', 'trmnl')
   assert.equal(code, 1, out)
   assert.match(out, /"As it was" is too small to read: 9 px/)
+  assert.match(out, /"Hidden" is behind something else/)
   const picture = readFileSync(`${files.folder}/try/.aplat/picture.png`)
   assert.deepEqual([picture.readUInt32BE(16), picture.readUInt32BE(20)], [800, 480])
   assert.match((await run('--browser', '/nowhere')).out, /^There is no browser at \/nowhere/)

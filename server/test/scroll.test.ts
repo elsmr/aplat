@@ -34,3 +34,7 @@ test('what stands beside each other is one row, and a head is never the last thi
   assert.deepEqual(short([box(0, 100), box(0, 90), box(100, 200), box(110, 190)]), [[0, 100], [100, 200]])
   assert.deepEqual(short([box(0, 100), box(120, 160, true), box(180, 280), box(280, 380)]), [[0, 100], [120, 280], [280, 380]])
 })
+
+test('a list without any height has no pages', () => {
+  assert.deepEqual([pages([{ from: 0, to: 100 }], 0), pages([{ from: 0, to: 100 }], -48)], [[], []])
+})

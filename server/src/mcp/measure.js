@@ -1,6 +1,6 @@
 /**
  * Runs inside the page, so it can use nothing from outside of itself. Finds text that is smaller than `smallest` pixels, text that
- * is cut off or lies on other text, what does not fit, and files that are not there.
+ * is cut off, or lies on other text or under something, what does not fit, and files that are not there.
  */
 export const measure = (smallest) => {
   const MOST = 6
@@ -45,9 +45,15 @@ export const measure = (smallest) => {
     for (let one = element; one && one !== scroller && one !== document.body && one !== document.documentElement; one = parentOf(one)) {
       if (/hidden|clip/.test(getComputedStyle(one).overflow) && !one.ownerSVGElement) clips.push(one.getBoundingClientRect())
     }
-    return [{ boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [...(scroller ? [] : [page]), ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))), isFurther: !!scroller && boxes.some((text) => isCutBy(text, scroller.getBoundingClientRect(), size)) }]
+    return [{ element, boxes: boxes.map(lettersIn), text: short(node.data), size: Math.round(size * 10) / 10, isCut: [...(scroller ? [] : [page]), ...clips].some((box) => boxes.some((text) => isCutBy(text, box, size))), isFurther: !!scroller && boxes.some((text) => isCutBy(text, scroller.getBoundingClientRect(), size)) }]
   })
   const whole = seen.filter(({ isCut, isFurther }) => !isCut && !isFurther)
+  /** Something that is not see-through lies on it. */
+  const isUnder = ({ element, boxes }) => boxes.some(({ left, top, right, bottom }) => [left + 1, (left + right) / 2, right - 1].some((x) => {
+    const above = document.elementFromPoint(x, (top + bottom) / 2)
+    if (!above || above.contains(element) || element.contains(above) || element.getRootNode() !== document) return false
+    return !/^rgba\(.*, 0\)$/.test(getComputedStyle(above).backgroundColor)
+  }))
   const { scrollWidth, scrollHeight } = document.scrollingElement ?? document.documentElement
   const missing = performance.getEntriesByType('resource').filter(({ responseStatus }) => responseStatus >= 400)
   return {
@@ -55,6 +61,7 @@ export const measure = (smallest) => {
     small: seen.filter(({ size }) => size < smallest).slice(0, MOST).map(({ text, size }) => ({ text, size })),
     cut: seen.filter(({ isCut }) => isCut).slice(0, MOST).map(({ text }) => text),
     over: whole.flatMap((a, i) => whole.slice(i + 1).filter((b) => isOver(a, b)).map((b) => [a.text, b.text])).slice(0, MOST),
+    under: whole.filter(isUnder).slice(0, MOST).map(({ text }) => text),
     scrolls: scrolls.slice(0, MOST).map(({ textContent }) => short(textContent)),
     tooWide: Math.max(0, scrollWidth - innerWidth),
     tooHigh: Math.max(0, scrollHeight - innerHeight),

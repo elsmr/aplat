@@ -3,7 +3,7 @@
  * Runs before the scripts of a page, and is there what the server and its preload are for a page on a screen: Demo as `home` and `aplat`,
  * lists that turn, holding and the keyboard. `dev.ts` puts the names above in front of it.
  */
-const { screen, state, tell, isShifted, changed, smallest } = parent.forPage
+const { screen, state, now, tell, isShifted, changed, smallest } = parent.forPage
 const own = (name) => `aplat ${dashboard.name} ${name}`
 const store = { get: (name) => JSON.parse(localStorage.getItem(own(name))), set: (name, value) => localStorage.setItem(own(name), JSON.stringify(value)) }
 
@@ -21,7 +21,7 @@ console.error = (...what) => {
   tell(what.map(wordsOf).join(' '))
 }
 
-const demo = openDemo({ dashboard, screen, state, store, say: tell })
+const demo = openDemo({ dashboard, screen, state, now, store, say: tell })
 Object.assign(window, { home: demo.home, aplat: { ...demo.aplat, clean: () => parent.forPage.clean() } })
 
 parent.forPage.measure = () => measure(smallest - 0.5)

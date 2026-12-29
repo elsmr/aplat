@@ -122,9 +122,9 @@ test('looking gives a picture for any size, and says what is missing', async () 
     assert.match(answer.text, problem)
   }
   assert.match((await use('look')).text, /Give "dashboard"/)
-  const long = { missing: [], small: [], cut: [], over: [], scrolls: ['Soup'], tooWide: 0, tooHigh: 0 } satisfies Found
+  const long = { missing: [], small: [], cut: [], over: [], under: [], scrolls: ['Soup'], tooWide: 0, tooHigh: 0 } satisfies Found
   assert.deepEqual([panels.trmnl, panels['reterminal-e1003']].map((panel) => wordsFor(panel, long).length), [1, 0], 'one finger scrolls, where there is one')
-  assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], over: [['a', 'b']], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', '"a" and "b" are on top of each other.', 'The page is 9 px higher than the screen, and that part is never seen.'])
+  assert.deepEqual(wordsFor(panels.trmnl, { missing: [], small: [{ text: 'a', size: 12 }], cut: [], over: [['a', 'b']], under: [], scrolls: [], tooWide: 0, tooHigh: 9 }), ['"a" is too small to read: 12 px. On this screen text needs at least 20 px (4 mm).', '"a" and "b" are on top of each other.', 'The page is 9 px higher than the screen, and that part is never seen.'])
 })
 
 test('what screens show survives a restart, and a change by a person shows at once', async () => {

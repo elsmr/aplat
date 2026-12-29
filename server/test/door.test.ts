@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { openDoor } from '../src/door.ts'
 
@@ -8,9 +9,10 @@ const START = Date.parse('2026-12-27T18:00:00Z')
 const open = (kept: unknown = null, screens: readonly string[] = ['Kitchen']) => {
   const told: (string | null)[] = []
   const saved: any[] = []
-  const door = openDoor({ isNew: false, begun: async () => {}, owned: () => {}, screens: () => screens, kept, keep: async (all) => { saved.push(all) }, tell: (code) => { told.push(code) } })
+  const removed: string[] = []
+  const door = openDoor({ isNew: false, begun: async () => {}, owned: () => {}, screens: () => screens, kept, keep: async (all) => { saved.push(all) }, tell: (code) => { told.push(code) }, removed: (id) => { removed.push(id) } })
   const ask = (method: string, path: string, body = '', headers = {}) => door.answer({ method, path, body, from: '192.168.0.20', headers: { accept: 'text/html', 'user-agent': PHONE, ...headers } })
-  return { door, told, saved, ask, type: (code: string) => ask('POST', '/door', new URLSearchParams({ code }).toString()) }
+  return { door, told, saved, removed, ask, type: (code: string) => ask('POST', '/door', new URLSearchParams({ code }).toString()) }
 }
 const cookieOf = (answer: { more?: Record<string, string> }) => answer.more!['set-cookie'].split(';')[0]
 
@@ -70,4 +72,40 @@ test('the key of an agent is another one than that of a browser', async () => {
   assert.deepEqual([door.who({ authorization: `Bearer ${key}` }), door.who({ cookie: `aplat=${key}` }), door.who({ authorization: 'Bearer x' }), hash], ['agent', null, null, undefined])
   assert.equal((await door.manage('POST', '/api/devices', '{}'))!.code, 400)
   for (const path of ['/api/screens', '/api/devices/x', '/api/dashboards/one']) assert.equal(await door.manage('GET', path, ''), null)
+})
+
+const KEY = 'made-up-key'
+const HASH = createHash('sha256').update(KEY).digest('hex')
+const SAID = { authorization: `Bearer ${KEY}` }
+
+test('a computer waits for a yes in the app, and is out at once when it is removed', async () => {
+  const { door, removed } = open()
+  const ask = (method: string, path: string, headers = {}, body = '', from = '192.168.0.30') => { const answer = door.askedBy(method, path, headers, body, from)!; return { code: answer.code, body: JSON.parse(answer.body) } }
+  const wishes = async () => (await door.manage('GET', '/api/wishes', ''))!.body as { id: string, name: string, sign: string }[]
+  const { id, sign } = ask('POST', '/door/computers', {}, JSON.stringify({ name: 'aplat on Desk', hash: HASH })).body
+  assert.match(sign, /^[A-Z]{4}$/)
+  assert.deepEqual((await wishes()).map(({ since: _, ...one }: any) => one), [{ id, name: 'aplat on Desk', sign }])
+  assert.deepEqual([ask('GET', `/door/computers/${id}`, SAID).body, door.who(SAID)], [{ state: 'waits' }, null])
+  assert.equal(ask('GET', `/door/computers/${id}`, { authorization: 'Bearer other' }).code, 404)
+
+  assert.equal((await door.manage('POST', `/api/wishes/${id}`, '{}'))!.code, 200)
+  assert.equal((await door.manage('POST', `/api/wishes/${id}`, '{}'))!.code, 404, 'once')
+  assert.deepEqual([ask('GET', `/door/computers/${id}`, SAID).body, door.who(SAID), await wishes()], [{ state: 'yes' }, 'computer', []])
+  const device = door.deviceOf(SAID)!
+  await door.manage('DELETE', `/api/devices/${device.id}`, '')
+  assert.deepEqual([door.who(SAID), removed], [null, [device.id]])
+})
+
+test('no page can ask for a computer, a no is a no, and nobody fills the list', async () => {
+  const { door } = open()
+  const ask = (from: string, headers = {}, body: object = { name: 'aplat on Desk', hash: HASH }) => door.askedBy('POST', '/door/computers', headers, JSON.stringify(body), from)!
+  for (const headers of [{ origin: 'http://evil.example' }, { origin: 'http://192.168.0.5:4180' }, { 'sec-fetch-site': 'none' }]) assert.equal(ask('192.168.0.30', headers).code, 403)
+  for (const body of [{}, { name: '<b>x</b>', hash: HASH }, { name: 'x'.repeat(61), hash: HASH }, { name: 'x', hash: 'short' }]) assert.equal(ask('192.168.0.30', {}, body).code, 400)
+  const { id } = JSON.parse(ask('192.168.0.30').body)
+  await door.manage('DELETE', `/api/wishes/${id}`, '')
+  assert.equal(JSON.parse(door.askedBy('GET', `/door/computers/${id}`, SAID, '', '')!.body).state, 'no')
+  assert.equal(door.who(SAID), null)
+  for (let i = 0; i < 8; i++) assert.equal(ask('192.168.0.30').code, 200, 'one that asks again takes its own place')
+  assert.deepEqual(['31', '32', '33', '34', '35'].map((last) => ask(`192.168.0.${last}`).code), [200, 200, 200, 200, 429])
+  assert.equal(door.askedBy('GET', '/door', {}, '', ''), null)
 })

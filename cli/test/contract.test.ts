@@ -29,7 +29,7 @@ const onScreen = () => {
   const given: Record<string, unknown> = {}
   const electron = {
     contextBridge: { exposeInMainWorld: (name: string, value: unknown) => { given[name] = value } },
-    ipcRenderer: { on: () => {}, send: () => {}, invoke: async (what: string) => (what === 'home:act' ? undefined : {}) },
+    ipcRenderer: { on: () => {}, send: () => {}, invoke: async () => ({}) },
   }
   const run = new Function('require', 'process', readFileSync(new URL('../../server/src/preload.cjs', import.meta.url), 'utf8'))
   run(() => electron, { argv: [`--aplat=${encodeURIComponent(JSON.stringify(screen))}`] })

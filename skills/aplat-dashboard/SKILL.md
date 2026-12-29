@@ -10,9 +10,9 @@ A small web page for an e-ink screen on a wall, always on, in black and white. P
 ## Way of working
 
 1. `aplat create <name>` makes a new one, `aplat get month` takes one that comes with Aplat, and `aplat get <address>` one from a public repository. Start from the one that is nearest: today, morning, week, month, time, glance, cook, desk, energy, film, photo and frame each have few lines.
-2. `aplat dev` shows it as on the screen and follows every save. It says its address and everything that is wrong. It goes on until it is ended, so start it in the background. While it runs, `/kit/blocks.js` at that address has all blocks, each with a comment that says what it takes.
+2. `aplat dev` shows it as on the screen and follows every save. It says its address and everything that is wrong. It goes on until it is ended, so start it in the background. While it runs, `/kit/blocks.js` at that address has all blocks, each with a comment that says what it takes: read those of the ones that you use.
 3. `aplat picture` writes `.aplat/picture.png` and says what is too small, cut off or broken. **Look at the picture** as if you walk by, and make it better. What do you see first?
-4. Look at it with `--state empty`, `many`, `long` and `away` too, and on two screens at least: `--screen trmnl` is small and cannot be touched.
+4. Look at it with `--state empty`, `many`, `long` and `away` too, and on two screens at least: `--screen trmnl` is small and cannot be touched. `--at 07:30` is another time of day.
 
 ## Data
 
