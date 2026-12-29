@@ -31,11 +31,13 @@ export const search = (text: string) => {
     .toSorted((a, b) => Number(b.isPopular) - Number(a.isPopular) || a.name.localeCompare(b.name))
 }
 
-type Named = { name: string, source: Pick<Source, 'kind'>, settings: unknown }
+type Named = { name: string, source: Pick<Source, 'kind'>, settings: unknown, title?: string | null }
 const appOf = ({ source, settings }: Named) => appWith(Object(settings).app) ?? catalog.find(({ connect }) => connect === source.kind && !['mcp', 'api'].includes(connect))
+/** The app that a connection is of, for who chooses between two of the same: its own name when the catalog does not have it. */
+export const appIdOf = (one: Named) => appOf(one)?.id ?? one.name
 /** Gives each connection the id that dashboards use: that of its app for the first of an app, else its own name. */
 export const withIds = <T extends Named>(all: readonly T[]) => all.map((one, i) => {
   const app = appOf(one)
   const isFirst = app && !all.slice(0, i).some((other) => appOf(other)?.id === app.id)
-  return { ...one, id: isFirst ? app.id : one.name, title: (isFirst ? app.name : Object(one.settings).label) || one.name }
+  return { ...one, id: isFirst ? app.id : one.name, title: one.title || (isFirst ? app.name : Object(one.settings).label) || one.name }
 })

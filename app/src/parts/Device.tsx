@@ -37,6 +37,8 @@ function About({ screen, newest }: { screen: Screen, newest: string | null }) {
 const One = ({ setting }: { setting: Setting }) => {
   const { name, label, hint } = setting
   if (setting.type === 'switch') return <Field name={name} label={label} hint={hint} type="switch" />
+  // The time itself has no control yet.
+  if (setting.type === 'time') return <Field name={name} label="Clean it at night" hint={hint} type="switch" />
   if (setting.type === 'number') return <Field name={name} label={label} hint={hint} type="number" min={setting.min} max={setting.max} step={setting.step} unit={setting.unit} optional={setting.usual === null} />
   const numbers = setting.options.filter((one) => typeof one === 'number')
   if (numbers.length === setting.options.length) return <Field name={name} label={label} hint={hint} type="slider" min={Math.min(...numbers)} max={Math.max(...numbers)} none="Off" />
@@ -57,7 +59,7 @@ function Settings({ screen, dashboards }: { screen: Screen, dashboards: readonly
   const isTall = panel.height > panel.width
   /** How it hangs without a turn. */
   const isBuiltTall = isTall === (turn % 180 === 0)
-  const values: Values = { name, ...Object.fromEntries(buttons.map(({ id, value }) => [id, value])), ...Object.fromEntries(settings.map((one) => [one.name, screen[one.name] ?? ''])) }
+  const values: Values = { name, ...Object.fromEntries(buttons.map(({ id, value }) => [id, value])), ...Object.fromEntries(settings.map((one) => [one.name, one.type === 'time' ? screen[one.name] !== false : screen[one.name] ?? ''])) }
   const last = useRef(values)
   /** Only what this person changed, because an agent or another browser can change the rest meanwhile. */
   const save = async (all: Values) => {

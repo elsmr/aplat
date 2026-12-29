@@ -6,9 +6,11 @@ import { dirname, extname, resolve } from 'node:path'
 import { text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocketServer } from 'ws'
+import * as v from 'valibot'
 import type { WebSocket } from 'ws'
 import { openActions } from './actions/actions.ts'
 import { catalog, withIds } from './actions/catalog.ts'
+import { idIn, linked, mayTake } from './actions/links.ts'
 import { Gone, openScenes } from './actions/scenes.ts'
 import type { Scene } from './actions/scenes.ts'
 import { openSniffer } from './air.ts'
@@ -27,7 +29,7 @@ import { withDemo } from '../../kit/demo/script.js'
 import { examples, listExamples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork } from './app/work.ts'
-import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
+import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
 import type { Area, Greys, Picture } from './areas.ts'
 import type { Answers } from './api.ts'
 import { openMeter } from './battery.ts'
@@ -71,7 +73,8 @@ import type { How, Trial } from './rehearse/rehearse.ts'
 import type { State, Tried } from './rehearse/ways.ts'
 import { withDots } from './screens/dots.ts'
 import { holds, inShades, openPictures } from './screens/picture.ts'
-import { after, dueNow, keptOf, openRound, turnFrom } from './screens/round.ts'
+import { keptOf, openRound, turnFrom } from './screens/round.ts'
+import { after, dueNow, isCleanDue } from './screens/schedule.ts'
 import type { Direction } from './screens/round.ts'
 import { actOnPage, glassOf, pictureOnGlass } from './screens/turned.ts'
 import { SOURCES } from './settings.ts'
@@ -157,6 +160,9 @@ const DEMO = '_demo-'
 const HELLO = '_hello'
 /** Beside what the dashboards of a screen keep: when the timers of each of them end. No dashboard can have this name. */
 const TIMERS = '_timers'
+/** And when a screen turned last. */
+const SCHEDULE = '_schedule'
+const TURNED = v.object({ at: v.number(), shown: v.string() })
 /** For a page that is on no screen. */
 const noRing = async () => {}
 /** Tells the pretend screen not to come back. */
@@ -253,7 +259,9 @@ const greysOnGlass = (greys: Greys | null, onGlass: (picture: Picture) => Pictur
 }
 
 /** One screen: its page, a message that covers it, and the connection when there is one. */
-const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[], speech: Speech, start: (scene: Scene, say: (text: string) => void) => void) => {
+/** What it showed last and since when, also before a restart: so the time goes on, and what somebody chose stays until the next one comes. */
+type Turned = { last: () => { at: number, shown: string | null } | null, keep: (now: { at: number, shown: string | null }) => void }
+const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: Sniffer, diary: Diary, openCover: OpenCover, drawer: Drawer, aloneOf: (screen: Screen) => Promise<readonly string[]>, endsOf: (screen: Screen) => readonly number[], speech: Speech, start: (scene: Scene, say: (text: string) => void) => void, turned: Turned) => {
   let screen = first
   /** What the device has. Its page can be turned. */
   const glass: Panel = glassOf(first)
@@ -451,7 +459,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     send(next)
     return true
   }
-  const nights = setInterval(() => { if (screen.deepClean && isDeepCleanDue(new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
+  const nights = setInterval(() => { if (screen.deepClean !== false && isCleanDue(screen.deepClean, new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
   const stopWaiting = () => {
     clearTimeout(overdue)
     overdue = undefined
@@ -483,7 +491,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   }
   const on = (dashboard: string | null): Screen => ({ ...screen, dashboard })
   const allOf = ({ dashboards }: Screen): readonly (string | null)[] => (dashboards.length ? dashboards : [null])
-  const round = openRound<string | null, ReturnType<Open>>({ all: allOf(first), shown: first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain, () => renew(dashboard)), (newest) => {
+  const round = openRound<string | null, ReturnType<Open>>({ all: allOf(first), shown: turned.last()?.shown ?? first.dashboard }, (dashboard, show, isAgain) => open(on(dashboard), show, say, isAgain, () => renew(dashboard)), (newest) => {
     below = newest
     if (!cover) show(newest)
   })
@@ -511,7 +519,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     const pages = round.page().pages()
     return pages.at !== null && sent?.page === round.page() && performance.now() < sent.until ? { ...pages, at: Math.min(sent.at, pages.count - 1) } : pages
   }
-  let turnedAt = first.turns && 'every' in first.turns ? Date.now() : 0
+  let turnedAt = turned.last()?.at ?? (first.turns && 'every' in first.turns ? Date.now() : 0)
   const goTo = (dashboard: string | null, by: Direction = 1, among = round.all()) => {
     turnedAt = Date.now()
     const isOther = dashboard !== round.shown()
@@ -522,6 +530,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       keeper.shows(null)
     }
     round.go(dashboard, by, among)
+    if (screen.turns) turned.keep({ at: turnedAt, shown: round.shown() })
     if (isOther) sent = { page: round.page(), at: by > 0 ? 0 : Infinity, until: performance.now() + MOST_FOR_TURN }
     if (bare && !cover && round.page().sign?.()) show(bare)
     lookForMarks()
@@ -705,7 +714,10 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       const all = allOf(screen)
       const shown = round.shown()
       kept = kept.filter((one) => all.includes(one.dashboard))
-      if (JSON.stringify(turns) !== JSON.stringify(before.turns) && turns && 'every' in turns) turnedAt = Date.now()
+      if (JSON.stringify(turns) !== JSON.stringify(before.turns) && turns && 'every' in turns) {
+        turnedAt = Date.now()
+        turned.keep({ at: turnedAt, shown })
+      }
       if (isChosen || !all.includes(shown)) goTo(dashboard, 1, all)
       else if (dashboards.join() !== before.dashboards.join()) {
         round.go(shown, 1, all)
@@ -715,7 +727,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, bars: socket && lastStatus ? barsOf(null, lastStatus.wifi) : null, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, deepClean: screen.deepClean, touch: screen.panel.touch !== 'none', pinch: screen.pinch, buttons: screen.buttons }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, every: screen.panel.listens === 'sometimes' ? screen.every : null, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, bars: socket && lastStatus ? barsOf(null, lastStatus.wifi) : null, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, deepClean: screen.deepClean, touch: screen.panel.touch !== 'none', pinch: screen.pinch, buttons: screen.buttons }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)
@@ -906,9 +918,9 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[], proved: () => v
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. `restart` ends the program where something starts it again. */
-export const serve = async ({ port, isNew, asksForVersions, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string, restart: (() => void) | null = null) => {
+export const serve = async ({ port, isNew, asksForVersions, screens, pretend, messages, sensors, things, rights, mail, links }: Settings, file: string, restart: (() => void) | null = null) => {
   /** What the manager can change while pages are open. */
-  let owned: Owned = { things, rights, mail }
+  let owned: Owned = { things, rights, mail, links }
   const everyScreen = pretend ? [...screens, pretend] : screens
   const waitsFor = ({ id, panel, every }: Screen) => ({ id, extra: panel.listens === 'always' ? 0 : every * 60_000 })
   const desk = openDesk(everyScreen.map(waitsFor), (text) => log('messages', text), ({ sound, level, screens }) => {
@@ -985,9 +997,11 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   }
   const store = openStore(resolve(dirname(file), 'dashboards'))
   const grants = openGrants(`${file}.granted`, (granted) => keep(`${file}.granted`, granted))
+  const nameds = () => withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one })))
+  const idFor = (dashboard: string, app: string) => idIn(owned.links[dashboard], app, nameds())
   /** What a page may do in apps. With something from others in it that is only what the person said yes to, and never a lock. */
   const aplatFor = async (id: string, from: Pick<Store, 'file'>, version: string | null, dashboard: Pick<Dashboard, 'uses' | 'choices'>, how: How, say: (text: string) => void = () => {}) => {
-    const actions = rehearsals.open(how)
+    const actions = linked(rehearsals.open(how), (app) => idFor(id, app))
     const { uses } = dashboard
     const isStranger = sharing.has(id)
     if (!isStranger && !grants.isFromOthers(id, version)) return { uses, actions }
@@ -1006,24 +1020,35 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   })()
   settled.catch(({ message }) => log('server', `Dashboards cannot be shown: ${message}`))
   /** With a version it is what that one gets, else the newest. */
-  const connected = (dashboard: string, needs: Parameters<typeof connect>[0], version: string | null = null) => connect(grants.needsOf(dashboard, needs, version), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
+  const connected = (dashboard: string, needs: Parameters<typeof connect>[0], version: string | null = null) => {
+    const all = nameds()
+    const isTaken = ({ from }: { from: string }) => mayTake(owned.links[dashboard], from, all)
+    return connect(grants.needsOf(dashboard, needs, version), owned.rights.get(dashboard) ?? new Map(), new Map([...owned.things.allowed].filter(([, one]) => isTaken(one))), home.found().filter(isTaken))
+  }
   /** The things for its page. */
   const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0], version: string | null = null) => home.only(() => connected(dashboard, needs, version).allowed, manyIn(grants.needsOf(dashboard, needs, version)))
   /** What a page may know of its screen, and of the connections that it uses. */
-  const statusOf = (id: string, uses: readonly string[], allowedNow: () => Allowed) => {
+  const statusOf = (id: string, of: string, uses: readonly string[], allowedNow: () => Allowed) => {
     const screen = () => all.find((one) => one.id === id)
     return openStatus(
       () => { const { since = null, lastStatus = null, network = null } = screen()?.state() ?? {}; return { since, wifi: lastStatus?.wifi ?? null, network } },
       () => {
         const things = [...allowedNow()]
-        return withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ id, name, title }) => ({ id, name, title, things: things.filter(([, { from }]) => from === name).map(([thing]) => thing) }))
-          .filter(({ id, things }) => things.length || uses.includes(id))
+        return nameds().map(({ id, name, title }) => ({ id, name, title, things: things.filter(([, { from }]) => from === name).map(([thing]) => thing) }))
+          .filter(({ id: own, things }) => things.length || uses.some((app) => idFor(of, app) === own))
       },
       home.stateOf, () => screen()?.clean(),
     )
   }
   const pockets = openPockets(keptIn(pocketsFileOf(file)), (all) => keep(pocketsFileOf(file), all))
   const endsOf = ({ id, dashboards }: Screen) => dashboards.flatMap((dashboard) => pockets.of(id, TIMERS).kept(dashboard) as readonly number[] | null ?? [])
+  const turnedOf = ({ id, turns, dashboards }: Screen): Turned => ({
+    last: () => {
+      const told = v.safeParse(TURNED, pockets.of(id, SCHEDULE).kept('last'))
+      return turns && told.success && dashboards.includes(told.output.shown) ? told.output : null
+    },
+    keep: (now) => { pockets.of(id, SCHEDULE).keep('last', now).catch(({ message }) => log(id, `When it turned is not kept: ${message}`)) },
+  })
   const ringOn = (id: string, dashboard: string) => (ends: readonly number[]) => {
     const isKept = pockets.of(id, TIMERS).keep(dashboard, ends.length ? ends : null)
     all.find((one) => one.id === id)?.timers()
@@ -1043,7 +1068,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => !grants.waits(screen.dashboard!, version) && owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: homeFor(screen.dashboard, needs, version), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, version, { uses, choices }, { way: 'live' }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
+      return { home: homeFor(screen.dashboard, needs, version), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, screen.dashboard, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, version, { uses, choices }, { way: 'live' }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -1092,7 +1117,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (!batteries.has(screen.id)) batteries.set(screen.id, meterFor(screen.id))
     if (!airs.has(screen.id)) airs.set(screen.id, openSniffer(screen.tooWarm))
     desk.meet(waitsFor(screen))
-    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf, speech, startOn(screen.id))
+    const opened = openScreen(screen, open, desk.of(screen.id), batteries.get(screen.id)!, airs.get(screen.id)!, histories.of(screen.id), openCover, drawer, aloneOf, endsOf, speech, startOn(screen.id), turnedOf(screen))
     all.splice(at < 0 ? all.length : at, 0, { ...opened, state: () => stateOf(opened) })
     if (screen.panel.listens === 'sometimes' && screen.id !== pretend?.id) pictures.put(opened)
   }
@@ -1198,7 +1223,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, form: FORM, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
     screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }),
     dashboards: (await store.list()).map(({ id, dashboard, problem }) => ({ id, problem, uses: dashboard?.uses ?? {}, isFromOthers: grants.isFromOthers(id), needs: dashboard ? connected(id, dashboard.needs).needs.map((one) => ({ isMany: 'many' in one, isChosen: one.thing !== null })) : [] })),
-    connections: withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ name, id, source }) => ({ name, id, kind: source.kind, ...home.stateOf(name) })),
+    connections: nameds().map(({ name, id, source }) => ({ name, id, kind: source.kind, ...home.stateOf(name) })),
     lines: lately(), sentences: await ownSentences().catch(() => []), examples: (await listExamples()).map(({ id }) => id), apps: catalog.map(({ id }) => id),
   })
   /** From any app on the network that has a key. */
@@ -1259,7 +1284,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 9 + 32768 })
   /** Without anything that was chosen for it, because what stands in a folder on another computer nobody here said yes to. */
   const computers = openComputers(({ needs, uses }) => ({
-    home: homeFor(MAKING, needs), mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: { ...statusOf(MAKING, Object.keys(uses), () => connected(MAKING, needs).allowed), clean: () => {} },
+    home: homeFor(MAKING, needs), mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: { ...statusOf(MAKING, MAKING, Object.keys(uses), () => connected(MAKING, needs).allowed), clean: () => {} },
     aplat: { uses, actions: guarded(rehearsals.open({ way: 'live' }), {}, 'A page in aplat dev'), pocket: openTrial(), ring: noRing, history: noHistory },
   }))
   const computerSockets = new WebSocketServer({ noServer: true, maxPayload: MOST_FROM_COMPUTER })

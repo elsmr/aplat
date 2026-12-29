@@ -11,10 +11,13 @@ import { startDev } from '../dev.ts'
 import { get } from '../get.ts'
 import { ask, listApps } from '../ask.ts'
 import { installSkills } from '../skills.ts'
+import { isTrusted } from '../trust.ts'
 import { zipOf } from '../../server/src/share/zip.ts'
 
 const root = mkdtempSync(`${tmpdir()}/aplat-cli-`)
 process.chdir(root)
+// What the command keeps of the user stays in the folder of the test.
+process.env.XDG_CONFIG_HOME = root
 after(() => rmSync(root, { recursive: true, force: true }))
 
 const open = async (folder: string) => {
@@ -99,6 +102,7 @@ test('an odd request does not end it, and nobody without the key of the terminal
     const strangers: readonly Record<string, string>[] = [{}, { 'x-aplat-key': 'x'.repeat(32) }, { 'sec-fetch-site': 'same-origin' }]
     for (const headers of strangers) assert.equal((await dev.bar(path, headers)).code, 403)
   }
+  assert.deepEqual([isTrusted('five'), isTrusted('month')], [true, false], 'what one made here, and not what one took')
   assert.match((await dev.bar('/')).text, /<iframe [^>]*sandbox="allow-scripts allow-same-origin allow-forms"/)
 })
 

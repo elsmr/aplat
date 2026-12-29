@@ -22,8 +22,8 @@ type Every = { count: number, unit: string }
 /** When the next dashboard comes. Someone can always go on by hand too. */
 function Cycle({ screen: { id, turns }, nameOf }: { screen: Screen, nameOf: (dashboard: string) => string }) {
   const change = useChange()
-  const become = (next: Screen['turns']) => change(`screens/${id}`, { turns: next })
-  const every = turns && 'every' in turns ? turns.every : USUAL
+  const become = (next: object | null) => change(`screens/${id}`, { turns: next })
+  const every = !turns || !('every' in turns) ? USUAL : turns.every * (turns.unit === 'days' ? 24 * HOUR : turns.unit === 'hours' ? HOUR : 1)
   const inHours = every % HOUR === 0
   return (
     <Section title="Cycle dashboards" actions={<Segmented label="Cycle dashboards" options={['Manual', 'Schedule']} value={turns ? 'Schedule' : 'Manual'} onChange={(way) => { void become(way === 'Manual' ? null : { every: USUAL }) }} className="self-auto" />}>
@@ -32,7 +32,7 @@ function Cycle({ screen: { id, turns }, nameOf }: { screen: Screen, nameOf: (das
           <span>Next dashboard every</span><Field name="count" label="How many" type="number" min={1} max={inHours ? 24 : 1440} className="w-21" /><Field name="unit" label="Minutes or hours" type="select" options={['minutes', 'hours']} className="w-32" />
         </Form>
       )}
-      {turns && 'from' in turns && <p>{Object.entries(turns.from).toSorted(([, a], [, b]) => a.localeCompare(b)).map(([dashboard, time]) => `${nameOf(dashboard)} from ${time}`).join(', ')}</p>}
+      {turns && 'plans' in turns && turns.plans.map(({ on, blocks }) => <p key={on.join()}>{`${on.length === 7 ? 'Every day' : on.join(', ')}: ${blocks.map(({ at, dashboard }) => `${nameOf(dashboard)} from ${at}`).join(', ')}`}</p>)}
     </Section>
   )
 }

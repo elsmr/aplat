@@ -103,6 +103,7 @@ export const calendar: Source<null> = {
     return null
   },
   /** The name of a calendar is its id. */
+  kinds: ['calendar'],
   kindOf: (id) => (id.trim() && id.length <= 40 ? 'calendar' : null),
   /** Sees whether every calendar is there. */
   list: async (_, secret) => {

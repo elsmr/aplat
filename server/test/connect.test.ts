@@ -166,6 +166,50 @@ test('a copy has a name of its own, and the choices and connections of the first
   assert.match((await call('POST', 'dashboards', {})).body.problem, /Give an "example", or "copy"/)
 })
 
+test('a dashboard takes one of two homes or none, and one that is removed never becomes the other', async (t) => {
+  const [house, cabin] = [await pretendHome(), await pretendHome()]
+  t.after(house.stop)
+  t.after(cabin.stop)
+  const { call, saved } = start()
+  await call('POST', 'connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })
+  const second = (await call('POST', 'connections', { app: 'ha', another: true, title: 'Cabin', address: cabin.url, key: TOKEN })).body
+  assert.deepEqual([second.name, second.title], ['ha-2', 'Cabin'])
+  assert.equal((await call('POST', 'connections', { app: second.id, address: cabin.url, key: TOKEN })).body.name, second.name, 'again is the same one')
+  const page = { 'index.html': 'x', 'dashboard.json': JSON.stringify({ name: 'Lamps', uses: { ha: ['states'] }, needs: { lamp: { kind: 'light', can: [], optional: true } } }) }
+  for (const id of ['old', 'chose', 'none']) await call('POST', `dashboards/${id}`, { version: null, files: page })
+  await call('POST', 'dashboards/plain', { version: null, files: { 'index.html': 'x', 'dashboard.json': '{ "name": "Plain" }' } })
+  const taken = async (id: string) => (await call('GET', `dashboards/${id}/connections`)).body.map((one: any) => [one.app, one.connection, one.isChosen, one.options.map(({ connection }: any) => connection)])
+  assert.deepEqual([await taken('old'), await taken('plain')], [[['ha', 'house', false, ['house', second.name]]], []])
+  await call('POST', 'dashboards/chose/connections', { ha: second.name })
+  await call('POST', 'dashboards/none/connections', { ha: null })
+  assert.deepEqual([await taken('chose'), await taken('none')], [[['ha', second.name, true, ['house', second.name]]], [['ha', null, true, ['house', second.name]]]])
+  for (const [wrong, problem] of [[{ ha: 'barn' }, /"barn" is no connection of Home Assistant/], [{ norish: null }, /does not use "norish"/], [{ ha: 1 }, /./]] as const) {
+    const { code, body } = await call('POST', 'dashboards/old/connections', wrong)
+    assert.equal(code, 400)
+    assert.match(body.problem, problem)
+  }
+  assert.deepEqual((await call('GET', 'dashboards/chose/offers')).body.lamp.map(({ from }: any) => from).filter((from: string) => from !== second.name), [])
+  assert.deepEqual((await call('GET', 'dashboards/none/offers')).body.lamp, [])
+  assert.match((await call('POST', 'dashboards/none/need', { need: 'lamp', from: 'house', thing: 'light.lamp' })).body.problem, /does not use the connection "house"/)
+  const usedBy = async () => Object.fromEntries((await call('GET', 'connections')).body.connections.map((one: any) => [one.name, one.usedBy.toSorted()]))
+  assert.deepEqual(await usedBy(), { house: ['old'], [second.name]: ['chose'] })
+
+  assert.deepEqual((await call('DELETE', 'connections/house')).body.usedBy, ['old'])
+  assert.deepEqual(await taken('old'), [['ha', null, true, [second.name]]])
+  await call('DELETE', `connections/${second.name}`)
+  assert.deepEqual(saved().links, { old: { ha: null }, none: { ha: null }, chose: {} })
+})
+
+test('a connection whose file is gone says so without a path, and can be filled in again', async (t) => {
+  const house = await pretendHome()
+  t.after(house.stop)
+  const { folder, heard, call } = start({ connections: { house: { kind: 'home-assistant', access: 'screens.json.house.secret' } } })
+  const [{ problem }] = (await call('GET', 'connections')).body.connections
+  assert.equal(problem, 'Its address or key cannot be read. Fill it in again.')
+  assert.ok(heard.some((text) => text.includes(`${folder}/screens.json.house.secret is not there`)), 'the log has all of it')
+  assert.equal((await call('POST', 'connections/house', { fields: { url: house.url, token: TOKEN } })).body.problem, null)
+})
+
 test('a dashboard gets the messages that it asks for only when the owner agrees, and what it asks for later waits', async () => {
   const { call, saved } = start({ messages: { from: ['house'] } })
   const save = async (version: string | null, messages?: string[]) => (await call('POST', 'dashboards/clock', { version, files: { 'index.html': 'x', 'dashboard.json': JSON.stringify({ name: 'Clock', messages }) } })).body.version

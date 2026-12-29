@@ -14,10 +14,10 @@ const text = (screens: unknown, more = {}) => JSON.stringify({ form: FORM, port:
 
 test('good settings are read', () => {
   const { port, screens, pretend } = readSettings(text([good], { pretend: 'https://example.org/' }))
-  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: true, click: 0, tooWarm: null, pinch: false, buttons: USUAL, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
+  assert.deepEqual([port, screens], [4180, [{ ...good, key: Buffer.from(key, 'hex'), dashboard: null, dashboards: [], turns: null, home: false, deepClean: '03:00', click: 0, tooWarm: null, pinch: false, buttons: USUAL, model: 'reterminal-e1003', panel: panels['reterminal-e1003'], every: 15, turn: 0, mac: null }]])
   assert.equal(pretend?.key.length, 32)
   assert.equal(readSettings(text([])).pretend, null)
-  assert.equal(readSettings(text([{ ...good, deepClean: false }])).screens[0].deepClean, false)
+  assert.deepEqual([false, true, '04:30'].map((deepClean) => readSettings(text([{ ...good, deepClean }])).screens[0].deepClean), [false, '03:00', '04:30'], 'as before, and a time')
   assert.throws(() => readSettings(text([{ ...good, deepClean: 'no' }])), /"deepClean" of screen "kitchen"/)
   const connections = { house: { kind: 'home-assistant', access: 'home.json' }, outside: { kind: 'open-meteo', latitude: 1, longitude: 2 }, kitchen: { kind: 'norish', access: 'norish.json' } }
   const things = { lamp: { from: 'house', id: 'light.lamp' }, sky: { from: 'outside', id: 'weather' }, shopping: { from: 'kitchen', id: 'groceries', can: ['tick'] } }
@@ -137,7 +137,7 @@ test('a screen has a list of dashboards, and one alone is the same as a list of 
   const small = { ...good, url: undefined }
   const roundOf = (screen: object) => (({ dashboard, dashboards, turns }) => ({ dashboard, dashboards, turns }))(readSettings(text([screen])).screens[0])
   assert.deepEqual(roundOf({ ...small, dashboard: 'home' }), { dashboard: 'home', dashboards: ['home'], turns: null })
-  assert.deepEqual(roundOf({ ...small, dashboards: ['home', 'week'], turns: { every: 10 } }), { dashboard: 'home', dashboards: ['home', 'week'], turns: { every: 10 } })
+  assert.deepEqual(roundOf({ ...small, dashboards: ['home', 'week'], turns: { every: 10 } }), { dashboard: 'home', dashboards: ['home', 'week'], turns: { every: 10, unit: 'minutes' } })
   assert.equal(roundOf({ ...small, dashboard: 'week', dashboards: ['home', 'week'] }).dashboard, 'week')
   for (const wrong of [{ dashboards: 'home' }, { dashboards: ['home', 'home'] }, { dashboards: ['Home'] }, { dashboard: 'x', dashboards: ['home'] }, ...[{ every: 0 }, { every: 5, from: { home: '20:00' } }, { from: {} }, { from: { week: '20:00' } }, { from: { home: '24:00' } }, 'x'].map((turns) => ({ dashboards: ['home'], turns }))]) {
     assert.throws(() => roundOf({ ...small, ...wrong }), /of screen "kitchen" must/)
@@ -145,14 +145,15 @@ test('a screen has a list of dashboards, and one alone is the same as a list of 
 })
 
 test('a dashboard is added, taken off and moved', () => {
+  const daily = (...blocks: object[]) => ({ plans: [{ on: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], blocks }], other: null })
   const change = (before: string, round: Record<string, unknown>) => changeScreen(before, 'kitchen', round)
   const roundOf = (one: string) => (({ dashboard, dashboards, turns }) => [dashboard, dashboards, turns])(JSON.parse(one).screens[0])
   const two = change(change(text([good]), { dashboard: 'home' }), { dashboard: 'week' })
   assert.deepEqual(roundOf(two), ['week', ['home', 'week'], undefined])
   const three = change(two, { dashboards: ['cook', 'week', 'home'], turns: { from: { cook: '17:00', home: '20:00' } } })
   assert.deepEqual(roundOf(three), ['week', ['cook', 'week', 'home'], { from: { cook: '17:00', home: '20:00' } }])
-  assert.deepEqual(roundOf(change(three, { dashboards: ['home', 'cook'] })), ['home', ['home', 'cook'], { from: { cook: '17:00', home: '20:00' } }])
-  assert.deepEqual(roundOf(change(three, { dashboards: ['week', 'home'] })), ['week', ['week', 'home'], { from: { home: '20:00' } }])
+  assert.deepEqual(roundOf(change(three, { dashboards: ['home', 'cook'] })), ['home', ['home', 'cook'], daily({ at: '17:00', dashboard: 'cook' }, { at: '20:00', dashboard: 'home' })])
+  assert.deepEqual(roundOf(change(three, { dashboards: ['week', 'home'] })), ['week', ['week', 'home'], daily({ at: '20:00', dashboard: 'home' })])
   assert.deepEqual(roundOf(change(three, { dashboards: ['week'] })), ['week', undefined, undefined])
   assert.deepEqual(roundOf(change(three, { turns: null })), ['week', ['cook', 'week', 'home'], undefined])
   for (const none of [{ dashboard: null }, { dashboards: [] }]) assert.deepEqual(JSON.parse(change(three, none)).screens[0], good)

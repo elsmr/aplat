@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
 import { startAplat } from './aplat.ts'
 import { box, files, hasBox, middleOf } from './pages.ts'
-import { addScreen } from './screen.ts'
+import { addScreen, isWhite } from './screen.ts'
 
 /** Each tap goes one box further, and where it is stays. */
 const PAGE = `<div id="is"></div><script>
@@ -30,4 +31,19 @@ test('the power of the server goes, and the screen goes on where it was', async 
   assert.equal(screen.changes(), changes, 'and nothing else in between')
   await screen.tap(...middleOf(3))
   await screen.shows('two further', hasBox(2))
+})
+
+test('after a restart a screen goes on with the dashboard that it had by its schedule', async () => {
+  await using aplat = await startAplat()
+  using screen = await addScreen(aplat, 'Kitchen')
+  for (const [i, id] of ['one', 'two'].entries()) await aplat.ask(`dashboards/${id}`, { version: null, files: files(id, box(i)) })
+  await aplat.ask('screens/kitchen', { dashboards: ['one', 'two'], dashboard: 'one', turns: { every: 3, unit: 'hours' } })
+  const shown = async () => (await aplat.ask('screens'))[0].dashboard
+  await screen.shows('the first', (glass) => !isWhite(glass))
+  screen.press('right')
+  const isKept = () => { try { return aplat.read('screens.json.pockets').includes('"shown":"two"') } catch { return false } }
+  for (const end = performance.now() + 10_000; !isKept() && performance.now() < end;) await wait(50)
+  assert.equal(await shown(), 'two')
+  await aplat.startAgain()
+  assert.equal(await shown(), 'two')
 })

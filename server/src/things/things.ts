@@ -71,12 +71,14 @@ export const oneByOne = (carryOut: (action: string, value: Wish['value'], maySti
   }
 }
 
+/** Its message has a path in it, so it is for the log only. */
+class Unreadable extends Error {}
 /** The error of JSON.parse shows a part of the text, and that is a secret. */
 export const secretIn = (file: string): unknown => {
   try {
     return JSON.parse(readFileSync(file, 'utf8'))
   } catch {
-    throw new Error(`${file} is not there or is not valid JSON.`)
+    throw new Unreadable(`${file} is not there or is not valid JSON.`)
   }
 }
 
@@ -172,6 +174,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
       if (listeners.size) self.connection.listening?.(true)
     } catch (error) {
       tellLog(`This connection does not work: ${reasonOf(error)}`)
+      if (error instanceof Unreadable) self.said = 'Its address or key cannot be read. Fill it in again.'
       hear({ at: null, things: {}, ...before, isAway: true })
     }
     return self
@@ -226,7 +229,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   /** Asks what is there, when some page wants all of a kind, and follows what is new. One that does not answer is asked again, and what it had stays. */
   const lookIn = async (names: readonly string[], isAnyway = false) => {
     if (!sought.size && !isAnyway) return
-    const free = names.filter((name) => !looking.has(name) && current.connections.get(name)?.source.hasThings !== false)
+    const free = names.filter((name) => !looking.has(name) && current.connections.get(name)?.source.kinds.length)
     free.forEach((name) => looking.add(name))
     const all = await Promise.all(free.map(async (name) => [name, await offer(name).catch(() => null)] as const))
     all.filter(([, those]) => those).forEach(([name]) => looking.delete(name))
@@ -248,7 +251,7 @@ export const openThings = (first: ThingsSettings, say: (who: string, text: strin
   /** How many things of each kind there are now, null while some connection never said what it has. */
   const count = async (): Promise<Readonly<Partial<Record<Kind, number>>> | null> => {
     await lookIn([...current.connections.keys()], true)
-    if ([...current.connections].some(([name, { source }]) => source.hasThings !== false && !offered.has(name))) return null
+    if ([...current.connections].some(([name, { source }]) => source.kinds.length && !offered.has(name))) return null
     return Object.fromEntries(Object.entries(Object.groupBy([...offered.values()].flat(), ({ kind }) => kind)).map(([kind, all = []]) => [kind, all.length]))
   }
   setInterval(() => lookIn([...current.connections.keys()]), BETWEEN_LOOKS).unref()
