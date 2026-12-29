@@ -6,7 +6,7 @@ services:
     ports: ["4180:4180"]
     volumes: ["data:/data"]
     environment:
-      TZ: Etc/UTC
+      TZ: ${TZ:-Etc/UTC}
     restart: unless-stopped
     # Throws old lines away. Docker keeps all of them otherwise.
     logging: {driver: local}
