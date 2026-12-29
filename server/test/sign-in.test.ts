@@ -12,7 +12,10 @@ import { openManager } from '../src/manager.ts'
 import { readSettings } from '../src/settings.ts'
 import type { Owned } from '../src/settings.ts'
 import { openThings } from '../src/things/things.ts'
+import { hurry } from './clock.ts'
 import { pretendMcp, pretendSignIn } from './pretend-mcp.ts'
+
+hurry()
 
 type Says = Parameters<typeof pretendSignIn>[0]
 

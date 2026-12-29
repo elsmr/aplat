@@ -14,10 +14,13 @@ import type { Owned } from '../src/settings.ts'
 import { connect } from '../src/things/allowed.ts'
 import type { News } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
+import { hurry } from './clock.ts'
 import { pretendCalendars } from './pretend-calendars.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendApi, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish } from './pretend-norish.ts'
+
+hurry()
 
 const until = async (isTrue: () => unknown, most = 8000) => {
   const end = performance.now() + most

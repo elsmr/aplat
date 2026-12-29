@@ -10,6 +10,9 @@ import { chosen, openKnown, openOnly, sayable, withLostLetters } from '../src/vo
 import type { Speech } from '../src/voice/speech.ts'
 import { RATE, openStream, sureUntil } from '../src/voice/stream.ts'
 import type { News, Word } from '../src/voice/stream.ts'
+import { hurry } from './clock.ts'
+
+hurry()
 
 const key = voiceKey(Buffer.alloc(32, 1), Buffer.alloc(32, 2), Buffer.alloc(32, 3))
 /** As the firmware does it. */

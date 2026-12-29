@@ -15,7 +15,10 @@ import type { Post, Sender } from '../src/things/kinds.ts'
 import { readSettings } from '../src/settings.ts'
 import { follow, cut, hold, noHand } from '../src/touch.ts'
 import { panels } from '../src/panels/panel.ts'
+import { hurry } from './clock.ts'
 import { PHOTO, TOKEN, pretendHome } from './pretend-home.ts'
+
+hurry()
 
 const NOW = Date.parse('2026-12-25T12:00:00Z')
 const SCREENS = ['kitchen', 'hall']

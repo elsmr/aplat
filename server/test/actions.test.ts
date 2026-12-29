@@ -14,9 +14,12 @@ import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { norish } from '../src/connections/norish/source.ts'
 import { rehearse } from '../src/rehearse/rehearse.ts'
 import { Old } from '../src/things/kinds.ts'
+import { hurry } from './clock.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 import { MCP_KEY, pretendApi, pretendMcp } from './pretend-mcp.ts'
 import { KEY, pretendNorish, uuid } from './pretend-norish.ts'
+
+hurry()
 
 const until = async (isTrue: () => unknown, most = 8000) => {
   const end = performance.now() + most

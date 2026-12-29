@@ -13,7 +13,10 @@ import { MANY } from '../src/things/kinds.ts'
 import type { News, Thing } from '../src/things/kinds.ts'
 import { openThings } from '../src/things/things.ts'
 import { connect, manyIn, readAllowed } from '../src/things/allowed.ts'
+import { hurry } from './clock.ts'
 import { SPEAKER, TOKEN, VENTILATION, ZONE, pretendHome } from './pretend-home.ts'
+
+hurry()
 
 const until = async (isTrue: () => unknown, most = 8000) => {
   const end = performance.now() + most
@@ -47,7 +50,7 @@ test('follows a home, only what was asked for, through a restart', { timeout: 30
   const wanted = ['light.lamp', 'weather.town', 'calendar.family']
   let data!: HomeData
   const said: string[] = []
-  followHome({ url: `${first.url}/`, token: TOKEN }, wanted, (now) => { data = now }, (text) => said.push(text))
+  t.after(followHome({ url: `${first.url}/`, token: TOKEN }, wanted, (now) => { data = now }, (text) => said.push(text)).close)
   await until(() => data?.hourly['weather.town'])
   assert.deepEqual(Object.keys(data.entities).toSorted(), wanted.toSorted())
   assert.equal(data.entities['light.lamp'].attributes.brightness, 128)
@@ -105,10 +108,10 @@ test('a calendar is followed until the next question about it has worked', async
   await soon(() => title() === 'Dinner' && home.heard.some(({ type }) => type === 'unsubscribe_events'))
 })
 
-test('data that makes no sense never stops the server', { timeout: 40_000 }, async () => {
+test('data that makes no sense never stops the server', { timeout: 40_000 }, async (t) => {
   const home = await pretendHome()
   let data!: HomeData
-  followHome({ url: home.url, token: TOKEN }, ['light.lamp', 'weather.town', 'calendar.family'], (now) => { data = now }, () => {})
+  t.after(followHome({ url: home.url, token: TOKEN }, ['light.lamp', 'weather.town', 'calendar.family'], (now) => { data = now }, () => {}).close)
   const isGood = () => data && !data.isAway && data.events['calendar.family']?.isOld === false && data.daily['weather.town']?.isOld === false
   await until(isGood)
   home.push('calendar/event/subscribe', { events: null })
@@ -133,18 +136,18 @@ test('data that makes no sense never stops the server', { timeout: 40_000 }, asy
   await home.stop()
 })
 
-test('a home that takes connections and says nothing does not collect them', { timeout: 40_000 }, async () => {
+test('a home that takes connections and says nothing does not collect them', { timeout: 40_000 }, async (t) => {
   const home = await pretendHome(0, { isMute: true })
-  followHome({ url: home.url, token: TOKEN }, ['light.lamp'], () => {}, () => {})
+  t.after(followHome({ url: home.url, token: TOKEN }, ['light.lamp'], () => {}, () => {}).close)
   await wait(13_000)
   assert.ok(home.sockets() <= 1, `${home.sockets()} connections`)
   await home.stop()
 })
 
-test('stops asking when the token is wrong', async () => {
+test('stops asking when the token is wrong', async (t) => {
   const home = await pretendHome()
   const said: string[] = []
-  followHome({ url: home.url, token: 'wrong-token' }, ['light.lamp'], () => {}, (text) => said.push(text))
+  t.after(followHome({ url: home.url, token: 'wrong-token' }, ['light.lamp'], () => {}, (text) => said.push(text)).close)
   await until(() => said.length)
   await wait(2500)
   assert.deepEqual(said, ['Home Assistant refuses the token'])
