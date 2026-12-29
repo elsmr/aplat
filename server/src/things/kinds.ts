@@ -224,6 +224,7 @@ export type SecretFile = { name: string, read: () => unknown, write: (secret: ob
 /** What the owner fills in for a connection. An `address` starts with http:// or https://. `addresses` are several, each under a name: { "Noor": "https://..." }. */
 export type Field = { name: string, label: string, help: string, type: 'text' | 'number' | 'address' | 'addresses', isSecret: boolean, isOptional?: boolean }
 
+/** `any`, because in a list of sources each has settings of its own, that only it reads. */
 export type Source<Settings = any> = {
   /** Its name in the settings. */
   kind: string

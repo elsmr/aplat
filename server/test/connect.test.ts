@@ -40,7 +40,7 @@ const start = (settings = {}) => {
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
     connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed),
     rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, wantsMore: async () => false, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
-  } satisfies Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
+  } as Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const call = async (method: string, path: string, body?: object) => {
     const answer = await manage(method, `/api/${path}`, body ? JSON.stringify(body) : '')
     heard.push(JSON.stringify(answer))

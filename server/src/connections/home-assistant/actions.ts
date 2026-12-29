@@ -11,7 +11,7 @@ import { placesIn } from './list.ts'
 type Entities = HomeData['entities']
 /** `response` is there when it answers. It is not `optional` for a service that only answers and changes nothing. */
 type Services = Readonly<Record<string, Readonly<Record<string, { response?: { optional?: boolean } }>>>>
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 
 const HOUR = 3_600_000
 /** Whoever has one of these can look at the camera or picture without the token. */
@@ -29,6 +29,8 @@ const SERVICE = {
   },
   required: ['domain', 'service'],
 }
+/** As `SERVICE` asks for it. What is wrong with it Home Assistant says. */
+type Call = { domain: string, service: string, target?: object, data?: object }
 const CALL = 'Lets Home Assistant do something, like switch a light.'
 const ASK = 'Asks a service that only answers and changes nothing. weather.get_forecasts gives forecasts, todo.get_items what is on a list.'
 
@@ -124,7 +126,7 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
   /** The list is long, so what we know is good enough until something is not in it. */
   let services: Services = {}
   const readServices = async () => { services = await send<Services>({ type: 'get_services' }); return services }
-  const serve = async ({ domain, service, target, data }: Json, mustOnlyAnswer: boolean) => {
+  const serve = async ({ domain, service, target, data }: Call, mustOnlyAnswer: boolean) => {
     const known = services[domain]?.[service] ?? (await readServices())[domain]?.[service]
     if (!known) throw new Error(`Home Assistant has no service "${domain}.${service}".`)
     if (mustOnlyAnswer && !onlyAnswers(known)) throw new Error(`"${domain}.${service}" may change something. Use call_service.`)
@@ -145,8 +147,8 @@ export const openOffer = (reach: () => Promise<Connection>): Offer => {
           entity_id: id, state, attributes: Object.fromEntries(Object.entries(attributes).filter(([name]) => !SECRET.includes(name))), last_changed: dateOf(changed), area: areas.get(id)?.area || null,
         }))
     },
-    call_service: (input) => serve(input, false),
-    ask_service: (input) => serve(input, true),
+    call_service: (input) => serve(input as Call, false),
+    ask_service: (input) => serve(input as Call, true),
     calendar: async (input) => {
       const ids = idsIn(input) ?? Object.keys((await homeNow()).entities).filter((id) => id.startsWith('calendar.'))
       if (!ids.length) return {}

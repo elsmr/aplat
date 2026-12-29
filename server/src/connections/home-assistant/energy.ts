@@ -1,6 +1,6 @@
 import { momentIn, textOf } from '../../things/appointments.ts'
 
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 /** The meters of a home, by the ids of their statistics. Several count together. */
 export type Meters = Readonly<Record<'from' | 'sun' | 'to', readonly string[]>>
 type Part = { start: number, end: number, change?: number | null }
@@ -23,21 +23,25 @@ const PERIODS = {
 } as const
 type Period = keyof typeof PERIODS
 
+type Source =
+  | { type: 'grid', stat_energy_from?: string | null, stat_energy_to?: string | null, flow_from?: readonly { stat_energy_from: string }[], flow_to?: readonly { stat_energy_to: string }[] }
+  | { type: 'solar', stat_energy_from: string }
+  | { type: 'battery' | 'gas' | 'water' }
 /** What the owner filled in for the energy dashboard of Home Assistant. Before 2026 one connection to the grid could have several meters. */
 export const metersIn = (prefs: unknown): Meters & { hasBattery: boolean } => {
-  const sources: readonly Json[] = Object(prefs).energy_sources ?? []
-  const grid = sources.filter(({ type }) => type === 'grid')
+  const sources: readonly Source[] = Object(prefs).energy_sources ?? []
+  const grid = sources.filter((one) => one.type === 'grid')
   return {
-    from: grid.flatMap(({ stat_energy_from: id, flow_from: all = [] }) => id ?? all.map((one: Json) => one.stat_energy_from)),
-    sun: sources.filter(({ type }) => type === 'solar').map(({ stat_energy_from: id }) => id),
-    to: grid.flatMap(({ stat_energy_to: id, flow_to: all = [] }) => id ?? all.map((one: Json) => one.stat_energy_to)),
+    from: grid.flatMap(({ stat_energy_from: id, flow_from: all = [] }) => id ?? all.map((one) => one.stat_energy_from)),
+    sun: sources.filter((one) => one.type === 'solar').map(({ stat_energy_from: id }) => id),
+    to: grid.flatMap(({ stat_energy_to: id, flow_to: all = [] }) => id ?? all.map((one) => one.stat_energy_to)),
     hasBattery: sources.some(({ type }) => type === 'battery'),
   }
 }
 
 /** The rows that are asked, by their start. An hour counts when it is over, because Home Assistant has nothing of it before. */
 export const spanOf = ({ period = 'day', start, end }: Json, now: Date) => {
-  if (!Object.hasOwn(PERIODS, period)) throw new Error(`"period" must be ${Object.keys(PERIODS).join(', ')}.`)
+  if (!Object.hasOwn(PERIODS, String(period))) throw new Error(`"period" must be ${Object.keys(PERIODS).join(', ')}.`)
   const { startOf, next, usual } = PERIODS[period as Period]
   const [from, to] = [startOf(momentIn(start, usual(now))), momentIn(end, now)]
   if (to <= from) throw new Error('"end" must be after "start".')

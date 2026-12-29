@@ -222,7 +222,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard, dashboards, turns, pinch, ...more }: Record<string, any>) => inTurn(async () => {
+  const change = (id: string, { name, dashboard, dashboards, turns, pinch, ...more }: Values) => inTurn(async () => {
     const wanted = { name, dashboard, dashboards, turns, pinch, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
     if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch" or a setting of one of its parts, like "click".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
@@ -231,7 +231,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
     const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
     const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
     for (const one of chosen) await store.read(one)
-    const text = changeScreen(await readFile(file, 'utf8'), id, wanted)
+    // `nextIn` reads the result, so what is wrong in it is never kept.
+    const text = changeScreen(await readFile(file, 'utf8'), id, wanted as Parameters<typeof changeScreen>[2])
     const next = nextIn(text, id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
@@ -253,14 +254,15 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   }
 
   /** Lets hear what gestures sound like. A `set` stays until the server starts again. `ticks` are for trying others. */
-  const playSounds = (id: string, { set, name, ticks }: Record<string, any>) => {
+  const playSounds = (id: string, { set, name, ticks }: Values) => {
     const screen = screens.find((one) => one.id === id)
     if (!screen) throw new Error(`There is no screen "${id}".`)
-    if (set !== undefined && !SETS[set - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
-    if (name !== undefined && !ANSWERS.includes(name)) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
+    const isAnswer = ANSWERS.includes(name as Answer)
+    if (set !== undefined && !SETS[Number(set) - 1]) throw new Error(`"set" must be a number from 1 to ${SETS.length}.`)
+    if (name !== undefined && !isAnswer) throw new Error(`"name" must be one of: ${ANSWERS.join(', ')}.`)
     if (ticks !== undefined && !isSoft(ticks)) throw new Error('"ticks" must be a list like [[20, 2, 14], [20, 4, 2]]: 1 to 10 times pushes of 1 to 20 microseconds, 1 to 4 of them, and the rest after those, at least 2 milliseconds. All of it at most 80.')
-    if (set !== undefined) screen.sounds.choose(set)
-    screen.sounds.play(name && [name as Answer], ticks && [ticks])
+    if (set !== undefined) screen.sounds.choose(Number(set))
+    screen.sounds.play(name === undefined ? undefined : [name as Answer], ticks === undefined ? undefined : [ticks])
     return { plays: ticks ? ['ticks'] : name ? [name] : ANSWERS }
   }
 

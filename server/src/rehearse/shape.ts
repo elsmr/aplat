@@ -31,7 +31,7 @@ export type Shape = {
   /** The same as this field of the input. */
   echo?: string
 }
-type Json = Readonly<Record<string, any>>
+type Json = Readonly<Record<string, unknown>>
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
