@@ -3,15 +3,16 @@ import { Button, Page, State } from 'aplat-design'
 import { ask } from '../api.ts'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { when } from '../words.ts'
+import type { Answers } from '../words.ts'
 
-type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string, isThis: boolean }
+type Device = Answers['GET devices'][number]
 const kindOf = ({ kind, isThis }: Device) => (isThis ? 'This browser' : kind === 'agent' ? 'An agent' : 'A browser')
 const lossOf = ({ kind, isThis }: Device) => (isThis ? 'You use this browser now. It goes out at once, and needs a new code to come in again.'
   : kind === 'agent' ? 'Its key stops working at once.' : 'It goes out at once, and needs a new code to come in again.')
 
 /** Browsers and agents of other computers. Those on the computer of Aplat need nothing. */
 export function DevicesPage() {
-  const devices = useQuery({ queryKey: ['devices'], queryFn: () => ask<Device[]>('devices'), networkMode: 'always', refetchOnWindowFocus: true })
+  const devices = useQuery({ queryKey: ['devices'], queryFn: () => ask<Answers['GET devices']>('devices'), networkMode: 'always', refetchOnWindowFocus: true })
   const remove = async ({ id, isThis }: Device) => {
     await ask(`devices/${id}`, {}, 'DELETE')
     if (isThis) location.assign('/')

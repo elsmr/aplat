@@ -1,6 +1,6 @@
 import { Field, Form } from 'aplat-design'
 import { useChange, useChoices } from '../api.ts'
-import type { Choice, Picked } from '../api.ts'
+import type { Choice, Picked } from '../words.ts'
 
 const LONGEST_SIDE = 1872
 const MOST_PICTURES = 12

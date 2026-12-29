@@ -1,3 +1,4 @@
+import type { Scenes as Listed } from '../api.ts'
 import { NEVER, guarded, idsIn, kindOf } from '../share/guard.ts'
 import type { Asking } from './actions.ts'
 
@@ -25,8 +26,7 @@ export const openScenes = (actions: Asking, apps: () => readonly { id: string, n
     return app
   }
   return {
-    /** By connection, and null for a home that is away. */
-    list: async (): Promise<Readonly<Record<string, readonly Omit<Scene, 'from'>[] | null>>> => {
+    list: async (): Promise<Listed> => {
       const listed = await actions.list()
       const all = await Promise.all(apps().map(async ({ id, name }) => {
         const { actions: known = [], problem = null } = listed.find((one) => one.id === id) ?? {}

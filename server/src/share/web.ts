@@ -1,3 +1,4 @@
+import type { Answers, Sent } from '../api.ts'
 import type { Sharing } from './share.ts'
 
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string> }
@@ -14,9 +15,9 @@ export const answerShared = async (sharing: Sharing, method: string, path: strin
       const file = await sharing.sent(what.slice('files/'.length, -'.aplat'.length))
       if (file) return { code: 200, type: JSON_TYPE, body: file, more: { 'content-disposition': `attachment; filename="${what.slice('files/'.length)}"` } }
     }
-    if (api && method === 'GET' && what) return json(await sharing.asking(what))
+    if (api && method === 'GET' && what) return json(await sharing.asking(what) as Sent<Awaited<ReturnType<Sharing['asking']>>> satisfies Answers['GET shared/id'])
     if (api && method === 'POST' && !what) return json(await sharing.take(await body()))
-    if (api && method === 'POST') return json({ dashboard: await sharing.agree(what, Object(JSON.parse((await body()).toString()))) })
+    if (api && method === 'POST') return json({ dashboard: await sharing.agree(what, Object(JSON.parse((await body()).toString()))) } satisfies Answers['POST shared/id'])
     return { code: 404, type: JSON_TYPE, body: '{"problem":"There is no such page."}' }
   } catch (error) {
     return { code: 400, type: JSON_TYPE, body: JSON.stringify({ problem: (error as Error).message }) }

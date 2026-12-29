@@ -6,8 +6,11 @@ const WINDOW = fileURLToPath(new URL('window.ts', import.meta.url))
 /** Leads to this computer, but to Aplat it is a browser somewhere in the home: only a router there can have such a name. */
 const NAME = 'aplat.lan'
 const MOST = 15_000
+/** So long something has to stand still before it is pressed. */
+const LOOK_AGAIN = 16
+const MOST_FOR_PRESS = 300
 
-/** Looks again in each frame of the page, until `look` finds something. */
+/** Looks again all the time, until `look` finds something. */
 const inPage = (what: string, look: string) => `new Promise((resolve, reject) => {
   const names = (one) => [one.getAttribute('aria-label'), one.labels?.[0]?.innerText, one.innerText].map((name) => name?.trim() ?? '')
   /** Behind a question that is open nothing can be pressed. */
@@ -19,7 +22,7 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
     const found = (${look})()
     if (found) return resolve(found)
     if (performance.now() > end) return reject(new Error(${JSON.stringify(`The page does not have ${what}: `)} + document.body.innerText))
-    requestAnimationFrame(again)
+    setTimeout(again, ${LOOK_AGAIN})
   }
   again()
 })`
@@ -40,9 +43,11 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
   await ready.promise
   const wish = (what: object) => {
     const id = waiting.size
-    waiting.set(id, Promise.withResolvers())
+    const answer = Promise.withResolvers<any>()
+    waiting.set(id, answer)
     child.send({ id, ...what })
-    return waiting.get(id)!.promise
+    const late = setTimeout(() => answer.reject(new Error(`The browser does not answer: ${JSON.stringify(what).slice(0, 300)}`)), 2 * MOST)
+    return answer.promise.finally(() => clearTimeout(late))
   }
   /** Where it is, once it stands still with nothing over it. */
   const find = (name: string) => wish({ run: inPage(`"${name}"`, `() => {
@@ -52,27 +57,41 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     const at = { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
     const isStill = before === JSON.stringify(at)
     before = JSON.stringify(at)
-    return one && isStill && one.contains(document.elementFromPoint(at.x, at.y)) && at
+    if (!one || !isStill || !one.contains(document.elementFromPoint(at.x, at.y))) return null
+    globalThis.isPressed = false
+    addEventListener('mousedown', () => { isPressed = true }, { once: true, capture: true })
+    return at
   }`) })
-  const press = async (name: string) => { await wish({ press: await find(name) }) }
+  /** Chromium drops what someone presses while a new page is not drawn yet. Then a person presses again. On the next page `isPressed` is not there. */
+  const press = async (name: string): Promise<void> => {
+    await wish({ press: await find(name) })
+    const isHeard = await wish({ run: `new Promise((resolve) => {
+      const end = performance.now() + ${MOST_FOR_PRESS}
+      const again = () => (globalThis.isPressed !== false ? resolve(true) : performance.now() > end ? resolve(false) : setTimeout(again, 5))
+      again()
+    })` })
+    if (!isHeard) return press(name)
+  }
   const fill = async (name: string, text: string) => {
     await press(name)
     await wish({ type: text })
   }
+  const sees = (words: string) => wish({ run: inPage(`the words "${words}"`, `() => document.body.innerText.includes(${JSON.stringify(words)})`) })
   const open = (path: string) => wish({ open: `http://${NAME}:${port}/${path}` })
   return {
-    open, press, fill,
+    open, press, fill, sees,
     /** The first visit to an Aplat that somebody has, with a code. */
     comesIn: async () => {
       const from = lines()
       await open('')
       await press('Show me a code')
+      // The page before it has the same field.
+      await sees('The code is on')
       await fill('Code', await codeAfter(from))
       await press('Open')
     },
     /** In the only place of the page for a file. */
     choose: (file: string) => wish({ file }),
-    sees: (words: string) => wish({ run: inPage(`the words "${words}"`, `() => document.body.innerText.includes(${JSON.stringify(words)})`) }),
     /** What went wrong in its pages and nobody caught. */
     errors: () => errors.filter((error) => error.startsWith('Uncaught')),
     [Symbol.asyncDispose]: async () => {

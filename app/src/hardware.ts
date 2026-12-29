@@ -1,8 +1,7 @@
 import type { ScreenModel } from 'aplat-design'
 import { devices } from '../../devices/devices.ts'
 import type { Device, Does, Part } from '../../devices/devices.ts'
-import type { Scenes } from './api.ts'
-import type { Dashboard, Screen, Shape } from './words.ts'
+import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
 
 /** `model` is that in the settings of the server. */
 export type Hardware = Device & { model: string }
