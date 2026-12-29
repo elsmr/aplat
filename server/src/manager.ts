@@ -23,7 +23,7 @@ import { readTurns, startingNow, timesOf, withTimes } from './screens/schedule.t
 import type { Sharing } from './share/share.ts'
 import { Outdated, oneAtATime } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
-import { FORM } from './form.ts'
+import { FORM, readIn } from './form.ts'
 import { ANSWERS } from './gestures.ts'
 import { asked } from './requests.ts'
 import type { Given } from './requests.ts'
@@ -32,7 +32,6 @@ import type { openRehearsals } from './rehearse/rehearsals.ts'
 import { isSetting } from './panels/panel.ts'
 import { withBack } from './screens/round.ts'
 import type { Lost } from './screens/round.ts'
-import { STATES, WAYS } from './rehearse/ways.ts'
 import { APPS, SOURCES, addScreen, changeAsking, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
 import type { Owned, Screen } from './settings.ts'
 import { suggestionFor } from './things/allowed.ts'
@@ -69,7 +68,7 @@ type Parts = {
   /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
-  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose' | 'open'>
+  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'open'>
   previews: ReturnType<typeof openPreviews>
   /** Who made it, where it is from and whether there is a newer one. */
   whence: Sharing['whence']
@@ -99,14 +98,6 @@ export const devicesFileOf = (file: string) => `${file}.devices`
 export const pocketsFileOf = (file: string) => `${file}.pockets`
 /** What pages can look back at of each screen. */
 export const historyFileOf = (file: string) => `${file}.history`
-
-export const parse = (body: string): Record<string, unknown> => {
-  try {
-    return Object(JSON.parse(body))
-  } catch {
-    throw new Error('This is not valid JSON.')
-  }
-}
 
 /** For `satisfies`: the same answer, as it arrives. */
 const sent = <T>(value: T) => value as Sent<T>
@@ -248,7 +239,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const text = await readFile(file, 'utf8')
     const screen = read(text).screens.find((one) => one.id === id)
     if (screen?.panel.joins !== 'cable') throw new Error('Our own software is not for this screen.')
-    const { installer } = parse(text)
+    const { installer } = readIn(text)
     return { installer: isWebPage(installer) ? installer : await usualInstaller(), given: { id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
   }
 
@@ -509,6 +500,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const isLast = apps().filter((one) => appIdOf(one) === app).length === 1
     await changeOwned(({ connections: { [name]: _, ...rest }, ...settings }) => ({ connections: rest, links: withoutConnection(settings.links, name, takers, isLast), ...withoutThings(settings, (one) => settings.things[one]?.from === name) }))
     await Promise.all([secretFileOf(name), keptFileOf(file, name), folderOf(file, name)].map((one) => rm(one, { force: true, recursive: true })))
+    // A page that asked only once would go on with what it got.
+    for (const screen of screens) for (const id of screen.state().dashboards) if (usedBy.includes(id)) screen.reload(id)
     return { things: gone, usedBy }
   })
 
@@ -625,11 +618,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     return { choices, chosen: choicesFor(choices, chosen?.bytes.toString() ?? null), offers: Object.fromEntries(asked.filter((one) => one !== null)) }
   }
 
-  const startPreview = ({ dashboard, example, version, way, state, ...size }: Given<'POST previews'>) => {
-    const what = example ? `_example.${example}` : version ? `${version}.${dashboard}` : String(dashboard)
-    need(/^([a-z0-9_-]+\.)?[a-z0-9-]+$/.test(what), 'Say which "dashboard" or "example" to open.')
-    return { id: previews.start(what, panelIn(new URLSearchParams(size as Record<string, string>)), { way: example ? 'made-up' : way ?? rehearsals.wayOf(String(dashboard)), state }) }
-  }
+  /** In the app it is Live or in Demo. Whoever does not say it only looks. */
+  const startPreview = ({ dashboard, version, way, ...size }: Given<'POST previews'>) => ({ id: previews.start(`${version}.${dashboard}`, panelIn(new URLSearchParams(size as Record<string, string>)), { way }) })
 
   const messagesOf = (id: string, can: readonly string[]) => {
     const waiting = can.filter((what) => !owned().mail.get(id)?.includes(what))
@@ -645,7 +635,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard, version) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard, version) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
@@ -657,7 +647,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
       const { signIn, address } = asked('POST signed-in', body)
       return signIns.finish(answerIn(address, signIn)) satisfies Promise<Answers['POST signed-in']>
     }
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted|scenes)(?:\/([a-z0-9.-]+)(\/connections|\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|deleted|scenes)(?:\/([a-z0-9.-]+)(\/connections|\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return sent(screens.map((screen) => screen.state())) satisfies Answers['GET screens']
     if (route === 'POST screens') return add(asked('POST screens', body)).then(sent) satisfies Promise<Answers['POST screens']>
@@ -668,11 +658,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware })) satisfies Promise<Answers['GET near']>
     if (route === 'GET examples') return listExamples() satisfies Promise<Answers['GET examples']>
     if (route === 'GET work') return work.state() satisfies Answers['GET work']
-    if (route === 'GET ways') return { ways: WAYS, states: STATES }
-    if (route === 'POST dashboards/id/way') return { way: rehearsals.choose(id, asked('POST dashboards/id/way', body).way) }
     if (route === 'POST previews') return startPreview(asked('POST previews', body)) satisfies Answers['POST previews']
     if (route === 'POST previews/id') return { touched: previews.touch(id, asked('POST previews/id', body)) ?? id }
-    if (route === 'GET previews/id') return { pretended: previews.pretended(id), madeUp: previews.madeUp(id) } satisfies Answers['GET previews/id']
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'DELETE dashboards/id') return removeDashboard(id)
     if (route === 'POST dashboards/id/put-back') return putBack(id)

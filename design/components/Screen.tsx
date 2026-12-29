@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactElement } from 'react'
 import { cn } from 'cn'
+import { Picture } from './Picture.tsx'
+import type { Tones } from './Picture.tsx'
 
 export type ScreenModel = {
   name: string
@@ -9,6 +11,7 @@ export type ScreenModel = {
   housing?: 'light' | 'dark'
   /** The edge below the glass is wider, as on an e-reader. */
   chin?: boolean
+  tones?: Tones
 }
 
 /** Of the housing around the glass, in inches. */
@@ -47,8 +50,8 @@ export const Screen = ({ screen, picture, alt = `What ${screen.name} shows`, wit
       className={cn('block w-fit shrink-0 ring-1', bare ? 'bg-(--kit-paper) ring-border' : screen.housing === 'dark' ? 'bg-(--kit-housing) ring-(--kit-housing)' : 'bg-(--kit-house) ring-(--kit-house-line)', bare && 'overflow-hidden rounded-sm', className)}
     >
       {typeof picture === 'string'
-        ? <img src={picture} alt={alt} draggable={false} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block max-w-none bg-(--kit-paper) object-cover" />
-        : <span style={{ width: inch(glass[0]), height: inch(glass[1]) }} className="block overflow-hidden bg-(--kit-paper) text-(--kit-ink)">{picture}</span>}
+        ? <Picture tones={screen.tones} src={picture} alt={alt} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block max-w-none bg-(--kit-paper) object-cover" />
+        : <span style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block overflow-hidden bg-(--kit-paper) text-(--kit-ink)">{picture}</span>}
     </span>
   )
 }

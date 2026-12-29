@@ -16,6 +16,7 @@ import type { Scene } from './actions/scenes.ts'
 import { openSniffer } from './air.ts'
 import type { Sniffer } from './air.ts'
 import { listOf } from './contract.ts'
+import { readIn } from './form.ts'
 import { marksOf, openDrawer, touchesOf } from './alone/draw.ts'
 import type { Drawer } from './alone/draw.ts'
 import { PAGES, openKeeper } from './alone/keeper.ts'
@@ -27,7 +28,7 @@ import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
 import { demoChoices } from '../../kit/demo/demo.js'
 import { withDemo } from '../../kit/demo/script.js'
-import { examples, listExamples } from './app/examples.ts'
+import { examples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
@@ -45,17 +46,16 @@ import { TYPES, oneAtATime, openStore } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import { MOST_BYTES as MOST_FROM_COMPUTER, answerComputer, openComputers } from './computer.ts'
 import { openDoor } from './door.ts'
-import { FORM } from './form.ts'
 import type { Answer } from './gestures.ts'
 import { noHistory, openHistories } from './history.ts'
 import type { Diary } from './history.ts'
-import { devicesFileOf, folderOf, historyFileOf, keptFileOf, openManager, parse, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
+import { devicesFileOf, folderOf, historyFileOf, keptFileOf, openManager, pocketsFileOf, triesFileOf, usedFileOf } from './manager.ts'
 import { HELLO_PAGE, NO_PICTURE, POLICY, coverPage } from './messages/cover.ts'
 import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Message } from './messages/messages.ts'
 import { webSender } from './messages/web.ts'
-import { lately, ownSentences, remember } from './lately.ts'
+import { keysIn, lately, remember, withoutKeys } from './lately.ts'
 import { openLook } from './mcp/look.ts'
 import { openMcp, toolsFrom } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
@@ -172,9 +172,12 @@ const REPLACED = 4000
 type Hello = Extract<FromScreen, { kind: 'hello' }>
 type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
-const log = (who: string, text: string) => {
-  remember({ at: Date.now(), who, text })
-  console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
+/** What must never be read in the log, looked up at each line because apps get new keys. */
+let secrets: () => readonly string[] = () => []
+const log = (who: string, text: string, { isKept = true } = {}) => {
+  const said = withoutKeys(text, secrets())
+  if (isKept) remember({ at: Date.now(), who, text: said })
+  console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${said}`)
 }
 
 /** Only a browser on this computer that asked for this computer by name. A proxy here speaks for others, and often says that name. */
@@ -221,7 +224,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|settings(\/[a-z]+)?|devices|aplat|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data(\/connect)?|settings(\/[a-z]+)?|devices|aplat|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "pnpm build" in the folder "app".')
@@ -941,6 +944,10 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     }
   }
   const keep = (path: string, value: unknown) => keepInTurn(() => replace(path, JSON.stringify(value), 0o600))
+  secrets = () => [
+    ...[...owned.things.connections].flatMap(([name, { access }]) => [access && keptIn(access), keptIn(keptFileOf(file, name))]).flatMap(keysIn),
+    ...[...messages.apps, ...all].map(({ key }) => key.toString('hex')),
+  ]
   const histories = openHistories(keptIn(historyFileOf(file)), (all) => keep(historyFileOf(file), all))
   setInterval(() => { histories.beat().catch(({ message }) => log('server', `What screens can look back at is not kept: ${message}`)) }, MINUTE).unref()
   const meterFor = (id: string) => {
@@ -1175,8 +1182,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   /** Sees what a screen would see, and changes nothing. */
   const look = openLook((id, panel, wish, changed, hear) => openUnseen(LOOK, id, panel, wish, changed, hear))
   /** Has a queue of its own, so that an agent and the app do not wait for each other. */
-  const drawing = openDrawings(openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)))
-  const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed))
+  const drawings = openDrawings({ look: openLook((what, panel, wish, changed, hear) => openUnseen('_draw', what, panel, wish, changed, hear)), folder: `${file}.pictures`, newest: (id) => store.versionOn(id, null) })
+  const previews = openPreviews((slot, what, panel, how, changed) => openUnseen(slot, what, panel, how, changed), drawings.become)
   const work = openWork({ nameOf: { screen: (id) => all.find((one) => one.id === id)?.state().name ?? id, app: (id) => catalog.find((one) => one.id === id)?.name ?? id } })
   const newest = openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() })
   const manage = openManager({
@@ -1195,6 +1202,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     owned: () => owned,
     own: (next, changed) => {
       owned = next
+      drawings.forget().catch(({ message }) => log('server', `Old pictures of dashboards stay: ${message}`))
       home.become(next.things, changed)
       rehearsals.forget((name) => name === changed || !next.things.connections.has(name))
       actions.refresh()
@@ -1221,11 +1229,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
   const tools = toolsFrom({ ...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show, glassOf, app: asInApp }), ...shareTools(sharing, `http://127.0.0.1:${port}`, async (id) => (await store.open(id)).version) })
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
   const report = async () => reportOf({
-    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, form: FORM, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
-    screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }),
-    dashboards: (await store.list()).map(({ id, dashboard, problem }) => ({ id, problem, uses: dashboard?.uses ?? {}, isFromOthers: grants.isFromOthers(id), needs: dashboard ? connected(id, dashboard.needs).needs.map((one) => ({ isMany: 'many' in one, isChosen: one.thing !== null })) : [] })),
-    connections: nameds().map(({ name, id, source }) => ({ name, id, kind: source.kind, ...home.stateOf(name) })),
-    lines: lately(), sentences: await ownSentences().catch(() => []), examples: (await listExamples()).map(({ id }) => id), apps: catalog.map(({ id }) => id),
+    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, memory: process.memoryUsage().rss, lines: lately(),
+    screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }), dashboards: await store.list(),
+    connections: [...owned.things.connections].map(([name, { source }]) => ({ kind: source.kind, state: home.stateOf(name).state })),
   })
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
@@ -1237,7 +1243,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (!(Number(request.headers['content-length']) <= MOST_FOR_MESSAGE)) return problem(413, `A message has at most ${MOST_FOR_MESSAGE} bytes.`)
     const body = await text(request)
     try {
-      return { code: 200, body: { id: desk.send(known.sender, parse(body)) } }
+      return { code: 200, body: { id: desk.send(known.sender, readIn(body)) } }
     } catch (error) {
       return problem(error instanceof TooMany ? 429 : 400, (error as Error).message)
     }
@@ -1275,7 +1281,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     tell: (code) => {
       hideCode()
       if (!code) return log('server', 'A new browser can open Aplat now')
-      log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`)
+      log('server', `Somebody wants to open Aplat in a new browser. The code is ${code}`, { isKept: false })
       const live = codeScreens()
       if (!live.length) return
       desk.send(ownSender, { title: code, text: 'The code for a new device. Did you not ask? Then do nothing.', level: 'now', tag: 'code', screens: live.map(({ id }) => id) })
@@ -1403,7 +1409,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }
       }
       if (request.url === '/api/aplat' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ startedAt: startedAt.toISOString(), isContainer, before: await listBefore(file) } satisfies Answers['GET aplat']))
-      if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ text: await report() } satisfies Answers['GET report']))
+      if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify(await report() satisfies Answers['GET report']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
         const { code, body } = await door.manage(request.method!, request.url, given, request.headers) ?? await manage(request.method!, request.url, given)
@@ -1413,7 +1419,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       const page = request.method === 'GET' ? await readApp(pathname) : null
       if (page) return answer(200, page.type, page.bytes)
       const [, drawn] = pathname.match(/^\/drawings\/([a-z0-9_-]+(\.[a-z0-9-]+)?)\.png$/) ?? []
-      if (drawn && request.method === 'GET') return answer(200, 'image/png', await drawing(drawn, panelIn(searchParams)), { 'cache-control': 'private, max-age=60' })
+      if (drawn && request.method === 'GET') return answer(200, 'image/png', await drawings.of(drawn, panelIn(searchParams)), { 'cache-control': 'no-store' })
       const [, watched] = pathname.match(/^\/previews\/([0-9a-f-]{36})\.png$/) ?? []
       if (watched && request.method === 'GET') {
         const next = await previews.next(watched, Number(searchParams.get('after') ?? 0))

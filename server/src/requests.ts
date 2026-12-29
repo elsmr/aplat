@@ -3,7 +3,7 @@ import { LINKS } from './actions/links.ts'
 import { readJson } from './contract.ts'
 import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Ticks } from './protocol.ts'
-import { STATES, WAYS } from './rehearse/ways.ts'
+import { WAYS } from './rehearse/ways.ts'
 
 const TEXT = v.string()
 const FLAG = v.optional(v.boolean())
@@ -12,7 +12,7 @@ const LIST = v.pipe(v.array(v.string()), v.readonly())
 /** A setting. What it may be depends on the screen, and the settings say that. */
 const SETTING = v.optional(v.unknown())
 const nameOf = (most: number, says: string) => v.pipe(v.string(says), v.trim(), v.minLength(1, says), v.maxLength(most, says))
-const oneOf = <const T extends string>(all: readonly { id: T }[]) => v.picklist(all.map(({ id }) => id))
+const WHICH = 'Say which "version" of which "dashboard" to open.'
 /** The newest version that the change was made on. Null for a dashboard that is not there yet. */
 const BASE = v.nullish(TEXT)
 
@@ -37,7 +37,6 @@ export const REQUESTS = {
   /** With `keep`, screens go on with what they have until someone shows them the newest. */
   'POST dashboards/id': v.object({ version: BASE, files: v.unknown(), keep: FLAG, asked: v.optional(TEXT) }),
   'POST dashboards/id/back': v.object({ version: TEXT, to: TEXT, keep: FLAG }),
-  'POST dashboards/id/way': v.object({ way: oneOf(WAYS) }),
   'POST dashboards/id/need': v.object({ need: TEXT, from: TEXT, thing: TEXT }),
   /** By the name of the need. Null lets go of one. */
   'POST dashboards/id/needs': v.record(v.string(), v.nullable(v.object({ thing: TEXT, can: v.optional(LIST, []) }))),
@@ -46,7 +45,7 @@ export const REQUESTS = {
   /** With `to`, one of the releases by its commit, else the newest. */
   'POST dashboards/id/update': v.object({ version: TEXT, to: v.optional(TEXT), isSure: FLAG }),
   /** All others say how large it is, see `panelIn`. */
-  'POST previews': v.looseObject({ dashboard: v.optional(TEXT), example: v.optional(TEXT), version: v.nullish(TEXT), way: v.optional(oneOf(WAYS)), state: v.optional(oneOf(STATES)) }),
+  'POST previews': v.looseObject({ dashboard: v.pipe(v.string(WHICH), v.regex(/^[a-z0-9-]+$/, WHICH)), version: v.pipe(v.string(WHICH), v.regex(/^[0-9a-f]{40}$/, WHICH)), way: v.optional(v.picklist(WAYS.map(({ id }) => id)), 'look') }),
   'POST previews/id': v.object({ phase: v.picklist(['down', 'move', 'up']), x: v.pipe(v.number(), v.integer()), y: v.pipe(v.number(), v.integer()) }),
   'POST connections': v.object({
     app: v.optional(TEXT), address: v.optional(TEXT), key: v.optional(TEXT, ''), send: v.optional(TEXT), fields: v.optional(NAMED), another: v.optional(v.boolean(), false),
@@ -62,8 +61,6 @@ export const REQUESTS = {
 type Commands = typeof REQUESTS
 /** What a command gets, after the check. */
 export type Given<C extends keyof Commands> = v.InferOutput<Commands[C]>
-/** What one sends, by command. For the app. */
-export type Requests = { [C in keyof Commands]: v.InferInput<Commands[C]> }
 
 /** The body of a command. Fails with what is wrong with it, in a sentence. */
 export const asked = <C extends keyof Commands>(command: C, body: string): Given<C> => readJson(REQUESTS[command], body) as Given<C>

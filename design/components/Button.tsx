@@ -13,10 +13,10 @@ type Run = { label: string; onClick: () => unknown; /** What will be lost. Asks 
 export type Action = { icon?: IconName } & ({ label: string; href: string; onClick?: never; confirm?: never; done?: never } | (Run & { href?: never }))
 export type Intent = 'primary' | 'secondary' | 'quiet' | 'danger'
 
-/** A link that stays in the app when it can. */
+/** A link that stays in the app when it can, and else opens beside it. */
 export function Anchor({ href, ...props }: { href: string; className?: string; children?: ReactNode; 'aria-current'?: 'page'; 'aria-label'?: string; title?: string }) {
   if (href.startsWith('/')) return <Link href={href} {...props} />
-  return <a href={href} {...props} {...(/^https?:/.test(href) && { rel: 'noreferrer' })} />
+  return <a href={href} {...props} {...(/^https?:/.test(href) && { rel: 'noreferrer', target: '_blank' })} />
 }
 
 export const messageOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Check your connection and try again.')

@@ -43,20 +43,20 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 |---|---|
 | Traces of an older picture | Press the green button on top. Each night Aplat cleans it once too |
 | Small signs at the top right, and an old time | The Wi-Fi or Aplat is offline. The screen goes on by itself when they are back |
-| A part of a dashboard is empty | It misses an app. Its page in Aplat says which one, with **Connect** next to it |
+| A part of a dashboard is empty | It misses an app. Its page in Aplat says which one, and **Configure** has **Connect** next to it |
 | Data that is old | Look at **Data**: an app that does not answer is marked there, with the reason |
 | "The new version does not work" | The screen shows the version before. Open the dashboard: it says what is wrong. Give that to your agent, or go back to an older one |
-| A button does nothing | **Screens**, "Set up", then **Hardware**. It says so there when a dashboard or scene of a button is gone |
-| It hangs upside down | **Screens**, "Set up", then "Turn it around" |
+| A button does nothing | **Screens**, your screen, then **Device**. It says so there when a dashboard or scene of a button is gone |
+| It hangs upside down | **Screens**, your screen, **Device**, and the button with the round arrow |
 
 ## I want the software of Seeed back
 
 You can do that at any time, over the cable, on [their page](https://sensecraft.seeed.cc/hmi/tools/firmware), in Chrome or Edge on a computer. Switch the screen on and press the green button first, as when you put Aplat on it. Choose the reTerminal E1003 there, and "Full Flash".
 
-Take the screen out of Aplat too: **Screens**, "Set up", "Remove this screen". Its dashboards stay.
+Take the screen out of Aplat too: **Screens**, your screen, **Device**, "Remove this screen". Its dashboards stay.
 
 ## Still stuck?
 
-Write what you did and what you saw in an [issue](https://github.com/elsmr/aplat/issues). Read your log before you put it there: it can have names of things in your home. Never put a backup of your Aplat there, because it has your keys in it.
+In Aplat, open **Settings** and **Report a problem**. Write what went wrong and press **Open on GitHub**: the issue is filled in, and you send it there. The log only goes along when you tick it, and it can have names of things in your home. Does Aplat not start? Then write an [issue](https://github.com/elsmr/aplat/issues) yourself. Never put a backup of your Aplat there, because it has your keys in it.
 
 Did you find something that is not safe? Then read [SECURITY.md](../../SECURITY.md) first.

@@ -1,28 +1,33 @@
+import { useState } from 'react'
 import { Button, Section, State } from 'aplat-design'
 import { useReport } from '../api.ts'
-import { copy } from '../parts/Command.tsx'
+import { issueFor } from '../words.ts'
 
-const NAME = 'aplat-report.txt'
-const PLACE = 'https://github.com/elsmr/aplat/issues/new?template=problem.yml'
-
-/** One text for who helps when something does not work. It is all there to read, and nothing is sent. */
+/** Opens an issue at GitHub that is filled in. Aplat itself sends nothing. */
 export function Report() {
   const report = useReport()
+  const [what, setWhat] = useState('')
+  const [hasLog, setLog] = useState(false)
   return (
     <Section title="Report a problem">
-      <p className="max-w-[62ch]">Make it go wrong once more, then copy this and <a href={PLACE} target="_blank" rel="noreferrer" className="link">describe it at GitHub</a>. Everybody can read it there. Names, addresses, keys and data of your home are not in it: “…” stands where one was.</p>
-      <State query={report} what="report" lines={8}>
-        {({ text }) => (
-          <>
-            <pre tabIndex={0} aria-label="The report" className="max-h-[45svh] w-full overflow-auto rounded-lg border bg-surface px-3.5 py-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{text}</pre>
-            <div className="flex flex-wrap items-center gap-2">
-              {/* A browser only has it over https or on the computer of Aplat. */}
-              <Button label="Copy" icon="copy" intent="primary" onClick={() => copy(text)} done="Copied" />
-              <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(text)}`} download={NAME} className="link mx-2">Save it as a file</a>
-              <Button label="Look again" intent="quiet" onClick={() => report.refetch()} />
-            </div>
-          </>
-        )}
+      <p className="max-w-[62ch]">This opens a new issue on GitHub, filled in for you. You read it and send it there.</p>
+      <State query={report} what="report" lines={3}>
+        {({ about, log }) => {
+          const { address, isWhole } = issueFor({ what: what.trim(), about, log: hasLog ? log : null })
+          return (
+            <>
+              <label className="flex flex-col gap-1.5"><span className="text-xs text-muted-foreground">What went wrong?</span><textarea rows={3} maxLength={500} value={what} onChange={({ target }) => setWhat(target.value)} placeholder="The screen stays white after…" className="w-full rounded-lg border border-input bg-surface px-3 py-2.25 placeholder:text-muted-foreground" /></label>
+              <label className="flex items-center gap-2.5 self-start"><input type="checkbox" checked={hasLog} onChange={({ target }) => setLog(target.checked)} className="size-4.5 accent-foreground" />Include logs</label>
+              {hasLog && (
+                <>
+                  <pre tabIndex={0} aria-label="The log" className="max-h-60 w-full overflow-auto rounded-lg border bg-surface px-3.5 py-3 font-mono text-xs">{log}</pre>
+                  <p className="max-w-[62ch] text-xs text-muted-foreground">Everybody can read an issue on GitHub. Names from your home can be in the logs.{!isWhole && <> Only the newest lines fit. <a href={`data:text/plain;charset=utf-8,${encodeURIComponent(log)}`} download="aplat.log" className="link">Save all of it</a> and drop the file in the issue.</>}</p>
+                </>
+              )}
+              <Button label="Open on GitHub" icon="source" intent="primary" href={address} />
+            </>
+          )
+        }}
       </State>
     </Section>
   )

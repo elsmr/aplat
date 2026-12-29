@@ -3,18 +3,16 @@ import * as v from 'valibot'
 import type { Live } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
 import { knows } from '../../../kit/demo/demo.js'
-import { eachInEach, eachOf } from '../contract.ts'
+import { eachInEach } from '../contract.ts'
 import type { KnownAction } from '../things/kinds.ts'
 import { formOf, rehearse } from './rehearse.ts'
 import type { How, ShapeFor } from './rehearse.ts'
 import { learn, merge } from './shape.ts'
 import type { Shape } from './shape.ts'
-import { WAYS, readWay } from './ways.ts'
-import type { Way } from './ways.ts'
 
 type Shapes = Readonly<Record<string, Shape>>
 /** `shapes` by the name of the connection, and then by action. */
-type Kept = { salt: string, ways: Readonly<Record<string, Way>>, shapes: Readonly<Record<string, Shapes>> }
+type Kept = { salt: string, shapes: Readonly<Record<string, Shapes>> }
 type Parts = {
   live: () => Live
   /** What it remembered with `keep`, also after a restart. */
@@ -33,12 +31,12 @@ const MOST_SHAPES = 80
 /** Only its start: Aplat learned all of it, and with a wrong one only Demo is wrong. */
 const SHAPE = v.custom<Shape>((one) => v.is(v.looseObject({ seen: v.number() }), one))
 const read = (kept: unknown): Kept => {
-  const { salt, ways, shapes } = Object(kept)
-  return { salt: typeof salt === 'string' ? salt : randomBytes(16).toString('hex'), ways: eachOf(v.picklist(WAYS.map(({ id }) => id)), ways), shapes: eachInEach(SHAPE, shapes) }
+  const { salt, shapes } = Object(kept)
+  return { salt: typeof salt === 'string' ? salt : randomBytes(16).toString('hex'), shapes: eachInEach(SHAPE, shapes) }
 }
 const without = <T>(all: Readonly<Record<string, T>>, isGone: (name: string) => boolean) => Object.fromEntries(Object.entries(all).filter(([name]) => !isGone(name)))
 
-/** Tries of dashboards, how the person wants them, and what answers look like. */
+/** Tries of dashboards, and what answers look like. */
 export const openRehearsals = ({ live, kept, keep, nameOf }: Parts) => {
   let known = read(kept)
   let last: ReadonlyMap<string, number> = new Map()
@@ -79,13 +77,6 @@ export const openRehearsals = ({ live, kept, keep, nameOf }: Parts) => {
       last = new Map()
       known = { ...known, shapes: without(known.shapes, isGone) }
       write()
-    },
-    wayOf: (dashboard: string): Way => WAYS.find(({ id }) => Object.hasOwn(known.ways, dashboard) && id === known.ways[dashboard])?.id ?? 'look',
-    /** How the preview of this dashboard is from now on. Live is not remembered: who opens it again later must not change something at home by accident. */
-    choose: (dashboard: string, way: unknown): Way => {
-      const next = readWay(way)
-      if (next !== 'live') change({ ways: { ...known.ways, [dashboard]: next } })
-      return next
     },
     open: (how: How) => rehearse(live(), shapeFor, how),
     /** For a page in Demo: answers of the actions that Demo does not know, in the form that is known of them. No app is asked. */

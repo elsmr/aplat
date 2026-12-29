@@ -6,6 +6,7 @@ import { BuildPage, CreatePage } from './pages/BuildPage.tsx'
 import { ConfigurePage } from './pages/ConfigurePage.tsx'
 import { DashboardPage } from './pages/DashboardPage.tsx'
 import { DashboardsPage } from './pages/DashboardsPage.tsx'
+import { ConnectPage } from './pages/ConnectPage.tsx'
 import { DataPage } from './pages/DataPage.tsx'
 import { InstallPage } from './pages/InstallPage.tsx'
 import { ScreenPage } from './pages/ScreenPage.tsx'
@@ -27,7 +28,7 @@ export const Root = () => (
       '/': ScreensPage, '/screens': ScreensPage, '/screens/add': AddScreenPage, '/screens/:id': ScreenPage,
       '/dashboards': DashboardsPage, '/dashboards/:id': DashboardPage, '/dashboards/:id/configure': ConfigurePage, '/dashboards/:id/build': BuildPage, '/dashboards/by/you': CreatePage, '/dashboards/by/agent': movedTo('/dashboards/by/you'),
       '/dashboards/by/others': InstallPage, '/dashboards/shared/:id': AskedPage, '/shared': MovedPage, '/shared/:id': MovedPage,
-      '/data': DataPage, '/settings': SettingsPage, '/settings/:part': SettingsPage,
+      '/data': DataPage, '/data/connect': ConnectPage, '/settings': SettingsPage, '/settings/:part': SettingsPage,
       '/devices': movedTo('/settings/access'), '/aplat': movedTo('/settings/backup'), '/report': movedTo('/settings/report'),
     }}
   />

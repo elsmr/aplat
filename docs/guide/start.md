@@ -46,46 +46,50 @@ Go to the computer in front of you.
 
 **Do this right away.** The first browser that opens a new Aplat gets it, and every later one needs a code. On a Mac or Windows, Docker Desktop hides from Aplat who comes from outside. So press Start before anybody can reach it from the internet.
 
-**You see** "Add your first screen".
+**You see** "No screens yet".
 
-![The first page of Aplat, with the button Add a screen](pictures/first-screen.png)
+![The first page of Aplat: a sleeping cat, No screens yet, and the button Add a screen](pictures/first-screen.png)
 
 ## 3. Put Aplat on the screen
 
 Aplat takes the place of the software that is on the screen now. You can [put that back](help.md#i-want-the-software-of-seeed-back) later.
 
-1. **Press "Add a screen".** The reTerminal E1003 is chosen already. Give it a name, like the room where it goes, and press "Add screen".
+1. **Press "Add a screen".** The reTerminal E1003 is chosen already. Give it a name, like the room where it goes, and press **Add**.
 
    ![A list of screens, with the reTerminal E1003 on top and a field for its name](pictures/which-screen.png)
 
-2. **Connect the screen to the computer in front of you** with the USB cable. Slide the switch on its back to ON, and press the green button on top. It falls asleep after 30 seconds, and then the computer does not see it. Press the green button again when that happens.
-3. **Look at the address below the steps.** It says where the screen looks for Aplat. It is the same as in the bar of your browser, without `http://`.
+2. **Plug it in.** Connect the screen to the computer in front of you with the USB cable. Slide the switch on its back to ON, and press the green button on top. It falls asleep after 30 seconds, and then the computer does not see it. Press the green button again when that happens.
 
-   ![The page of the new screen, with three steps, the address of Aplat and the button Open the installer](pictures/connect-screen.png)
+   ![The page of the new screen: plug it in, install Aplat on it, it shows Home](pictures/connect-screen.png)
 
-4. **Press "Open the installer"** and follow it there. It asks you to choose the screen in a small list of your browser. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
+3. **Press "Install"** and follow the page that opens. It asks you to choose the screen in a small list of your browser. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
+
+   Is "Address of this Aplat" open below the button? Then Aplat is not sure where the screen can find it. It has to be the same as in the bar of your browser, without `http://`.
 
    <!-- FILL IN (INK-44, hc/setup-page): it opens https://aplat.elsmr.dev/install/. Its pictures: 05-networks, 10-it-works. -->
    **The installer has no address of its own yet**, see [Before the first release](#before-the-first-release).
 
-**You see** "Hello" on the screen itself, and "It is connected" at the top of its page in Aplat. You can take the cable out of the computer.
+**You see** Home on the screen: the time, the date and a cat. In Aplat, "Connected" stands beside its name. You can take the cable out of the computer.
 
 Give the screen power where it hangs.
 
-## 4. Choose your first dashboard
+## 4. Make it yours
 
-Back in Aplat, the page of your screen asks "What should Kitchen show?" and has examples below. **Time**, **Month** and **Photo** work at once. The others need [your data](connect.md) first, and show something made up until then. The small pictures are only examples, also the time on them.
+**Home** shows more as soon as it knows more: your rooms, lamps, heating and music from Home Assistant, and dinner from Norish. [Connect your data](connect.md), and it fills itself.
 
-1. **Press "Month".** You see it as it will be on your screen.
-2. **Press "Show on Kitchen"**, with the name that you gave.
+Do you want something else on the screen?
 
-   ![The example Month, with the button Show on Kitchen](pictures/example.png)
+1. Open **Dashboards** and press **Install**. **Time**, **Month** and **Photo** work at once. The others need your data first.
+2. Press **Install** at Month. You see it as it will be on your screen, and you can press on it.
+3. Point at "Not on a screen", or press it, and choose **Show on Kitchen**, with the name that you gave.
 
-**You see** the month on the screen a few seconds later, and "On Kitchen now" in Aplat.
+![The dashboard Month, large, and below it what screens it is on](pictures/dashboard.png)
 
-**Screens** at the top now always has your screen, as it is at this moment.
+**You see** the month on the screen a few seconds later.
 
-![The page Screens: Kitchen shows Month](pictures/kitchen.png)
+**Screens** at the top always has your screen, as it is at this moment. Press it to see its dashboards and its settings.
+
+![The page Screens, with Kitchen](pictures/kitchen.png)
 
 ## On the screen itself
 

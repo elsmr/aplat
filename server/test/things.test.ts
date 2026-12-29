@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { connect, readAllowed } from '../src/things/allowed.ts'
 import type { Connection, News, Source } from '../src/things/kinds.ts'
-import { oneByOne, openThings } from '../src/things/things.ts'
+import { oneByOne, openThings, reasonOf } from '../src/things/things.ts'
 
 const SRC = resolve(import.meta.dirname, '../src')
 const importsOf = (file: string) =>
@@ -18,7 +18,7 @@ test('a connection knows only itself and the kinds, and things know no connectio
   for (const file of files) {
     const own = `${file.split('/').slice(0, 2).join('/')}/`
     for (const name of importsOf(`${SRC}/${file}`)) {
-      assert.ok(name.startsWith(own) || ['things/kinds.ts', 'things/appointments.ts', 'home-assistant-js-websocket', 'node-ical', 'oauth4webapi'].includes(name) || name.startsWith('node:'), `${file} imports ${name}`)
+      assert.ok(name.startsWith(own) || ['contract.ts', 'valibot', 'things/kinds.ts', 'things/appointments.ts', 'home-assistant-js-websocket', 'node-ical', 'oauth4webapi'].includes(name) || name.startsWith('node:'), `${file} imports ${name}`)
     }
   }
   for (const file of filesIn('things')) for (const name of importsOf(`${SRC}/${file}`)) assert.ok(/^(things\/|node:)/.test(name), `${file} imports ${name}`)
@@ -195,4 +195,8 @@ test('everything of a kind is followed while a page wants it and no longer, also
   t.mock.timers.tick(3_600_000)
   await settled()
   assert.deepEqual([names(), things.stateOf('house').state, asked], [[], 'unused', before], 'nobody looks any more')
+})
+
+test('a reason is words, also when a library wraps it', () => {
+  assert.deepEqual([new Error('no answer'), { type: 'result', success: false, error: { code: 3, message: 'Connection lost' } }, 'gone'].map(reasonOf), ['no answer', 'Connection lost', 'gone'])
 })

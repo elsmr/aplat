@@ -122,7 +122,7 @@ const settings = {
   touch: { name: 'touch', label: 'Touch', type: 'switch', usual: true },
   click: { name: 'click', label: 'Tap sound', hint: 'Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery.', type: 'choice', options: [0, 1, 2, 3, 4, 5, 6], usual: 0, needs: 'touch' },
   tooWarm: { name: 'tooWarm', label: 'Reads too warm by', hint: 'Compare it with another thermometer', type: 'number', unit: '°C', min: -10, max: 10, step: 0.5, usual: null },
-  deepClean: { name: 'deepClean', label: 'Clean it at', type: 'time', usual: '03:00' },
+  deepClean: { name: 'deepClean', label: 'Clean the display', type: 'time', usual: '03:00' },
 } as const satisfies Record<string, Setting>
 
 const display = { kind: 'display', name: 'Display' } as const

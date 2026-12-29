@@ -91,6 +91,15 @@ export const changedIn = (rows: ReturnType<typeof choosableIn>, values: Readonly
   return values[name] === NOTHING ? { name, offer: null } : { name, offer: { from, thing: id.join(' ') } }
 })
 
+/** The app of the catalog that a connection is of. A second one of the same has a number or a name behind it. */
+export const appOf = <A extends { id: string, connect: string }>({ id, kind }: Pick<Connection, 'id' | 'kind'>, catalog: readonly A[]): A | undefined =>
+  catalog.find((one) => one.id === id) ?? catalog.find(({ connect }) => connect === kind && !['mcp', 'api', 'sign-in'].includes(connect)) ?? catalog.find((one) => one.id === id.replace(/-\d+$/, ''))
+/** Where it is, without what only a program needs. */
+export const hostOf = (address: unknown) => (typeof address === 'string' && URL.canParse(address) ? new URL(address).host : null)
+/** What is wrong with it, in words. Null when nothing is. */
+export const stateOfConnection = ({ state, awaySince, problem }: Pick<Connection, 'state' | 'awaySince' | 'problem'>) =>
+  ({ works: null, unused: null, starting: null, away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.replace(/^.* is offline(: |\.)/, '').replace(/\.$/, '')].filter(Boolean).join(': '), 'signed-out': problem?.replace(/\.$/, '') ?? 'Its sign-in is over' })[state]
+
 /** Someone pastes an address where they could also search. */
 export const isAddress = (text: string) => /^(https?:\/\/\S+|localhost(:\d+)?(\/\S*)?|[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?)$/i.test(text.trim())
 /** At home most things have no certificate, elsewhere all have one. */
@@ -105,3 +114,14 @@ export const makerOf = ({ madeBy, author, from }: Pick<Dashboard, 'madeBy' | 'au
   aplat: 'Built in', you: 'Made by you', others: author ?? from?.address.match(/^https:\/\/[^/]+\/([^/]+)/)?.[1] ?? 'Installed',
 })[madeBy]
 export const onScreens = (count: number) => (count ? `On ${count} ${count === 1 ? 'screen' : 'screens'}` : 'Not on a screen')
+
+const ISSUES = 'https://github.com/elsmr/aplat/issues/new'
+/** GitHub answered to 6500 letters and not to 7000, tried on 29 December 2026, also for who has to sign in first. */
+const LONGEST = 6000
+/** The address of a new issue at GitHub with all of it filled in, by the ids in `.github/ISSUE_TEMPLATE/problem.yml`. Of the log only the newest lines that fit. */
+export const issueFor = ({ what, about, log }: { what: string, about: string, log: string | null }): { address: string, isWhole: boolean } => {
+  const addressWith = (lines: readonly string[]) => `${ISSUES}?${new URLSearchParams({ template: 'problem.yml', title: what.slice(0, 80), what, report: about, ...(lines.length && { log: lines.join('\n') }) })}`
+  const lines = log ? log.split('\n') : []
+  const from = lines.findIndex((_, i) => addressWith(lines.slice(i)).length <= LONGEST)
+  return { address: addressWith(from < 0 ? [] : lines.slice(from)), isWhole: from === 0 || !lines.length }
+}

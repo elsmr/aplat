@@ -79,11 +79,9 @@ While the page loads there is no picture, only the answer 503. The key of such a
 
 ## When something does not work
 
-The app has "Report a problem" in its settings: one text for who helps, that you can read before you send it. `GET /api/report` gives the same as `text`. Nothing is sent from here.
+The app has "Report a problem" in its settings. It opens a new issue at GitHub that is filled in, and the person sends it there: Aplat itself sends nothing. `GET /api/report` gives what goes in: `about` has versions, models of screens, kinds of connections and how they are, and no name of the home. `log` is the last 200 lines, that the server keeps in memory, so none from before it started.
 
-It takes only what is in a list of what may: versions, models of screens, kinds of connections, numbers, states, and ids that everybody has, like those of the examples and the apps in the catalog. All else is `…`, and screens, dashboards and connections have a number for a name. Of the log it has the last 200 lines, that the server keeps in memory, so none from before it started. Each is compared with the sentences in our own source, and only those words go in, with `…` for what was filled in: `The calendar "…" is away: The calendar does not answer.` So a new line in the log can never give away a name. `src/report.ts` and `src/lately.ts` do this.
-
-The log itself has names, addresses of apps and the code for a new browser in it. Do not send that as it is.
+The log goes along only when the person ticks it, as it is, with names and addresses of the home in it. No key gets into it, whoever says it: each line is compared with the keys of all apps and screens first (`src/lately.ts`). The code for a new browser is in the log of the server and not in the report.
 
 ## See what is on a screen
 
@@ -190,8 +188,7 @@ These commands work on the computer that runs the server, and in a browser that 
 | `DELETE /api/dashboards/<id>` | takes it off its screens and out of sight. Its versions stay, and so does its name: `GET /api/deleted` lists those, and `POST /api/dashboards/<id>/put-back` brings one back, also to its place on each screen for which nobody chose something else since |
 | `GET /api/examples`, `POST /api/dashboards` | Home and the examples of the kit, and `{ "example": "month" }` to start a dashboard from one. One that can change all things of a kind, like Home, sets `mayChange` to `true`, unless it is in the settings already |
 | `GET /api/dashboards/<id>/choices` | what there is to choose for it, what is chosen, and what the apps have for it |
-| `POST /api/dashboards/<id>/way` | how its preview is, see Try a dashboard |
-| `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0` |
+| `GET /drawings/<id>.png` | a picture of the newest version, of an older one (`<version>.<id>`) or of an example (`_example.<id>`), with `?width=800&height=480&dpi=124&shades=2&touch=0&live=0`. Each version is drawn once for each kind of screen, and is then in the folder `screens.json.pictures`. They go when the home gets another app or thing, and those of older versions with the next one |
 | `POST /api/previews` | opens one to try: `{ "dashboard": "month", "version": "...", "way": "look" }` and the size as above. `GET /previews/<its id>.png?after=0` waits for the next picture and gives its number in `x-number`, `POST /api/previews/<its id>` with `{ "phase": "down", "x": 10, "y": 10 }` is a finger. It closes when nobody looks |
 | `GET /api/work` | what agents do now, step by step, for the page where one builds |
 
@@ -430,7 +427,7 @@ While someone makes or tries a dashboard, its connections can be replaced. The p
 | `look` | real, and that of Demo where an app is not connected | pretended |
 | `made-up`, Demo | a home that does not exist | happens there, until the page is closed |
 
-- **A real screen is always live**, and nothing can set it otherwise. It never shows made-up data. An agent gets `look`, can choose `made-up`, and never `live`. The preview in the app is `look` until you choose something else for that dashboard.
+- **A real screen is always live**, and nothing can set it otherwise. It never shows made-up data. An agent gets `look`, can choose `made-up`, and never `live`. The page of a dashboard in the app is `live`, with Demo one press beside it, and begins in Demo while an app is missing that it cannot do without.
 - **Demo** is in `kit/demo/`: one home with lamps, heating, calendars, recipes and what a few more apps would answer. The server puts it into the page itself, before its own scripts, at an address like `_demo-1a2b.month.localhost`. That page has no bridge to the server, so nothing in it can reach an app or a real thing. `aplat dev` uses the same code. Of what someone chose only words count there, for all else it takes something of that home. An app that Demo does not know gets an answer in the form of earlier ones or of its schema, without asking it, else `null`. `state` makes it `empty`, `many`, `long` or `away`.
 - **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries, and planning recipes. It ends there. Scenes, scripts, history and all other apps: the call succeeds, and nothing else changes. We do not guess.
 - **What would have happened** is in a list: the agent gets it with `dashboard_look` and `connection_try`.

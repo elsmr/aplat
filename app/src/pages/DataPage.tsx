@@ -1,64 +1,66 @@
 import { useState } from 'react'
-import { Field, Form, notify, Page, ready, Search, Section, State } from 'aplat-design'
+import { AppLogo, Alert, Button, List, Page, Popover, State, Tag } from 'aplat-design'
 import { useCatalog, useChange, useConnections, useDashboards } from '../api.ts'
-import { Connect, Connected } from '../parts/Connect.tsx'
+import { logoOf } from '../logos.ts'
+import { Needs } from '../parts/Connect.tsx'
+import type { Wanted } from '../parts/Connect.tsx'
 import { Help } from '../parts/Help.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
-import { SignIn } from '../parts/SignIn.tsx'
-import { isAddress, withStart } from '../words.ts'
-import type { Answers, App } from '../words.ts'
+import { appOf, hostOf, listOf, stateOfConnection } from '../words.ts'
+import type { App, Connection, Dashboard } from '../words.ts'
 
-const FEW = 6
-const rows = 'grid [&>li>div:only-child]:h-full gap-x-11 gap-y-1 sm:grid-cols-2 lg:grid-cols-3'
-
-/** For anything that is not in the catalog. Most say by themselves what they are, some want a key first. */
-function ByAddress({ text, onDone }: { text: string, onDone: () => void }) {
+/** One connection: whether it works, who uses it, and what can be done with it. */
+function One({ connection, app, dashboards }: { connection: Connection, app: App | undefined, dashboards: readonly Dashboard[] }) {
   const change = useChange()
-  const [signIn, setSignIn] = useState<string>()
-  const [needsKey, setNeedsKey] = useState(false)
-  const connect = async ({ key }: { key?: string }) => {
-    const found = await change<Answers['POST connections']>('connections', { address: withStart(text), ...(key && { key }) }).catch((error: Error) => {
-      if (!key && /key/i.test(error.message)) setNeedsKey(true)
-      throw error
-    })
-    if ('signIn' in found) return setSignIn(found.signIn)
-    void notify(`${found.title} is connected`)
-    onDone()
-  }
-  if (signIn) return <SignIn name={new URL(withStart(text)).host} address={signIn} onDone={onDone} />
+  const [isAsked, ask] = useState(false)
+  const { name, id, title, state, fields, usedBy } = connection
+  const [isBroken, isOut] = [['away', 'signed-out'].includes(state), state === 'signed-out']
+  const calendars = Array.isArray(fields.calendars) ? fields.calendars as string[] : []
+  const users = dashboards.filter((one) => usedBy.includes(one.id))
+  /** What it was connected with is asked again, for this one and not for another of the same app. */
+  const wanted: Wanted | null = isOut ? { id, name: title, connect: 'sign-in', address: '', key: null } : app ? { ...app, id } : null
+  const loss = `${users.length ? `${listOf(users.map((one) => one.name))} ${users.length === 1 ? 'gets' : 'get'} nothing from it then.` : 'No dashboard uses it.'} Its key is deleted here.`
   return (
-    <Form<{ key?: string }> submit="Connect" onSubmit={connect} className="max-w-lg">
-      <p className="text-muted-foreground">Aplat looks at {withStart(text)} and finds out what it offers.</p>
-      {needsKey && <Field name="key" label="Its key" type="password" maxLength={4000} />}
-    </Form>
+    <li className="border-b py-3" style={{ viewTransitionName: `app-${id}` }}>
+      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+        <AppLogo src={logoOf(app?.id ?? id)} />
+        <div className="min-w-40 flex-1 leading-snug">
+          <p className="font-medium wrap-anywhere">{title}</p>
+          <p className="text-xs text-muted-foreground">
+            {[stateOfConnection(connection) ?? (calendars.length ? listOf(calendars) : hostOf(fields.url)), users.length ? 'Used by ' : usedBy.length ? null : 'Not used yet'].filter(Boolean).join('. ')}
+            {users.length > 0 && <>{users.map((one, i) => <span key={one.id}>{i > 0 && ', '}<a href={`/dashboards/${one.id}/configure`} className="link">{one.name}</a></span>)}</>}
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          <Tag look={isBroken ? 'ink' : 'plain'}>{isOut ? 'Signed out' : isBroken ? 'Offline' : state === 'starting' ? 'Starting' : 'Connected'}</Tag>
+          {isBroken && !isAsked && <Button label={isOut ? 'Sign in again' : 'Reconnect'} name={title} onClick={() => ask(true)} className="self-center" />}
+          <Popover label={`More about ${title}`} icon="more" iconOnly intent="quiet" items={[
+            ...(calendars.length ? [{ label: 'Add a calendar', icon: 'add', onClick: () => ask(true) } as const] : wanted ? [{ label: 'Change address or key', icon: 'configure', onClick: () => ask(true) } as const] : []),
+            { label: 'Disconnect', icon: 'delete', confirm: loss, done: `${title} is disconnected`, onClick: () => change(`connections/${name}`, {}, 'DELETE') },
+          ]} />
+        </div>
+      </div>
+      {isAsked && (
+        <div className="flex flex-col items-start gap-1 pt-3 pb-1 pl-11.5 max-sm:pl-0 [&>form]:w-full">
+          {wanted ? <Needs app={wanted} address={typeof fields.url === 'string' ? fields.url : undefined} onDone={() => ask(false)} /> : <Alert title="Disconnect it and connect its address again" />}
+          <Button label="Not now" intent="quiet" onClick={() => ask(false)} />
+        </div>
+      )}
+    </li>
   )
 }
 
 /** Where dashboards get their data. */
 export function DataPage() {
-  const [text, setText] = useState('')
-  const [catalog, connections, dashboards] = [useCatalog(), useConnections(), useDashboards()]
-  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const others = catalog.data?.filter(({ id }) => !connections.data?.some((one) => one.id === id)) ?? []
-  const found = others.filter(({ id, name, what }) => words.every((word) => `${id} ${name} ${what}`.toLowerCase().includes(word)))
-  const usedBy = (id: string) => dashboards.data?.filter(({ uses }) => id in uses).map(({ name }) => name) ?? []
-  const list = (apps: readonly App[]) => <ul className={rows}>{apps.map((app) => <li key={app.id}><Connect app={app} moves={`app-${app.id}`} onConnected={() => setText('')} /></li>)}</ul>
+  const [catalog, connections, dashboards] = [useCatalog().data ?? [], useConnections(), useDashboards().data ?? []]
   return (
-    <Page title="Data" className="gap-4 md:pt-4.5 md:pb-7">
+    <Page title="Data" actions={<Button label="Connect" icon="add" intent="primary" href="/data/connect" />}>
       <Lost queries={[connections]} />
-      <Search label="Search apps, or paste an API or MCP address" value={text} onChange={setText} />
-      <div className="flex flex-col gap-10 md:gap-13">
-        {isAddress(text) ? <ByAddress key={text} text={text} onDone={() => setText('')} />
-          : words.length ? <State query={ready(found)} what="apps" empty={{ title: 'Not in the catalog', body: 'If it has an API or an MCP server, paste its address.' }}>{list}</State>
-          : <Section title="Popular" className="mt-6 md:mt-9"><State query={kept(catalog)} what="apps">{() => list(others.filter((one) => one.isPopular).slice(0, FEW))}</State></Section>}
-        <Section title="Connected">
-          <State query={kept(connections)} what="apps" empty={{ title: 'Nothing yet', body: 'Time, date and your own pictures work without anything.' }}>
-            {(all) => <ul className={rows}>{all.map((one) => <li key={one.name}><Connected connection={one} app={catalog.data?.find(({ id }) => id === one.id)} usedBy={usedBy(one.id)} moves={`app-${one.id}`} /></li>)}</ul>}
-          </State>
-          {connections.data?.some(({ state }) => state === 'away') && <Help />}
-        </Section>
-        <p className="text-sm text-muted-foreground">Speaking instead of typing works with <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noreferrer" className="link">Parakeet Ultra</a> by Moondream and NVIDIA, in the form that Olicorne gave it, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="link">CC BY 4.0</a>.</p>
-      </div>
+      <State query={kept(connections)} what="apps" empty={{ title: 'Nothing is connected yet', body: 'Time, date and your own pictures work without anything.' }}>
+        {(all) => <List label="Connected" className="max-w-215">{all.map((one) => <One key={one.name} connection={one} app={appOf(one, catalog)} dashboards={dashboards} />)}</List>}
+      </State>
+      {connections.data?.some(({ state }) => state === 'away') && <Help />}
+      <p className="max-w-215 text-xs text-muted-foreground">Speaking instead of typing works with <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noreferrer" className="link">Parakeet Ultra</a> by Moondream and NVIDIA, in the form that Olicorne gave it, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="link">CC BY 4.0</a>.</p>
     </Page>
   )
 }

@@ -1,31 +1,36 @@
 import { useState } from 'react'
 import { AppLogo, Button, Dropdown, Field, Form, List, Page, Row, Screen as Drawn, Section, State, Tag } from 'aplat-design'
-import { useCatalog, useChange, useConnections, useDrawing, useOffers, useReleases, useVersions } from '../api.ts'
+import { useCatalog, useChange, useDrawing, useLinks, useOffers, useReleases, useVersions } from '../api.ts'
 import { drawingOf } from '../hardware.ts'
 import { useKind } from '../kinds.ts'
 import { logoOf } from '../logos.ts'
+import { go } from '../moving.ts'
 import { Choices } from '../parts/Choices.tsx'
 import { Connect } from '../parts/Connect.tsx'
-import { useAppNames } from '../parts/Maker.tsx'
 import { useUpdate } from '../parts/Update.tsx'
 import { changedIn, changesOf, choosableIn, when } from '../words.ts'
 import type { Answers, Dashboard, Screen } from '../words.ts'
 import { WithDashboard } from './DashboardPage.tsx'
 
-/** The apps that it can ask, each to connect right here. */
-function Data({ dashboard: { uses } }: { dashboard: Dashboard }) {
-  const [catalog, connections, nameOf] = [useCatalog().data ?? [], useConnections().data ?? [], useAppNames()]
-  const apps = Object.keys(uses)
-  if (!apps.length) return null
+/** No connection can be called like these. */
+const [NONE, ANOTHER] = ['*', '+']
+/** The apps that it can ask: which connection of each it takes, or how to connect the first one right here. */
+function Data({ dashboard: { id } }: { dashboard: Dashboard }) {
+  const change = useChange()
+  const [links, catalog] = [useLinks(id).data, useCatalog().data ?? []]
+  if (!links?.length) return null
+  const take = (app: string, connection: string) => (connection === ANOTHER ? go('/data/connect') : change(`dashboards/${id}/connections`, { [app]: connection === NONE ? null : connection }))
   return (
     <Section title="Data" actions={<a href="/data" className="link text-xs">All connections</a>} className="gap-3">
       <List>
-        {apps.map((id) => {
-          const [connection, app] = [connections.find((one) => one.id === id), catalog.find((one) => one.id === id)]
-          if (!connection && app) return <li key={id}><Connect app={app} /></li>
+        {links.map(({ app: appId, name, options, connection }) => {
+          const app = catalog.find((one) => one.id === appId)
+          if (!options.length && app) return <li key={appId}><Connect app={app} /></li>
+          const isOffline = options.some((one) => one.connection === connection && ['away', 'signed-out'].includes(one.state))
           return (
-            <Row key={id} before={<AppLogo src={logoOf(id)} />} title={nameOf(id)} note={connection ? undefined : 'Not in the catalog'}>
-              {!connection ? <Button label="Connect" name={nameOf(id)} href="/data" className="self-center" /> : ['away', 'signed-out'].includes(connection.state) ? <Tag look="ink">Offline</Tag> : <Tag>Connected</Tag>}
+            <Row key={appId} before={<AppLogo src={logoOf(appId)} />} title={name} note={options.length ? isOffline ? 'Offline' : undefined : 'Not in the catalog'}>
+              {!options.length ? <Button label="Connect" name={name} href="/data/connect" className="self-center" />
+                : <Dropdown label={`Which ${name}`} value={connection ?? NONE} onChange={(next) => { void take(appId, next) }} options={[...options.map((one) => ({ value: one.connection, label: one.title })), { value: NONE, label: 'Do not use' }, { value: ANOTHER, label: 'Connect another…' }]} />}
             </Row>
           )
         })}

@@ -5,8 +5,6 @@
 import type { Buttons, Chosen } from '../../devices/devices.ts'
 import type { Turns } from './screens/schedule.ts'
 
-export type { Requests } from './requests.ts'
-
 /** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */
 export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? { [K in keyof T]: Sent<T[K]> } : T
 
@@ -39,7 +37,7 @@ export type Offer = { id: string, from: string, label: string }
 /** `ask` says what it is, and `now` is what someone chose for it. */
 export type Need = { name: string, ask?: string, kind: string, can: readonly string[], optional: boolean, many?: boolean, now: Offer | null, problem: string | null }
 export type Dashboard = {
-  id: string, name: string, about: string, uses: Uses, /** What it is whole without. */ optional: readonly string[], version: string | null, way: string
+  id: string, name: string, about: string, uses: Uses, /** What it is whole without. */ optional: readonly string[], version: string | null
   choices: Readonly<Record<string, unknown>>, needs: readonly Need[], messages: { can: readonly string[], problem: string | null }, problem: string | null
   /** Why a screen stays with the version before, that works. */
   trouble: string | null
@@ -74,7 +72,7 @@ export type App = {
 }
 export type Connection = {
   name: string, id: string, title: string, kind: string, state: 'works' | 'away' | 'starting' | 'unused' | 'signed-out'
-  awaySince: string | null, problem: string | null, fields: Readonly<Record<string, unknown>>
+  awaySince: string | null, problem: string | null, fields: Readonly<Record<string, unknown>>, /** The dashboards that get something from it. */ usedBy: readonly string[]
 }
 /** `signIn` is where the person has to say yes first. */
 export type Connecting = Connection | { signIn: string }
@@ -126,8 +124,6 @@ export type Answers = {
   'POST signed-in': { title: string }
   'GET work': { agent: { name: string, at: number } | null, jobs: readonly Job[] }
   'POST previews': { id: string }
-  /** `pretended` are calls like "ha call_service", `madeUp` the apps whose data on it is not real. */
-  'GET previews/id': { pretended: readonly string[], madeUp: readonly string[] }
   /** With an `address`, or with a `zip` as base64, and the `folder` when there are several. */
   'POST shared': { id: string } | Several
   'GET shared/id': Asked
@@ -143,8 +139,8 @@ export type Answers = {
   'GET aplat': { startedAt: string, isContainer: boolean, before: readonly { folder: string, at: string }[] }
   /** The names of what is in it. What is `broken` came along and cannot be shown. It counts from the next start, and with `restarts` that comes by itself. */
   'POST copy': { screens: readonly string[], dashboards: readonly string[], broken: readonly string[], restarts: boolean }
-  /** For someone who helps, without anything of the home. */
-  'GET report': { text: string }
+  /** For someone who helps. `about` has nothing of the home in it, the `log` is as it was. */
+  'GET report': { about: string, log: string }
   /** `isThis` is the browser that asks. */
   'GET devices': readonly (Device & { isThis: boolean })[]
   'POST devices': Device & { key: string }

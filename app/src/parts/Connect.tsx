@@ -1,31 +1,33 @@
 import { useState } from 'react'
-import { Alert, Button, Connection as Row, Field, Form } from 'aplat-design'
+import { Button, Connection as Row, Field, Form } from 'aplat-design'
 import type { Action } from 'aplat-design'
 import { useChange } from '../api.ts'
 import { logoOf } from '../logos.ts'
-import { when, withStart } from '../words.ts'
-import type { Answers, App, Connection } from '../words.ts'
+import { withStart } from '../words.ts'
+import type { Answers, App } from '../words.ts'
 import { SignIn } from './SignIn.tsx'
 
-type Filled = { address?: string, key?: string, who?: string }
+type Filled = { address?: string, key?: string, who?: string, title?: string }
 
-/** Only what this app needs. After a sign-in the app is there by itself. */
-function Needs({ app, onDone }: { app: Pick<App, 'id' | 'name' | 'connect' | 'address' | 'key' | 'where'>, onDone: () => void }) {
+export type Wanted = Pick<App, 'id' | 'name' | 'connect' | 'address' | 'key' | 'where'>
+/** Only what this app needs. After a sign-in the app is there by itself. With `isAnother` it comes beside the one that is there, under a name of its own. */
+export function Needs({ app, address: before, isAnother = false, onDone }: { app: Wanted, /** Where it is now. */ address?: string, isAnother?: boolean, onDone: () => void }) {
   const change = useChange()
   const [signIn, setSignIn] = useState<string>()
   const isCalendar = app.connect === 'calendar'
   const wantsSignIn = app.connect === 'sign-in'
   const wantsAddress = app.address.includes('{address}')
-  const connect = async ({ address, key, who }: Filled) => {
+  const connect = async ({ address, key, who, title }: Filled) => {
     const answer = await change<Answers['POST connections']>('connections', {
-      app: app.id, ...(isCalendar ? { fields: { calendars: { [who!.trim()]: address!.trim() } } } : { ...(wantsAddress && { address: withStart(address!) }), ...(key && { key }) }),
+      app: app.id, ...(isAnother && { another: true, ...(title && { title }) }), ...(isCalendar ? { fields: { calendars: { [who!.trim()]: address!.trim() } } } : { ...(wantsAddress && { address: withStart(address!) }), ...(key && { key }) }),
     })
     if ('signIn' in answer) setSignIn(answer.signIn)
     else onDone()
   }
   if (signIn) return <SignIn name={app.name} address={signIn} onDone={onDone} />
   return (
-    <Form<Filled> submit={wantsSignIn ? 'Sign in' : 'Connect'} onSubmit={connect} className="gap-3">
+    <Form<Filled> submit={wantsSignIn ? 'Sign in' : 'Connect'} onSubmit={connect} values={before && wantsAddress ? { address: before } : {}} className="gap-3">
+      {isAnother && <Field name="title" label="What you call it" placeholder={`${app.name} 2`} optional maxLength={40} />}
       {isCalendar && <Field name="who" label="Whose calendar" hint="Such as Noor, or Family" maxLength={40} />}
       {isCalendar && <Field name="address" type="password" label="Its secret address" hint="It starts with https:// or webcal://. Whoever has it can read the calendar, so it is never shown again." maxLength={2000} />}
       {!isCalendar && wantsAddress && <Field name="address" label={`Where ${app.name} is`} hint="As in your browser, like 192.168.0.5:8123" maxLength={500} />}
@@ -38,40 +40,14 @@ function Needs({ app, onDone }: { app: Pick<App, 'id' | 'name' | 'connect' | 'ad
 }
 
 /** An app to connect, right where someone needs it. */
-export function Connect({ app, moves, onConnected }: { app: App, moves?: string, onConnected?: () => void }) {
+export function Connect({ app, isAnother = false, moves, onConnected }: { app: App, /** One of it is there already. */ isAnother?: boolean, moves?: string, onConnected?: () => void }) {
   const change = useChange()
   const [isAsked, ask] = useState(false)
-  const isPlain = app.connect !== 'calendar' && app.connect !== 'sign-in' && !app.address.includes('{address}') && !app.key
-  const action: Action = { label: app.connect === 'sign-in' ? 'Sign in' : 'Connect', ...(isPlain ? { done: `${app.name} is connected` } : {}), onClick: async () => { if (!isPlain) return ask(true); await change('connections', { app: app.id }); onConnected?.() } }
+  const isPlain = !isAnother && app.connect !== 'calendar' && app.connect !== 'sign-in' && !app.address.includes('{address}') && !app.key
+  const action: Action = { label: isAnother ? 'Connect another' : app.connect === 'sign-in' ? 'Sign in' : 'Connect', ...(isPlain ? { done: `${app.name} is connected` } : {}), onClick: async () => { if (!isPlain) return ask(true); await change('connections', { app: app.id }); onConnected?.() } }
   return (
     <Row name={app.name} logo={logoOf(app.id)} what={app.what} moves={moves} action={action}>
-      {isAsked && <div className="flex flex-col items-start gap-1 [&>form]:w-full"><Needs app={app} onDone={() => { ask(false); onConnected?.() }} /><Button label="Not now" intent="quiet" onClick={() => ask(false)} /></div>}
+      {isAsked && <div className="flex flex-col items-start gap-1 [&>form]:w-full"><Needs app={app} isAnother={isAnother} onDone={() => { ask(false); onConnected?.() }} /><Button label="Not now" intent="quiet" onClick={() => ask(false)} /></div>}
     </Row>
-  )
-}
-
-const stateOf = ({ state, awaySince, problem }: Connection) =>
-  ({ works: null, unused: null, starting: 'Starting', away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.endsWith('is offline.') ? null : problem].filter(Boolean).join('. '), 'signed-out': problem ?? 'Its sign-in is over.' })[state]
-
-/** An app that is connected, what is wrong with it, and how to end that. `usedBy` are the names of dashboards. */
-export function Connected({ connection, app, usedBy, moves }: { connection: Connection, app: App | undefined, usedBy: readonly string[], moves?: string }) {
-  const change = useChange()
-  const [isAsked, ask] = useState(false)
-  const { name, id, title, fields } = connection
-  const calendars = Array.isArray(fields.calendars) ? fields.calendars as string[] : []
-  const [problem, isBroken] = [stateOf(connection), ['away', 'signed-out'].includes(connection.state)]
-  const again = app ?? { id, name: title, connect: 'sign-in', address: '', key: null }
-  const loss = `${usedBy.length ? `${usedBy.join(', ')} will show made-up data then.` : 'No dashboard uses it.'} Its key is deleted here.`
-  return (
-    <div>
-      <Row
-        name={title} logo={logoOf(id)} moves={moves} isConnected
-        what={problem ?? (calendars.length ? calendars.join(', ') : app?.what ?? 'Connected by its address')}
-        action={{ label: 'Disconnect', confirm: loss, done: `${title} is disconnected`, onClick: () => change(`connections/${name}`, {}, 'DELETE') }}
-      />
-      {isBroken && !isAsked && <Button label={connection.state === 'signed-out' ? 'Sign in again' : 'Connect it again'} onClick={() => ask(true)} />}
-      {calendars.length > 0 && !isAsked && <Button label="Add a calendar" onClick={() => ask(true)} />}
-      {isAsked && <div className="py-3">{!app && connection.state !== 'signed-out' ? <Alert title="Disconnect it and paste its address again" /> : <Needs app={connection.state === 'signed-out' ? { ...again, connect: 'sign-in', address: '' } : again} onDone={() => ask(false)} />}<Button label="Not now" intent="quiet" onClick={() => ask(false)} /></div>}
-    </div>
   )
 }

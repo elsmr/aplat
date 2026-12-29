@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TOKEN, pretendHome } from '../server/test/pretend-home.ts'
 import { startAplat } from './aplat.ts'
+import { openBrowser } from './browser.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen } from './screen.ts'
 
@@ -21,17 +22,38 @@ test('a dashboard gets the home that was chosen for it, and with none nothing, b
   await using aplat = await startAplat()
   using screen = await addScreen(aplat, 'Kitchen')
   await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })
-  const second = await aplat.ask('connections', { app: 'ha', another: true, title: 'Cabin', address: cabin.url, key: TOKEN })
   await aplat.ask('dashboards/lamps', { version: null, files: files('Lamps', PAGE, { things: { lamp: { kind: 'light', can: [], optional: true } }, connections: { ha: { actions: ['states'] } } }) })
   await aplat.ask('dashboards/lamps/need', { need: 'lamp', from: 'house', thing: 'light.lamp' })
   await aplat.ask('screens/kitchen', { dashboard: 'lamps' })
   await screen.shows('the first home, as nobody chose', hasBox(0, 3))
-  await aplat.ask('dashboards/lamps/connections', { ha: second.name })
+
+  await using browser = await openBrowser(aplat)
+  await browser.comesIn()
+  await browser.open('data')
+  await browser.sees('Used by Lamps')
+  await browser.press('Connect')
+  await browser.press('Connect another, Home Assistant')
+  await browser.fill('What you call it', 'Cabin')
+  await browser.fill('Where Home Assistant is', cabin.url)
+  await browser.fill('Token', TOKEN)
+  await browser.run(`document.querySelector('main form').requestSubmit()`)
+  await browser.sees('Cabin')
+  await browser.sees('Not used yet')
+  await browser.open('dashboards/lamps/configure')
+  await browser.press('Home Assistant')
+  await browser.press('Cabin')
   await screen.shows('the other home, without the thing of the first', hasBox(1))
-  await aplat.ask('dashboards/lamps/connections', { ha: null })
+  await browser.press('Cabin')
+  await browser.press('Do not use')
   await screen.shows('that it is refused, and no thing', hasBox(2))
   await aplat.ask('dashboards/lamps/connections', { ha: 'house' })
   await screen.shows('the first home again', hasBox(0, 3))
-  const [{ connection }] = await aplat.ask('dashboards/lamps/connections')
-  assert.equal(connection, 'house')
+  await browser.open('data')
+  await browser.press('More about Home Assistant')
+  await browser.press('Disconnect')
+  await browser.sees('Lamps gets nothing from it then.')
+  await browser.press('Disconnect')
+  await screen.shows('nothing, and never the other home by itself', hasBox(2))
+  assert.deepEqual((await aplat.ask('connections')).connections.map(({ title }: { title: string }) => title), ['Cabin'])
+  assert.deepEqual(browser.errors(), [])
 })

@@ -106,12 +106,12 @@ export const openDevice = (parent, device, { monitorDpi, light = 1, hasTraces = 
 
   return {
     canvas,
-    /** Resolves when it is done. See `change` in `glass.js`. */
-    change: async (/** @type {{ kind: Kind | 'grey', area: Area, pixels: Uint8Array }} */ next) => {
+    /** Resolves when it is done. See `change` in `glass.js`. With `isAtOnce` nobody sees how it comes there. */
+    change: async (/** @type {{ kind: Kind | 'grey', area: Area, pixels: Uint8Array }} */ next, isAtOnce = isFast) => {
       glass = change(glass, next, performance.now())
       const { end } = glass.changes.at(-1)
-      if (!isMoving && !isFast) move()
-      while (!isFast && performance.now() < end) await wait(end - performance.now())
+      if (!isMoving && !isAtOnce) move()
+      while (!isAtOnce && performance.now() < end) await wait(end - performance.now())
       glass = settle(glass, end)
       draw(next.area, end)
     },
