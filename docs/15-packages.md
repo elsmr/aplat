@@ -10,7 +10,7 @@ home/
   README.md  LICENSE
 ```
 
-**Aplat never runs `scripts`, never installs `dependencies` and never asks npm.** What is in the folder is what runs. A dashboard that is built with tools has its built files in the repository. Of a folder from others Aplat takes at most 100 files and 10 MB, only kinds of files that a page can have, no links, and no code with an address on the internet in it. What starts with a dot or stands in `test/` stays behind.
+**Aplat never runs `scripts`, never installs `dependencies` and never asks npm.** What is in the folder is what runs. A dashboard that is built with tools has its built files in the repository. Of a folder from others Aplat takes at most 100 files and 10 MB, only kinds of files that a page can have, no links, and no code with an address on the internet in it. What starts with a dot or stands in `test/` stays behind. "Download" gives the same kinds of files and no others.
 
 ## Month: needs nothing
 
@@ -88,13 +88,13 @@ In `aplat` only `title` has to be there:
 
 Aplat passes over a field that it does not know, so that a newer package works in an older Aplat. The schema marks it in an editor.
 
-What a person chose is never in a package: it is in `choices.json`, which Aplat writes beside it and leaves out of every zip. Without its connections a dashboard is seen with the Demo data of Aplat: a home that does not exist, which fits any package. There a choice with `from` that nobody made takes something of that made-up home. Nothing of the real home is in it, and no app is asked.
+What a person chose is never in a package: it is in `choices.json`, and the pictures that they added are in `own/`. Aplat writes both beside it, leaves them out of every zip, and passes over them in a package from elsewhere. An update or going back never touches them. Without its connections a dashboard is seen with the Demo data of Aplat: a home that does not exist, which fits any package. There a choice with `from` that nobody made takes something of that made-up home. Nothing of the real home is in it, and no app is asked.
 
 ## More in one repository, and versions
 
 Every folder with such a `package.json` and an `index.html` is a dashboard, at any depth: in this repository `dashboards/home` and each folder in `kit/examples`. One installs it by the address of its folder, or of the repository and then chooses.
 
-A version is a tag of the repository like `v1.2.0`, for all dashboards in it at once. Without tags it is the newest commit. `version` in `package.json` is for people and npm, the tag decides.
+A version is a tag of the repository like `v1.2.0` (`v1` and `1.2` count too, `v2.0.0-beta` does not), for all dashboards in it at once. Without tags it is the newest commit. `version` in `package.json` is for people and npm, the tag decides.
 
 ## Dashboards from before
 

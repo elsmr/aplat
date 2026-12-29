@@ -80,7 +80,8 @@ export const pretendGit = async () => {
       under.set(parts.at(-1)!, { mode, oid: mode === SUBMODULE ? String(content) : keep(folder, content) })
     }
     const write = (one: Tree): string => git(['mktree', '--missing'], [...one].map(([path, entry]) => (entry instanceof Map ? `040000 tree ${write(entry)}\t${path}\n` : `${entry.mode} ${entry.mode === SUBMODULE ? 'commit' : 'blob'} ${entry.oid}\t${path}\n`)).join(''))
-    const id = git(['commit-tree', write(tree), '-m', 'Dashboards'])
+    const before = git(['for-each-ref', '--format=%(objectname)', `refs/heads/${branch}`])
+    const id = git(['commit-tree', write(tree), ...(before ? ['-p', before] : []), '-m', 'Dashboards'])
     git(['update-ref', `refs/heads/${branch}`, id])
     if (tag) git(['tag', '-a', '-m', 'A release', tag, id])
     return id

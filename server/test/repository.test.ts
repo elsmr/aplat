@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
@@ -93,6 +94,22 @@ test('versions are the tags, and one is newer only for the dashboards that are d
   assert.deepEqual([tried.branch, await newerOf(tried)], ['try', { version: null, commit: latest }])
   await assert.rejects(newerOf({ ...early, address: `${url}/nobody` }), /no public repository/)
   assert.deepEqual(left(), [])
+})
+
+test('a first tag on an older commit is not newer than what was taken after it', async (t) => {
+  const { url, commit, root } = await start(t)
+  const old = commit('late', { ...CLOCK, 'index.html': 'older' })
+  commit('late', { ...CLOCK, 'index.html': 'newest' })
+  const here = await fromRepository(`${url}/late`)
+  assert.ok('origin' in here && here.origin)
+  const tag = (name: string, id: string) => execFileSync('git', [`--git-dir=${root}/late.git`, 'update-ref', `refs/tags/${name}`, id], { env: { PATH: process.env.PATH } })
+  tag('v1.0.0', old)
+  assert.equal(await newerOf(here.origin), null)
+  tag('2026', here.origin.commit)
+  assert.deepEqual((await releasesOf(here.origin)).map(({ version }) => version), ['v1.0.0'], 'a year is no version')
+  const next = commit('late', { ...CLOCK, 'index.html': 'newer still' })
+  tag('v1.1.0', next)
+  assert.deepEqual(await newerOf(here.origin), { version: 'v1.1.0', commit: next })
 })
 
 test('the examples of Aplat are folders like those of others', async (t) => {

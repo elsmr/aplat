@@ -28,7 +28,8 @@ const wordsOf = (uses: Dashboard['uses'], all: readonly Listed[]): AppWords[] =>
     const action = app?.actions.find((one) => one.name === name)
     if (name === 'request' && (action || !app?.actions.length)) return { reads: ['Everything that this app has'], changes: ['Everything that this app lets others change'] }
     if (!action) return { reads: [], changes: [`"${name}", and nobody here knows what that does`] }
-    const text = (PLAIN[id] ?? (app?.actions.some((one) => one.name === 'call_service') ? PLAIN.ha : {}))[name] ?? short(action.what)
+    const plain = Object.hasOwn(PLAIN, id) ? PLAIN[id] : app?.actions.some((one) => one.name === 'call_service') ? PLAIN.ha : {}
+    const text = Object.hasOwn(plain, name) ? plain[name] : short(action.what)
     return action.changes ? { reads: [], changes: [text] } : { reads: [text], changes: [] }
   })
   return { app: app?.name ?? `"${id}"`, isKnown: app !== undefined, isConnected: app?.isConnected ?? false, reads: each.flatMap(({ reads }) => reads), changes: each.flatMap(({ changes }) => changes) }

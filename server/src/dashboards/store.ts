@@ -1,9 +1,10 @@
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { setTimeout as wait } from 'node:timers/promises'
 import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { ABOUT, OLD_ABOUT, fromOld, isDashboard, isPackage, readPackage } from './dashboard.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, OWN, fromOld, isDashboard, isOwn, isPackage, picturesIn, readPackage } from './dashboard.ts'
 import type { Changes, Dashboard } from './dashboard.ts'
 import type { Origin } from '../api.ts'
 import type { Lost } from '../screens/round.ts'
@@ -37,6 +38,16 @@ export const aboutOf = async (name: string, file: (name: string, path: string) =
   if (text !== undefined) return text
   throw new Error(`There is no dashboard "${name}" with a package.json.`)
 }
+
+/** Who brought a dashboard from elsewhere, in the version that it came with. */
+export const OTHERS = 'Someone else'
+/** What `dashboard.json` had beside it, with made-up answers. */
+const OLD_SAMPLES = 'sample.json'
+/** Where the app put the pictures of a person before they had a folder of their own. */
+const OLD_PICTURES = 'photos/'
+const isPicture = (path: string) => /^image\//.test(TYPES[extname(path).toLowerCase()] ?? '')
+/** A lock of git that is older than this has nobody any more: the power went, or git was stopped. */
+const LEFT_BEHIND = 10_000
 
 /** Someone else was first. */
 export class Outdated extends Error {}
@@ -110,19 +121,48 @@ export const openStore = (root: string) => {
   let worked: ReadonlyMap<string, string> = new Map()
   /** Where the version that should be shown does not work, with the one that is shown instead, null without one. */
   let failing: ReadonlyMap<string, string | null> = new Map()
+  /** Who made the first version of each. */
   let begun: ReadonlyMap<string, string | null> = new Map()
   const versionOn = (key: string) => failing.get(key) ?? kept.get(key)
+
+  /** Says which dashboard is being saved, and what it was before. When it is there at a start, that save was cut short. */
+  const saving = join(root, '.git', 'aplat-saving')
+  const locks = async () => (await readdir(join(root, '.git'), { recursive: true }).catch(() => [])).filter((path) => path.endsWith('.lock')).map((path) => join(root, '.git', path))
+  const openLocks = async () => {
+    for (const lock of await locks()) {
+      while (await stat(lock).then(({ mtimeMs }) => Math.abs(Date.now() - mtimeMs) < LEFT_BEHIND, () => false)) await wait(200)
+      await rm(lock, { force: true })
+    }
+  }
+  /** Half a save is no change of the person. It is kept as a version, so that nothing is lost, and what was there before is back. */
+  const undoHalf = async () => {
+    const text = await readFile(saving, 'utf8').catch(() => null)
+    if (text === null) return
+    const { name, base = null } = (() => { try { return Object(JSON.parse(text)) } catch { return {} } })()
+    if (isDashboard(name) && await isChanged(name)) {
+      if (base === null) {
+        await git('reset', '-q', '--', name)
+        await git('clean', '-fdxq', '--', name)
+      } else {
+        await git('add', '-A', '--', name)
+        await git('commit', '-q', '-m', `Half of a save of ${name}, that was cut short`, '--', name)
+        await git('restore', `--source=${base}`, '--staged', '--worktree', '--', name)
+        await git('commit', '-q', '-m', `Back to ${name} from before that`, '-m', JSON.stringify({ back: base }), '--', name)
+      }
+    }
+    await rm(saving, { force: true })
+  }
 
   const make = async () => {
     await mkdir(root, { recursive: true })
     if (!await lstat(join(root, '.git')).catch(() => null)) await run(['init', '-q', root])
+    await openLocks()
+    await undoHalf()
     if (!await git('rev-parse', '-q', '--verify', 'HEAD').catch(() => '')) await git('commit', '-q', '--allow-empty', '-m', 'Start')
     const refsIn = async (start: string) => new Map((await git('for-each-ref', '--format=%(refname) %(objectname)', start)).split('\n').filter(Boolean).map((line) => line.slice(start.length).split(' ') as [string, string]))
     kept = await refsIn(KEPT)
     worked = await refsIn(WORKED)
   }
-  const ready = make()
-  ready.catch(() => {})
 
   /** Where a file really is, or null when that is not in the folder of its dashboard. */
   const find = async (name: string, path: string) => {
@@ -201,6 +241,34 @@ export const openStore = (root: string) => {
     return own === version ? null : own ?? [...worked].find(([key, one]) => key.startsWith(keptBy('', name)) && one !== version)?.[1] ?? null
   }
 
+  const ready = make()
+  ready.catch(() => {})
+
+  /** Where the files are from that it has now: its place in `all`, the newest first. Going back leads to where that version was from. */
+  const cameIn = (all: Awaited<ReturnType<typeof versions>>) => {
+    let at = 0
+    while (all[at] && !all[at].from) at = all[at].back ? all.findIndex(({ version }) => version === all[at].back) : at + 1
+    return at in all ? at : all.at(-1)?.by === OTHERS ? all.length - 1 : -1
+  }
+  const contentsOf = async (...of: readonly string[]) => new Map((await git(...of)).split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.match(/[0-9a-f]{40}/)![0]]))
+  /**
+   * The files that a person added. Before there was a folder for them they were in `photos/`, or somewhere else when an agent put them there: all pictures
+   * there are theirs, except those that came with the package and are still the same.
+   */
+  const ownIn = async (name: string, all: Awaited<ReturnType<typeof versions>>): Promise<string[]> => {
+    const within = (path: string) => path.slice(name.length + 1)
+    const now = await contentsOf('ls-files', '-s', '-z', '--', name)
+    const own = [...now.keys()].filter((path) => isOwn(within(path)))
+    const { choices } = await read(name).catch(() => ({ choices: {} }))
+    const pictures = [...now.keys()].filter((path) => isPicture(path) && !isOwn(within(path)))
+    if (!pictures.length || !Object.values(choices).some((one) => 'files' in one)) return own.map(within)
+    const chosen = picturesIn(choices, await newestFile(name, CHOSEN).then((text) => JSON.parse(String(text ?? '{}'))).catch(() => ({})))
+    const came = all[cameIn(all)]
+    const theirs = came ? await contentsOf('ls-tree', '-r', '-z', came.version, '--', name) : new Map()
+    return [...own, ...pictures.filter((path) => theirs.get(path) !== now.get(path) && (within(path).startsWith(OLD_PICTURES) || chosen.includes(within(path))))].map(within)
+  }
+  const exceptOwn = (name: string, own: readonly string[]) => [CHOSEN, OWN.slice(0, -1), ...own.filter((path) => !isOwn(path))].map((path) => `:(exclude,literal)${name}/${path}`)
+
   /** All or nothing: a dashboard that cannot be shown is never saved. */
   const change = (name: string, base: unknown, text: string, { asked = null, by = null, reply = null, keepFor = [], from = null, back = null }: Why & { back?: string | null }, work: () => Promise<unknown>) => inTurn(async () => {
     await known(name)
@@ -212,6 +280,7 @@ export const openStore = (root: string) => {
     const first = before === null ? [] : wanted.filter((key) => !kept.has(key) && !failing.has(key))
     try {
       for (const key of first) await keep(key, before!)
+      await writeFile(saving, JSON.stringify({ name, base: before }), { flush: true })
       await work()
       await read(name)
       if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by || from || back ? ['-m', JSON.stringify({ asked, by, ...(reply && { reply }), ...(from && { from }), ...(back && { back }) })] : []), '--', name)
@@ -221,14 +290,20 @@ export const openStore = (root: string) => {
       await git('reset', '-q', '--', name)
       await git('clean', '-fdq', '--', name)
       if (before) await git('checkout', '-q', 'HEAD', '--', name)
+      await rm(saving, { force: true })
       throw error
     }
+    await rm(saving, { force: true })
     return await newest(name) as string
   })
 
   return {
     ready,
     read,
+    /** Its newest version, null when it was never saved. */
+    newest: async (name: string) => { await ready; return newest(name) },
+    /** What a person chose and added. It stays whatever version of the package is there. */
+    ownOf: (name: string) => inTurn(async () => { await known(name); return ownIn(name, await versions(name)) }),
     /** A file for the page itself, null when there is none. */
     file: async (name: string, path: string) => typed(path, await newestFile(name, path)),
     /** The same as this screen shows it. */
@@ -286,7 +361,7 @@ export const openStore = (root: string) => {
       await ready
       const folders = (await readdir(root, { withFileTypes: true })).filter((one) => one.isDirectory() && isDashboard(one.name))
       return Promise.all(folders.map(async ({ name: id }) => {
-        const version = await newest(id)
+        const version = await newest(id).catch(() => null)
         return read(id).then((dashboard) => ({ id, version, dashboard, problem: null }), ({ message }) => ({ id, version, dashboard: null, problem: message }))
       }))
     }),
@@ -335,20 +410,18 @@ export const openStore = (root: string) => {
       return (await versions(name)).map(({ from, back, ...one }) => one)
     }),
     /**
-     * The repository whose files this dashboard has, and whether somebody changed them since. `usual` is for one that was taken before versions said
-     * where they came from: that is its first one. Files that are only of this home, like choices, do not count.
+     * The repository whose files this dashboard has, and whether somebody changed them since. `usual` is for one that was taken before versions said where
+     * they came from. What a person chose and added does not count. It only reads, also what somebody changed in the folder.
      */
-    takenFrom: (name: string, usual: Origin | null, own: readonly string[]) => inTurn(async () => {
+    takenFrom: (name: string, usual: Origin | null) => inTurn(async () => {
       await known(name)
-      await keepChanges(name)
       const all = await versions(name)
-      let at = 0
-      while (all[at] && !all[at].from) at = all[at].back ? all.findIndex(({ version }) => version === all[at].back) : at + 1
-      const origin = all[at]?.from ?? usual
-      const version = all[at]?.version ?? all.at(-1)?.version
-      if (!origin || !version) return null
-      const changed = await git('diff', '--name-only', version, 'HEAD', '--', name, ...own.map((path) => `:(exclude,literal)${name}/${path}`))
-      return { origin, isChanged: changed !== '' }
+      const came = all[cameIn(all)] ?? all.at(-1)
+      const origin = came?.from ?? usual
+      if (!origin || !came) return null
+      const but = exceptOwn(name, await ownIn(name, all))
+      const changed = [await git('diff', '--name-only', came.version, '--', name, ...but), await git('ls-files', '--others', '--', name, ...but)]
+      return { origin, isChanged: changed.some(Boolean) }
     }),
     /** Who made its first version, as they called themselves. Null for a person. */
     begunBy: (name: string) => inTurn(async () => {
@@ -371,12 +444,13 @@ export const openStore = (root: string) => {
       }
       await git('add', '-A', '-f', '--', ...[...changes.keys()].map((path) => `${name}/${path}`))
       // Both would be two truths. The versions before keep it.
-      if (isNew) await git('rm', '-qf', '--ignore-unmatch', '--', `${name}/${OLD_ABOUT}`)
+      if (isNew && await newestFile(name, OLD_ABOUT)) await git('rm', '-qf', '--ignore-unmatch', '--', `${name}/${OLD_ABOUT}`, ...(changes.has(OLD_SAMPLES) ? [] : [`${name}/${OLD_SAMPLES}`]))
     }),
-    /** Saves an old version again, so that this can be undone too. */
+    /** Saves the page of an old version again, so that this can be undone too. What the person chose and added stays as it is. */
     goBack: async (name: string, base: unknown, to: unknown, why: Why = {}) => change(name, base, `Back to an older version of ${name}`, { ...why, back: String(to) }, async () => {
-      if (!(await versions(name)).some(({ version }) => version === to)) throw new Error(`"${name}" does not have this version.`)
-      await git('restore', `--source=${to}`, '--staged', '--worktree', '--', name)
+      const all = await versions(name)
+      if (!all.some(({ version }) => version === to)) throw new Error(`"${name}" does not have this version.`)
+      await git('restore', `--source=${to}`, '--staged', '--worktree', '--', name, ...exceptOwn(name, await ownIn(name, all)))
     }),
   }
 }
