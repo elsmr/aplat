@@ -2,11 +2,13 @@
 import { parseArgs } from 'node:util'
 import { create } from './create.ts'
 import { openInBrowser, startDev } from './dev.ts'
+import { get } from './get.ts'
 import { SCREENS, STATES, takePicture } from './picture.ts'
 
 const HELP = `Make a dashboard for an e-ink screen on your own computer.
 
   aplat create <name>       a new dashboard, in a folder of that name
+  aplat get <address>       one that somebody made: of a repository, or a zip
   aplat dev [folder]        shows it as on the screen, and follows every save
   aplat picture [folder]    writes a picture of it, and says what is wrong
 
@@ -30,6 +32,7 @@ const run = async () => {
     },
   })
   if (!command || values.help) return say(HELP)
+  if (command === 'get' && more.length < 2) return say(await get(given, more[0]))
   if (more.length) throw new Error(`There is too much: ${more.join(' ')}`)
   if (command === 'create') return say(create(given))
   if (command === 'dev') {

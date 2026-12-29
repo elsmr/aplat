@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
   "name": "aplat-name",
   "version": "0.1.0",
-  "description": "The time, and what is next today.",
+  "description": "The day, and what is planned.",
   "type": "module",
   "aplat": {
     "title": "Title",

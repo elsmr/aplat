@@ -55,14 +55,15 @@ for (const [how, given] of Object.entries({ 'in the emulator': ['--enable-blink-
     })`)
     const words = 'frames[0].document.body.innerText'
     await until(`${words}.includes('Lamp 0')`)
-    const press = async (): Promise<void> => {
+    const press = async (left = 20): Promise<void> => {
+      assert.ok(left, 'The lamp does not hear a press.')
       await browser.pressAt(await browser.run(`(() => {
         const [glass, one] = [document.querySelector('main canvas:last-of-type'), frames[0].document.querySelector('button')].map((element) => element.getBoundingClientRect())
         const scale = glass.width / frames[0].innerWidth
         return { x: Math.round(glass.x + (one.x + one.width / 2) * scale), y: Math.round(glass.y + (one.y + one.height / 2) * scale) }
       })()`))
       // Chromium drops what someone presses while a page is not drawn yet.
-      if (!await browser.run(`new Promise((done) => { setTimeout(() => done(${words}.includes('Lamp 70')), 300) })`)) return press()
+      if (!await browser.run(`new Promise((done) => { setTimeout(() => done(${words}.includes('Lamp 70')), 300) })`)) return press(left - 1)
     }
     await press()
     if (given.length) await until(`(() => {

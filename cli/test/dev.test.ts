@@ -7,6 +7,8 @@ import { readPackage } from '../../server/src/dashboards/dashboard.ts'
 import { openNews } from '../../e2e/news.ts'
 import { create } from '../create.ts'
 import { startDev } from '../dev.ts'
+import { get } from '../get.ts'
+import { zipOf } from '../../server/src/share/zip.ts'
 
 const root = mkdtempSync(`${tmpdir()}/aplat-cli-`)
 process.chdir(root)
@@ -35,6 +37,15 @@ test('a new dashboard is a package with the rules in it, and never takes the pla
   for (const wrong of [undefined, '../up', 'Bus Times']) assert.throws(() => create(wrong))
 })
 
+test('one that somebody made is put in a folder to go on with', async () => {
+  assert.match(await get('month'), /cd month/)
+  assert.equal(readPackage(readFileSync('month/package.json', 'utf8')).name, 'Month')
+  await assert.rejects(get('month'), /already/)
+  writeFileSync('bus.zip', zipOf('bus', new Map(['package.json', 'index.html'].map((name) => [name, readFileSync(`month/${name}`, 'utf8').replace('aplat-month', '@ada/bus')]).map(([name, text]) => [name, Buffer.from(text)]))))
+  assert.match(await get('bus.zip'), /cd bus\n/)
+  await assert.rejects(get('../month'), /There is no "\.\.\/month"/)
+})
+
 test('a page gets the bridge before its own scripts, and the choices of Demo', async () => {
   create('one')
   using dev = await open('one')
@@ -59,7 +70,10 @@ test('it says what is wrong in the package, again after each save', async () => 
   create('three')
   using dev = await open('three')
   assert.deepEqual(dev.said(), [])
-  writeFileSync('three/package.json', '{ "aplat": { "title": "Three", } }')
-  await dev.says(/not valid JSON/)
+  const save = () => writeFileSync('three/package.json', '{ "aplat": { "title": "Three", } }')
+  save()
+  // macOS tells of nothing that happens in the first moment that someone watches a folder.
+  const again = setInterval(save, 300)
+  await dev.says(/not valid JSON/).finally(() => clearInterval(again))
   assert.match(JSON.parse((await dev.get('/aplat/about.json')).text).problem, /not valid JSON/)
 })

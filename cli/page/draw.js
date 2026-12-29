@@ -43,12 +43,14 @@ export const canDraw = async () => {
 }
 
 /** Puts the frame with the page under the glass, where presses go through to it. `drawn` gets the pixels. */
-export const drawPage = (glass, frame, size, drawn) => {
+export const drawPage = (glass, frame, { width, height }, drawn) => {
   const canvas = document.createElement('canvas')
-  canvas.style = glass.style.cssText
-  glass.style.pointerEvents = 'none'
   // With one dot of the screen for each pixel, the page is laid out as on the screen.
-  frame.style = `border: 0; display: block; width: ${size.width}px; height: ${size.height}px; zoom: ${1 / devicePixelRatio}`
+  const zoom = 1 / devicePixelRatio
+  frame.style = `border: 0; display: block; width: ${width}px; height: ${height}px; zoom: ${zoom}`
+  // As large as the frame, and only then made to fit: else a press ends at another place of the page.
+  canvas.style = `position: absolute; left: ${glass.style.left}; top: ${glass.style.top}; width: ${width * zoom}px; height: ${height * zoom}px; transform-origin: 0 0; transform: scale(${glass.getBoundingClientRect().width / width / zoom})`
+  glass.style.pointerEvents = 'none'
   glass.before(canvas)
-  drawInto(canvas, frame, size, (ink) => drawn(ink.getImageData(0, 0, size.width, size.height)))
+  drawInto(canvas, frame, { width, height }, (ink) => drawn(ink.getImageData(0, 0, width, height)))
 }
