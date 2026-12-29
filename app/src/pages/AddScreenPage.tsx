@@ -88,7 +88,7 @@ export function AddScreenPage() {
               <div className="flex items-start justify-between gap-4"><span className="pt-2">Pixels</span><span className="flex items-start gap-2"><Field name="across" label="Pixels wide" type="number" min={200} max={4000} className={number} /><span className="pt-2">×</span><Field name="down" label="Pixels high" type="number" min={200} max={4000} className={number} /></span></div>
               <div className="flex items-start justify-between gap-4"><span className="pt-2">Inches</span><Field name="inches" label="Inches" type="number" min={2} max={60} className={number} /></div>
               <div className="flex items-start justify-between gap-4"><span className="pt-2">Greys</span><Field name="shades" label="Greys" type="segmented" options={['2', '4', '16']} className="[&>span]:sr-only" /></div>
-              <Field name="touch" label="Touch" type="switch" />
+              <Field name="touch" label="Touch" type="switch" className="**:font-normal" />
             </div>
           )}
           <Field name="name" label="Name" placeholder={room} optional maxLength={60} className="min-w-0 flex-1 [&_label]:sr-only" />
