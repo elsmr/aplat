@@ -5,7 +5,6 @@ const WARM = { least: 10, most: 25, step: 0.5, usual: 20 }
 /** What `mode` can be, in words. */
 const HEATING = { auto: 'Auto', comfort: 'Comfort', eco: 'Eco' }
 const STRENGTHS = { low: 'Low', medium: 'Medium', high: 'High' }
-/** In the order in which a tap goes through them. */
 const AIR = { auto: 'Auto', ...STRENGTHS, away: 'Away' }
 const MINUTES = [15, 30, 60]
 /** Home Assistant may be away just when the ventilation has to go back. */
@@ -16,12 +15,20 @@ const AIR_FAILS = 'The ventilation did not change'
 /** The next temperature, in steps, and never colder or warmer than is sensible. */
 export const warmer = ({ target }, by) => Math.min(WARM.most, Math.max(WARM.least, Math.round(((target ?? WARM.usual) + by * WARM.step) / WARM.step) * WARM.step))
 export const heatStepper = (zone) => zone.canSet && stepper(zone.target === null ? 'Off' : degreesOf(zone.target), actOn(zone.name, 'set', warmer(zone, -1), HEAT_FAILS), actOn(zone.name, 'set', warmer(zone, 1), HEAT_FAILS))
+const named = (words, modes) => Object.keys(words).filter((one) => modes.includes(one)).map((value) => ({ what: 'mode', value, text: words[value] }))
+/** From soft to strong: its speeds, or the words for them. */
+const strengthsOf = ({ modes, speeds }) => (speeds.length ? speeds.map((value) => ({ what: 'speed', value, text: `${value}%` })) : named(STRENGTHS, modes))
+/** In the order in which a tap goes through them. */
+const choicesOf = (air) => [...named({ auto: AIR.auto }, air.modes), ...strengthsOf(air), ...named({ away: AIR.away }, air.modes)]
+/** A speed in between belongs to the next one up. */
+const isAt = ({ mode, speed, speeds }, { what, value }) => (what === 'mode' ? mode === value : !['auto', 'away'].includes(mode) && speed > 0 && speeds.find((one) => speed <= one) === value)
+const chosenIn = (all, air) => all.findIndex((one) => isAt(air, one))
 /** What a tap makes of it. */
-export const nextAir = ({ mode, modes }) => { const all = Object.keys(AIR).filter((one) => modes.includes(one)); return all[(all.indexOf(mode) + 1) % all.length] }
+export const nextAir = (air) => { const all = choicesOf(air); return all[(chosenIn(all, air) + 1) % all.length] }
+const setAir = ({ name }, { what, value }) => actOn(name, what, value, AIR_FAILS)
 /** A tile or a row steps through the strengths. Without any it opens the page. */
-export const airSteps = (air) => (air.modes.length > 1 ? actOn(air.name, 'mode', nextAir(air), AIR_FAILS) : opens('Air'))
-const strengthOf = (mode) => Object.keys(STRENGTHS).indexOf(mode) + 1
-export const airBars = ({ mode }) => html`<span class="bars">${Object.keys(STRENGTHS).map((_, i) => html`<i class="${i < strengthOf(mode) && 'full'}"></i>`)}</span>`
+export const airSteps = (air) => (choicesOf(air).length > 1 ? setAir(air, nextAir(air)) : opens('Air'))
+export const airBars = (air) => { const all = air.speeds.length ? strengthsOf(air) : named(STRENGTHS, Object.keys(STRENGTHS)); return html`<span class="bars">${all.map((_, i) => html`<i class="${i <= chosenIn(all, air) && 'full'}"></i>`)}</span>` }
 
 const dial = ({ current, target }) => {
   const [least, most] = [WARM.least, WARM.most]
@@ -41,14 +48,15 @@ export const climate = (app) => {
   const zoneNamed = (name) => app.home.zones.find((one) => one.name === name)
   /** The one that someone chose, else what plays music. */
   const speaker = () => { const { speakers } = app.home; const music = speakers.filter(({ isTv }) => !isTv); return speakers.find((one) => one.name === app.my.speaker) ?? music.find((one) => one.isPlaying) ?? music.find((one) => one.isOn) ?? speakers[0] ?? null }
-  const airText = () => { const { mode, isOn } = app.home.air; return mode ? AIR[mode] : isOn ? 'On' : 'Off' }
-  const airTabs = () => { const { name, mode, modes } = app.home.air; return modes.length > 0 && tabs(Object.keys(AIR).filter((one) => modes.includes(one)), mode, (one) => actOn(name, 'mode', one, AIR_FAILS), (one) => AIR[one]) }
+  const airText = () => { const { mode, isOn, speed } = app.home.air; return mode ? AIR[mode] : !isOn ? 'Off' : speed ? `${speed}%` : 'On' }
+  const airTabs = () => { const { air } = app.home; const all = choicesOf(air); return all.length > 0 && tabs(all, all[chosenIn(all, air)], (one) => setAir(air, one), ({ text }) => text) }
   const now = ({ current }) => (current === null ? '' : `Now ${current}°`)
+  const isHigh = () => { const { air } = app.home; const strongest = strengthsOf(air).at(-1); return strongest !== undefined && isAt(air, strongest) }
   /** Someone may have chosen something else just now. */
-  const minutesLeft = () => app.my.airUntil && app.home.air.mode === 'high' && Math.max(1, Math.ceil((app.my.airUntil.end - Date.now()) / 60_000))
+  const minutesLeft = () => app.my.airUntil && isHigh() && Math.max(1, Math.ceil((app.my.airUntil.end - Date.now()) / 60_000))
   const leftText = () => minutesLeft() && `${minutesLeft()} min more`
   return {
-    state: { airUntil: app.kept?.('air', ({ end, before, minutes }) => [end, minutes].every(Number.isFinite) && before in AIR) ?? null, speaker: null, isEnding: false },
+    state: { airUntil: app.kept?.('air', ({ end, before, minutes }) => [end, minutes].every(Number.isFinite) && (Number.isFinite(before) || before in AIR)) ?? null, speaker: null, isEnding: false },
     apps: () => [(app.home.zones.length > 0 || app.home.air) && ['Climate', 'thermometer'], app.home.speakers.length > 0 && ['Music', 'music']].filter(Boolean),
     /** For the dock, the tiles and Controls. */
     says: () => ({ zone: app.home.zones.find(({ room }) => /^living/i.test(room)) ?? app.home.zones[0] ?? null, speaker: speaker(), air: app.home.air && airText() }),
@@ -56,13 +64,16 @@ export const climate = (app) => {
       chooseSpeaker: (name) => app.set({ speaker: name }),
       /** High for some minutes, then what it was. It is kept, so that a page that starts again still ends it. */
       airFor: async (minutes) => {
-        const { name, mode } = app.home.air
-        const before = app.my.airUntil?.before ?? (mode === 'high' ? 'auto' : mode ?? 'auto')
+        const { air } = app.home
+        const { name, mode, modes, speed, speeds } = air
+        const usual = speeds.length && !modes.includes('auto') ? speeds[0] : 'auto'
+        const before = app.my.airUntil?.before ?? (isHigh() ? usual : mode ?? (speeds.length && speed ? speed : usual))
         const airUntil = { end: Date.now() + Number(minutes) * 60_000, before, minutes: Number(minutes) }
         app.set({ airUntil })
         try {
           await app.keep('air', airUntil)
-          return await app.act(name, 'mode', 'high')
+          const { what, value } = strengthsOf(air).at(-1)
+          return await app.act(name, what, value)
         } catch (error) {
           app.keep('air', null)
           app.set({ airUntil: null })
@@ -75,12 +86,12 @@ export const climate = (app) => {
       const { air } = app.home
       if (!airUntil || !air || air.oldSince) return
       const isOver = airUntil.end <= Date.now()
-      if (!isOver && (air.mode === 'high' || airUntil.end - Date.now() > airUntil.minutes * 60_000 - 20_000)) return
+      if (!isOver && (isHigh() || airUntil.end - Date.now() > airUntil.minutes * 60_000 - 20_000)) return
       const forget = () => { app.keep('air', null); app.set({ airUntil: null }) }
-      if (!isOver || air.mode !== 'high') return forget()
+      if (!isOver || !isHigh()) return forget()
       if (app.my.isEnding) return
       app.set({ isEnding: true })
-      app.act(air.name, 'mode', airUntil.before).then(forget, () => {}).finally(() => setTimeout(() => app.set({ isEnding: false }), AGAIN))
+      app.act(air.name, Number.isFinite(airUntil.before) ? 'speed' : 'mode', airUntil.before).then(forget, () => {}).finally(() => setTimeout(() => app.set({ isEnding: false }), AGAIN))
     },
     pages: {
       Climate: {
@@ -108,12 +119,14 @@ export const climate = (app) => {
       Air: {
         title: () => 'Ventilation', isThere: () => app.home.air !== null,
         draw: () => {
-          const { name, mode, modes, isThere, oldSince } = app.home.air
-          const strengths = Object.keys(STRENGTHS).filter((one) => modes.includes(one)).toReversed()
-          return html`<div class="strengths">${strengths.map((one) => html`<button class="${strengthOf(mode) >= strengthOf(one) && 'full'}" ${actOn(name, 'mode', one, AIR_FAILS)} aria-pressed="${String(mode === one)}">${STRENGTHS[one]}</button>`)}</div>
+          const { air } = app.home
+          const { modes, isThere, oldSince } = air
+          const strengths = strengthsOf(air)
+          const at = chosenIn(strengths, air)
+          return html`<div class="strengths">${strengths.map((one, i) => html`<button class="${i <= at && 'full'}" ${setAir(air, one)} aria-pressed="${String(i === at)}">${one.text}</button>`).toReversed()}</div>
             <div class="about"><h1>${airText()}</h1><p>${old(oldSince) || (!isThere ? 'Does not answer' : leftText())}</p>
-              ${['auto', 'away'].filter((one) => modes.includes(one)).map((one) => option(AIR[one], '', mode === one, actOn(name, 'mode', one, AIR_FAILS)))}
-              ${modes.includes('high') && html`<h2>High for a while</h2><div class="pills">${MINUTES.map((minutes) => pill(`${minutes} min`, on('airFor', minutes, AIR_FAILS), { isDark: Boolean(minutesLeft()) && app.my.airUntil.minutes === minutes }))}</div>`}</div>`
+              ${named({ auto: AIR.auto, away: AIR.away }, modes).map((one) => option(one.text, '', isAt(air, one), setAir(air, one)))}
+              ${strengths.length > 0 && html`<h2>High for a while</h2><div class="pills">${MINUTES.map((minutes) => pill(`${minutes} min`, on('airFor', minutes, AIR_FAILS), { isDark: Boolean(minutesLeft()) && app.my.airUntil.minutes === minutes }))}</div>`}</div>`
         },
       },
       Music: {

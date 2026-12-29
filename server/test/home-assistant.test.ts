@@ -27,6 +27,26 @@ const until = async (isTrue: () => unknown, most = 8000) => {
   }
 }
 
+test('a ventilation of Loxone has its speed in four steps, and none of the names that PyLoxone makes up', async (t) => {
+  const house = await pretendHome()
+  house.set('fan.air', 'on', { ...VENTILATION, platform: 'loxone', preset_mode: 'Low', percentage: 40, percentage_step: 1, supported_features: 57 })
+  house.set('fan.ceiling', 'off', { friendly_name: 'Ceiling', percentage: 0, percentage_step: 100 / 3, supported_features: 49 })
+  const access = `${await mkdtemp(`${tmpdir()}/home-`)}/home.json`
+  await writeFile(access, JSON.stringify({ url: house.url, token: TOKEN }))
+  const connections = new Map([['house', { source: homeAssistant, settings: null, access }]])
+  const allowed = readAllowed({ air: { from: 'house', id: 'fan.air', can: ['mode', 'speed'] }, ceiling: { from: 'house', id: 'fan.ceiling', can: ['speed'] } }, connections)
+  const things = openThings({ connections, allowed, mayChange: true }, () => {})
+  t.after(() => { things.become({ connections: new Map(), allowed: new Map(), mayChange: false }); return house.stop() })
+  const now = (name: string) => things.now().things[name] as unknown as Extract<Thing, { kind: 'fan' }>
+  await until(() => now('air')?.isThere && now('ceiling')?.isThere)
+  assert.deepEqual([now('air').mode, now('air').modes, now('air').speed, now('air').speeds], [null, [], 40, [25, 50, 75, 100]])
+  assert.deepEqual([now('ceiling').speed, now('ceiling').speeds], [0, [33, 66, 100]], 'one with three speeds of its own')
+  assert.equal(await things.act('air', 'speed', 75), null)
+  await until(() => now('air').speed === 75)
+  assert.deepEqual(house.heard.at(-1)?.service_data, { percentage: 75 })
+  assert.match(String(await things.act('air', 'speed', 120)), /does not|makes no sense|may not/)
+})
+
 test('entities are added, changed and removed without touching the old ones', () => {
   const old = readEntities({}, { a: { 'light.a': { s: 'on', a: { brightness: 5, effect: 'x' } }, 'light.b': { s: 'off' } } })
   const now = readEntities(old, { c: { 'light.a': { '+': { a: { brightness: 9 } }, '-': { a: ['effect'] } }, 'light.unknown': { '+': { s: 'on' } } }, r: ['light.b'] })

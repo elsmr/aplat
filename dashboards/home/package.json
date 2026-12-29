@@ -18,7 +18,7 @@
       "lights": { "kind": "light", "can": ["dim"], "many": true },
       "blinds": { "kind": "cover", "many": true },
       "heating": { "kind": "climate", "can": ["set", "mode"], "many": true },
-      "fans": { "kind": "fan", "can": ["mode"], "many": true },
+      "fans": { "kind": "fan", "can": ["mode", "speed"], "many": true },
       "music": { "kind": "media", "can": ["play", "pause", "next", "volume", "on", "off", "volume_up", "volume_down"], "many": true },
       "weather": { "kind": "weather", "many": true },
       "calendars": { "kind": "calendar", "many": true },

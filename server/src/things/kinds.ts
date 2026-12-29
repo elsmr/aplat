@@ -52,8 +52,8 @@ type Fields = {
    * is none of these. `modes` are those that it has.
    */
   climate: { state: Word<'climate'>, target: number | null, current: number | null, mode: Word<'heating'>, modes: readonly NonNullable<Word<'heating'>>[] }
-  /** `isOn` is whether it turns now: one on `auto` can stand still. `modes` are those that it has. */
-  fan: { isOn: boolean, mode: Word<'fan'>, modes: readonly NonNullable<Word<'fan'>>[] }
+  /** `isOn` is whether it turns now: one on `auto` can stand still. `modes` are those that it has. `speed` from 0 to 100, null when it has none, and `speeds` are those to choose from, the slowest first. */
+  fan: { isOn: boolean, mode: Word<'fan'>, modes: readonly NonNullable<Word<'fan'>>[], speed: number | null, speeds: readonly number[] }
   /** `volume` from 0 to 100. `does` are the actions that it knows itself, left out when the source does not say. */
   media: { state: Word<'media'>, title: string | null, volume: number | null, isTv?: boolean, does?: readonly string[] }
   /** A number where it is a number. */
@@ -105,7 +105,7 @@ export const ACTIONS: Readonly<Record<Kind, Readonly<Record<string, Change>>>> =
   scene: { start: GO },
   /** The source knows how warm it may be, and refuses the rest. */
   climate: { set: { read: (value) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 10) / 10 : null), canSkip: true }, mode: oneOf(WORDS.heating) },
-  fan: { mode: oneOf(WORDS.fan) },
+  fan: { mode: oneOf(WORDS.fan), speed: LEVEL },
   media: { on: GO, off: GO, play: GO, pause: GO, next: GO, volume: LEVEL, volume_up: GO, volume_down: GO },
   list: {
     tick: {

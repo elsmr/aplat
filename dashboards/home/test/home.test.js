@@ -77,8 +77,11 @@ test('tiles move, widen and never take more than four rows', () => {
 test('heating goes by half degrees between 10 and 25, and a tap on the ventilation goes through all that it has', () => {
   assert.deepEqual([warmer({ target: 20.5 }, 1), warmer({ target: 25 }, 1), warmer({ target: 10 }, -1), warmer({ target: null }, 1), warmer({ target: 20.3 }, 1)], [21, 25, 10, 20.5, 21])
   const modes = ['auto', 'low', 'medium', 'high', 'away']
-  assert.deepEqual([...modes, null].map((mode) => nextAir({ mode, modes })), ['low', 'medium', 'high', 'away', 'auto', 'auto'])
-  assert.equal(nextAir({ mode: 'low', modes: ['away', 'low'] }), 'away')
+  assert.deepEqual([...modes, null].map((mode) => nextAir({ mode, modes, speeds: [] }).value), ['low', 'medium', 'high', 'away', 'auto', 'auto'])
+  assert.equal(nextAir({ mode: 'low', modes: ['away', 'low'], speeds: [] }).value, 'away')
+  const speeds = [25, 50, 75, 100]
+  assert.deepEqual([0, 25, 40, 50, 100].map((speed) => nextAir({ mode: null, modes: [], speed, speeds }).value), [25, 50, 75, 75, 25], 'one in between belongs to the next one up')
+  assert.deepEqual(nextAir({ mode: 'auto', modes: ['auto'], speed: 40, speeds }), { what: 'speed', value: 25, text: '25%' })
 })
 
 test('a month begins on Monday', () => {
@@ -106,10 +109,10 @@ test('what the battery did follows from its changes', () => {
 })
 
 /** A view with a home of its own, that remembers what it was told to do. */
-const running = (make, { mode, kept, acts = () => Promise.resolve() }) => {
+const running = (make, { mode, kept, acts = () => Promise.resolve(), fan = { mode, modes: ['auto', 'low', 'high'], can: ['mode'] } }) => {
   const did = []
   const app = {
-    my: null, home: homeOf({ air: thing('fan', { isOn: true, mode, modes: ['auto', 'low', 'high'], can: ['mode'] }) }, new Date()),
+    my: null, home: homeOf({ air: thing('fan', { isOn: true, ...fan }) }, new Date()),
     kept: () => kept, keep: (name, value) => did.push(['keep', name, value]), act: (...what) => { did.push(what); return acts() }, set: (change) => { app.my = { ...app.my, ...change } },
   }
   const view = make(app)
@@ -138,6 +141,18 @@ test('High for a while ends by itself, also after a restart, and only when it st
   refused.view.everySecond()
   await settled()
   assert.deepEqual([refused.did, refused.app.my.airUntil], [[['air', 'mode', 'low']], over])
+})
+
+test('ventilation with a speed is set in its steps, and goes back to what it was', async () => {
+  const fan = { mode: null, modes: [], speed: 40, speeds: [25, 50, 75, 100], can: ['speed'] }
+  const { view, app, did } = running(climate, { fan })
+  assert.match(textOf(view.pages.Air.draw()), /100%.*75%.*50%.*25%.*40%/s)
+  await view.does.airFor(30)
+  assert.deepEqual([did.at(-1), app.my.airUntil.before], [['air', 'speed', 100], 40])
+  const late = running(climate, { fan: { ...fan, speed: 100 }, kept: { end: Date.now() - 1000, before: 40, minutes: 30 } })
+  late.view.everySecond()
+  await settled()
+  assert.deepEqual(late.did, [['air', 'speed', 40], ['keep', 'air', null]])
 })
 
 test('cooking lasts around the time that people eat, and longer while someone cooks', () => {

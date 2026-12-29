@@ -33,7 +33,7 @@ const roomsOf = () => ({
   'light.around_the_sofa': ['light', 'Around the sofa', 'Living room', light(40, { members: ['light.sofa', 'light.shelf', 'light.christmas_tree'] })],
   'light.living_room_ceiling': ['light', 'Living room ceiling', 'Living room', light(0)], 'light.sofa': ['light', 'Sofa', 'Living room', light(40)], 'light.shelf': ['light', 'Shelf', 'Living room', light(0)], 'light.christmas_tree': ['light', 'Christmas tree', 'Living room', light(100, { isDimmable: false })],
   'cover.living_room': ['cover', 'Blinds', 'Living room', { state: 'open', position: 100 }], 'climate.living_room': ['climate', 'Heating', 'Living room', heating(20.5, 20.9)], 'media_player.tv': ['media', 'TV', 'Living room', { state: 'on', title: null, volume: null, isTv: true, does: TV }],
-  'fan.ventilation': ['fan', 'Ventilation', null, { isOn: true, mode: 'auto', modes: ['auto', 'low', 'medium', 'high', 'away'] }],
+  'fan.ventilation': ['fan', 'Ventilation', null, { isOn: true, mode: 'auto', modes: ['auto', 'low', 'medium', 'high', 'away'], speed: null, speeds: [] }],
   'light.hallway': ['light', 'Hallway ceiling', 'Hallway', light(0)], 'light.stairs': ['light', 'Stairs', 'Stairs', light(0)],
   'light.bedside': ['light', 'Bedside', 'Bedroom', light(0)], 'climate.bedroom': ['climate', 'Heating', 'Bedroom', heating(15, 18.9, 'eco')], 'light.desk': ['light', 'Desk', 'Office', light(0)], 'climate.office': ['climate', 'Heating', 'Office', heating(16, 19, 'eco')],
   'media_player.bathroom': ['media', 'Bathroom speaker', 'Bathroom', speaker('off', 20)],

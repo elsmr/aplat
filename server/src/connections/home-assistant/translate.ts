@@ -77,6 +77,15 @@ const heatingOf = (state: string, attributes: Entity['attributes']) => {
   }
 }
 
+/** Four are enough to choose from, but a fan that has only a few of its own would answer with another one. */
+const speedsOf = ({ supported_features: features, percentage_step: step }: Entity['attributes']): readonly number[] => {
+  if (typeof features !== 'number' || !(features & 1)) return []
+  const own = typeof step === 'number' && step >= 20 ? Math.round(100 / step) : 4
+  return Array.from({ length: own }, (_, i) => Math.floor((i + 1) * 100 / own))
+}
+/** PyLoxone gives every ventilation the same names, sends them as `setMode`, and a Miniserver has no such command for one. */
+const hasRealPresets = ({ platform }: Entity['attributes']) => platform !== 'loxone'
+
 /** The bits in which Home Assistant says what a media player can do. */
 const FEATURES = { pause: 1, volume: 4, next: 32, on: 128, off: 256, volume_up: 1024, volume_down: 1024, play: 16384 }
 const doneBy = (features: number) => Object.entries(FEATURES).filter(([, bit]) => features & bit).map(([what]) => what)
@@ -94,8 +103,12 @@ const thingOf = (id: string, kind: HomeKind, { state, attributes }: Entity, data
     case 'cover': return { kind, ...common, state: wordOf(WORDS.cover, state), position: numberOf(attributes.current_position) }
     case 'climate': return { kind, ...common, state: wordOf(WORDS.climate, state), current: numberOf(attributes.current_temperature), ...heatingOf(state, attributes) }
     case 'fan': {
-      const presets = presetsOf(WORDS.fan, attributes)
-      return { kind, ...common, isOn: state === 'on', mode: [...presets].find(isOnPreset(attributes))?.[0] ?? null, modes: [...presets.keys()] }
+      const presets = hasRealPresets(attributes) ? presetsOf(WORDS.fan, attributes) : new Map()
+      const speeds = speedsOf(attributes)
+      return {
+        kind, ...common, isOn: state === 'on', mode: [...presets].find(isOnPreset(attributes))?.[0] ?? null, modes: [...presets.keys()],
+        speed: speeds.length ? state === 'on' ? percent(attributes.percentage, 100) : 0 : null, speeds,
+      }
     }
     case 'media': return { kind, ...common, state: wordOf(WORDS.media, state), title: textOf(attributes.media_title), volume: percent(attributes.volume_level, 1), isTv: attributes.device_class === 'tv', ...(typeof attributes.supported_features === 'number' && { does: doneBy(attributes.supported_features) }) }
     case 'sensor': return { kind, ...common, state: !isThere ? null : state.trim() && Number.isFinite(Number(state)) ? Number(state) : state, unit: textOf(attributes.unit_of_measurement) }
@@ -132,7 +145,10 @@ const ORDERS: Readonly<Partial<Record<HomeKind, Readonly<Record<string, Say>>>>>
       : ['set_temperature', hasRange(now) ? { target_temp_low: value, target_temp_high: Math.max(value, numberOf(now.target_temp_high) ?? value) } : { temperature: value }]),
     mode: (value, now) => (value === 'auto' ? ['set_hvac_mode', { hvac_mode: 'auto' }] : setPreset(presetsOf(['comfort', 'eco'], now).get(value as 'eco'))),
   },
-  fan: { mode: (value, now) => setPreset(presetsOf(WORDS.fan, now).get(value as 'auto')) },
+  fan: {
+    mode: (value, now) => setPreset(presetsOf(WORDS.fan, now).get(value as 'auto')),
+    speed: (value) => (typeof value === 'number' ? ['set_percentage', { percentage: value }] : null),
+  },
   media: {
     on: () => ['turn_on'], off: () => ['turn_off'], play: () => ['media_play'], pause: () => ['media_pause'], next: () => ['media_next_track'],
     volume: (value) => (typeof value === 'number' ? ['volume_set', { volume_level: value / 100 }] : null),

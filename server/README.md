@@ -324,7 +324,7 @@ A light is where Home Assistant says: `area` is a name and `floor` is `{ name, l
 |---|---|
 | `light` | `switch` with true or false, `dim` with 0 to 100 |
 | `climate` | `set` with a temperature in the unit of the home, `mode` with `auto`, `comfort` or `eco` |
-| `fan` | `mode` with `auto`, `low`, `medium`, `high` or `away` |
+| `fan` | `mode` with `auto`, `low`, `medium`, `high` or `away`, `speed` with 0 to 100. `speeds` are those to choose from |
 | `media` | `on`, `off`, `play`, `pause`, `next`, `volume_up` and `volume_down` with true, `volume` with 0 to 100 |
 | `scene` | `start` with true |
 | `list` | `tick` with `{ item, done }` |

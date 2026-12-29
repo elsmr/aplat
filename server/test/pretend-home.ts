@@ -25,6 +25,7 @@ const AFTER: Record<string, (data: any) => [string | null, object]> = {
   'climate.set_hvac_mode': ({ hvac_mode }) => [hvac_mode, {}],
   'climate.set_preset_mode': (data) => ['heat_cool', data],
   'fan.set_preset_mode': (data) => [null, data],
+  'fan.set_percentage': (data) => [Number(data.percentage) > 0 ? 'on' : 'off', data],
   'media_player.media_play': () => ['playing', {}],
   'media_player.media_pause': () => ['paused', {}],
   'media_player.media_next_track': () => [null, { media_title: 'Next song' }],

@@ -99,8 +99,8 @@ export const reasonOf = (message, thing, status) => {
 }
 
 /** Which field of a thing shows what `act` did, and with what, or null when nothing does. What only says that it is on never says whether it plays. */
-export const changeOf = (what, value, state = null) => (state === 'on' && ['play', 'pause'].includes(what) ? null : { set: ['target', value], mode: ['mode', value], volume: ['volume', value], play: ['state', 'playing'], pause: ['state', 'paused'], on: ['state', 'on'], off: ['state', 'off'] }[what] ?? null)
-const FIELDS = ['target', 'mode', 'volume', 'state']
+export const changeOf = (what, value, state = null) => (state === 'on' && ['play', 'pause'].includes(what) ? null : { set: ['target', value], mode: ['mode', value], speed: ['speed', value], volume: ['volume', value], play: ['state', 'playing'], pause: ['state', 'paused'], on: ['state', 'on'], off: ['state', 'off'] }[what] ?? null)
+const FIELDS = ['target', 'mode', 'speed', 'volume', 'state']
 /** What a wish under this key is about, as it is now. Undefined when nobody can tell. */
 export const valueOf = (things, key) => {
   const [name, field] = key.split(' ')
@@ -110,8 +110,8 @@ export const valueOf = (things, key) => {
   if (kind === 'scene') return startedAt ?? undefined
   return ['climate', 'fan', 'media'].includes(kind) ? value : undefined
 }
-/** Lamps and speakers round what they are asked. */
-const isSame = (thing, field, a, b) => a === b || ((thing.kind === 'light' || field === 'volume') && [a, b].every(Number.isFinite) && isClose(a, b))
+/** Lamps, speakers and fans round what they are asked. */
+const isSame = (thing, field, a, b) => a === b || ((thing.kind === 'light' || ['volume', 'speed'].includes(field)) && [a, b].every(Number.isFinite) && isClose(a, b))
 /**
  * Whether a thing is as it was `before` and not as was asked. `before` also has what was asked just before this, because of two presses only the first may come through.
  * One that has something else is on its way, or somebody changed it meanwhile.
@@ -303,7 +303,7 @@ const airOf = (things) => {
   const [found] = Object.entries(things).filter(([name, { kind, modes }]) => kind === 'fan' && (!isFound(name) || modes?.length > 0))
   if (!found) return null
   const [name, thing] = found
-  return { name, isOn: thing.isOn, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [], isThere: thing.isThere, oldSince: thing.oldSince }
+  return { name, isOn: thing.isOn, mode: thing.mode ?? null, modes: canNow(thing, 'mode') ? thing.modes ?? [] : [], speed: thing.speed ?? null, speeds: canNow(thing, 'speed') ? thing.speeds ?? [] : [], isThere: thing.isThere, oldSince: thing.oldSince }
 }
 const speakerName = (name, { label }) => (isFound(name) ? ownLabel(name, { label }) : label && label !== name ? label : `${roomOfThing(name)}${name.endsWith('.tv') ? ' TV' : ''}`)
 /** Of many, only what is there and what it says that it can do. */
