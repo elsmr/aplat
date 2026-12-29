@@ -16,6 +16,6 @@ Each admin of your Home Assistant can open Aplat there, and others do not. But w
 - **Keep Home Assistant up to date.** With a Supervisor from before 2026.10.2, others than admins can open Aplat too. You see its version under Settings, About.
 - **Switch on Watchdog**, and Home Assistant starts Aplat again when it stops.
 - **Backups of Home Assistant have Aplat in them**, with the keys of the apps that you connected. So encrypt them.
-- **Disconnected your Home Assistant in Aplat?** Open **Data**, find Home Assistant and press **Connect**.
+- **Disconnected your Home Assistant in Aplat?** Open **Data**, press **Connect** at the top, and then **Connect** at Home Assistant.
 
 Something does not work? The [guide](https://github.com/elsmr/aplat/blob/main/docs/guide/help.md) helps.

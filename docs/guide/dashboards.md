@@ -60,7 +60,10 @@ Press **Create** for a new one, or **Build** at one that you have. There are two
 
 While it works, nothing in your home changes: a lamp that it presses is only pretended. When an agent changed a dashboard that is on a screen, the screen keeps the version before, until you press **Show this one** or your agent puts it there.
 
-**On your computer.** You work in a folder, with your own tools, and see every save at once. The page has the commands. It needs [Node](https://nodejs.org).
+**On your computer.** You work in a folder, with your own tools, and see every save at once. The page has the commands. When you sign in from the terminal, Aplat asks you in the browser whether that is you. What you publish waits there for your yes too, and until then your screens keep what they had.
+
+<!-- FILL IN (INK-130): with aplat on npm: npm install -g aplat, with Node 24 or newer. -->
+Both ways use the command `aplat`. **It is not on npm yet**, where such commands come from. For now you put it on your computer from the folder that you [built Aplat in](start.md#before-the-first-release): type `cd cli`, then `pnpm add -g .`
 
 ![The page Create, with the commands to type](pictures/computer.png)
 

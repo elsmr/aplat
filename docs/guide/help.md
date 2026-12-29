@@ -41,7 +41,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 
 | You see | Do |
 |---|---|
-| Traces of an older picture | Press the green button on top. Each night Aplat cleans it once too |
+| Traces of an older picture | Press the green button on top. Aplat cleans it each night at 3:00 too. You can choose another time: **Screens**, your screen, **Device**, "Clean the display" |
 | Small signs at the top right, and an old time | The Wi-Fi or Aplat is offline. The screen goes on by itself when they are back |
 | A part of a dashboard is empty | It misses an app. Its page in Aplat says which one, and **Configure** has **Connect** next to it |
 | Data that is old | Look at **Data**: an app that does not answer is marked there, with the reason |

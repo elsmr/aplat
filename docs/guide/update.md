@@ -47,8 +47,8 @@ Aplat never updates itself. When there is a new version, it says so on **Screens
 ```sh
 git pull
 pnpm install
-(cd app && pnpm build)
-(cd installer && pnpm build)
+pnpm --dir app build
+pnpm --dir installer build
 docker compose up -d --build
 ```
 

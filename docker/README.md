@@ -10,14 +10,14 @@ There is no published image yet, so you build it from this folder's parent. That
 
 ```sh
 pnpm install
-(cd app && pnpm build)
-(cd installer && pnpm build)
+pnpm --dir app build
+pnpm --dir installer build
 docker compose up -d --build
 ```
 
 First write your time zone in a file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, or clocks are wrong.
 
-Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Who has access" after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
+Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Access", in Settings, after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
 ## What is where
 
