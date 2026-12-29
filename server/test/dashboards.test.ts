@@ -155,7 +155,7 @@ test('the form from before says the same in the new one', () => {
   const all = { ask: 'Calendars', none: 'All of them', from: ['ha', 'states', {}], many: true, example: [{ id: 'calendar.ada', name: 'Ada' }] }
   const old = oldJson({ about: 'The time.', ask: 'What Jo asked', demo: '?demo', uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], needs: { film: { kind: 'scene', ask: 'For the film' }, sky: { kind: 'weather', optional: true }, lights: { kind: 'light', many: true, optional: true } }, choices: { all }, messages: ['read'], alone: ['', '?page=week'], block: 'bus.js' })
   assert.deepEqual(readPackage(fromOld('clock', old)), {
-    name: 'Clock', about: 'The time.', author: null, release: '1.0.0', alone: ['', '?page=week'], block: 'bus.js', choices: { all }, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], messages: ['read'],
+    name: 'Clock', about: 'The time.', author: null, release: null, alone: ['', '?page=week'], block: 'bus.js', choices: { all }, uses: { ha: ['states'], norish: ['get_recipe'] }, optional: ['ha'], messages: ['read'],
     needs: { film: { kind: 'scene', can: [], ask: 'For the film', optional: false }, sky: { kind: 'weather', can: [], optional: true }, lights: { kind: 'light', can: [], optional: true, many: true } },
   })
   assert.ok(!fromOld('clock', old).includes('Jo'))

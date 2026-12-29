@@ -176,7 +176,7 @@ export const fromOld = (id: string, old: string): string => {
   const connections = isObject(uses) ? each(uses as Record<string, unknown>, (actions, app) => ({ actions, ...required(![optional].flat().includes(app)) })) : uses
   const things = isObject(needs) ? each(needs as Record<string, any>, (wish) => { const { optional: isOptional = false, ...rest } = Object(wish); return { ...rest, ...required(!isOptional && !rest.many) } }) : needs
   return `${JSON.stringify({
-    name: `aplat-${id}`, version: '1.0.0', description: about, type: 'module',
+    name: `aplat-${id}`, description: about, type: 'module',
     aplat: { title: name, ...(isEmpty(connections) ? {} : { connections }), ...(isEmpty(things) ? {} : { things }), ...more },
   }, null, 2)}\n`
 }
