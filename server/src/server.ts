@@ -1228,7 +1228,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
-        const { code, body } = await door.manage(request.method!, request.url, given) ?? await manage(request.method!, request.url, given)
+        const { code, body } = await door.manage(request.method!, request.url, given, request.headers) ?? await manage(request.method!, request.url, given)
         return answer(code, 'application/json', JSON.stringify(body))
       }
       const { pathname, searchParams } = new URL(request.url!, 'http://localhost')
