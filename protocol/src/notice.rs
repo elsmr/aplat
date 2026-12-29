@@ -67,26 +67,20 @@ impl Notice {
             Self::Connecting => ["One moment", "Connecting to home"],
             Self::Wifi => ["No Wi-Fi", "Trying again"],
             Self::NotFound => [
-                "I do not hear this Wi-Fi",
-                "Is the router on, and is it 2.4 GHz?",
+                "I can't find your Wi-Fi",
+                "Is the router on? I need 2.4 GHz",
             ],
             Self::Security => [
-                "I cannot join this Wi-Fi",
-                "Let the router use WPA2, not only WPA3",
+                "I can't join this Wi-Fi",
+                "Set the router to WPA2, not only WPA3",
             ],
             Self::Password => [
                 "Wrong Wi-Fi password",
-                "Plug me into a computer, type it again",
+                "Plug me into a computer to type it again",
             ],
-            Self::NoAddress => ["I get no address", "Switch the router off and on again"],
-            Self::Server => [
-                "No connection to Aplat",
-                "Is its computer on and in this network?",
-            ],
-            Self::Stranger => [
-                "Aplat does not know me",
-                "Plug me into a computer, add me again",
-            ],
+            Self::NoAddress => ["No address from the router", "Switch it off and on again"],
+            Self::Server => ["No connection to Aplat", "Is the Aplat server running?"],
+            Self::Stranger => ["Aplat doesn't know me", "Open Aplat to add me again"],
         }
     }
 }
