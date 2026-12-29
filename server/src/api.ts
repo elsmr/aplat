@@ -103,6 +103,8 @@ export type Answers = {
   'GET shared/id': Asked
   'POST shared/id': { dashboard: string }
   'POST share/id': Share
+  /** For someone who helps, without anything of the home. */
+  'GET report': { text: string }
   'GET devices': readonly Device[]
   'POST devices': Device & { key: string }
 }

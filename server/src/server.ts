@@ -22,10 +22,11 @@ import { sameTouches } from './alone/pack.ts'
 import type { Packed, Touch } from './alone/pack.ts'
 import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
-import { demoOf, examples } from './app/examples.ts'
+import { demoOf, examples, listExamples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
+import type { Answers } from './api.ts'
 import type { Area, Greys, Picture } from './areas.ts'
 import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
@@ -46,6 +47,7 @@ import { TooMany, openDesk } from './messages/desk.ts'
 import type { Mail } from './messages/desk.ts'
 import type { Message } from './messages/messages.ts'
 import { webSender } from './messages/web.ts'
+import { lately, ownSentences, remember } from './lately.ts'
 import { openLook } from './mcp/look.ts'
 import { openMcp } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
@@ -56,6 +58,7 @@ import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
 import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
+import { reportOf } from './report.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
 import { withDots } from './screens/dots.ts'
@@ -147,7 +150,10 @@ const REPLACED = 4000
 type Hello = Extract<FromScreen, { kind: 'hello' }>
 type Said = Exclude<FromScreen, Hello | { kind: 'unknown' }>
 
-const log = (who: string, text: string) => console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
+const log = (who: string, text: string) => {
+  remember({ at: Date.now(), who, text })
+  console.log(`${new Date().toLocaleTimeString('en-GB')} ${who}: ${text}`)
+}
 
 /** Only a browser on this computer that asked for this computer by name. A proxy here speaks for others, and often says that name. */
 const isLocal = ({ socket, headers }: IncomingMessage, port: number, names = ['127.0.0.1', 'localhost']) =>
@@ -177,7 +183,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|report|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
@@ -1107,6 +1113,13 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
   })
   const tools = [...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)]
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
+  const report = async () => reportOf({
+    now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
+    screens: all.map(({ state }) => { const { lastStatus, ...now } = state(); return { ...now, wifi: lastStatus?.wifi ?? null } }),
+    dashboards: (await store.list()).map(({ id, dashboard, problem }) => ({ id, problem, uses: dashboard?.uses ?? {}, isFromOthers: grants.isFromOthers(id), needs: dashboard ? connected(id, dashboard.needs).needs.map((one) => ({ isMany: 'many' in one, isChosen: one.thing !== null })) : [] })),
+    connections: withIds([...owned.things.connections].map(([name, one]) => ({ name, ...one }))).map(({ name, id, source }) => ({ name, id, kind: source.kind, ...home.stateOf(name) })),
+    lines: lately(), sentences: await ownSentences().catch(() => []), examples: (await listExamples()).map(({ id }) => id), apps: catalog.map(({ id }) => id),
+  })
   /** From any app on the network that has a key. */
   const receive = async (request: IncomingMessage): Promise<{ code: number, body: object }> => {
     const problem = (code: number, text: string) => ({ code, body: { problem: text } })
@@ -1227,6 +1240,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
       }
       const shared = await answerShared(sharing, request.method!, request.url!, () => text(request))
       if (shared) return answer(shared.code, shared.type, shared.body, shared.more)
+      if (request.url === '/api/report' && request.method === 'GET') return answer(200, 'application/json', JSON.stringify({ text: await report() } satisfies Answers['GET report']))
       if (request.url?.startsWith('/api/')) {
         const given = request.method === 'POST' ? await text(request) : ''
         const { code, body } = await door.manage(request.method!, request.url, given) ?? await manage(request.method!, request.url, given)

@@ -26,6 +26,7 @@ export const useExamples = () => useQuery({ queryKey: ['examples'], queryFn: () 
 export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () => ask<Answers['GET catalog']>('catalog'), staleTime: SOMETIMES, ...always })
 export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => ask<Answers['GET connections']>('connections').then((all) => all.connections), refetchInterval: OFTEN, ...always })
 export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<Answers['GET near']>('near'), refetchInterval: OFTEN, ...always })
+export const useReport = () => useQuery({ queryKey: ['report'], queryFn: () => ask<Answers['GET report']>('report'), staleTime: Infinity, gcTime: 0, ...always, refetchOnWindowFocus: false })
 /** What agents do, while someone looks. */
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Answers['GET work']>('work'), refetchInterval: 1500, ...always })
 /** Asks the apps, which can take a while. */
