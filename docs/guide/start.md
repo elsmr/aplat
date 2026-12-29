@@ -10,6 +10,13 @@ Both computers and the screen are in the same home network.
 
 ## 1. Give Aplat a place
 
+### With Home Assistant
+
+<!-- FILL IN (INK-135): add, install and start Aplat as an app in Home Assistant OS, without a terminal. -->
+**Not there yet.** Later you add Aplat to Home Assistant OS like any other app, without a terminal. For now, take the way with Docker. It works with your Home Assistant all the same.
+
+### With Docker
+
 Which computer is always on in your home?
 
 | You have | Good to know |
@@ -58,7 +65,7 @@ Aplat takes the place of the software that is on the screen now. You can [put th
 
 4. **Press "Open the installer"** and follow it there. It asks you to choose the screen in a small list of your browser. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
 
-   <!-- FILL IN (INK-44, hc/setup-page): the public address of the installer, and its pictures: 05-networks, 10-it-works. -->
+   <!-- FILL IN (INK-44, hc/setup-page): it opens https://aplat.elsmr.dev/install/. Its pictures: 05-networks, 10-it-works. -->
    **The installer has no address of its own yet**, see [Before the first release](#before-the-first-release).
 
 **You see** "Hello" on the screen itself, and "It is connected" at the top of its page in Aplat. You can take the cable out of the computer.

@@ -1,8 +1,14 @@
 # Aplat
 
-**Quiet dashboards at home, on paper-like screens.** Your day, your lamps, tonight's dinner or only the time, on an e-ink screen that you can touch.
+**Quiet dashboards on your reTerminal E1003: your day, your lamps, tonight's dinner. With Home Assistant, calendars and more.**
 
-<p align="center"><img src="docs/guide/pictures/screen.png" width="640" alt="A screen that shows the time, the weather, what comes next today, and buttons for lamps, heating, music and food"></p>
+<!-- FILL IN (Elias): a film or photo of the real screen, in the place of this picture. -->
+<img src="docs/guide/pictures/screen.png" width="100%" alt="A screen that shows the time, the weather, what comes next today, and buttons for lamps, heating, music and food">
+
+### [Get it on your screen →](docs/guide/start.md)
+
+<!-- FILL IN (INK-130): this goes at the first release. -->
+**Not released yet.** Today you have to build all of it yourself, so wait with buying a screen for it. [What is not ready](docs/guide/start.md#before-the-first-release)
 
 - **It runs in your own home.** There is no account. What your screens show and the keys of your apps stay on your own computer.
 - **Start from an example**, and choose what fits: the time, a month, your calendar, dinner, all of your home.
@@ -11,17 +17,9 @@
 
 ## What you need
 
-1. **A screen: the Seeed reTerminal E1003**, 10.3 inches with touch. It is the only one that we tried. TRMNL, Kindle, Kobo and others are in the list too, marked *untested*.
-2. **A computer that is always on**, with Docker: a NAS, a small computer or a Raspberry Pi with 64 bits. Aplat lives there.
-3. **Any computer with Chrome or Edge and a USB cable**, once, to put Aplat on the screen.
-
-## Three steps
-
-1. [Give Aplat a place](docs/guide/start.md#1-give-aplat-a-place) on the computer that is always on.
-2. [Put Aplat on the screen](docs/guide/start.md#3-put-aplat-on-the-screen), over the cable.
-3. [Choose your first dashboard](docs/guide/start.md#4-choose-your-first-dashboard).
-
-**Aplat is not released yet, so wait with buying a screen for it.** Today you have to build all of it yourself. The guide says [what is not ready](docs/guide/start.md#before-the-first-release).
+- **The Seeed reTerminal E1003**, 10.3 inches with touch. It is the only screen that we tried. TRMNL, Kindle, Kobo and others are in the list as *untested*.
+- **A computer that is always on**, with Docker: a NAS, a small computer or a Raspberry Pi. Aplat lives there.
+- **A computer with Chrome or Edge and a USB cable**, once, to put Aplat on the screen.
 
 ## The guide
 
