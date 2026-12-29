@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -333,29 +333,92 @@ test('the schema for editors is made from the one that reads, and all our packag
   }
 })
 
-test('a save that the power cut short is no change of the person, nothing of it is lost, and a lock that nobody holds goes', async () => {
+/** As if the power went after the commit, with the folder as `change` leaves it. */
+const cutShort = async (root: string, step: { name: string, from: string | null, to: string }, change: () => void) => {
+  writeFileSync(join(root, '.git/aplat-saving'), JSON.stringify(step))
+  change()
+  const again = openStore(root)
+  await again.ready
+  return again
+}
+
+test('a save that the power cut short goes on at the next start, and what somebody changed by hand meanwhile stays', async () => {
   const root = folder()
   const store = openStore(root)
+  const at = (path: string) => join(root, 'clock', path)
   const from = { address: 'https://git.example/a', folder: '', commit: 'c'.repeat(40) }
-  const base = await store.save('clock', null, files('one', { 'a.js': 'one' }), { by: 'Someone else', from })
-  const cut = async (name: string, before: string | null, change: () => void) => {
-    writeFileSync(join(root, '.git/aplat-saving'), JSON.stringify({ name, base: before }))
-    for (const lock of ['index.lock', 'refs/heads/main.lock']) { writeFileSync(join(root, '.git', lock), ''); utimesSync(join(root, '.git', lock), new Date(0), new Date(0)) }
-    change()
-    const again = openStore(root)
-    await again.ready
-    return again
-  }
-  const again = await cut('clock', base, () => writeFileSync(join(root, 'clock/index.html'), 'two'))
-  assert.deepEqual([await textOf(again), await again.takenFrom('clock', null)], ['one', { origin: from, isChanged: false }])
-  const half = (await again.versions('clock')).find(({ text }) => /cut short/.test(text))!
-  assert.equal((await again.at(half.version).file('clock', 'index.html'))?.bytes.toString(), 'two')
-  const other = await cut('new', null, () => { mkdirSync(join(root, 'new')); writeFileSync(join(root, 'new/index.html'), 'half') })
-  assert.deepEqual([existsSync(join(root, 'new')), (await other.list()).map(({ id }) => id)], [false, ['clock']])
-  await other.save('new', null, files('whole'))
+  const first = await store.save('clock', null, files('one', { 'a.js': 'one', 'b.js': 'one', 'old.js': 'old' }), { by: 'Someone else', from })
+  const second = await store.save('clock', first, readChanges({ 'index.html': 'two', 'a.js': 'two', 'b.js': 'two', 'old.js': null, 'more/new.js': 'new' }), { by: 'Someone else', from })
+  const again = await cutShort(root, { name: 'clock', from: first, to: second }, () => { writeFileSync(at('a.js'), 'one'); writeFileSync(at('old.js'), 'old'); rmSync(at('more'), { recursive: true }) })
+  assert.deepEqual(await Promise.all(['index.html', 'a.js', 'old.js', 'more/new.js'].map((path) => textOf(again, path))), ['two', 'two', undefined, 'new'])
+  assert.deepEqual([await again.takenFrom('clock', null), (await again.versions('clock')).length], [{ origin: from, isChanged: false }, 2])
+
+  const hand = await cutShort(root, { name: 'clock', from: first, to: second }, () => { writeFileSync(at('a.js'), 'one'); writeFileSync(at('b.js'), 'by hand'); writeFileSync(at('mine.js'), 'mine') })
+  assert.deepEqual(await Promise.all(['a.js', 'b.js', 'mine.js'].map((path) => textOf(hand, path))), ['two', 'by hand', 'mine'])
+  assert.deepEqual([(await hand.takenFrom('clock', null))?.isChanged, (await hand.versions('clock'))[0].text], [true, 'Changed clock by hand'])
+  const never = await cutShort(root, { name: 'clock', from: second, to: 'f'.repeat(40) }, () => {})
+  assert.deepEqual([await textOf(never, 'b.js'), existsSync(join(root, '.git/aplat-saving'))], ['by hand', false], 'without the commit nothing had begun')
+})
+
+test('a folder that cannot follow stops no other, and a save that fails changes nothing', async (t) => {
+  const root = folder()
+  const store = openStore(root)
+  const first = await store.save('clock', null, files('one'))
+  const second = await store.save('clock', first, readChanges({ 'index.html': 'two' }))
+  await store.save('other', null, files('other'))
+  const inside = join(root, 'clock')
+  t.after(() => chmodSync(inside, 0o755))
+  const again = await cutShort(root, { name: 'clock', from: first, to: second }, () => { writeFileSync(join(inside, 'index.html'), 'one'); chmodSync(inside, 0o555) })
+  assert.deepEqual((await again.list()).map(({ id, problem }) => [id, problem?.slice(0, 48) ?? null]), [['clock', 'The last save of "clock" is not in its folder ye'], ['other', null]])
+  assert.equal((await again.on('hall').read('other')).name, 'Clock')
+  chmodSync(inside, 0o755)
+  await again.save('clock', second, readChanges({ 'a.js': 'a' }))
+  assert.deepEqual([await textOf(again), (await again.list())[0].problem], ['two', null], 'the next save brings it up to date first')
+
+  const before = [await again.newest('clock'), readdirSync(inside)]
+  chmodSync(join(root, '.git'), 0o555)
+  t.after(() => chmodSync(join(root, '.git'), 0o755))
+  await assert.rejects(again.save('clock', before[0], readChanges({ 'index.html': 'three' })), /EACCES/)
+  assert.deepEqual([await again.newest('clock'), readdirSync(inside), await textOf(again)], [...before, 'two'])
+})
+
+test('a lock of git from before this computer started goes, and of another one it says what to do', async () => {
+  const root = folder()
+  const store = openStore(root)
+  const first = await store.save('clock', null, files('one'))
+  const lock = join(root, '.git/index.lock')
+  writeFileSync(lock, '')
   writeFileSync(join(root, 'clock/index.html'), 'by hand')
-  const last = openStore(root)
-  assert.equal((await last.takenFrom('clock', null))?.isChanged, true, 'what somebody changed by hand still is')
+  await assert.rejects(store.save('clock', first, readChanges({ 'a.js': 'a' })), /If none is, delete the file .*index\.lock\./)
+  await openStore(root).ready
+  assert.ok(existsSync(lock), 'a git can still hold it')
+  utimesSync(lock, new Date(0), new Date(0))
+  const again = openStore(root)
+  await again.ready
+  assert.ok(!existsSync(lock))
+  assert.equal((await again.versions('clock')).length, 2)
+})
+
+test('names that differ only in capitals are the same name', async () => {
+  const store = openStore(folder())
+  const first = await store.save('clock', null, files('one', { 'a.js': 'a' }))
+  for (const wrong of ['Choices.json', 'Package.json', 'INDEX.html', 'Own/a.jpg']) assert.throws(() => readChanges({ [wrong]: '{}' }), /in small letters/, wrong)
+  await assert.rejects(store.save('clock', first, readChanges({ 'A.js': 'x' })), /same name/)
+  assert.deepEqual([await store.newest('clock'), await textOf(store, 'a.js')], [first, 'a'])
+})
+
+test('when one from before becomes a package, the pictures that were ever chosen go to a folder of their own', async () => {
+  const store = openStore(folder())
+  const about = { 'dashboard.json': oldJson({ choices: { photos: { ask: 'Yours', files: 'image' } } }) }
+  const save = async (changes: object) => store.save('clock', await store.newest('clock'), readChanges(changes))
+  await save({ ...about, 'index.html': 'one', 'sample.json': '{}', 'photos/page.png': 'of the page', 'photos/a.jpg': 'first', 'choices.json': '{ "photos": ["photos/a.jpg"] }' })
+  await save({ 'photos/b.jpg': 'second', 'choices.json': '{ "photos": ["photos/b.jpg"] }', 'own/photos/b.jpg': 'was there' })
+  assert.deepEqual((await store.ownOf('clock')).toSorted(), ['choices.json', 'own/photos/b.jpg', 'photos/a.jpg', 'photos/b.jpg'])
+  await save({ 'package.json': json(), 'index.html': 'two' })
+  assert.deepEqual(await Promise.all(['photos/page.png', 'photos/a.jpg', 'photos/b.jpg', 'own/photos/a.jpg', 'own/photos/b.jpg', 'own/photos/b-2.jpg', 'sample.json'].map((path) => textOf(store, path))), ['of the page', undefined, undefined, 'first', 'was there', 'second', undefined])
+  assert.deepEqual(JSON.parse((await textOf(store, 'choices.json'))!), { photos: ['own/photos/b-2.jpg'] })
+  await save({ 'photos/later.jpg': 'of the page too', 'choices.json': '{ "photos": ["photos/later.jpg"] }' })
+  assert.ok(!(await store.ownOf('clock')).includes('photos/later.jpg'), 'in a package nothing is guessed')
 })
 
 test('going back changes the page, and what the person chose and added stays', async () => {
@@ -363,8 +426,8 @@ test('going back changes the page, and what the person chose and added stays', a
   const photos = { photos: { ask: 'Yours', files: 'image' } }
   const first = await store.save('clock', null, files('one', { 'package.json': json({ choices: photos }), 'gone.js': 'x' }))
   const second = await store.save('clock', first, readChanges({ 'index.html': 'two', 'gone.js': null }))
-  const chosen = '{ "photos": ["own/kids.jpg", "photos/old.jpg"] }'
-  const third = await store.save('clock', second, readChanges({ 'choices.json': chosen, 'own/kids.jpg': 'kids', 'photos/old.jpg': 'from before' }))
+  const chosen = '{ "photos": ["own/kids.jpg"] }'
+  const third = await store.save('clock', second, readChanges({ 'choices.json': chosen, 'own/kids.jpg': 'kids' }))
   await store.goBack('clock', third, first)
-  assert.deepEqual(await Promise.all(['index.html', 'gone.js', 'choices.json', 'own/kids.jpg', 'photos/old.jpg'].map((path) => textOf(store, path))), ['one', 'x', chosen, 'kids', 'from before'])
+  assert.deepEqual(await Promise.all(['index.html', 'gone.js', 'choices.json', 'own/kids.jpg'].map((path) => textOf(store, path))), ['one', 'x', chosen, 'kids'])
 })

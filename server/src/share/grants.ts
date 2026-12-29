@@ -89,9 +89,16 @@ export const openGrants = (file: string, keep: (granted: Granted) => Promise<unk
     },
     /** What this one may do, for a newer version that wants nothing more. */
     keepFor: (dashboard: string, from: Origin | null): Given => ({ ...of(dashboard), from }),
+    /** Its versions say that something from others is in it, and nobody said yes to anything: as after the files of an older Aplat came back. */
+    mark: async (dashboard: string) => {
+      if (isFromOthers(dashboard)) return
+      // It counts at once, also when it cannot be written down now: the next start sees it again.
+      granted = { ...granted, [dashboard]: { ...NOTHING } }
+      await keep(granted).catch(() => {})
+    },
     /** After a start: ends what the power stopped, by which version is there. */
     settle: async (newest: (dashboard: string) => Promise<string | null>) => {
-      for (const [dashboard, { pending, ...grant }] of Object.entries(granted)) if (pending) await set(dashboard, await newest(dashboard) === pending.base ? pending.was : grant)
+      for (const [dashboard, { pending, ...grant }] of Object.entries(granted)) if (pending) await set(dashboard, await newest(dashboard) === pending.base ? pending.was : grant).catch(() => {})
     },
   }
 }

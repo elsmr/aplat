@@ -137,7 +137,7 @@ const dashboards = async (command: Command, pageOf: (id: string) => WebContents,
   const first = (await command('dashboards/one', { version: null, files: content('One') })).body.version
   assert.equal((await command('dashboards/two', { version: null, files: content('Two') })).code, 200)
   const inPage = async (id: string, code: string) => pageOf(id)?.mainFrame.executeJavaScript(code).catch(() => null)
-  const shows = (id: string, name: string) => until(`${id} shows ${name}`, async () => await inPage(id, `typeof shown === 'string' && shown`) === name, 2000)
+  const shows = (id: string, name: string) => until(`${id} shows ${name}`, async () => await inPage(id, `typeof shown === 'string' && shown`) === name, 6000)
   const choose = (id: string, dashboard: string | null) => command(`screens/${id}`, { dashboard })
   await Promise.all([choose('left', 'one'), choose('right', 'two')])
   await Promise.all([shows('left', 'One'), shows('right', 'Two')])

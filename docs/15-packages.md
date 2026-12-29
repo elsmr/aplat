@@ -88,7 +88,7 @@ In `aplat` only `title` has to be there:
 
 Aplat passes over a field that it does not know, so that a newer package works in an older Aplat. The schema marks it in an editor. That schema, `kit/package.schema.json`, is made from the one that Aplat reads with, `PACKAGE` in `server/src/dashboards/dashboard.ts`: `node server/src/dashboards/schema.ts`.
 
-What a person chose is never in a package: it is in `choices.json`, and the pictures that they added are in `own/`. Aplat writes both beside it, leaves them out of every zip, and passes over them in a package from elsewhere. An update or going back never touches them. Without its connections a dashboard is seen with the Demo data of Aplat: a home that does not exist, which fits any package. There a choice with `from` that nobody made takes something of that made-up home. Nothing of the real home is in it, and no app is asked.
+What a person chose is never in a package: it is in `choices.json`, and the pictures that they added are in `own/`. Aplat writes both beside it, leaves them out of every zip, and passes over them in a package from elsewhere. An update or going back never touches them. In a dashboard from before they can be anywhere: when it becomes a package, all pictures that any version of its choices names go to `own/`. Without its connections a dashboard is seen with the Demo data of Aplat: a home that does not exist, which fits any package. There a choice with `from` that nobody made takes something of that made-up home. Nothing of the real home is in it, and no app is asked.
 
 ## More in one repository, and versions
 

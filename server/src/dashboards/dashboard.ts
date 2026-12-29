@@ -12,7 +12,8 @@ export const OLD_ABOUT = 'dashboard.json'
 export const CHOSEN = 'choices.json'
 /** For the files that a person added, like pictures. No package may have it, so nothing in it is ever replaced by one, or goes to others. */
 export const OWN = 'own/'
-export const isOwn = (path: string) => path === CHOSEN || path.startsWith(OWN)
+/** Many disks do not know capitals, so `Own/` would be the same folder. */
+export const isOwn = (path: string) => path.toLowerCase() === CHOSEN || path.toLowerCase().startsWith(OWN)
 
 /** Null deletes a file. What is not named stays. */
 export type Changes = ReadonlyMap<string, Buffer | null>
@@ -209,6 +210,8 @@ export const readChanges = (files: unknown): Changes => {
   need(isObject(files) && Object.keys(files).length, '"files" must be a list of file names, each with its text.')
   return new Map(Object.entries(files as object).map(([path, content]) => {
     need(path.length <= 200 && FILE.test(path), `The file name "${path}" may only have letters, digits, dots, dashes and underscores, and not start with a dot.`)
+    const small = [ABOUT, OLD_ABOUT, CHOSEN, 'index.html', OWN].find((one) => !path.startsWith(one) && (one === OWN ? path.toLowerCase().startsWith(one) : path.toLowerCase() === one))
+    need(!small, `Write "${small}" in small letters.`)
     const { base64 } = Object(content)
     if (content === null) return [path, null]
     if (typeof content === 'string') return [path, Buffer.from(content)]

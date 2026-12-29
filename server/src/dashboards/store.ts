@@ -1,10 +1,11 @@
 import { execFile, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { setTimeout as wait } from 'node:timers/promises'
-import { lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { uptime } from 'node:os'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { ABOUT, CHOSEN, OLD_ABOUT, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, picturesIn, readPackage } from './dashboard.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, readPackage } from './dashboard.ts'
 import type { Changes, Dashboard } from './dashboard.ts'
 import type { Origin } from '../api.ts'
 import type { Lost } from '../screens/round.ts'
@@ -23,9 +24,9 @@ const OWN_WAY = Object.entries({
 /** `asked` is what someone wanted, in their words, `by` is the agent that did it, and `reply` what that says about it. */
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 /** The screens in `keepFor` go on with the version before, until `reveal`. All others show the newest. */
-export type Why = { asked?: string | null, by?: string | null, reply?: string | null, keepFor?: readonly string[], /** It is exactly what this repository has. */ from?: Origin | null }
+export type Why = { asked?: string | null, by?: string | null, reply?: string | null, keepFor?: readonly string[], /** It is exactly what this repository has. */ from?: Origin | null, /** Something from someone else is in it. */ hasOthers?: boolean }
 /** Where the files of a version came from: a repository, or the older version that somebody went back to. */
-type Whence = { from?: Origin, back?: string }
+type Whence = { from?: Origin, back?: string, hasOthers?: boolean }
 /** `version` is null while it was never saved. `problem` says why it cannot be shown. */
 export type Listed = { id: string, version: string | null } & ({ dashboard: Dashboard, problem: null } | { dashboard: null, problem: string })
 
@@ -43,11 +44,7 @@ export const aboutOf = async (name: string, file: (name: string, path: string) =
 export const OTHERS = 'Someone else'
 /** What `dashboard.json` had beside it, with made-up answers. */
 const OLD_SAMPLES = 'sample.json'
-/** Where the app put the pictures of a person before they had a folder of their own. */
-const OLD_PICTURES = 'photos/'
 const isPicture = (path: string) => /^image\//.test(TYPES[extname(path).toLowerCase()] ?? '')
-/** A lock of git that is older than this has nobody any more: the power went, or git was stopped. */
-const LEFT_BEHIND = 10_000
 
 /** Someone else was first. */
 export class Outdated extends Error {}
@@ -63,21 +60,41 @@ export const oneAtATime = () => {
 }
 
 const withoutGit = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
-const runRaw = async (args: readonly string[], env: NodeJS.ProcessEnv = withoutGit()): Promise<Buffer> => {
+const runRaw = async (args: readonly string[], env: NodeJS.ProcessEnv = withoutGit(), input?: string | Buffer): Promise<Buffer> => {
   try {
-    return (await promisify(execFile)('git', [...OWN_WAY, ...args], { env, maxBuffer: 50_000_000, encoding: 'buffer' })).stdout
+    const running = promisify(execFile)('git', [...OWN_WAY, ...args], { env, maxBuffer: 50_000_000, encoding: 'buffer' })
+    if (input !== undefined) running.child.stdin!.on('error', () => {}).end(input)
+    return (await running).stdout
   } catch (error) {
     const { code, stderr } = error as { code: unknown, stderr?: Buffer }
+    const [, lock] = stderr?.toString().match(/'([^'\n]+\.lock)': File exists/) ?? []
+    if (lock) throw new Error(`Another git is at work in the dashboards, or one was stopped there. If none is, delete the file ${lock}.`)
     throw new Error(code === 'ENOENT' ? 'Git is not installed on this computer.' : `Git could not do this: ${stderr?.toString().trim()}`)
   }
 }
 const run = async (args: readonly string[], env?: NodeJS.ProcessEnv) => (await runRaw(args, env)).toString().trim()
 
+/** What `git cat-file --batch` says about these, each with its contents behind a line. */
+export const contentsIn = (all: Buffer, oids: readonly string[]): ReadonlyMap<string, Buffer> => {
+  let at = 0
+  return new Map(oids.map((oid) => {
+    const start = all.indexOf('\n', at) + 1
+    const size = Number(all.subarray(at, start).toString().split(' ')[2])
+    at = start + size + 1
+    return [oid, all.subarray(start, start + size)]
+  }))
+}
+const oidOf = (bytes: Buffer) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+/** Something that is in git already. */
+type Kept = { mode: string, oid: string }
+/** What becomes of a file: other contents, or null when it goes. What is not named stays. */
+type Wanted = ReadonlyMap<string, Buffer | Kept | null>
+
 /** The second line of a commit, null for one without. */
 const whyOf = (line: string): Pick<Version, 'asked' | 'by' | 'reply'> & Whence => {
   try {
-    const { asked = null, by = null, reply = null, from, back } = JSON.parse(line)
-    return { asked, by, reply, ...(from && { from }), ...(back && { back }) }
+    const { asked = null, by = null, reply = null, from, back, hasOthers } = JSON.parse(line)
+    return { asked, by, reply, ...(from && { from }), ...(back && { back }), ...(hasOthers && { hasOthers }) }
   } catch {
     return { asked: null, by: null, reply: null }
   }
@@ -93,6 +110,8 @@ const lostIn = (line = ''): readonly Lost[] => {
 }
 const KEPT = 'refs/shown/'
 const WORKED = 'refs/worked/'
+/** A version that is being made. */
+const NEXT = 'refs/aplat/next'
 const keptBy = (screen: string, name: string) => `${name}/${screen}`
 
 /**
@@ -115,6 +134,7 @@ export const openStore = (root: string) => {
   const inTurn = oneAtATime()
   const here = [`--git-dir=${join(root, '.git')}`, `--work-tree=${root}`, '-C', root]
   const git = (...args: string[]) => run([...here, ...args])
+  const gitWith = (input: string | Buffer, ...args: string[]) => runRaw([...here, ...args], undefined, input)
   /** For each dashboard and screen the version that it keeps while there are newer ones. In git too, for after a restart. */
   let kept: ReadonlyMap<string, string> = new Map()
   /** The last version of each that drew something. In git too. */
@@ -125,43 +145,84 @@ export const openStore = (root: string) => {
   let begun: ReadonlyMap<string, string | null> = new Map()
   const versionOn = (key: string) => failing.get(key) ?? kept.get(key)
 
-  /** Says which dashboard is being saved, and what it was before. When it is there at a start, that save was cut short. */
-  const saving = join(root, '.git', 'aplat-saving')
-  const locks = async () => (await readdir(join(root, '.git'), { recursive: true }).catch(() => [])).filter((path) => path.endsWith('.lock')).map((path) => join(root, '.git', path))
-  const openLocks = async () => {
-    for (const lock of await locks()) {
-      while (await stat(lock).then(({ mtimeMs }) => Math.abs(Date.now() - mtimeMs) < LEFT_BEHIND, () => false)) await wait(200)
-      await rm(lock, { force: true })
-    }
+  /** The files of a version, or of any other tree, by their path in the dashboard. */
+  const filesAt = async (tree: string, name: string): Promise<ReadonlyMap<string, Kept>> => new Map((await git('ls-tree', '-r', '-z', tree, '--', name)).split('\0').filter(Boolean).map((line) => {
+    const [about, path] = [line.slice(0, line.indexOf('\t')), line.slice(line.indexOf('\t') + 1)]
+    const [mode, , oid] = about.split(' ')
+    return [path.slice(name.length + 1), { mode, oid }]
+  }))
+
+  /**
+   * A save first makes its commit, and only then the folder follows. This says which one is on its way, from which version to which. When it is there at a start, the
+   * power went in between, and the folder follows then. `coming` has the new files until each takes the place of the old one in one step.
+   */
+  const [saving, coming] = ['aplat-saving', 'aplat-coming'].map((one) => join(root, '.git', one))
+  /** Why the folder of a dashboard could not follow yet. */
+  let halves: ReadonlyMap<string, string> = new Map()
+  type Step = { name: string, from: string | null, to: string }
+  /** Puts what is different between two versions at hand. All that can go wrong, like a full disk, goes wrong here. */
+  const bring = async ({ name, from, to }: Step) => {
+    await refuseLinks(name)
+    const [old, next] = [from ? await filesAt(from, name) : new Map<string, Kept>(), await filesAt(to, name)]
+    const paths = [...new Set([...old.keys(), ...next.keys()])].filter((path) => old.get(path)?.oid !== next.get(path)?.oid)
+    const oids = [...new Set(paths.flatMap((path) => next.get(path)?.oid ?? []))]
+    const contents = contentsIn(await gitWith(oids.map((oid) => `${oid}\n`).join(''), 'cat-file', '--batch'), oids)
+    await rm(coming, { recursive: true, force: true })
+    await mkdir(coming)
+    await Promise.all(oids.map((oid) => writeFile(join(coming, oid), contents.get(oid)!, { flush: true })))
+    return paths.map((path) => ({ path, was: old.get(path)?.oid ?? null, is: next.get(path) ?? null }))
   }
-  /** Half a save is no change of the person. It is kept as a version, so that nothing is lost, and what was there before is back. */
-  const undoHalf = async () => {
+  /** Each file that is as it was becomes the new one. What somebody changed meanwhile stays, as a change by hand. */
+  const follow = async (name: string, steps: Awaited<ReturnType<typeof bring>>) => {
+    for (const { path, was, is } of steps.toSorted((a, b) => Number(a.is !== null) - Number(b.is !== null))) {
+      const file = join(root, name, path)
+      const now = await readFile(file).then(oidOf, () => null)
+      if (now !== was) continue
+      if (!is) { await rm(file, { force: true }); await removeEmpty(name, dirname(path)); continue }
+      await mkdir(dirname(file), { recursive: true })
+      await writeFile(`${join(coming, is.oid)}.one`, await readFile(join(coming, is.oid)), { mode: is.mode === '100755' ? 0o755 : 0o644, flush: true })
+      await rename(`${join(coming, is.oid)}.one`, file)
+    }
+    await rm(coming, { recursive: true, force: true })
+    await rm(saving, { force: true })
+    // Whoever looks with git sees the same. When its index is locked now, the next save brings it up to date.
+    await git('reset', '-q', '--', name).catch(() => {})
+    halves = new Map([...halves].filter(([one]) => one !== name))
+  }
+  const removeEmpty = async (name: string, folder: string): Promise<void> => {
+    if (folder === '.' || await rmdir(join(root, name, folder)).then(() => false, () => true)) return
+    await removeEmpty(name, dirname(folder))
+  }
+  /** Goes on where the power stopped a save. Fails for that dashboard and no other. */
+  const goOn = async () => {
     const text = await readFile(saving, 'utf8').catch(() => null)
     if (text === null) return
-    const { name, base = null } = (() => { try { return Object(JSON.parse(text)) } catch { return {} } })()
-    if (isDashboard(name) && await isChanged(name)) {
-      if (base === null) {
-        await git('reset', '-q', '--', name)
-        await git('clean', '-fdxq', '--', name)
-      } else {
-        await git('add', '-A', '--', name)
-        await git('commit', '-q', '-m', `Half of a save of ${name}, that was cut short`, '--', name)
-        await git('restore', `--source=${base}`, '--staged', '--worktree', '--', name)
-        await git('commit', '-q', '-m', `Back to ${name} from before that`, '-m', JSON.stringify({ back: base }), '--', name)
-      }
+    const { name, from = null, to } = (() => { try { return Object(JSON.parse(text)) } catch { return {} } })()
+    if (!isDashboard(name) || await newest(name) !== to) return rm(saving, { force: true })
+    try {
+      await follow(name, await bring({ name, from, to }))
+    } catch (error) {
+      halves = new Map([...halves, [name, `The last save of "${name}" is not in its folder yet: ${(error as Error).message}`]])
     }
-    await rm(saving, { force: true })
+  }
+  /** Those from before this computer started have nobody any more. */
+  const dropLocks = async () => {
+    const start = Date.now() - uptime() * 1000
+    for (const path of (await readdir(join(root, '.git'), { recursive: true }).catch(() => [])).filter((one) => one.endsWith('.lock'))) {
+      const lock = join(root, '.git', path)
+      if (await stat(lock).then(({ mtimeMs }) => mtimeMs < start, () => false)) await rm(lock, { force: true })
+    }
   }
 
   const make = async () => {
     await mkdir(root, { recursive: true })
     if (!await lstat(join(root, '.git')).catch(() => null)) await run(['init', '-q', root])
-    await openLocks()
-    await undoHalf()
+    await dropLocks()
     if (!await git('rev-parse', '-q', '--verify', 'HEAD').catch(() => '')) await git('commit', '-q', '--allow-empty', '-m', 'Start')
     const refsIn = async (start: string) => new Map((await git('for-each-ref', '--format=%(refname) %(objectname)', start)).split('\n').filter(Boolean).map((line) => line.slice(start.length).split(' ') as [string, string]))
     kept = await refsIn(KEPT)
     worked = await refsIn(WORKED)
+    await goOn()
   }
 
   /** Where a file really is, or null when that is not in the folder of its dashboard. */
@@ -214,7 +275,10 @@ export const openStore = (root: string) => {
   /** What someone changed in the folder by hand becomes a version of its own, so that no save can lose it. */
   const keepChanges = async (name: string) => {
     if (!await isChanged(name)) return
+    if (halves.has(name)) await goOn()
+    if (halves.has(name)) throw new Error(halves.get(name))
     await git('add', '-A', '--', name)
+    if (!await isChanged(name)) return
     await git('commit', '-q', '-m', `Changed ${name} by hand`, '--', name)
   }
   const refuseLinks = async (name: string) => {
@@ -250,51 +314,74 @@ export const openStore = (root: string) => {
     while (all[at] && !all[at].from) at = all[at].back ? all.findIndex(({ version }) => version === all[at].back) : at + 1
     return at in all ? at : all.at(-1)?.by === OTHERS ? all.length - 1 : -1
   }
-  const contentsOf = async (...of: readonly string[]) => new Map((await git(...of)).split('\0').filter(Boolean).map((line) => [line.slice(line.indexOf('\t') + 1), line.match(/[0-9a-f]{40}/)![0]]))
   /**
-   * The files that a person added. Before there was a folder for them they were in `photos/`, or somewhere else when an agent put them there: all pictures
-   * there are theirs, except those that came with the package and are still the same.
+   * Before there was a folder for them the pictures of a person were anywhere. In a dashboard from before packages those that any version of its choices names
+   * are theirs. When it becomes a package they go to that folder, and after that nobody has to look for them.
    */
-  const ownIn = async (name: string, all: Awaited<ReturnType<typeof versions>>): Promise<string[]> => {
-    const within = (path: string) => path.slice(name.length + 1)
-    const now = await contentsOf('ls-files', '-s', '-z', '--', name)
-    const own = [...now.keys()].filter((path) => isOwn(within(path)))
-    const { choices } = await read(name).catch(() => ({ choices: {} }))
-    const pictures = [...now.keys()].filter((path) => isPicture(path) && !isOwn(within(path)))
-    if (!pictures.length || !Object.values(choices).some((one) => 'files' in one)) return own.map(within)
-    const chosen = picturesIn(choices, chosenIn((await newestFile(name, CHOSEN))?.toString()))
-    const came = all[cameIn(all)]
-    const theirs = came ? await contentsOf('ls-tree', '-r', '-z', came.version, '--', name) : new Map()
-    return [...own, ...pictures.filter((path) => theirs.get(path) !== now.get(path) && (within(path).startsWith(OLD_PICTURES) || chosen.includes(within(path))))].map(within)
+  const oldPictures = async (name: string): Promise<string[]> => {
+    const now = await filesAt('HEAD', name)
+    if (!now.has(OLD_ABOUT) || await fileAt('HEAD')(name, ABOUT).then((text) => text && isPackage(text.toString()))) return []
+    const all = (await git('log', '--format=%H', '--', `${name}/${CHOSEN}`)).split('\n').filter(Boolean)
+    const named = (await Promise.all(all.map(async (version) => chosenIn((await fileAt(version)(name, CHOSEN))?.toString())))).flatMap((chosen) => Object.values(chosen).flat())
+    return [...new Set(named)].filter((path): path is string => typeof path === 'string' && isPicture(path) && !isOwn(path) && now.has(path))
   }
-  const exceptOwn = (name: string, own: readonly string[]) => [CHOSEN, OWN.slice(0, -1), ...own.filter((path) => !isOwn(path))].map((path) => `:(exclude,literal)${name}/${path}`)
+  const exceptOwn = (name: string, pictures: readonly string[]) => [CHOSEN, OWN.slice(0, -1), ...pictures].map((path) => `:(exclude,literal)${name}/${path}`)
+  /** Those pictures in the folder of the person, each under a name that nobody has there, and the choices that name them. */
+  const movedOld = async (name: string, given: Changes): Promise<Wanted> => {
+    const [now, pictures] = [await filesAt('HEAD', name), await oldPictures(name)]
+    const places = pictures.reduce<ReadonlyMap<string, string>>((all, path) => {
+      const [end, isFree] = [extname(path), (place: string) => ![...all.values()].includes(place) && [undefined, now.get(path)!.oid].includes(now.get(place)?.oid)]
+      const names = [`${OWN}${path}`, ...Array.from({ length: pictures.length + now.size }, (_, i) => `${OWN}${path.slice(0, -end.length)}-${i + 2}${end}`)]
+      return new Map([...all, [path, names.find(isFree)!]])
+    }, new Map())
+    if (!places.size) return new Map()
+    const chosen = Object.entries(chosenIn((given.get(CHOSEN) ?? await newestFile(name, CHOSEN))?.toString())).map(([choice, value]) => [choice, Array.isArray(value) ? value.map((one) => places.get(one) ?? one) : value])
+    return new Map<string, Buffer | Kept | null>([...[...places].flatMap(([path, place]) => [[path, null], [place, now.get(path)!]] as const), [CHOSEN, Buffer.from(`${JSON.stringify(Object.fromEntries(chosen), null, 2)}\n`)]])
+  }
 
-  /** All or nothing: a dashboard that cannot be shown is never saved. */
-  const change = (name: string, base: unknown, text: string, { asked = null, by = null, reply = null, keepFor = [], from = null, back = null }: Why & { back?: string | null }, work: () => Promise<unknown>) => inTurn(async () => {
+  /** Makes a commit out of the newest version and what is wanted, that is nowhere yet. Null when that is the same. */
+  const prepare = async (name: string, wanted: Wanted, lines: readonly string[]): Promise<string | null> => {
+    const now = await filesAt('HEAD', name)
+    const after = [...new Set([...[...now.keys()].filter((path) => wanted.get(path) !== null), ...[...wanted].flatMap(([path, one]) => (one ? [path] : []))])]
+    const known = new Set(after.map((path) => path.toLowerCase()))
+    if (known.size !== after.length || after.some((path) => path.split('/').some((_, i, parts) => i > 0 && known.has(parts.slice(0, i).join('/').toLowerCase())))) throw new Error('Two files have the same name. Capitals make no difference.')
+    const message = Buffer.from(lines.join('\n\n'))
+    const parts = [...wanted].filter(([path, one]) => one || now.has(path)).toSorted(([, a], [, b]) => Number(a !== null) - Number(b !== null)).flatMap(([path, one]) => (!one ? [`D ${name}/${path}\n`]
+      : Buffer.isBuffer(one) ? [`M 100644 inline ${name}/${path}\ndata ${one.length}\n`, one, '\n'] : [`M ${one.mode} ${one.oid} ${name}/${path}\n`]))
+    const stream = [`commit ${NEXT}\ncommitter Screen server <screens@localhost> now\ndata ${message.length}\n`, message, `\nfrom ${await git('rev-parse', 'HEAD')}\n`, ...parts, '\ndone\n']
+    await gitWith(Buffer.concat(stream.map((one) => Buffer.from(one))), 'fast-import', '--quiet', '--force', '--done', '--date-format=now')
+    const [commit, tree, before] = (await git('rev-parse', NEXT, `${NEXT}^{tree}`, 'HEAD^{tree}')).split('\n')
+    return tree === before ? null : commit
+  }
+
+  /** All or nothing: a dashboard that cannot be shown is never saved, and when it is there the folder follows. */
+  const change = (name: string, base: unknown, text: string, { asked = null, by = null, reply = null, keepFor = [], from = null, back = null, hasOthers = false }: Why & { back?: string | null }, want: () => Promise<Wanted>) => inTurn(async () => {
     await known(name)
     await keepChanges(name)
     const before = await newest(name)
     if (before !== null && !await lstat(join(root, name)).catch(() => null)) throw new Error(`"${name}" was deleted. Give a new dashboard another name.`)
     if (before !== base) throw new Outdated(`"${name}" was changed after the version that you started from. Look at the newest version first.`)
+    await refuseLinks(name)
+    const why = { asked, by, ...(reply && { reply }), ...(from && { from }), ...(back && { back }), ...(hasOthers && { hasOthers }) }
+    const next = await prepare(name, await want(), [text, ...(Object.values(why).some(Boolean) ? [JSON.stringify(why)] : [])])
+    await readWith(name, fileAt(next ?? 'HEAD'))
     const wanted = keepFor.map((screen) => keptBy(screen, name))
     const first = before === null ? [] : wanted.filter((key) => !kept.has(key) && !failing.has(key))
     try {
       for (const key of first) await keep(key, before!)
-      await writeFile(saving, JSON.stringify({ name, base: before }), { flush: true })
-      await work()
-      await read(name)
-      if (await isChanged(name)) await git('commit', '-q', '-m', text, ...(asked || by || from || back ? ['-m', JSON.stringify({ asked, by, ...(reply && { reply }), ...(from && { from }), ...(back && { back }) })] : []), '--', name)
-      for (const key of kept.keys()) if (key.startsWith(keptBy('', name)) && (!keepFor.length || failing.has(key))) await letGo(key)
+      if (next) {
+        const steps = await bring({ name, from: before, to: next })
+        await writeFile(saving, JSON.stringify({ name, from: before, to: next }), { flush: true })
+        await git('update-ref', 'HEAD', next)
+        await follow(name, steps).catch(({ message }) => { halves = new Map([...halves, [name, message]]) })
+      }
     } catch (error) {
-      for (const key of first) await letGo(key)
-      await git('reset', '-q', '--', name)
-      await git('clean', '-fdq', '--', name)
-      if (before) await git('checkout', '-q', 'HEAD', '--', name)
-      await rm(saving, { force: true })
+      for (const key of first) await letGo(key).catch(() => {})
+      for (const one of [saving, coming]) await rm(one, { recursive: true, force: true }).catch(() => {})
       throw error
     }
-    await rm(saving, { force: true })
-    return await newest(name) as string
+    for (const key of kept.keys()) if (key.startsWith(keptBy('', name)) && (!keepFor.length || failing.has(key))) await letGo(key)
+    return next ?? before as string
   })
 
   return {
@@ -303,7 +390,16 @@ export const openStore = (root: string) => {
     /** Its newest version, null when it was never saved. */
     newest: async (name: string) => { await ready; return newest(name) },
     /** What a person chose and added. It stays whatever version of the package is there. */
-    ownOf: (name: string) => inTurn(async () => { await known(name); return ownIn(name, await versions(name)) }),
+    ownOf: (name: string) => inTurn(async () => { await known(name); return [...[...(await filesAt('HEAD', name)).keys()].filter(isOwn), ...await oldPictures(name)] }),
+    /** What to save so that it has exactly these files of a package. What the person chose and added is not named, so it stays. */
+    changesTo: (name: string, files: ReadonlyMap<string, Buffer>): Promise<Changes> => inTurn(async () => {
+      await known(name)
+      await keepChanges(name)
+      const stays = [OLD_ABOUT, OLD_SAMPLES, ...await oldPictures(name)]
+      return new Map<string, Buffer | null>([...[...(await filesAt('HEAD', name)).keys()].filter((path) => !files.has(path) && !isOwn(path) && (!files.has(ABOUT) || !stays.includes(path))).map((path) => [path, null] as const), ...files])
+    }),
+    /** Whether any version of it says that something from someone else came in. */
+    hasOthers: async (name: string) => { await ready; return (await versions(name)).some(({ by, from, hasOthers }) => by === OTHERS || from || hasOthers) },
     /** A file for the page itself, null when there is none. */
     file: async (name: string, path: string) => typed(path, await newestFile(name, path)),
     /** The same as this screen shows it. */
@@ -362,6 +458,8 @@ export const openStore = (root: string) => {
       const folders = (await readdir(root, { withFileTypes: true })).filter((one) => one.isDirectory() && isDashboard(one.name))
       return Promise.all(folders.map(async ({ name: id }) => {
         const version = await newest(id).catch(() => null)
+        const half = halves.get(id)
+        if (half) return { id, version, dashboard: null, problem: half }
         return read(id).then((dashboard) => ({ id, version, dashboard, problem: null }), ({ message }) => ({ id, version, dashboard: null, problem: message }))
       }))
     }),
@@ -407,7 +505,7 @@ export const openStore = (root: string) => {
     versions: (name: string) => inTurn(async () => {
       await known(name)
       await keepChanges(name)
-      return (await versions(name)).map(({ from, back, ...one }) => one)
+      return (await versions(name)).map(({ from, back, hasOthers, ...one }) => one)
     }),
     /**
      * The repository whose files this dashboard has, and whether somebody changed them since. `usual` is for one that was taken before versions said where
@@ -419,7 +517,7 @@ export const openStore = (root: string) => {
       const came = all[cameIn(all)] ?? all.at(-1)
       const origin = came?.from ?? usual
       if (!origin || !came) return null
-      const but = exceptOwn(name, await ownIn(name, all))
+      const but = exceptOwn(name, await oldPictures(name))
       const changed = [await git('diff', '--name-only', came.version, '--', name, ...but), await git('ls-files', '--others', '--', name, ...but)]
       return { origin, isChanged: changed.some(Boolean) }
     }),
@@ -431,26 +529,21 @@ export const openStore = (root: string) => {
     }),
     /** `base` is the version that the changes were made on, null for a new dashboard. Resolves with the new version. */
     save: (name: string, base: unknown, changes: Changes, why: Why = {}) => change(name, base, `Saved ${name}`, why, async () => {
-      await refuseLinks(name)
-      const isNew = isPackage(String(changes.get(ABOUT) ?? await newestFile(name, ABOUT)))
-      if (isNew && changes.get(OLD_ABOUT)) throw new Error(`"${name}" has a ${ABOUT}, so write that and no ${OLD_ABOUT}.`)
-      for (const [path, bytes] of changes) {
-        const file = join(root, name, path)
-        if (!bytes && !await find(name, path)) throw new Error(`There is no file "${path}" to delete.`)
-        await rm(file, { force: true })
-        if (!bytes) continue
-        await mkdir(dirname(file), { recursive: true })
-        await writeFile(file, bytes, { flag: 'wx' })
-      }
-      await git('add', '-A', '-f', '--', ...[...changes.keys()].map((path) => `${name}/${path}`))
-      // Both would be two truths. The versions before keep it.
-      if (isNew && await newestFile(name, OLD_ABOUT)) await git('rm', '-qf', '--ignore-unmatch', '--', `${name}/${OLD_ABOUT}`, ...(changes.has(OLD_SAMPLES) ? [] : [`${name}/${OLD_SAMPLES}`]))
+      const now = await filesAt('HEAD', name)
+      for (const [path, bytes] of changes) if (!bytes && !now.has(path)) throw new Error(`There is no file "${path}" to delete.`)
+      if (!isPackage(String(changes.get(ABOUT) ?? await newestFile(name, ABOUT)))) return changes
+      if (changes.get(OLD_ABOUT)) throw new Error(`"${name}" has a ${ABOUT}, so write that and no ${OLD_ABOUT}.`)
+      if (!now.has(OLD_ABOUT)) return changes
+      // Two that say what it is would be two truths. The versions before keep the old one.
+      const moved = await movedOld(name, changes)
+      return new Map([[OLD_ABOUT, null], [OLD_SAMPLES, null], ...moved, ...[...changes].filter(([path]) => path !== CHOSEN || !moved.has(CHOSEN))])
     }),
     /** Saves the page of an old version again, so that this can be undone too. What the person chose and added stays as it is. */
     goBack: async (name: string, base: unknown, to: unknown, why: Why = {}) => change(name, base, `Back to an older version of ${name}`, { ...why, back: String(to) }, async () => {
-      const all = await versions(name)
-      if (!all.some(({ version }) => version === to)) throw new Error(`"${name}" does not have this version.`)
-      await git('restore', `--source=${to}`, '--staged', '--worktree', '--', name, ...exceptOwn(name, await ownIn(name, all)))
+      if (!(await versions(name)).some(({ version }) => version === to)) throw new Error(`"${name}" does not have this version.`)
+      const [now, then, pictures] = [await filesAt('HEAD', name), await filesAt(String(to), name), await oldPictures(name)]
+      const isTheirs = (path: string) => !isOwn(path) && !pictures.includes(path)
+      return new Map<string, Kept | null>([...[...now.keys()].filter((path) => isTheirs(path) && !then.has(path)).map((path) => [path, null] as const), ...[...then].filter(([path]) => isTheirs(path))])
     }),
   }
 }
