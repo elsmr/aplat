@@ -1,15 +1,8 @@
 /** What goes into the flash of a screen, and what is in it. Pure, without a cable. */
+import * as v from 'valibot'
 import { Stuck } from './stuck.ts'
 
 export type Wifi = { name: string, password: string }
-/** Where the screen finds its server, and what makes the two trust each other. */
-export type Link = {
-  /** As the screen reaches it: `192.168.1.10:4180`. */
-  server: string
-  id: string
-  /** 64 hex digits, a new one for each screen. */
-  key: string
-}
 /** `hasBattery` is false for a screen whose battery was taken out, see docs/01. */
 export type Settings = Link & {
   /** Null when nobody knows it yet. Our firmware then waits for it on the cable. */
@@ -42,21 +35,27 @@ const erased = (bytes: number) => new Uint8Array(bytes).fill(0xff)
 
 const isLine = (value: string, least: number, most: number) => !/[\r\n]/.test(value) && bytesIn(value) >= least && bytesIn(value) <= most
 
-const checked = ({ server, id, key }: Link): Link => {
-  const [, host, port] = server.match(/^([^\s:]+):(\d{1,5})$/) ?? []
-  if (!host || !isLine(host, 1, 64) || Number(port) < 1 || Number(port) > 0xffff || !isLine(id, 1, 64) || !/^[0-9a-f]{64}$/i.test(key)) throw new Stuck('link')
-  return { server, id, key }
+const LINE = v.pipe(v.string(), v.check((value) => isLine(value, 1, 64)))
+const isServer = (value: string) => {
+  const [, host, port] = value.match(/^([^\s:]+):(\d{1,5})$/) ?? []
+  return Boolean(host) && isLine(host, 1, 64) && Number(port) >= 1 && Number(port) <= 0xffff
 }
-
+const LINK = v.object({ server: v.pipe(v.string(), v.check(isServer)), id: LINE, key: v.pipe(v.string(), v.regex(/^[0-9a-f]{64}$/i)) })
 /** What Aplat gives this page. The version is its own, and says which firmware fits. */
-export type Given = Link & { version: string }
+const GIVEN = v.object({ ...LINK.entries, version: v.pipe(v.string(), v.regex(/^\w[\w.-]{0,31}$/)) })
+/** Where the screen finds its server, and what makes the two trust each other. `server` is as the screen reaches it, like `192.168.1.10:4180`, and `key` is a new one for each screen. */
+export type Link = v.InferOutput<typeof LINK>
+export type Given = v.InferOutput<typeof GIVEN>
+
+/** Never says what is wrong, because the key could be in that. */
+const linkIn = <const S extends typeof LINK | typeof GIVEN>(schema: S, value: unknown): v.InferOutput<S> => {
+  const told = v.safeParse(schema, value)
+  if (!told.success) throw new Stuck('link')
+  return told.output
+}
 
 /** @param message from another page, so it can be anything */
-export const givenIn = (message: unknown): Given => {
-  const { server, id, key, version } = Object(message)
-  if (![server, id, key, version].every((one) => typeof one === 'string') || !/^\w[\w.-]{0,31}$/.test(version)) throw new Stuck('link')
-  return { ...checked({ server, id, key }), version }
-}
+export const givenIn = (message: unknown): Given => linkIn(GIVEN, message)
 
 export const checkedWifi = ({ name, password }: Wifi): Wifi => {
   if (!isLine(name, 1, 32)) throw new Stuck('wifi-name')
@@ -67,7 +66,7 @@ export const checkedWifi = ({ name, password }: Wifi): Wifi => {
 /** The settings partition, as `protocol/src/settings.rs` reads it. */
 export const settingsPart = ({ wifi, hasBattery = true, ...link }: Settings): Part => {
   const known = wifi && checkedWifi(wifi)
-  const all = { ...(known && { wifi: known.name, password: known.password }), ...checked(link), ...(hasBattery ? {} : { battery: 'none' }) }
+  const all = { ...(known && { wifi: known.name, password: known.password }), ...linkIn(LINK, link), ...(hasBattery ? {} : { battery: 'none' }) }
   const data = erased(SETTINGS.bytes)
   data.set(new TextEncoder().encode(Object.entries(all).map(([key, value]) => `${key}=${value}\n`).join('')))
   return { address: SETTINGS.at, data }
