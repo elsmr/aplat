@@ -35,8 +35,8 @@ const HOUR = 3_600_000
 const midnight = (at: number, days = 0) => { const day = new Date(at); return new Date(day.getFullYear(), day.getMonth(), day.getDate() + days).getTime() }
 
 /** The part of Home Assistant that we use, with a home that does not exist. */
-export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[], areas?: { area_id: string, name: string, floor_id: string }[], places?: Record<string, string> } = {}) => {
-  const states: Record<string, State> = {
+export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?: string[], areas?: { area_id: string, name: string, floor_id: string }[], places?: Record<string, string>, floors?: { floor_id: string, name: string, level: number | null }[], minor?: string[], isBare?: boolean } = {}) => {
+  const states: Record<string, State> = options.isBare ? {} : {
     'light.lamp': { s: 'on', a: { friendly_name: 'Lamp', brightness: 128, supported_color_modes: ['brightness'] } },
     'light.other': { s: 'off', a: { friendly_name: 'Other lamp' } },
     'weather.town': { s: 'rainy', a: { temperature: 4, temperature_unit: '°C', precipitation_unit: 'mm', wind_speed_unit: 'km/h' } },
@@ -128,14 +128,14 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       return { context: {}, ...(wants === true && answer && { response: Object.fromEntries([Object(target).entity_id].flat().map((id) => [id, answer])) }) }
     },
     get_states: () => Object.entries(states).map(([entity_id, { s, a }]) => ({ entity_id, state: s, attributes: a })),
-    'config/floor_registry/list': () => [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }],
-    'config/area_registry/list': () => [{ area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' }, ...options.areas ?? []],
+    'config/floor_registry/list': () => (options.isBare ? options.floors ?? [] : [{ floor_id: 'ground', name: 'Ground floor', level: 0 }, { floor_id: 'up', name: 'Upstairs', level: 1 }, ...options.floors ?? []]),
+    'config/area_registry/list': () => [...options.isBare ? [] : [{ area_id: 'kitchen', name: 'Kitchen', floor_id: 'ground' }], ...options.areas ?? []],
     'config/device_registry/list': () => [{ id: 'd1', area_id: 'kitchen' }],
     'config/entity_registry/list': () => [
       { entity_id: 'light.lamp', area_id: null, device_id: 'd1', hidden_by: null },
       { entity_id: 'light.other', area_id: null, device_id: null, hidden_by: 'user' },
       { entity_id: 'lock.front', area_id: 'kitchen', device_id: null, hidden_by: null },
-      ...Object.entries(options.places ?? {}).map(([entity_id, area_id]) => ({ entity_id, area_id, device_id: null, hidden_by: null })),
+      ...Object.entries(options.places ?? {}).map(([entity_id, area_id]) => ({ entity_id, area_id, device_id: null, hidden_by: null, entity_category: options.minor?.includes(entity_id) ? 'config' : null })),
     ],
   }
   const forecastOf = (type?: string) => Array.from({ length: type === 'daily' ? 6 : 48 }, (_, i) => ({

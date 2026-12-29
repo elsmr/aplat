@@ -1,13 +1,15 @@
 # Modos / Glider / Caster / Enchanter: what applies to the E1003 (2026-12-24)
 
-Paths are relative to `.scratch/research/src/`. Glider, Caster and Enchanter are shallow clones dated 2026-08-02. Crowd Supply blocks direct fetch (403), so those pages were read through a search index: treat stock state as "last indexed".
+> **Old research, from December 2026.** Some of it is wrong by now and nobody corrects it. What we do now is in the [README](../../README.md) and in [07](../07-ghosting-and-waveforms.md).
+
+A name with a path, like `glider/README.md`, is a file in the project of that name, as it was then: [Glider](https://gitlab.com/zephray/glider), [Caster](https://gitlab.com/zephray/Caster), [Enchanter](https://gitlab.com/zephray/enchanter), [Paperboy](https://gitlab.com/zephray/paperboy), [M5GFX](https://github.com/m5stack/M5GFX), [epdiy](https://github.com/vroland/epdiy), [FastEPD](https://github.com/bitbank2/FastEPD). `README:` alone is that of Glider. Crowd Supply blocks direct fetch (403), so those pages were read through a search index: treat stock state as "last indexed".
 Labels: **[calc]** = my arithmetic from cited numbers, **[inf]** = inference, **[unverified]** = not confirmed.
 
 > The CPU limits for an ESP32 below assume one pixel at a time and are too low. See [06](06-60hz-on-an-esp32.md).
 
 ## Bottom line
 1. Caster's trick is an algorithm: a small state machine per pixel, run every panel frame. The FPGA is only there because it must read-modify-write ~158 Mpx/s.
-2. It cannot run on the stock E1003. The panel's data and gate lines go to the IT8951, not the ESP32-S3 (hw/202004522 schematic, sheets 6 and 7), and the IT8951 runs its own waveforms.
+2. It cannot run on the stock E1003. The panel's data and gate lines go to the IT8951, not the ESP32-S3 ([schematic](https://files.seeedstudio.com/wiki/reterminal_e10xx/img/e1003/202004522_reTerminal_E1003_V1.0_SCH_251231.pdf), sheets 6 and 7), and the IT8951 runs its own waveforms.
 3. The same author ported it to an ESP32-S3 with a directly wired panel: ~57-60 fps, but only for 69,120 state pixels (paperboy). That is 2.6% of 1872x1404 **[calc]**.
 4. Real 60 Hz full-screen on this panel: move it to a Glider (cheapest source is the $199 6" kit) plus a Raspberry Pi running a browser. The author's firmware has an 1872x1404 timing that computes to 60.09 Hz, but ED103TC2 is not marked as tested.
 

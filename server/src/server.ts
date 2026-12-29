@@ -2,7 +2,6 @@ import { randomInt } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage } from 'node:http'
-import { networkInterfaces } from 'node:os'
 import { dirname, extname, resolve } from 'node:path'
 import { buffer, text } from 'node:stream/consumers'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -23,7 +22,7 @@ import { sameTouches } from './alone/pack.ts'
 import type { Packed, Touch } from './alone/pack.ts'
 import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
-import { examples } from './app/examples.ts'
+import { demoOf, examples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork, ownAgent } from './app/work.ts'
 import { blank, countDifferent, cutOut, deepClean, finish, forgetPhotos, foundAgain, greysIn, isDeepCleanDue, isInTheMiddle, isStill, newInk, overlap, paste, plan, planPhotos, resume, wholePage } from './areas.ts'
@@ -56,6 +55,7 @@ import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
+import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
 import { withDots } from './screens/dots.ts'
@@ -76,7 +76,7 @@ import { shareTools } from './share/tools.ts'
 import { answerShared } from './share/web.ts'
 import { openAlarm, openSpeaker } from './speaker.ts'
 import { noStatus, openStatus } from './status.ts'
-import { connect } from './things/allowed.ts'
+import { connect, manyIn } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
 import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
@@ -191,12 +191,8 @@ const readInstaller = async (address: string) => {
   return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
 const isVersion = (on: string | undefined): on is string => /^[0-9a-f]{40}$/.test(on ?? '')
-/** How other devices in the home reach this computer. In a container that is not true, so `APLAT_ADDRESS` can say it. */
-const homeAddress = (port: number) => {
-  if (process.env.APLAT_ADDRESS) return process.env.APLAT_ADDRESS
-  const own = Object.values(networkInterfaces()).flatMap((all) => all ?? []).find(({ family, internal }) => family === 'IPv4' && !internal)
-  return `${own?.address ?? '127.0.0.1'}:${port}`
-}
+/** The page that installs over USB, at an https address for everybody. Null until there is one, and then the copy in here has to do. */
+const PUBLIC_INSTALLER: string | null = null
 
 /** Of a panel only what the app needs. */
 const shapeOf = ({ width, height, dpi, shades, touch, listens }: Panel) => ({ width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' })
@@ -815,7 +811,7 @@ type Opened = ReturnType<typeof openScreen>
 /** With what only the versions of its dashboard know. */
 export type OpenScreen = Omit<Opened, 'state'> & { state: () => ReturnType<Opened['state']> & { olderVersion: string | null } }
 
-const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
+const meet = (socket: WebSocket, screens: readonly OpenScreen[], proved: () => void) => {
   const nonce = newNonce()
   let screen: OpenScreen | null = null
   const refuse = (why: string) => {
@@ -841,13 +837,14 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
     if (!isGenuine(known.key, nonce, said)) return refuse(`wrong key for ${known.id}`)
     clearTimeout(tooLate)
     screen = known
+    proved()
     known.connect(socket, nonce, said)
   })
   socket.send(challenge(nonce))
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. */
-export const serve = async ({ port, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
+export const serve = async ({ port, isNew, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
@@ -930,7 +927,9 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     return { uses: grants.of(id, uses), actions: guarded(actions, grants.startsOf(id, chosen)) }
   }
   store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
-  const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed)
+  const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(grants.needsOf(dashboard, needs), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
+  /** The things for its page. */
+  const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => home.only(() => connected(dashboard, needs).allowed, manyIn(grants.needsOf(dashboard, needs)))
   /** Without the file there are no examples. One that is wrong must not keep the page away. */
   const samplesOf = async (dashboard: string, say: (text: string) => void, from: Pick<Store, 'file'> = store): Promise<Samples> => {
     try {
@@ -974,7 +973,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       for (const { name, problem } of now().needs) if (problem) say(`"${name}" of "${screen.dashboard}": ${problem}`)
       const mayNow = () => messages.filter((what) => owned.mail.get(screen.dashboard!)?.includes(what))
       if (mayNow().length < messages.length) say(`"${screen.dashboard}" waits for you to allow what it asks to do with messages.`)
-      return { home: home.only(() => now().allowed), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
+      return { home: homeFor(screen.dashboard, needs), mail: desk.of(screen.id, mayNow), battery, air, status: statusOf(screen.id, Object.keys(uses), () => now().allowed), needs: Object.keys(needs).filter((name) => !needs[name].optional), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'live', samples }, say), pocket: pockets.of(screen.id, screen.dashboard), ring: ringOn(screen.id, screen.dashboard), history: () => histories.of(screen.id).read() } }
     } catch (error) {
       say((error as Error).message)
       return { home: home.only(() => new Map()), mail: noMail, battery, air, status: noStatus, aplat: null }
@@ -994,10 +993,12 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const shown = store.on(screen.id)
     const { needs, uses, choices } = await shown.read(screen.dashboard)
     const samples = await samplesOf(screen.dashboard, () => {}, shown)
-    return { ...nothing, home: still(home.only(() => connected(screen.dashboard!, needs).allowed)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
+    return { ...nothing, home: still(homeFor(screen.dashboard, needs)), aplat: { ...await aplatFor(screen.dashboard, shown, await store.versionOn(screen.dashboard, screen.id), { uses, choices }, { way: 'look', samples }), pocket: pockets.copy(screen.id, screen.dashboard), ring: noRing, history: noHistory } }
   }, false, undefined, screen.dashboard ? judgeOnce(() => !isInTrouble(screen), broke) : undefined))
   const aloneOf = async ({ id, dashboard }: Screen) => (dashboard ? (await store.on(id).read(dashboard)).alone : [''])
   const used = keptIn(usedFileOf(file))
+  const knocker = openKnocker()
+  const reach = openReach({ port, fixed: process.env.APLAT_ADDRESS, own: ownNumbers, isContainer, numbersOf, knock: knocker.knock })
   const pictures = openPictures([], log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
   const stateOf = ({ id, every, state }: Opened) => {
@@ -1047,13 +1048,14 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const [isExample, isStranger] = [on === EXAMPLE, !on && sharing.has(id)]
     const way = isExample || isStranger ? 'made-up' : how.way ?? 'look'
     let trial: Trial | null = null
-    const page = openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/${isStranger ? sharing.demoOf(id) : ''}` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
+    const page = openPage({ id: slot, name: 'Look', panel, dashboard: id, url: `http://${what}.localhost:${port}/${isStranger ? sharing.demoOf(id) : isExample ? demoOf(id) : ''}` }, changed, (text) => log('look', `${what}: ${text}`), async () => {
       try {
         const { needs, uses, choices } = await from.read(id)
         const tried = { ...how, way, samples: answers ?? await samplesOf(id, hear, from) }
         const aplat = isExample ? { uses, actions: rehearsals.open(tried) } : await aplatFor(id, from, isStranger ? null : isVersion(on) ? on : await store.versionOn(id, null), { uses, choices }, tried, hear)
         trial = aplat.actions
-        const seen = home.only(() => connected(id, needs).allowed)
+        /** Its id says nothing: a dashboard of this home can have the same. */
+        const seen = isExample || isStranger ? home.only(() => new Map()) : homeFor(id, needs)
         return { home: way === 'live' ? seen : { ...seen, act: async () => null }, mail: desk.of(LOOK, () => []), battery: openMeter(), air: openSniffer(), status: noStatus, aplat: { ...aplat, pocket: openTrial(), ring: noRing, history: noHistory } }
       } catch (error) {
         hear((error as Error).message)
@@ -1076,8 +1078,9 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       tellHomes()
       for (const kept of [pockets, histories]) kept.forget(id).catch(({ message }) => log(id, `What was kept of it is not deleted: ${message}`))
     },
-    ownInstaller: async () => (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
-    near: () => ({ address: homeAddress(port), strangers: pictures.strangers() }),
+    installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
+    near: () => ({ strangers: pictures.strangers() }),
+    reach: reach.tell,
     invite: pictures.invite,
     owned: () => owned,
     own: (next, changed) => {
@@ -1094,7 +1097,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   }
   const publicHosts = new Set(catalog.flatMap(({ address }) => (URL.canParse(address) ? [new URL(address).hostname] : [])))
   const sharing: Sharing = openSharing({
-    store, look, actions, grants, folder: resolve(dirname(file), 'shared'),
+    store, look, actions, grants, count: home.count, folder: resolve(dirname(file), 'shared'),
     ask: (connection, action) => rehearsals.open({ way: 'look' }).call(connection, action, {}),
     secrets: () => [...owned.things.connections.values()].flatMap(({ access }) => secretsIn(access && keptIn(access), (host) => publicHosts.has(host))),
     people: () => [...owned.things.connections.values()].flatMap(({ access }) => Object.keys(Object(Object(access && keptIn(access)).calendars))),
@@ -1143,6 +1146,9 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const door = openDoor({
     kept: keptIn(devicesFileOf(file)),
     keep: (all) => keep(devicesFileOf(file), all),
+    isNew,
+    begun: manage.begun,
+    owned: (name) => log('server', `The first browser has this Aplat now: ${name}`),
     tell: (code) => {
       hideCode()
       if (!code) return log('server', 'A new browser can open Aplat now')
@@ -1159,7 +1165,8 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const answer = (code: number, type: string, body: string | Buffer, more = {}) =>
       response.writeHead(code, { 'content-type': type, 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...more }).end(body)
     const { origin, host, 'sec-fetch-site': site } = request.headers
-    const isFromOtherPage = ![undefined, `http://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
+    // With https there is a proxy in front, that speaks http to us.
+    const isFromOtherPage = ![undefined, `http://${host}`, `https://${host}`].includes(origin) || ![undefined, 'none', 'same-origin'].includes(site as string | undefined)
     const [, id, what] = request.url?.match(/^\/screens\/([^/]+)\/([^/]+)$/) ?? []
     const screen = all.find((one) => one.id === id)
     const route = `${request.method} ${screen ? what : request.url}`
@@ -1187,7 +1194,10 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
         return file ? answer(200, file.type, file.bytes, { 'x-content-type-options': 'nosniff' }) : answer(404, 'text/plain', 'Not here')
       }
       if (isLocal(request, port, [hostOf(HELLO)])) return answer(200, 'text/html; charset=utf-8', HELLO_PAGE, { 'content-security-policy': POLICY })
+      if (knocker.hear(request.url)) return answer(204, 'text/plain', '')
       const picture = await pictures.answer(request)
+      // Who only asks for a key has not proved anything.
+      if (picture?.code === 200 && !request.url?.startsWith('/api/setup')) reach.heard(request.headers.host, 80)
       if (picture) return answer(picture.code, picture.type, picture.body, picture.more)
       if (request.url === '/api/messages' && !isFromOtherPage) {
         const { code, body } = await receive(request)
@@ -1203,9 +1213,13 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
       if (isFromOtherPage) return answer(404, 'text/plain', 'Not here')
       if (guest === 'stranger' || (guest === 'agent' && request.url !== '/mcp')) {
         const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
-        const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '' })
+        const { code, type, body, more } = await door.answer({ method: request.method!, path: request.url!, headers: request.headers, body: isTyped ? await text(request) : '', from: request.socket.remoteAddress ?? '' })
         return answer(code, type, body, more)
       }
+      // The back button, or a second click.
+      if (/^\/door(\/|$)/.test(request.url ?? '')) return answer(303, 'text/plain', '', { location: '/' })
+      // Looking whether it is well is not using it.
+      if (request.method !== 'GET' || !request.url?.startsWith('/api/')) await door.begin()
       if (request.url === '/mcp') {
         if (request.method !== 'POST') return answer(405, 'text/plain', 'Send a message with POST.', { allow: 'POST' })
         const { code, body, more } = await answerAgent(request.headers, await text(request))
@@ -1263,7 +1277,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
     const isPretend = (isLocal(request, port) || door.who(request.headers) === 'browser') && origin === `http://${host}`
     if (request.url !== '/screen' || (origin !== undefined && !isPretend)) return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
     const allowed = all.filter((one) => (origin === undefined ? isLive(one) : one.id === pretend?.id))
-    sockets.handleUpgrade(request, socket, head, (connection) => meet(connection, allowed))
+    sockets.handleUpgrade(request, socket, head, (connection) => meet(connection, allowed, () => { if (origin === undefined) reach.heard(host) }))
   })
 
   await new Promise<void>((resolve, reject) => { server.once('error', reject).listen(port, resolve) })

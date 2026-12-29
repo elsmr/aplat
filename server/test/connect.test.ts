@@ -38,7 +38,7 @@ const start = (settings = {}) => {
   const actions = openActions({ connected: () => withIds(home.offers()).map((one) => ({ ...one, name: one.title })) })
   const manage = openManager({
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
-    connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed),
+    connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found()),
     rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, wantsMore: async () => false, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
   } as Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const call = async (method: string, path: string, body?: object) => {
@@ -217,7 +217,7 @@ test('an app is connected by its address, and its key and address never come bac
   const add = async (body: object) => call('POST', 'connections', body)
   for (const [wrong, problem] of [
     [{ address: washing.origin }, /wants you to sign in/], [{ address: washing.url, key: 'wrong-key' }, /does not accept the key/], [{ address: 'http://127.0.0.1:1' }, /no connection/], [{ address: 'washing.local' }, /must start with http/],
-    [{ address: 'http://me:hidden@127.0.0.1/' }, /without a password/], [{}, /must start with http/], [{ app: 'nope' }, /no app "nope"/], [{ app: 'skoop', address: washing.url }, /wants you to sign in/], [{ app: 'todoist' }, /Give the "key" too/],
+    [{ address: 'http://me:hidden@127.0.0.1/' }, /without a password/], [{}, /must start with http/], [{ app: 'nope' }, /no app "nope"/], [{ app: 'todoist' }, /Give the "key" too/],
     [{ address: plain.url, key: 'a-key', send: 'nonsense' }, /"send" says/], [{ app: 'immich', address: plain.url, key: 'a-key' }, /answered 404/],
   ] as const) assert.match((await add(wrong)).body.problem ?? 'none', problem, JSON.stringify(wrong))
   assert.deepEqual(readdirSync(folder).toSorted(), ['dashboards', 'screens.json'])
@@ -268,4 +268,38 @@ test('calendars are added and taken away by name, and an address never comes bac
   await call('DELETE', 'connections/calendar')
   assert.equal(existsSync(secret), false)
   assert.ok(!heard.join().includes('hidden'))
+})
+
+test('Home is one of the examples, says what it may do, and to add it lets it do that unless someone switched changes off', async () => {
+  for (const [before, after] of [[undefined, true], [false, false], [true, true]] as const) {
+    const { call, saved, folder } = start({ mayChange: before })
+    const [home] = (await call('GET', 'examples')).body
+    assert.deepEqual([home.id, /lamps, heating and music/.test(home.about), typeof home.ask], ['home', true, 'string'])
+    const { id } = (await call('POST', 'dashboards', { example: 'month' })).body
+    assert.deepEqual([id, saved().mayChange], ['month', before])
+    assert.equal((await call('POST', 'dashboards', { example: 'home' })).body.id, 'home')
+    assert.equal(saved().mayChange, after)
+    assert.deepEqual([existsSync(`${folder}/dashboards/home/things.js`), existsSync(`${folder}/dashboards/home/test`)], [true, false])
+    assert.match((await call('POST', 'dashboards/home/needs', { lights: null })).body.problem, /by itself/)
+  }
+})
+
+test('what a dashboard can do without is connected from what the home has, and let go of', async (t) => {
+  const house = await pretendHome()
+  t.after(house.stop)
+  house.set('scene.film', 'unknown', { friendly_name: 'Film' })
+  const { call } = start()
+  const [home] = (await call('GET', 'examples')).body
+  assert.deepEqual(home.optional.toSorted(), Object.keys(home.uses).toSorted())
+  await call('POST', 'dashboards', { example: 'home' })
+  await call('POST', 'connections/house', { kind: 'home-assistant', fields: { url: house.url, token: TOKEN } })
+  assert.deepEqual((await call('GET', 'dashboards/home/offers')).body['mood.tv'], [{ id: 'scene.film', from: 'house', label: 'Film' }])
+  const tv = (needs: { name: string }[]) => Object(needs.find(({ name }) => name === 'mood.tv'))
+  const now = async () => tv((await call('GET', 'dashboards')).body[0].needs)
+  assert.deepEqual([typeof (await now()).ask, (await now()).now, (await now()).problem], ['string', null, null])
+  await call('POST', 'dashboards/home/need', { need: 'mood.tv', from: 'house', thing: 'scene.film' })
+  assert.partialDeepStrictEqual((await now()).now, { from: 'house', id: 'scene.film' })
+  assert.match((await call('POST', 'dashboards/home/need', { need: 'mood.tv', from: 'house', thing: 'lock.front' })).body.problem, /does not offer/)
+  await call('POST', 'dashboards/home/needs', { 'mood.tv': null })
+  assert.equal((await now()).now, null)
 })

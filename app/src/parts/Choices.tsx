@@ -19,10 +19,25 @@ const asPicked = (value: unknown): Picked[] => (Array.isArray(value) ? value : v
 const wordOf = (value: unknown): string => (typeof value === 'string' ? value : asPicked(value).map(({ name }) => name).join(', '))
 /** For the list of what was asked. */
 const saidOf = (choices: Record<string, Choice>, next: Record<string, unknown>) =>
-  Object.entries(next).map(([name, value]) => (choices[name].files ? 'Other pictures' : `${choices[name].ask}: ${wordOf(value) || 'nothing'}`)).join('. ')
+  Object.entries(next).map(([name, value]) => (choices[name].files ? 'Other pictures' : `${choices[name].ask}: ${wordOf(value) || (choices[name].none ?? 'nothing')}`)).join('. ')
 
-/** What is different in each home: the page itself says what there is to choose. Each change is saved, and is a version. */
-export function Choices({ dashboard, version }: { dashboard: string, version: string }) {
+type Listed = { ask: string, none?: string, offers: readonly Picked[], ids: readonly string[], onChange: (next: readonly Picked[]) => unknown, isOpen: boolean, onOpen: (isOpen: boolean) => void }
+/** Some of many. Where none is right too, only that is said until someone opens it. */
+function Several({ ask, none, offers, ids, onChange, isOpen, onOpen }: Listed) {
+  const chosen = offers.filter(({ id }) => ids.includes(id))
+  const boxes = offers.map((one) => <label key={one.id} className="flex items-center gap-2"><input type="checkbox" checked={chosen.includes(one)} onChange={({ target }) => onChange(target.checked ? [...chosen, one] : chosen.filter((other) => other !== one))} className="size-4 accent-foreground" />{one.name}</label>)
+  const list = 'flex max-h-60 flex-col gap-1 overflow-y-auto'
+  if (!none) return <fieldset className={list}><legend className="text-xs text-muted-foreground">{ask}</legend>{boxes}</fieldset>
+  return (
+    <details open={isOpen} onToggle={({ currentTarget }) => { if (currentTarget.open !== isOpen) onOpen(currentTarget.open) }}>
+      <summary className="cursor-pointer"><span className="font-medium">{ask}:</span> <span className="text-muted-foreground">{chosen.map(({ name }) => name).join(', ') || none}</span></summary>
+      {isOpen && <fieldset aria-label={ask} className={`mt-1.5 ${list}`}>{boxes}</fieldset>}
+    </details>
+  )
+}
+
+/** What is different in each home: the page itself says what there is to choose. Each change is saved, and is a version. `open` is the list that someone opened, kept outside because a new version starts this again. */
+export function Choices({ dashboard, version, open, onOpen }: { dashboard: string, version: string, open: string | null, onOpen: (name: string | null) => void }) {
   const change = useChange()
   const { data } = useChoices(dashboard, version)
   if (!data || !Object.keys(data.choices).length) return null
@@ -49,15 +64,9 @@ export function Choices({ dashboard, version }: { dashboard: string, version: st
             : <Field key={name} name={name} label={ask} {...(from ? { type: 'select', options: offered(name).map(({ id, name }) => ({ value: id, label: name })) } : of && of.join('').length < 34 ? { type: 'segmented', options: of } : of ? { type: 'select', options: of } : { type: 'text', maxLength: 200 })} />))}
         </Form>
       )}
-      {all.filter(([, { many }]) => many).map(([name, { ask }]) => {
-        const ids = asPicked(chosen[name]).map(({ id }) => id)
-        return offered(name).length > 0 && (
-          <fieldset key={name} className="flex max-h-60 flex-col gap-1 overflow-y-auto">
-            <legend className="text-xs text-muted-foreground">{ask}</legend>
-            {offered(name).map((one) => <label key={one.id} className="flex items-center gap-2"><input type="checkbox" checked={ids.includes(one.id)} onChange={({ target }) => save({ [name]: target.checked ? [...offered(name).filter(({ id }) => ids.includes(id)), one] : offered(name).filter(({ id }) => ids.includes(id) && id !== one.id) })} className="size-4 accent-foreground" />{one.name}</label>)}
-          </fieldset>
-        )
-      })}
+      {all.filter(([name, { many }]) => many && offered(name).length > 0).map(([name, { ask, none }]) => (
+        <Several key={name} ask={ask} none={none} offers={offered(name)} ids={asPicked(chosen[name]).map(({ id }) => id)} onChange={(next) => save({ [name]: next })} isOpen={open === name} onOpen={(isOpen) => onOpen(isOpen ? name : null)} />
+      ))}
       {all.filter(([, { files }]) => files).map(([name, { ask }]) => <Pictures key={name} label={ask} files={(chosen[name] as string[] | undefined) ?? []} onSave={(next, files) => save({ [name]: next }, files)} />)}
     </div>
   )

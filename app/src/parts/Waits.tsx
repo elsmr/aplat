@@ -1,12 +1,12 @@
 import { Button } from 'aplat-design'
 import { useState } from 'react'
 import { useChange, useOffers } from '../api.ts'
-import type { Dashboard, Need } from '../words.ts'
+import type { Dashboard, Need, Offer } from '../words.ts'
 
 const RIGHTS: Record<string, string> = { switch: 'switch it', dim: 'dim it', start: 'start it', tick: 'tick things off', recipe: 'show recipes' }
 const nameOf = (name: string) => name.replace(/[.-]/g, ' ').replace(/^./, (first) => first.toUpperCase())
 
-function One({ dashboard, need, offers }: { dashboard: string, need: Need, offers: readonly { id: string, from: string, label: string }[] }) {
+function One({ dashboard, need, offers }: { dashboard: string, need: Need, offers: readonly Offer[] }) {
   const change = useChange()
   const [chosen, choose] = useState('')
   const offer = offers.find(({ from, id }) => `${from} ${id}` === chosen)

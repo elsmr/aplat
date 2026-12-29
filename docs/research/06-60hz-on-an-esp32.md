@@ -1,6 +1,8 @@
 # 60 Hz on an ESP32 that drives the panel directly
 
-This is for a second ESP wired to the panel's data lines (see the README). It replaces the CPU estimate in 02 and 03: that one processed one pixel at a time. Nothing here has run on an ESP or a panel.
+> **Old research, from December 2026.** Some of it is wrong by now and nobody corrects it. This one was only calculated.
+
+This is for a second ESP wired to the panel's data lines (see the [README](../../README.md)). It replaces the CPU estimate in [02](02-modos.md) and [03](03-fast-refresh.md): that one processed one pixel at a time. Nothing here has run on an ESP or a panel.
 
 ## The method
 
@@ -12,7 +14,7 @@ This is for a second ESP wired to the panel's data lines (see the README). It re
 
 ## What is left: memory speed
 
-The `drive` crate is the bit-plane method in Rust. Its tests compare it with a plain counter per pixel (`cargo test`), and an example counts the memory traffic (`cargo run --release --example memory_load`).
+The crate [`drive`](../../drive) is the bit-plane method in Rust. Its tests compare it with a plain counter per pixel (`cargo test`), and an example counts the memory traffic (`cargo run --release --example memory_load`).
 
 Load is memory traffic divided by measured speed: S3 84 read and 49 write MB/s, P4 181 and 180 MB/s with DMA ([source](https://qiita.com/RamTuckey/items/4d487f2b7f5e981c894e)). Above 100% does not fit. It leaves out receiving and unpacking the image, and overhead for small tiles, so aim for 60% at most.
 

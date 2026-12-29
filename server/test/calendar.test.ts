@@ -6,6 +6,7 @@ import { answerOf, spanOf } from '../src/things/appointments.ts'
 import { readCalendar } from '../src/connections/calendar/read.ts'
 import { calendar } from '../src/connections/calendar/source.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
+import type { News } from '../src/things/kinds.ts'
 import { event, file, pretendCalendars } from './pretend-calendars.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 
@@ -133,6 +134,16 @@ test('is fetched again only after a while, with its etag, and keeps the last ans
   const last = await ask()
   assert.deepEqual([last.events[0].title, last.late], ['Large party', []])
   assert.deepEqual(said, ['The calendar "Noor" is away: The calendar answered 500.', 'The calendar "Noor" is there again'])
+})
+
+test('each is a thing too, with the days that a page of a home shows', async (t) => {
+  const { url, stop } = await pretendCalendars()
+  t.after(stop)
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-26T09:00:00Z') })
+  const secret = { calendars: { Noor: `${url}/hidden-noor?export`, Sam: `${url}/hidden-sam` } }
+  assert.deepEqual(await calendar.list(null, secret), ['Noor', 'Sam'].map((id) => ({ id, kind: 'calendar', label: id })))
+  const news = await new Promise<News>((resolve) => { t.after(calendar.open(null, secret, ['Noor'], resolve, () => {}).close) })
+  assert.deepEqual([news.isAway, news.things], [false, { Noor: { kind: 'calendar', label: 'Noor', isThere: true, oldSince: null, events: [{ title: 'Party', start: '2026-12-26T19:00:00+01:00', end: '2026-12-26T21:00:00+01:00', place: '' }] } }])
 })
 
 test('the calendars of Home Assistant have the same shape', async (t) => {

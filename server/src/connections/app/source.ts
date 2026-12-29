@@ -22,6 +22,7 @@ const appSource = (kind: string, label: string, open: (door: Door, settings: Set
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with its address and key.')
     return { app: textOf(app), label: textOf(label) ?? '', docs: textOf(docs), check: textOf(check) }
   },
+  hasThings: false,
   kindOf: () => null,
   /** Only sees whether the address and key are right. */
   list: async (settings, secret) => {

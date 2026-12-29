@@ -136,12 +136,12 @@ test('a pretended change is seen until the page is opened again', async (t) => {
 
 test('nothing personal is remembered', () => {
   const person = {
-    name: 'Elias', title: 'Lunch', login: 'elias', assignee: { name: 'Elias Meijer' }, email: 'elias@home.example', phone: '+49 171 5550199', address: 'Lindenstrasse 12', latitude: 52.4817, iban: 'DE02100500000054540402',
-    message: 'Call the doctor about the results', born: '1986-03-14', photo: 'https://photos.example/elias.jpg', path: '/users/elias/x.png', ssid: 'fritzbox-meijer', state: 'fritzbox-meijer', salary: 5437, code: 'elias85', host: 'elias.local',
-    status: 'in_progress', kind: 'recipe', scores: { Elias: 5, Noor: 3 }, days: { 'calendar.noor': [{ summary: 'Dentist' }], 'calendar.sam': [] }, rooms: { noor: { a: 1 }, sam: { a: 1 }, elias: { a: 1 } }, 'Elias phone': 1,
+    name: 'Robin', title: 'Lunch', login: 'robin', assignee: { name: 'Robin Visser' }, email: 'robin@home.example', phone: '+49 171 5550199', address: 'Lindenstrasse 12', latitude: 48.1173, iban: 'DE02100500000054540402',
+    message: 'Call the doctor about the results', born: '1986-03-14', photo: 'https://photos.example/robin.jpg', path: '/users/robin/x.png', ssid: 'fritzbox-visser', state: 'fritzbox-visser', salary: 5437, code: 'robin85', host: 'robin.local',
+    status: 'in_progress', kind: 'recipe', scores: { Robin: 5, Noor: 3 }, days: { 'calendar.noor': [{ summary: 'Dentist' }], 'calendar.sam': [] }, rooms: { noor: { a: 1 }, sam: { a: 1 }, robin: { a: 1 } }, 'Robin phone': 1,
   }
-  const text = JSON.stringify(merge(learn({ rows: [person] }, { user: 'Elias', id: 'elias85' }, NOW), learn({ rows: [{ ...person, name: 'Noor' }] }, {}, NOW)))
-  for (const secret of ['lias', 'eijer', 'oor', 'sam', 'Lunch', 'ritz', '171', '555', 'inden', '52.4', '5437', 's85', '1986', 'octor', 'entist', 'example', 'DE02', '5454']) assert.ok(!text.includes(secret), `${secret} is in ${text}`)
+  const text = JSON.stringify(merge(learn({ rows: [person] }, { user: 'Robin', id: 'robin85' }, NOW), learn({ rows: [{ ...person, name: 'Noor' }] }, {}, NOW)))
+  for (const secret of ['obin', 'isser', 'oor', 'sam', 'Lunch', 'ritz', '171', '555', 'inden', '48.1', '5437', 'n85', '1986', 'octor', 'entist', 'example', 'DE02', '5454']) assert.ok(!text.includes(secret), `${secret} is in ${text}`)
   for (const word of ['in_progress', 'recipe']) assert.ok(text.includes(word), word)
 })
 
@@ -216,7 +216,7 @@ test('what answers look like is learned from real ones, kept, and gone with the 
   await open({ way: 'live' }).call('app', 'request', { path: '/echo' })
   assert.deepEqual([wayOf('kitchen'), choose('kitchen', 'made-up'), wayOf('kitchen'), choose('hall', 'live'), wayOf('hall'), wayOf('toString')], ['look', 'made-up', 'made-up', 'live', 'look', 'look'])
   assert.throws(() => choose('kitchen', 'odd'), /"way" must be one of: look, made-up, live/)
-  heard('ha', { name: 'x', what: '', input: {}, changes: false, sort: () => '/users/elias' }, {}, { a: 1 })
+  heard('ha', { name: 'x', what: '', input: {}, changes: false, sort: () => '/users/robin' }, {}, { a: 1 })
   const groceries = await open({ way: 'made-up' }).call('norish', 'list_groceries', {}) as object[]
   assert.deepEqual([groceries.length, Object.keys(groceries[0]).includes('isDone')], [3, true])
   await assert.rejects(open({ way: 'made-up' }).call('app', 'request', { path: '/words' }), /Nobody saw an answer/)
@@ -225,7 +225,7 @@ test('what answers look like is learned from real ones, kept, and gone with the 
   forget((name) => name === 'my-norish')
   await assert.rejects(open({ way: 'made-up' }).call('norish', 'list_groceries', {}), /Nobody saw an answer/)
   const text = JSON.stringify(saved.at(-1))
-  assert.deepEqual([text.includes('my-app'), text.includes('my-norish'), text.includes('elias'), text.includes('echo')], [true, false, false, false])
+  assert.deepEqual([text.includes('my-app'), text.includes('my-norish'), text.includes('robin'), text.includes('echo')], [true, false, false, false])
   const later = memory(() => assert.fail(), JSON.parse(text))
   assert.equal(later.wayOf('kitchen'), 'made-up')
 })

@@ -1,4 +1,4 @@
-import { calmEnergy, changeOf, conditionOf, homeOf, isClose, levelAt, levelsFor, reasonOf, withWishes } from './things.js'
+import { calmEnergy, changeOf, conditionOf, homeOf, inPlaces, isClose, levelAt, levelsFor, reasonOf, withWishes } from './things.js'
 import { batteryMark, connectionMark, html, icon, leads, on, opens, overText, overTexts, plural, textOf, ticking } from './parts.js'
 import { VIEWS, answersOf } from './views.js'
 import { dock, onlyRead } from './home.js'
@@ -6,7 +6,11 @@ import { lightsOf } from './lights.js'
 import { newestLetter } from './screen.js'
 import './cat/cat.js'
 
-const { home: source = window.home, aplat = window.aplat } = new URLSearchParams(location.search).has('demo') ? await import('./demo.js') : {}
+const { home: given = window.home, aplat = window.aplat } = new URLSearchParams(location.search).has('demo') ? await import('./demo.js') : {}
+/** What the groceries and the like are called at home, when that is another name than here. */
+let names = {}
+const atHome = (name) => names[name] ?? name
+const source = given && { ...given, act: (name, ...more) => given.act(atHome(name), ...more), fresh: (name) => given.fresh?.(atHome(name)) }
 /** The one page to show and nothing else, for a screen that keeps it. */
 const asked = new URLSearchParams(location.search).get('page')
 /** What someone chose for this page: what differs in each home. */
@@ -16,7 +20,7 @@ const choices = await fetch('choices.json').then((response) => (response.ok ? re
 await Promise.allSettled([...document.fonts].map((font) => font.load()))
 
 /** What the server keeps for this screen, also when it starts again. All of it is read once, before the first drawing. */
-const KEPT = ['tiles', 'air', 'quiet', 'timers', 'cooking', 'digits']
+const KEPT = ['tiles', 'rooms', 'air', 'quiet', 'timers', 'cooking', 'digits']
 const stored = Object.fromEntries(await Promise.all(KEPT.map(async (name) => [name, await aplat?.kept?.(name).catch(() => null) ?? null])))
 /** An older or newer page may have kept it in another form. Then it is as if there is nothing. */
 const kept = (name, isRight = () => true) => { try { return stored[name] !== null && isRight(stored[name]) ? stored[name] : null } catch { return null } }
@@ -136,7 +140,7 @@ const replace = (next) => {
 /** Draws only what differs, and never while a finger is on a button: a button that is replaced is not clicked. */
 const draw = () => {
   if (isPressed && held === null) return
-  home = homeOf(withWishes(things, wishes), new Date(), { eatAt: choices.dinner, isCooking: made.food.says().isCooking })
+  home = homeOf(withWishes(things, wishes), new Date(), { eatAt: choices.dinner, isCooking: made.food.says().isCooking, places: state.lights.places, calendars: choices.calendars?.map(({ id }) => id) })
   calm = calmEnergy(calm, home.energy, Date.now())
   home = { ...home, energy: calm.energy }
   condition = conditionOf(status, battery, new Date())
@@ -171,7 +175,7 @@ const set = (change) => { state = { ...state, ...change }; draw() }
 /** Where the last finger landed, and how high the thing under it is. */
 let touched = { x: 936, top: 1092, bottom: 1292 }
 /** `error` is what the home said, `thing` what it was about. */
-const failed = (title, error, thing, spot) => set({ problem: { title, reason: reasonOf(error, thing, status), spot, end: Date.now() + PROBLEM_STAYS } })
+const failed = (title, error, thing, spot) => set({ problem: { title, reason: reasonOf(error, atHome(thing), status), spot, end: Date.now() + PROBLEM_STAYS } })
 /** Says at the finger what did not work. */
 const trying = async (work, title, thing) => {
   const spot = touched
@@ -245,7 +249,7 @@ const LOOKS_AT = { Home: ['meals'], Food: ['groceries', 'meals'], Groceries: ['g
 /** After so long without a finger, someone who touches the screen looks at it anew. */
 const AWAY_FOR = 60_000
 let lastTouch = 0
-const freshen = (name) => LOOKS_AT[name]?.forEach((thing) => source?.fresh?.(thing))
+const freshen = (name) => LOOKS_AT[name]?.forEach((thing) => source?.fresh(thing))
 
 const openPage = (address, below = state.stack) => {
   const { name, about } = partsOf(address)
@@ -461,7 +465,7 @@ const isThere = (key, { value, isDone }) => {
   return ['climate', 'fan', 'media'].includes(things[name]?.kind) && things[name][field] === value
 }
 source?.listen((newest) => {
-  things = newest.things
+  ({ names, things } = inPlaces(newest.things))
   wishes = Object.fromEntries(Object.entries(wishes).filter(([key, one]) => !isThere(key, one)))
   lastLevels = { ...lastLevels, ...Object.fromEntries(Object.entries(things).filter(([name, { kind, level }]) => kind === 'light' && level > 0 && !(name in wishes)).map(([name, { level }]) => [name, level])) }
   draw()

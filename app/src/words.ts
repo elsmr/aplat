@@ -1,4 +1,4 @@
-import type { Connection, Dashboard, Example, Job, Screen, Uses, Version } from '../../server/src/api.ts'
+import type { Connection, Dashboard, Example, Job, Need, Offer, Screen, Uses, Version } from '../../server/src/api.ts'
 
 export type * from '../../server/src/api.ts'
 
@@ -62,11 +62,31 @@ export const turnsOf = (all: readonly Version[], job: Job | null): Turn[] => {
   return [...turns, { id: job.id, version: mine[0]?.version ?? turns.at(-1)?.version ?? null, said: job.said ?? 'Your agent makes something', at: job.startedAt, by: job.by, reply: mine[0]?.reply ?? null, job }]
 }
 
-/** The ids of apps that it uses and that are not connected. */
-export const missingIn = (uses: Uses, connections: readonly Pick<Connection, 'id'>[]) => Object.keys(uses).filter((id) => !connections.some((one) => one.id === id))
+/** What a page takes from apps. It is whole without those in `optional`. */
+export type Takes = { uses: Uses, optional: readonly string[] }
+const notThere = (ids: readonly string[], connections: readonly Pick<Connection, 'id'>[]) => ids.filter((id) => !connections.some((one) => one.id === id))
+/** The ids of apps that it cannot do without and that are not connected. */
+export const missingIn = ({ uses, optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(Object.keys(uses).filter((id) => !optional.includes(id)), connections)
+/** Those that it can do without, but could do more with. */
+export const extraIn = ({ optional }: Takes, connections: readonly Pick<Connection, 'id'>[]) => notThere(optional, connections)
 /** What works at once comes first. */
 export const byReady = (examples: readonly Example[], connections: readonly Pick<Connection, 'id'>[]) =>
-  examples.toSorted((a, b) => missingIn(a.uses, connections).length - missingIn(b.uses, connections).length)
+  examples.toSorted((a, b) => missingIn(a, connections).length - missingIn(b, connections).length)
+
+const NOTHING = 'nothing'
+const keyOf = ({ from, id }: Pick<Offer, 'from' | 'id'>) => `${from} ${id}`
+const nameOfNeed = ({ name, ask }: Pick<Need, 'name' | 'ask'>) => ask ?? name.replace(/[.-]/g, ' ').replace(/^./, (first) => first.toUpperCase())
+/** What a person may choose for each need that a page can do without, when the home has something that fits. What is chosen stays in it, also while its app is away. */
+export const choosableIn = (needs: readonly Need[], offers: Readonly<Record<string, readonly Offer[]>>) => needs.filter(({ optional, many }) => optional && !many).flatMap((need) => {
+  const all = offers[need.name] ?? []
+  const those = need.now && !all.some((one) => keyOf(one) === keyOf(need.now!)) ? [need.now, ...all] : all
+  return those.length ? [{ name: need.name, label: nameOfNeed(need), value: need.now ? keyOf(need.now) : NOTHING, options: [{ value: NOTHING, label: 'Nothing' }, ...those.map((one) => ({ value: keyOf(one), label: one.label }))] }] : []
+})
+/** What the server is asked for each of them that is another one now. */
+export const changedIn = (rows: ReturnType<typeof choosableIn>, values: Readonly<Record<string, string>>) => rows.filter(({ name, value }) => values[name] && values[name] !== value).map(({ name }) => {
+  const [from, ...id] = values[name].split(' ')
+  return values[name] === NOTHING ? { name, offer: null } : { name, offer: { from, thing: id.join(' ') } }
+})
 
 /** Someone pastes an address where they could also search. */
 export const isAddress = (text: string) => /^(https?:\/\/\S+|localhost(:\d+)?(\/\S*)?|[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?)$/i.test(text.trim())

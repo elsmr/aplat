@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: ./run <test> [seconds]
 # BOOTLOADER=bootloader.bin ./run screen: with the bootloader that can go back, see docs/08.
-# IMAGE=../installer/public/firmware/1.2.0.bin ./run screen: installs nothing, but makes the one file that the installer writes by cable.
+# IMAGE=../installer/public/firmware/1.2.0.bin ./run screen: installs nothing, but makes the one file that the installer writes by cable, and next to it the licences of what is in it.
 # SIGN=../server/screens.json.firmware ./run screen: installs nothing, but signs it for an update over Wi-Fi.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 test=$1 limit=${2:-60}
 ends='DONE|Error:' crashes='PANIC|panicked|Exception'
 [ "$test" = crash ] || ends="$ends|$crashes"
-log=../.scratch/runs/$(date +%m%d-%H%M%S)-$test.log
+log=target/runs/$(date +%m%d-%H%M%S)-$test.log
 mkdir -p "$(dirname "$log")"
 
 build=(--release --bin "$test") table=()
@@ -39,6 +39,7 @@ elf=target/xtensa-esp32s3-none-elf/release/$test
 if [ -n "${IMAGE:-}" ]; then
   espflash save-image --chip esp32s3 --flash-size 32mb --merge --skip-padding --bootloader bootloader.bin \
     --partition-table partitions.csv "$elf" "$IMAGE" >/dev/null
+  node licenses.ts >"${IMAGE%.bin}.licenses.txt"
   echo "image for the cable, version $APLAT_VERSION: $IMAGE"
   [ -n "${SIGN:-}" ] || exit 0
 fi

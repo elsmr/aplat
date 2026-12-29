@@ -1,12 +1,15 @@
-import { LIST_EVENTS, answerOf, spanOf } from '../../things/appointments.ts'
+import { setTimeout as wait } from 'node:timers/promises'
+import { LIST_EVENTS, answerOf, spanOf, today } from '../../things/appointments.ts'
 import { bytesOf } from '../../things/kinds.ts'
-import type { Source } from '../../things/kinds.ts'
+import type { Source, Thing } from '../../things/kinds.ts'
 import { readCalendar } from './read.ts'
 import type { Calendar } from './read.ts'
 
 const SECOND = 1000
 const MOST_FOR_ANSWER = 12 * SECOND
 const BETWEEN = 600 * SECOND
+/** As many as Home Assistant is asked for. */
+const DAYS = 8
 const AFTER_PROBLEM = 60 * SECOND
 const MOST_BYTES = 20_000_000
 const MOST_CALENDARS = 20
@@ -99,15 +102,30 @@ export const calendar: Source<null> = {
     if (typeof access !== 'string' || !access) throw new Error('it needs "access": the file with the addresses of the calendars.')
     return null
   },
-  kindOf: () => null,
-  /** Only sees whether every calendar is there. */
+  /** The name of a calendar is its id. */
+  kindOf: (id) => (id.trim() && id.length <= 40 ? 'calendar' : null),
+  /** Sees whether every calendar is there. */
   list: async (_, secret) => {
-    await Promise.all(addressesIn(secret).map(([who, address]) => refreshed(address, null).catch((error) => { throw new Error(`"${who}": ${error.message}`) })))
-    return []
+    const all = addressesIn(secret)
+    await Promise.all(all.map(([who, address]) => refreshed(address, null).catch((error) => { throw new Error(`"${who}": ${error.message}`) })))
+    return all.map(([who]) => ({ id: who, kind: 'calendar', label: who }))
   },
-  open: (_, secret, _wanted, _news, say) => {
+  open: (_, secret, wanted, news, say) => {
     const closing = new AbortController()
     const calendars = addressesIn(secret).map((one) => openCalendar(one, closing.signal, say))
+    const follow = async () => {
+      while (!closing.signal.aborted) {
+        const span = { from: today(), to: today(DAYS) }
+        const all = (await Promise.all(calendars.map((ask) => ask()))).filter(({ who, known }) => known && wanted.includes(who))
+        const things = all.map(({ who, known, problem }): [string, Thing] => [who, {
+          kind: 'calendar', label: who, isThere: true, oldSince: problem ? known!.at.toISOString() : null,
+          events: answerOf(known!.calendar(span).map((one) => ({ ...one, who })), span).events.map(({ title, start, end, place }) => ({ title, start, end, place })),
+        }])
+        if (!closing.signal.aborted) news({ isAway: !all.length, at: all.length ? new Date() : null, things: Object.fromEntries(things) })
+        await wait(all.some(({ problem }) => problem) || !all.length ? AFTER_PROBLEM : BETWEEN, null, { signal: closing.signal }).catch(() => {})
+      }
+    }
+    if (wanted.length) follow()
     return {
       offer: {
         actions: async () => [LIST_EVENTS],

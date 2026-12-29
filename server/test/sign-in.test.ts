@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { openActions } from '../src/actions/actions.ts'
 import type { News } from '../src/actions/actions.ts'
-import { withIds } from '../src/actions/catalog.ts'
+import { catalog, withIds } from '../src/actions/catalog.ts'
+import type { App } from '../src/actions/catalog.ts'
 import { checkPlace, isAtHome } from '../src/connections/app/sign-in.ts'
 import { openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
@@ -14,6 +15,13 @@ import { openThings } from '../src/things/things.ts'
 import { pretendMcp, pretendSignIn } from './pretend-mcp.ts'
 
 type Says = Parameters<typeof pretendSignIn>[0]
+
+const laundry: App = {
+  id: 'laundry', name: 'Laundry', what: 'The washing machine', isPopular: false, connect: 'sign-in', address: '{address}/mcp', key: null,
+  signIn: { resource: '{address}', scope: 'washing:read washing:write' }, docs: 'https://example.com', sure: 'high', why: 'Only for these tests.',
+}
+/** No app of the real catalog has both an address at home and a sign-in of which we choose the scope. */
+;(catalog as App[]).push(laundry)
 
 /** A manager and an app that wants a sign-in. `heard` is all that the manager ever answered or logged. */
 const start = async (says?: Says) => {
@@ -35,13 +43,13 @@ const start = async (says?: Says) => {
     heard.push(JSON.stringify(answer))
     return answer.body as any
   }
-  const secret = `${folder}/screens.json.skoop.secret`
+  const secret = `${folder}/screens.json.laundry.secret`
   return {
     app, signIn, folder, heard, actions, call, secret,
     saved: () => JSON.parse(readFileSync(secret, 'utf8')),
     back: (answer: URLSearchParams) => call('GET', `signed-in?${answer}`),
     connect: async () => {
-      const { signIn: address } = await call('POST', 'connections', { app: 'skoop', address: app.origin })
+      const { signIn: address } = await call('POST', 'connections', { app: 'laundry', address: app.origin })
       return call('GET', `signed-in?${signIn.allow(address)}`)
     },
   }
@@ -50,22 +58,22 @@ const start = async (says?: Says) => {
 test('an app is connected by signing in, and no token is ever told', async (t) => {
   const { app, signIn, folder, heard, actions, call, secret, saved, back } = await start()
   t.after(app.stop)
-  const { signIn: address } = await call('POST', 'connections', { app: 'skoop', address: app.origin })
+  const { signIn: address } = await call('POST', 'connections', { app: 'laundry', address: app.origin })
   const asked = Object.fromEntries(new URL(address).searchParams)
   assert.deepEqual([asked.redirect_uri, asked.code_challenge_method, asked.resource, asked.scope, asked.response_type],
-    ['http://127.0.0.1:4180/signed-in', 'S256', app.origin, 'library:read media:read downloads:write follows:write', 'code'])
+    ['http://127.0.0.1:4180/signed-in', 'S256', app.origin, 'washing:read washing:write', 'code'])
   assert.deepEqual(readdirSync(folder).toSorted(), ['dashboards', 'screens.json'])
 
   const answer = signIn.allow(address)
   assert.match((await back(new URLSearchParams({ ...Object.fromEntries(answer), state: 'of-a-stranger' }))).problem, /not started here/)
   const connected = await back(answer)
-  assert.deepEqual([connected.name, connected.id, connected.kind, connected.title], ['skoop', 'skoop', 'mcp', 'Skoop'])
+  assert.deepEqual([connected.name, connected.id, connected.kind, connected.title], ['laundry', 'laundry', 'mcp', 'Laundry'])
   assert.match((await back(answer)).problem, /not started here/, 'each is good once')
   assert.equal(statSync(secret).mode & 0o777, 0o600)
   assert.equal(saved().signIn.access, signIn.good.access)
-  assert.deepEqual(await actions.call('skoop', 'get_washing', {}), { left: 40 })
+  assert.deepEqual(await actions.call('laundry', 'get_washing', {}), { left: 40 })
   for (const token of signIn.heard.all) assert.ok(!heard.join().includes(token))
-  await call('DELETE', 'connections/skoop')
+  await call('DELETE', 'connections/laundry')
   assert.deepEqual(readdirSync(folder).toSorted(), ['dashboards', 'screens.json'])
 })
 
@@ -75,13 +83,13 @@ test('a token that ran out is changed once for all who ask, and the new one is s
   await connect()
   signIn.good.access = 'ran-out'
   const count = signIn.heard.tokens.length
-  await Promise.all([1, 2, 3, 4].map((left) => actions.call('skoop', 'get_washing', { left })))
+  await Promise.all([1, 2, 3, 4].map((left) => actions.call('laundry', 'get_washing', { left })))
   assert.deepEqual([signIn.heard.tokens.length - count, saved().signIn.access, saved().signIn.refresh], [1, signIn.good.access, signIn.good.refresh])
   signIn.good.access = 'ran-out-again'
   signIn.heard.isAway = true
-  await assert.rejects(actions.call('skoop', 'get_note', {}), /does not answer now/)
+  await assert.rejects(actions.call('laundry', 'get_note', {}), /does not answer now/)
   signIn.heard.isAway = false
-  assert.equal(await actions.call('skoop', 'get_note', {}), 'a note', 'a place that was away for a while ends nothing')
+  assert.equal(await actions.call('laundry', 'get_note', {}), 'a note', 'a place that was away for a while ends nothing')
 })
 
 test('a sign-in that is over keeps the last answer, says so once, asks the app nothing more, and can be done again', async (t) => {
@@ -89,7 +97,7 @@ test('a sign-in that is over keeps the last answer, says so once, asks the app n
   t.after(app.stop)
   await connect()
   const news: News[] = []
-  t.after(actions.follow('skoop', 'get_washing', {}, { every: 5 }, (one) => news.push(one)))
+  t.after(actions.follow('laundry', 'get_washing', {}, { every: 5 }, (one) => news.push(one)))
   const until = async (isTrue: () => boolean) => { for (let i = 0; i < 200 && !isTrue(); i++) await new Promise((resolve) => setTimeout(resolve, 50)); assert.ok(isTrue()) }
   await until(() => news.length === 1)
   Object.assign(signIn.good, { access: '', refresh: '' })
@@ -98,10 +106,10 @@ test('a sign-in that is over keeps the last answer, says so once, asks the app n
   const [one] = (await call('GET', 'connections')).connections
   assert.deepEqual([one.state, one.problem], ['signed-out', news[1].problem])
   const count = signIn.heard.paths.length
-  await assert.rejects(actions.call('skoop', 'start_washing', {}), /sign-in of this app is over/)
+  await assert.rejects(actions.call('laundry', 'start_washing', {}), /sign-in of this app is over/)
   assert.deepEqual([signIn.heard.paths.length, news.length], [count, 2])
 
-  const { signIn: address } = await call('POST', 'connections', { app: 'skoop' })
+  const { signIn: address } = await call('POST', 'connections', { app: 'laundry' })
   assert.equal((await back(signIn.allow(address))).state, 'unused')
   await until(() => news.at(-1)?.problem === null)
 })
@@ -148,7 +156,7 @@ test('who says no, or comes back with the name of another place, is not connecte
 test('from another computer someone pastes the address of the page that did not open', async (t) => {
   const { app, signIn, heard, call } = await start()
   t.after(app.stop)
-  const begin = async () => (await call('POST', 'connections', { app: 'skoop', address: app.origin })).signIn as string
+  const begin = async () => (await call('POST', 'connections', { app: 'laundry', address: app.origin })).signIn as string
   const paste = (from: string, address: unknown) => call('POST', 'signed-in', { signIn: from, address })
   const backTo = (answer: URLSearchParams) => `http://127.0.0.1:4180/signed-in?${answer}`
   const [mine, other] = [await begin(), await begin()]
@@ -160,7 +168,7 @@ test('from another computer someone pastes the address of the page that did not 
   assert.match((await paste('no address', answer)).problem, /another sign-in/)
   assert.equal(signIn.heard.paths.length, asked, 'nothing that is pasted is fetched, and no code is used')
 
-  assert.equal((await paste(mine, `  ${answer.replace('http://', '').replace('127.0.0.1:4180', app.origin.slice(7))}#top\n`)).title, 'Skoop', 'only what stands behind the ? counts')
+  assert.equal((await paste(mine, `  ${answer.replace('http://', '').replace('127.0.0.1:4180', app.origin.slice(7))}#top\n`)).title, 'Laundry', 'only what stands behind the ? counts')
   assert.match((await paste(mine, answer)).problem, /not started here/, 'each is good once')
   assert.match((await paste(other, `${ofOther.replace(/code=[^&]+/, 'code=guessed')}`)).problem, /did not work: invalid_grant/)
   assert.match((await paste(other, ofOther)).problem, /not started here/)
@@ -170,7 +178,7 @@ test('from another computer someone pastes the address of the page that did not 
 test('a sign-in is good for ten minutes', async (t) => {
   const { app, signIn, call } = await start()
   t.after(app.stop)
-  const { signIn: address } = await call('POST', 'connections', { app: 'skoop', address: app.origin })
+  const { signIn: address } = await call('POST', 'connections', { app: 'laundry', address: app.origin })
   const back = `http://127.0.0.1:4180/signed-in?${signIn.allow(address)}`
   t.mock.method(Date, 'now', ((now) => () => now + 10 * 60_000 + 1)(Date.now()))
   assert.match((await call('POST', 'signed-in', { signIn: address, address: back })).problem, /took too long/)
@@ -180,8 +188,8 @@ test('a page gets a picture only when an answer of the app named it', async (t) 
   const { app, actions, connect } = await start()
   t.after(app.stop)
   await connect()
-  const picture = (address: string) => actions.call('skoop', 'get_picture', { address })
-  await actions.call('skoop', 'list_photos', {})
+  const picture = (address: string) => actions.call('laundry', 'get_picture', { address })
+  await actions.call('laundry', 'list_photos', {})
   assert.equal(await picture('/images/1'), `data:image/png;base64,${Buffer.from('png').toString('base64')}`)
   await assert.rejects(picture('/images/words'), /not a picture/)
   for (const address of ['/images/3', '//127.0.0.1:1/x', '/images/2', '/token']) await assert.rejects(picture(address), /No answer of this app named/)

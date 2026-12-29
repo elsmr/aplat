@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { partsOf, shapeOf } from './hardware.ts'
-import { batteryOf, byReady, canUpdate, isAddress, missingIn, shownOn, turnsOf, when, withStart } from './words.ts'
-import type { Example, Job, Screen, Version } from './words.ts'
+import { batteryOf, byReady, canUpdate, changedIn, choosableIn, extraIn, isAddress, missingIn, shownOn, turnsOf, when, withStart } from './words.ts'
+import type { Example, Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
   id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, touch: true, keyboard: 'QWERTY', click: 0, tooWarm: null, deepClean: true, air: null, isOnline: true, lastSeen: null, update: null, battery: null,
@@ -36,11 +36,23 @@ test('a new version is only offered when it is newer and the screen can get it',
 })
 
 test('examples that work at once come first', () => {
-  const example = (id: string, ...apps: string[]): Example => ({ id, name: id, about: '', ask: '', uses: Object.fromEntries(apps.map((app) => [app, []])) })
+  const example = (id: string, ...apps: string[]): Example => ({ id, name: id, about: '', ask: '', optional: [], uses: Object.fromEntries(apps.map((app) => [app, []])) })
   const all = [example('cook', 'norish'), example('desk', 'github', 'linear'), example('time')]
   assert.deepEqual(byReady(all, []).map(({ id }) => id), ['time', 'cook', 'desk'])
   assert.deepEqual(byReady(all, [{ id: 'github' }, { id: 'linear' }]).map(({ id }) => id), ['desk', 'time', 'cook'])
-  assert.deepEqual(missingIn(all[1].uses, [{ id: 'github' }]), ['linear'])
+  assert.deepEqual(missingIn(all[1], [{ id: 'github' }]), ['linear'])
+  const home = { ...example('home', 'ha', 'norish'), optional: ['ha', 'norish'] }
+  assert.deepEqual(byReady([home, ...all], []).map(({ id }) => id), ['home', 'time', 'cook', 'desk'])
+  assert.deepEqual([missingIn(home, []), extraIn(home, [{ id: 'ha' }])], [[], ['norish']])
+})
+
+test('what a page can do without is chosen from what the home has, and can be let go of', () => {
+  const need = (name: string, more: Partial<Need> = {}): Need => ({ name, kind: 'scene', can: ['start'], optional: true, now: null, problem: null, ...more })
+  const film = { from: 'ha', id: 'scene.film', label: 'Film' }
+  const rows = choosableIn([need('mood.tv', { ask: 'For the film' }), need('mood.bed', { now: { ...film, id: 'scene.gone', label: 'Bed' } }), need('sun.rise'), need('lights', { many: true }), need('lamp', { optional: false })], { 'mood.tv': [film], 'mood.bed': [film], lights: [film], lamp: [film] })
+  assert.deepEqual(rows.map(({ label, value, options }) => [label, value, options.map((one) => one.label)]), [['For the film', 'nothing', ['Nothing', 'Film']], ['Mood bed', 'ha scene.gone', ['Nothing', 'Bed', 'Film']]])
+  assert.deepEqual(changedIn(rows, { 'mood.tv': 'ha scene.film', 'mood.bed': 'nothing' }), [{ name: 'mood.tv', offer: { from: 'ha', thing: 'scene.film' } }, { name: 'mood.bed', offer: null }])
+  assert.deepEqual(changedIn(rows, { 'mood.tv': 'nothing', 'mood.bed': 'ha scene.gone' }), [])
 })
 
 test('an address is told from a search, and gets the start that it most likely has', () => {

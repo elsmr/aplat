@@ -40,7 +40,7 @@ The bootloader, the partition table and the settings are never changed over Wi-F
 
 ## The key
 
-It is in `~/.config/aplat/firmware.pem`, only on this Mac and only for you to read. Its public half is `firmware/owner.pub`, which is built into the firmware. **Keep a copy**, for example in your password manager. `node sign.ts new-key` in `firmware/` made both, and never writes over a key.
+It is in `~/.config/aplat/firmware.pem`, only on the computer where you build and only for you to read. Its public half is `firmware/owner.pub`, which is built into the firmware. **Keep a copy**, for example in your password manager. `node sign.ts new-key` in `firmware/` made both, and never writes over a key.
 
 ## Giving a screen a new version
 
@@ -57,7 +57,7 @@ curl -s http://127.0.0.1:4180/api/screens    # again and again: "firmware" and "
 
 ## Installing by cable
 
-Needs a yes from the owner. A screen needs this once before it can get versions over Wi-Fi, after the server is new. In bash, in `firmware/`, with the screen on USB and no other program on its port:
+A screen needs this once before it can get versions over Wi-Fi, after the server is new. In bash, in `firmware/`, with the screen on USB and no other program on its port:
 
 ```sh
 export PORT=$(ls /dev/cu.wchusbserial* | head -1)
@@ -72,12 +72,10 @@ For the first time on another screen, first save the start of its flash:
 
 ```sh
 . ~/export-esp.sh
-B=~/Backups/<its name>/before-rollback.bin
+B=~/before-rollback-<its name>.bin
 espflash read-flash --chip esp32s3 --port $PORT --baud 115200 --block-size 1024 --max-in-flight 1 --non-interactive 0x0 0x10000 $B
 chmod 600 $B; stat -f %z $B    # 65536; it holds the Wi-Fi password
 ```
-
-The one of our first screen is `~/Backups/reterminal-e1003/before-rollback.bin`, from before 25 Dec 2026. Do not write over it.
 
 ## Back to the bootloader of espflash
 

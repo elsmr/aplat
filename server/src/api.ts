@@ -25,16 +25,19 @@ export type Screen = Chosen & {
 }
 /** Apps by their id, each with the actions that a page asks. */
 export type Uses = Readonly<Record<string, readonly string[]>>
-export type Need = { name: string, kind: string, can: readonly string[], problem: string | null }
+/** Something that the home has, as an app of it knows it. */
+export type Offer = { id: string, from: string, label: string }
+/** `ask` says what it is, and `now` is what someone chose for it. */
+export type Need = { name: string, ask?: string, kind: string, can: readonly string[], optional: boolean, many?: boolean, now: Offer | null, problem: string | null }
 export type Dashboard = {
-  id: string, name: string, about: string, uses: Uses, version: string | null, way: string
+  id: string, name: string, about: string, uses: Uses, /** What it is whole without. */ optional: readonly string[], version: string | null, way: string
   choices: Readonly<Record<string, unknown>>, needs: readonly Need[], messages: { can: readonly string[], problem: string | null }, problem: string | null
   /** Why a screen stays with the version before, that works. */
   trouble: string | null
   /** It is from someone else and uses more than the person said yes to. */
   wantsMore: boolean
 }
-export type Example = { id: string, name: string, about: string, uses: Uses, ask: string }
+export type Example = { id: string, name: string, about: string, uses: Uses, optional: readonly string[], ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 export type Deleted = { id: string, name: string, at: string }
 /** `said` is null while an agent works that nobody asked here, and `handOver` is what the person gives to their own agent. */
@@ -50,25 +53,29 @@ export type Connection = {
 }
 /** `signIn` is where the person has to say yes first. */
 export type Connecting = Connection | { signIn: string }
-export type Choice = { ask: string, of?: readonly string[], files?: 'image', from?: unknown, many?: boolean, example?: unknown }
+export type Choice = { ask: string, of?: readonly string[], files?: 'image', from?: unknown, many?: boolean, example?: unknown, none?: string }
 export type Picked = { id: string, name: string }
 export type Choices = { choices: Readonly<Record<string, Choice>>, chosen: Readonly<Record<string, unknown>>, offers: Readonly<Record<string, readonly Picked[] | null>> }
 /** Something from someone else that waits for a yes to its `words`, which have this `mark`. */
 export type Asked = { id: string, name: string, about: string, words: readonly string[], mark: string, isNew: boolean, isPart: boolean, seen: readonly { screen: string, picture: string }[] }
 export type Device = { id: string, name: string, kind: 'browser' | 'agent', since: string }
 
+/** Where a screen reaches Aplat. It speaks plain http to a number and a port, and asks the router for a name. */
+export type Reach = { /** Null when nobody knows, and then the person has to say it. */ address: string | null, /** Aplat found itself there. */ isProven: boolean, /** More where it did: a computer can have several, and some only count in itself or in a VPN. */ others: readonly string[] }
+
 /** By command. Those that are not here answer something that the app does not read. */
 export type Answers = {
   'GET screens': readonly Screen[]
   'POST screens': Screen
   'POST screens/id/invite': { path: string }
-  'POST screens/id/installer': { installer: string | null, given: { server: string, id: string, key: string, version: string } }
-  'GET near': { address: string, strangers: readonly string[], firmware: string | null }
+  'POST screens/id/installer': { installer: string | null, given: { id: string, key: string, version: string } }
+  'GET near': { strangers: readonly string[], firmware: string | null }
+  'GET reach': Reach
   'GET dashboards': readonly Dashboard[]
   'POST dashboards': { id: string, version: string }
   'GET dashboards/id/versions': readonly Version[]
   'GET dashboards/id/choices': Choices
-  'GET dashboards/id/offers': Readonly<Record<string, readonly { id: string, from: string, label: string }[]>>
+  'GET dashboards/id/offers': Readonly<Record<string, readonly Offer[]>>
   'GET deleted': readonly Deleted[]
   'GET examples': readonly Example[]
   'GET catalog': readonly App[]

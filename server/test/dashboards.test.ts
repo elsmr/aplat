@@ -132,8 +132,12 @@ test('nothing outside the folder is read or written, and the repository around i
 
 test('a dashboard says what it needs', () => {
   assert.deepEqual(readDashboard(json({ needs: { lamp: { kind: 'light', can: ['dim'] }, sky: { kind: 'weather' } } })),
-    { name: 'Clock', about: '', alone: [''], block: null, demo: '', choices: {}, uses: {}, needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
+    { name: 'Clock', about: '', alone: [''], block: null, demo: '', choices: {}, uses: {}, optional: [], needs: { lamp: { kind: 'light', can: ['dim'], optional: false }, sky: { kind: 'weather', can: [], optional: false } }, messages: [] })
   assert.deepEqual(readDashboard(json({ messages: ['read', 'seen'] })).messages, ['read', 'seen'])
+  const all = { ask: 'Calendars', none: 'All of them', from: ['ha', 'states', {}], many: true, example: [{ id: 'calendar.ada', name: 'Ada' }] }
+  const { optional, needs, choices } = readDashboard(json({ uses: { ha: ['states'] }, optional: ['ha'], needs: { film: { kind: 'scene', ask: 'For the film' } }, choices: { all } }))
+  assert.deepEqual([optional, needs.film.ask, choices.all], [['ha'], 'For the film', all])
+  for (const wrong of [{ optional: ['ha'] }, { optional: 'ha' }, { needs: { film: { kind: 'scene', ask: 1 } } }, { choices: { all: { ...all, none: '' } } }, { choices: { all: { ...all, many: false, example: all.example[0] } } }]) assert.throws(() => readDashboard(json(wrong)), /optional|"ask"|"none"/)
   assert.deepEqual(readDashboard(json({ alone: ['', '?page=week&x=1', 'more.html'] })).alone, ['', '?page=week&x=1', 'more.html'])
   for (const wrong of ['', 'null', '{}', json({ needs: [] }), json({ needs: { Lamp: { kind: 'light' } } }), json({ needs: { a: { kind: 'toString' } } }), json({ needs: { a: { kind: 'cover', can: ['open'] } } }), json({ messages: 'read' }), json({ messages: ['open'] }), json({ uses: ['ha'] }), json({ uses: { ha: 'states' } }), json({ about: 5 }), json({ block: '../bus.js' }), json({ demo: '//elsewhere' }), ...['week', ['', '', '', ''], ['//elsewhere'], ['http://elsewhere'], [1]].map((alone) => json({ alone }))]) {
     assert.throws(() => readDashboard(wrong), /dashboard.json|need/)
@@ -202,7 +206,7 @@ test('commands change the file in one step and only the screens concerned, and n
   assert.deepEqual([settings.mine, settings.screens[0].dashboard, settings.screens[1].name, statSync(file).mode & 0o777, existsSync(`${file}.new`)], ['stays', 'clock', 'Bed', 0o600, false])
   const lists = await Promise.all(['screens', 'dashboards', 'dashboards/clock/versions'].map((path) => manage('GET', `/api/${path}`, '')))
   assert.deepEqual(lists.map(({ code, body }) => [code, Object(body).length]), [[200, 2], [200, 2], [200, 3]])
-  assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', suggestion: null }])
+  assert.deepEqual(Object(lists[1].body)[0].needs, [{ name: 'lamp', kind: 'light', can: [], optional: false, thing: null, problem: 'Not connected to a thing.', now: null, suggestion: null }])
   assert.ok(!JSON.stringify(lists).includes(key))
   for (const [method, path] of [['GET', 'nope'], ['PUT', 'screens/a'], ['GET', 'dashboards/../x']]) assert.equal((await manage(method, `/api/${path}`, '{}')).code, 404)
   rmSync(root, { recursive: true })
@@ -219,7 +223,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   const manage = openManager({
     file, store, screens, home: openThings(things, () => {}), owned: () => ({ things, rights: new Map(), mail: new Map() }), take,
     put: (screen: Screen) => { take(screen.id); screens.push({ id: screen.id, panel: screen.panel, state: () => ({ id: screen.id, dashboard: screen.dashboard }) }) },
-    near: () => ({ address: '192.168.0.5:4180', strangers: [] }), ownInstaller: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
+    near: () => ({ strangers: [] }), installer: async () => 'http://_installer.localhost:1/', invite: (id: string) => `/${id}`,
   } as unknown as Parameters<typeof openManager>[0])
   const post = async (path: string, body = {}, method = 'POST') => {
     const answer = await manage(method, `/api/${path}`, JSON.stringify(body))
@@ -232,7 +236,7 @@ test('a screen comes, changes its shape and goes while the server runs', async (
   assert.deepEqual(screens.map(({ id, panel }) => [id, panel.width, panel.touch]), [['kuche-2', 800, 'none'], ['kuche', 1400, 'none']])
 
   const { installer, given } = (await post('screens/kuche/installer')).body
-  assert.deepEqual([installer, given.server, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', '192.168.0.5:4180', 'kuche', true])
+  assert.deepEqual([installer, given.id, /^[0-9a-f]{64}$/.test(given.key)], ['http://_installer.localhost:1/', 'kuche', true])
   assert.equal((await post('screens/kuche-2/installer')).code, 400)
 
   assert.equal((await post('screens/kuche', {}, 'DELETE')).code, 200)
