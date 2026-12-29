@@ -154,6 +154,7 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
     knownAs: (headers: IncomingHttpHeaders): Known | null => known.find((one) => one.kind === 'browser' && one.hash === hashOf(cookieIn(headers) ?? '')) ?? null,
     /** Somebody uses it without this door, on its own computer. Then it is theirs, and nobody else is the first. */
     begin,
+    isFree: () => isFree,
     /** For everybody who is not let in. */
     answer: async ({ method, path, headers, body, from }: Wish): Promise<Answer> => {
       const route = `${method} ${path}`

@@ -57,6 +57,7 @@ import type { Panel } from './panels/panel.ts'
 import { png } from './png.ts'
 import { DRAWS_DIGITS, SHOWS_GREYS, SKIPS_UNKNOWN, TELLS_GLASS, areaMessage, challenge, hangsMessage, isGenuine, newNonce, read, readBackMessage, showMessage, voiceKey, welcome } from './protocol.ts'
 import type { FromScreen, Kept, ReadBack } from './protocol.ts'
+import { openNewest } from './newest.ts'
 import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './reach.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
@@ -179,7 +180,7 @@ const readKit = async (path: string) => {
 
 /** The app. Each of its places is the same file. Null for any other address. */
 const readApp = async (address: string) => {
-  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
+  const name = /^\/(screens(\/[a-z0-9-]+)?|dashboards(\/[a-z0-9-]+){0,2}|data|aplat|shared(\/[a-z0-9-]+)?)?$/.test(address) ? 'index.html' : address.match(/^\/(assets\/[\w-]+(\.[\w-]+)+)$/)?.[1]
   if (!name) return null
   const bytes = await readFile(new URL(`../../app/dist/${name}`, import.meta.url)).catch(() => {
     throw new Error('The app is not built yet. Run "pnpm install", then "bun run build" in the folder "app".')
@@ -846,7 +847,7 @@ const meet = (socket: WebSocket, screens: readonly OpenScreen[], proved: () => v
 }
 
 /** `file` is where the settings came from. The dashboards are in a folder next to it. `restart` ends the program where something starts it again. */
-export const serve = async ({ port, isNew, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string, restart: (() => void) | null = null) => {
+export const serve = async ({ port, isNew, asksForVersions, screens, pretend, messages, sensors, things, rights, mail }: Settings, file: string, restart: (() => void) | null = null) => {
   /** What the manager can change while pages are open. */
   let owned: Owned = { things, rights, mail }
   const everyScreen = pretend ? [...screens, pretend] : screens
@@ -1083,6 +1084,7 @@ export const serve = async ({ port, isNew, screens, pretend, messages, sensors, 
     installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/') ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ strangers: pictures.strangers() }),
     reach: reach.tell,
+    newest: openNewest({ own: process.env.APLAT_VERSION ?? null, asks: asksForVersions, isOwned: () => !door.isFree() }),
     invite: pictures.invite,
     owned: () => owned,
     own: (next, changed) => {

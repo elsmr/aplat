@@ -27,7 +27,7 @@ const [COMING, WAITS, UNDER_WAY] = ['put-back.new', 'put-back', 'put-back.now']
 export const BEFORE = 'before-copy'
 const LEAVING = `${BEFORE}.now`
 /** Names in the folder that no file of a connection can have. */
-const TAKEN = /^(dashboards|shared|before-.*|put-back.*|\..*)$/
+const TAKEN = /^(bundle|dashboards|shared|before-.*|put-back.*|\..*)$/
 
 const need = (ok: unknown, message: string) => {
   if (!ok) throw new Error(message)

@@ -41,10 +41,7 @@ process.on('uncaughtException', (error) => {
 try {
   const settings = load()
   if (settings) app.whenReady().then(() => serve(settings, file, isContainer ? () => app.exit(0) : null)).catch(fail)
-  else {
-    console.error('These settings are from a newer Aplat. Nothing was changed. Update Aplat, or put back a copy from before.')
-    showNewer(file).on('error', fail)
-  }
+  else showNewer(file).on('error', fail).once('listening', () => console.error('These settings are from a newer Aplat. Nothing was changed. Update Aplat, or put back a copy from before.'))
 } catch (error) {
   fail(error as Error)
 }

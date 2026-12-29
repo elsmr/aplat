@@ -1,10 +1,34 @@
 import { useState } from 'react'
-import { Button, Page, Section, Status } from 'aplat-design'
-import { nextStart, putBack, useAplat } from '../api.ts'
+import { useQueryClient } from '@tanstack/react-query'
+import { Button, Field, Form, Page, Section, Status } from 'aplat-design'
+import { ask, nextStart, putBack, useAplat, useNewest } from '../api.ts'
+import { Command } from '../parts/Command.tsx'
 import { listOf, when } from '../words.ts'
 import type { Answers } from '../words.ts'
 
 type Taken = Answers['POST copy']
+
+const RELEASES = 'https://github.com/elsmr/aplat/releases/tag/v'
+/** Of a container, because only an image has a version. */
+const UPDATE = 'docker compose pull && docker compose up -d'
+/** Aplat never updates itself: it says that it can, and how. */
+function Versions({ own, newest, asks }: Answers['GET newest']) {
+  const client = useQueryClient()
+  const choose = async ({ asks }: { asks: boolean }) => client.setQueryData(['newest'], await ask<Answers['GET newest']>('newest', { asks }))
+  return (
+    <Section title={newest ? `Aplat ${newest} is there` : 'New versions'}>
+      {newest && (
+        <>
+          <p className="max-w-[62ch]">You have {own}. <a href={RELEASES + newest} target="_blank" rel="noreferrer" className="link">What is new</a></p>
+          <p className="max-w-[62ch]">Save a copy below, and then type this in the folder with compose.yml. Nothing gets lost: your settings and dashboards are kept apart from the program.</p>
+          <Command text={UPDATE} />
+        </>
+      )}
+      {!newest && <p>{own ? `You have ${own}.` : 'Somebody built this Aplat, so it has no number and does not look for a newer one.'}</p>}
+      {own && <Form<{ asks: boolean }> autosave values={{ asks }} onSubmit={choose} className="max-w-[62ch]"><Field name="asks" type="switch" label="Tell me when there is a new version" hint="At most once a day, while you have Aplat open, it asks GitHub for the number of the newest one. It says nothing about your home, but GitHub sees your internet address." /></Form>}
+    </Section>
+  )
+}
 
 const Save = () => (
   <Section title="Save a copy">
@@ -54,12 +78,14 @@ const Before = ({ before }: Pick<Answers['GET aplat'], 'before'>) => (
 
 /** What is about Aplat itself, and not about one screen or dashboard. */
 export function AplatPage() {
-  const about = useAplat().data
+  const [about, versions] = [useAplat().data, useNewest().data]
   return (
     <Page title="This Aplat" className="gap-10 md:gap-13 md:pt-4.5 md:pb-7 [&>*]:max-w-3xl">
+      {versions?.newest && <Versions {...versions} />}
       <Save />
       {about && <PutBack startedAt={about.startedAt} />}
       {about && about.before.length > 0 && <Before before={about.before} />}
+      {versions && !versions.newest && <Versions {...versions} />}
     </Page>
   )
 }

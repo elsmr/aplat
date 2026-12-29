@@ -27,6 +27,8 @@ export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () =>
 export const useConnections = () => useQuery({ queryKey: ['connections'], queryFn: () => ask<Answers['GET connections']>('connections').then((all) => all.connections), refetchInterval: OFTEN, ...always })
 export const useNear = () => useQuery({ queryKey: ['near'], queryFn: () => ask<Answers['GET near']>('near'), refetchInterval: OFTEN, ...always })
 export const useAplat = () => useQuery({ queryKey: ['aplat'], queryFn: () => ask<Answers['GET aplat']>('aplat'), ...always })
+/** The server asks at most once a day, so this may be asked by every page. */
+export const useNewest = () => useQuery({ queryKey: ['newest'], queryFn: () => ask<Answers['GET newest']>('newest'), staleTime: 60 * 60_000, networkMode: 'always' })
 /** What agents do, while someone looks. */
 export const useWork = () => useQuery({ queryKey: ['work'], queryFn: () => ask<Answers['GET work']>('work'), refetchInterval: 1500, ...always })
 /** Asks the apps, which can take a while. */

@@ -14,6 +14,7 @@ The first start makes a `screens.json` without screens; `screens.example.json` s
 | Setting | What it is |
 |---|---|
 | `form` | how all files next to the settings are written. Only Aplat changes it, see Updates |
+| `asksForVersions` | `false` when Aplat should not look for a newer one, see Updates |
 | `port` | where the screens connect: `ws://<this computer>:<port>/screen` |
 | `screens` | one entry per screen: `id`, `name`, `key`, and `dashboard`, `dashboards` or `url` for what it shows, see Several dashboards. With a `url` too it shows the dashboard. Make a key with `openssl rand -hex 32`; the screen needs the same one. `model` is `reterminal-e1003` unless you say otherwise; `../devices/devices.ts` has the list, with the parts of each and what can be set for them. `other` is any screen with a browser, with its `size`: `{ "width": 1200, "height": 824, "inches": 9.7, "shades": 16 }`. `"dashboard": null` is a screen with nothing on it yet |
 | `turn` of a screen | `90`, `180` or `270` turns the page clockwise, for a screen that hangs upright or upside down. The page gets the turned size. What a reTerminal writes by itself, like that the battery is empty, does not turn yet |
@@ -40,6 +41,8 @@ Restart the server after you change the file yourself. The commands below need n
 An older Aplat that finds a higher number changes nothing, connects no screen, and shows one page that says what to do.
 
 To change a form, add one function to `STEPS` in `src/form.ts`. That is only needed when Aplat would read an old file wrongly. A new field that may be missing needs nothing.
+
+When it has a version, Aplat looks for a newer one while somebody has the app open, at most once a day and once after each start. It asks `github.com/elsmr/aplat/releases/latest` where that leads and reads nothing else. No version, name or number of this home goes along, but GitHub sees its internet address. Before somebody owns this Aplat it does not ask at all, and `"asksForVersions": false`, or the switch at `/aplat`, stops it. It never updates itself.
 
 ## A copy of everything
 
