@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { TOKEN, pretendHome } from '../server/test/pretend-home.ts'
 import { openAgent } from './agent.ts'
 import { ELSEWHERE, startAplat } from './aplat.ts'
+import { openBrowser } from './browser.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen, pixelsOf } from './screen.ts'
 
@@ -38,4 +40,31 @@ test('an agent makes a dashboard, sees what is wrong with it, and puts it on a s
   assert.ok(screen.glass().equals(glass), 'what the agent writes stays off the screen')
   await agent.use('show', { dashboard: 'door', screen: 'kitchen' })
   await screen.shows('the first version', hasBox(1))
+})
+
+/** It asks an app that is there and one that is not. */
+const DINNER = `${box(1)}<script>
+  aplat.follow('ha', 'states', { ids: ['light.lamp'] }, ({ answer }) => { if (answer) document.body.insertAdjacentHTML('beforeend', '${box(2)}') })
+  aplat.follow('norish', 'list_groceries', {}, ({ answer }) => { if (answer) document.body.insertAdjacentHTML('beforeend', '${box(3)}') })
+</script>`
+
+test('the person sees at once that an agent is done, what they can choose, and which data is made up', async (t) => {
+  const home = await pretendHome()
+  t.after(home.stop)
+  await using aplat = await startAplat()
+  await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
+  const agent = await openAgent(aplat)
+  await using browser = await openBrowser(aplat)
+  await browser.comesIn()
+  await browser.sees('Add your first screen')
+
+  const more = { uses: { ha: ['states'], norish: ['list_groceries'] }, choices: { stop: { ask: 'Your bus stop', example: 'Harbour' } } }
+  await agent.use('write_dashboard', { dashboard: 'dinner', asked: 'What we eat', files: { ...files('Dinner', DINNER, more), 'sample.json': JSON.stringify({ norish: { list_groceries: [] } }) } })
+  await browser.open('dashboards/dinner')
+  await browser.sees('The data of Norish is made up, the rest is real. What you press is only pretended.')
+  await browser.sees('Writing the page')
+  await agent.use('done', { dashboard: 'dinner' })
+  await browser.sees('Delete Dinner')
+  await browser.sees('Your bus stop')
+  assert.deepEqual(browser.errors(), [])
 })

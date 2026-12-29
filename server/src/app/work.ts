@@ -15,11 +15,13 @@ export type Maker = { start: (asked: Asked, hear: { step: (text: string) => void
  */
 export type Job = Omit<Asked, 'said'> & { said: string | null, handOver: string | null, by: string | null, steps: readonly string[], startedAt: number, lastAt: number, isOver: boolean }
 
-/** An agent thinks between two steps, and never says that it is done. */
+/** An agent thinks between two steps, and not every one says that it is done. */
 const THINKS = 2 * 60_000
 /** A request that nobody took. */
 const WAITS = 60 * 60_000
 const MOST_JOBS = 10
+/** The tools with which an agent says that it is done. */
+const ENDS: readonly string[] = ['show', 'done']
 const LONGEST = 2000
 
 /** The person has an agent already, so it only needs the words. */
@@ -83,7 +85,7 @@ export const openWork = ({ maker, nameOf, now = Date.now }: Parts) => {
         const id = heard(tool.name, input, client ?? 'Your agent')
         const answer = await tool.run(input, client)
         if (id) step(id, null)
-        if (id && tool.name === 'show') change(id, () => ({ isOver: true }))
+        if (id && ENDS.includes(tool.name)) change(id, () => ({ isOver: true }))
         const waiting = tool.name === 'start' ? jobs.filter((job) => job.said && job.steps.length < 2 && isWorking(job, now())) : []
         return [...answer, ...waiting.map(({ said, dashboard, screen }) => ({ type: 'text' as const, text: `The person waits in the app for this: ${JSON.stringify({ asked: said, dashboard: dashboard ?? 'a new one', screen })}` }))]
       },

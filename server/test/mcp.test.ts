@@ -63,7 +63,7 @@ test('old and new clients can talk to us, and a wrong one hears why', async () =
   assert.deepEqual([start.result.protocolVersion, start.result.serverInfo.name], ['2025-11-25', 'aplat'])
   assert.deepEqual(await answer({}, '{ "jsonrpc": "2.0", "method": "notifications/initialized" }'), { code: 202, body: null })
   const { result: { tools } } = await ask({ method: 'tools/list' })
-  assert.deepEqual(tools.map(({ name }: { name: string }) => name), ['start', 'kit', 'screens', 'connections', 'try_action', 'dashboards', 'write_dashboard', 'go_back', 'look', 'show'])
+  assert.deepEqual(tools.map(({ name }: { name: string }) => name), ['start', 'kit', 'screens', 'connections', 'try_action', 'dashboards', 'write_dashboard', 'go_back', 'look', 'show', 'done'])
   assert.deepEqual([(await ask({ method: 'nope' })).error.code, (await answer({}, '{')).code, (await answer({}, '[]')).code], [-32601, 400, 400])
 
   const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientInfo': { name: 'New' } }

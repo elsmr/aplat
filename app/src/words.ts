@@ -114,3 +114,7 @@ export const pretendedOf = (all: readonly string[], nameOf: (app: string) => str
   const [app, action] = last.split(' ')
   return `Only pretended: ${nameOf(app)} would ${WAYS[action] ?? action.replaceAll('_', ' ')}`
 }
+
+/** Whether what a preview shows is real, for the apps whose data on it is made up. */
+export const dataOf = (madeUp: readonly string[], isAll: boolean) =>
+  (madeUp.length ? `The data of ${listOf(madeUp)} is made up${isAll ? '' : ', the rest is real'}.` : 'Real data.')

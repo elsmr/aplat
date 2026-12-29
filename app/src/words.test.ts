@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { devices } from '../../devices/devices.ts'
 import { choicesOf, partsOf, shapeOf, turnsOn } from './hardware.ts'
-import { batteryOf, byReady, canUpdate, changedIn, choosableIn, extraIn, foundOnce, isAddress, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
+import { batteryOf, byReady, canUpdate, changedIn, choosableIn, dataOf, extraIn, foundOnce, isAddress, missingIn, placeOf, shownOn, turnsOf, when, withStart } from './words.ts'
 import type { Example, Job, Need, Screen, Version } from './words.ts'
 
 const screen: Screen = {
@@ -82,6 +82,10 @@ test('a screen shows the parts that its device has, and no others', () => {
   assert.deepEqual(partsOf(less, { ...screen, air }).map(({ name, says }) => [name, says]), [['Back', null], ['Thermometer', '21.5 °C inside the device']])
   assert.deepEqual(partsOf(devices.trmnl, screen).map(({ name, says }) => [name, says]), [['Display', '7.5 inch, 800 by 480']])
   assert.deepEqual(partsOf(devices['reterminal-e1003'], screen).flatMap(({ settings = [] }) => settings.map(({ name }) => name)), ['deepClean', 'touch', 'keyboard', 'click', 'tooWarm'])
+})
+
+test('a preview says of which apps the data is made up', () => {
+  assert.deepEqual([dataOf([], true), dataOf(['Norish'], true), dataOf(['Norish', 'Todoist'], false)], ['Real data.', 'The data of Norish is made up.', 'The data of Norish and Todoist is made up, the rest is real.'])
 })
 
 test('a button can do what is on the screen and in the home, and says when that is gone', () => {

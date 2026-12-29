@@ -210,6 +210,26 @@ test('an action that nobody asked is made from its schema, or says what to do', 
   await assert.rejects(rehearse(actions, () => learn(1), { way: 'live' }).call('gone', 'read', {}), /is not connected/)
 })
 
+test('a page knows which apps are made up for it, also live, and not any more once they are there', async () => {
+  const offer: Offer = { actions: async () => [{ name: 'list', what: '', input: {}, changes: false }], call: async () => ['real'] }
+  const samples: Samples = { tasks: { list: ['made up'] } }
+  for (const way of ['look', 'live'] as const) {
+    let isThere = false
+    const actions: Live = openActions({ connected: () => (isThere ? [{ id: 'tasks', name: 'tasks', offer, problem: null }] : []) })
+    const trial = rehearse(actions, () => null, { way, samples })
+    const heard: unknown[] = []
+    const end = trial.follow('tasks', 'list', {}, {}, ({ answer }) => { heard.push(answer) })
+    assert.deepEqual([trial.madeUp(), await trial.call('tasks', 'list', { more: 1 })], [[], ['made up']])
+    await until(() => heard.length)
+    assert.deepEqual([heard, trial.madeUp()], [[['made up']], ['tasks list']], way)
+    isThere = true
+    actions.refresh()
+    await until(() => heard.length > 1)
+    assert.deepEqual([heard[1], trial.madeUp(), await trial.call('tasks', 'list', { more: 1 }), trial.madeUp()], [['real'], ['tasks list'], ['real'], []], way)
+    end()
+  }
+})
+
 test('what answers look like is learned from real ones, kept, and gone with the connection', async (t) => {
   const { open, saved, heard, forget, choose, wayOf } = await house(t)
   await open({ way: 'look' }).call('norish', 'list_groceries', {})
