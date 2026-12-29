@@ -38,18 +38,17 @@ export const shapeOf = (device: Device, isTurned: boolean): Shape => {
 }
 
 /** What the buttons do is fixed in the server. */
-const BUTTONS: Record<string, string> = { left: 'To the dashboard before', right: 'To the next dashboard', green: 'Cleans the display, or closes a message' }
+const BUTTONS: Record<string, string> = { left: 'Previous dashboard', right: 'Next dashboard', green: 'Cleans the display, or closes a message' }
 /** What there is to know of a part now. */
-const saysOf = (part: Part, device: Device, { air, battery }: Pick<Screen, 'air' | 'battery'>): string | null => {
+const saysOf = (part: Part, device: Device, { air }: Pick<Screen, 'air'>): string | null => {
   switch (part.kind) {
     case 'display': return `${inchesOf(device)} inch, ${device.width} by ${device.height}`
-    case 'touch': return part.fingers === 'many' ? 'Several fingers' : 'One finger'
     case 'button': return BUTTONS[part.id] ?? null
     case 'microphone': return 'Only on after a tap at the screen'
     case 'temperature': return air && `${air.celsius} °C${air.isRoom ? '' : ' inside the device'}`
     case 'humidity': return air && `${air.humidity}%${air.isRoom ? '' : ' inside the device'}`
-    case 'battery': return battery?.power === 'none' ? 'Not there' : battery && battery.percent !== null ? `${battery.percent}%` : null
-    case 'buzzer': return null
+    default: return null
   }
 }
-export const partsOf = (device: Device, screen: Pick<Screen, 'air' | 'battery'>) => device.parts.map((part) => ({ ...part, says: saysOf(part, device, screen) }))
+/** Without the battery, which stands beside the name of a screen. */
+export const partsOf = (device: Device, screen: Pick<Screen, 'air'>) => device.parts.filter(({ kind }) => kind !== 'battery').map((part) => ({ ...part, says: saysOf(part, device, screen) }))

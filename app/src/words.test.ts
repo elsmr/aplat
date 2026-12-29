@@ -62,6 +62,6 @@ test('a screen shows the parts that its device has, and no others', () => {
   const air = { celsius: 21.5, humidity: 40, isRoom: false }
   const less = { ...devices['reterminal-e1003'], parts: [{ kind: 'button', id: 'back', name: 'Back' }, { kind: 'temperature', name: 'Thermometer' }] } as const
   assert.deepEqual(partsOf(less, { ...screen, air }).map(({ name, says }) => [name, says]), [['Back', null], ['Thermometer', '21.5 °C inside the device']])
-  assert.deepEqual(partsOf(devices.trmnl, screen).map(({ name, says }) => [name, says]), [['Display', '7.5 inch, 800 by 480'], ['Battery', null]])
+  assert.deepEqual(partsOf(devices.trmnl, screen).map(({ name, says }) => [name, says]), [['Display', '7.5 inch, 800 by 480']])
   assert.deepEqual(partsOf(devices['reterminal-e1003'], screen).flatMap(({ settings = [] }) => settings.map(({ name }) => name)), ['deepClean', 'touch', 'keyboard', 'click', 'tooWarm'])
 })

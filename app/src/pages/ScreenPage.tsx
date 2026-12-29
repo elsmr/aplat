@@ -8,7 +8,7 @@ import { FirstStep } from '../parts/FirstStep.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { Make } from '../parts/Make.tsx'
 import { Order } from '../parts/Order.tsx'
-import { Parts } from '../parts/Parts.tsx'
+import { HardwareList } from '../parts/HardwareList.tsx'
 import { UpdateNote } from '../parts/UpdateNote.tsx'
 import { awayOf, batteryOf, isWaiting } from '../words.ts'
 import type { Dashboard, Screen } from '../words.ts'
@@ -49,7 +49,7 @@ function OneScreen({ screen, dashboards }: { screen: Screen, dashboards: readonl
       {isWaiting(screen) && !isPretend && <FirstStep screen={screen} />}
       {screen.dashboards.length > 0 && <Order screen={screen} dashboards={dashboards} />}
       {isEmpty && <><Make title={others.length ? 'Or make something new' : 'Say it, or start from an example'} screen={id} /><Examples title="Examples" screen={screen} /></>}
-      <Parts screen={screen} />
+      <HardwareList screen={screen} />
       {!isPretend && <Button label="Remove this screen" intent="quiet" confirm="It keeps its last picture. Its dashboards stay here." done={`${name} is removed`} onClick={() => change(`screens/${id}`, {}, 'DELETE').then(() => go('/', true))} className="self-start" />}
     </Frame>
   )

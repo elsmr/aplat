@@ -13,10 +13,10 @@ function One({ screen, id, dashboard, i }: { screen: Screen, id: string, dashboa
   const become = (dashboards: string[]) => change(`screens/${screen.id}`, { dashboards })
   const isOnIt = screen.dashboard === id
   return (
-    <li className="flex min-h-18 items-center gap-4 border-b py-3">
+    <li className="flex min-h-18 items-center gap-x-4 border-b py-3 max-sm:flex-wrap">
       <img src={picture} alt="" style={{ aspectRatio: `${screen.panel.width}/${screen.panel.height}` }} className="h-14 rounded-sm bg-poster-foreground ring-1 ring-border" />
       <div className="min-w-0 flex-1 leading-snug"><p className="font-medium">{name}</p><p className="text-[0.94em] text-muted-foreground">{isOnIt ? 'On it now' : `Number ${i + 1}`}</p></div>
-      <div className="flex flex-wrap justify-end gap-x-5.5">
+      <div className="flex flex-wrap justify-end gap-x-5.5 max-sm:w-full max-sm:justify-start">
         {!isOnIt && <Button label="Show" onClick={() => change(`screens/${screen.id}`, { dashboard: id })} />}
         {i > 0 && <Button label="Move up" intent="quiet" onClick={() => become(all.toSpliced(i, 1).toSpliced(i - 1, 0, id))} />}
         {all.length > 1 && <Button label="Take off" intent="quiet" onClick={() => become(all.toSpliced(i, 1))} />}
@@ -40,7 +40,7 @@ export function Order({ screen, dashboards }: { screen: Screen, dashboards: read
       {screen.dashboards.length > 1 && (
         <div className="flex flex-wrap items-center gap-x-5.5 gap-y-2">
           <span>It turns</span>
-          <Segmented label="It turns" options={options} value={turns && 'from' in turns ? 'from' : every} onChange={(value) => { if (value !== 'from') void change(`screens/${id}`, { turns: value === '0' ? null : { every: Number(value) } }) }} />
+          <Segmented label="It turns" className="max-sm:flex-wrap" options={options} value={turns && 'from' in turns ? 'from' : every} onChange={(value) => { if (value !== 'from') void change(`screens/${id}`, { turns: value === '0' ? null : { every: Number(value) } }) }} />
         </div>
       )}
       {others.length > 0 && <div className="flex flex-wrap items-center gap-x-5.5 gap-y-1"><span className="text-muted-foreground">Add</span>{others.map((one) => <Button key={one.id} label={one.name} onClick={() => change(`screens/${id}`, { dashboards: [...screen.dashboards, one.id] })} />)}</div>}

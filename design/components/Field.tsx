@@ -11,10 +11,10 @@ import { ToneIcon } from './Status.tsx'
 
 type Without<K extends string> = { [P in K]?: never }
 type Props = { name: string; label: string; hint?: string; className?: string } & (
-  | ({ type?: 'text' | 'password'; maxLength?: number } & Without<'optional' | 'options' | 'min' | 'max' | 'step'>)
-  | ({ type: 'number'; min?: number; max?: number; /** Adds buttons that change the number by this much. */ step?: number; /** It may stay empty. */ optional?: boolean } & Without<'options' | 'maxLength'>)
-  | ({ /** A select with more than 10 options can be searched. */ type: 'select' | 'segmented'; options: readonly Option[] } & Without<'optional' | 'min' | 'max' | 'maxLength' | 'step'>)
-  | ({ type: 'switch' } & Without<'optional' | 'options' | 'min' | 'max' | 'maxLength' | 'step'>)
+  | ({ type?: 'text' | 'password'; maxLength?: number } & Without<'optional' | 'options' | 'min' | 'max' | 'step' | 'unit'>)
+  | ({ type: 'number'; min?: number; max?: number; /** Adds buttons that change the number by this much. */ step?: number; /** Behind the number, such as "°C". */ unit?: string; /** It may stay empty. */ optional?: boolean } & Without<'options' | 'maxLength'>)
+  | ({ /** A select with more than 10 options can be searched. */ type: 'select' | 'segmented'; options: readonly Option[] } & Without<'optional' | 'min' | 'max' | 'maxLength' | 'step' | 'unit'>)
+  | ({ type: 'switch' } & Without<'optional' | 'options' | 'min' | 'max' | 'maxLength' | 'step' | 'unit'>)
 )
 
 /** The message for a value that cannot be saved, or undefined. */
@@ -74,7 +74,7 @@ export function Field(props: Props) {
       {type === 'segmented' ? <span id={`${id}-label`} className={cn('flex gap-2', small)}>{label}</span> : <label htmlFor={id} id={`${id}-label`} className={cn('flex items-center gap-2 select-none', small)}>{label}</label>}
       {type === 'segmented' ? <Segmented {...said} aria-labelledby={`${id}-label`} firstId={id} options={props.options!} value={text} onChange={set} />
         : type === 'select' ? <Choose shared={shared} label={label} options={optionList(props.options!)} value={text} onChange={set} />
-        : type === 'number' ? <NumberInput shared={shared} min={props.min} max={props.max} step={props.step} value={value} onChange={set} />
+        : type === 'number' ? <NumberInput shared={shared} min={props.min} max={props.max} step={props.step} unit={props.unit} value={value} onChange={set} />
         : <input {...shared} type={type} autoComplete={type === 'password' ? 'current-password' : undefined} value={text} onChange={(event) => set(event.target.value)} className={cn(box, 'px-2.5 py-1 placeholder:text-muted-foreground')} />}
       {below}
     </div>
