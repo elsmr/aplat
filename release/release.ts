@@ -47,10 +47,10 @@ export const stepsFor = (version: string, before: string | null): readonly Step[
     { what: 'Measure size, memory, processor and a tap, next to the release before', run: [`node release/numbers.ts ${tagOf('aplat', 'arm64')} ${version}`], only: 'docker' },
     { what: 'Give it its number', run: [`git commit -am 'Aplat ${version}'`, `git tag -s v${version} -m 'Aplat ${version}'`, `git push origin main v${version}`], only: 'owner' },
     { what: 'Put the images where people get them, not yet as the newest', run: [...both((kind, _, arch) => `docker tag ${tagOf(kind, arch)} ghcr.io/elsmr/${tagOf(kind, arch)} && docker push ghcr.io/elsmr/${tagOf(kind, arch)}`), ...['aplat', 'aplat-home-assistant'].map((kind) => `docker buildx imagetools create -t ghcr.io/elsmr/${kind}:${version} ${ARCHES.map((arch) => `ghcr.io/elsmr/${tagOf(kind, arch)}`).join(' ')}`)], only: 'owner' },
-    { what: 'Put the installer on its page', run: [`npx wrangler pages deploy installer/dist --project-name aplat`], only: 'owner' },
+    { what: 'Put the installer on its page, with the firmware of all releases: an older Aplat asks for its own', run: [`for one in $(git tag --list 'v*.*.*' | grep -vx v${version}); do gh release download $one --pattern '*.bin' --dir installer/dist/firmware; done`, `npx wrangler pages deploy installer/dist --project-name aplat`], only: 'owner' },
     {
       what: 'Tell everybody. From here on each Aplat says that there is a newer one, so this comes last',
-      run: [`docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`, `gh release create v${version} --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt`], only: 'owner',
+      run: [`docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`, `gh release create v${version} --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt installer/dist/firmware/${version}.bin`], only: 'owner',
     },
   ]
 }
@@ -103,6 +103,7 @@ const main = (args: readonly string[]) => {
     console.log(`✔ ${((performance.now() - began) / 1000).toFixed(0)} s`)
   }
   for (const [from, to] of [['installer/dist', 'installer'], ['firmware/aplat.firmware', 'aplat.firmware'], ['firmware/aplat.licenses.txt', 'aplat.licenses.txt'], ['release/out/notes.md', 'notes.md']]) if (existsSync(join(COPY, from))) cpSync(join(COPY, from), join(OUT, to), { recursive: true })
+  rmSync(COPY, { recursive: true, force: true })
   console.log(`\nThis is a trial: no real screen takes this firmware. It is in ${OUT}.\nNOT done:`)
   for (const step of left) say(step, '-')
 }
