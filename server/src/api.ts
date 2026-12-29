@@ -81,8 +81,8 @@ export type Asked = { id: string, name: string, about: string, words: readonly s
 export type Seen = { screen: string, picture: string }
 /** A repository or zip with several dashboards. One of its `folders` has to be chosen, by its `folder`. */
 export type Several = { address: string, folders: readonly { folder: string, name: string, about: string }[] }
-/** Something in a dashboard that others should maybe not see. A key is not whole here. */
-export type Found = { path: string, line: number, text: string, what: 'key' | 'mail' | 'computer' }
+/** Something in a dashboard that others should maybe not see. A key is not whole here. A `photo` stands where the app once put those of a person, and nobody knows whose it is. Its line is 0. */
+export type Found = { path: string, line: number, text: string, what: 'key' | 'mail' | 'computer' | 'photo' }
 /** `file` is the address of the zip. What was `found` stops nobody. */
 export type Share = { file: string, found: readonly Found[] }
 /** After a press on "Update": it is done, it wants more than before and waits for a yes at `shared/<asks>`, or the person changed it and has to say `isSure` first. */

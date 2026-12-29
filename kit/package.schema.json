@@ -286,11 +286,18 @@
           ]
         },
         "block": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
-          "pattern": "^[\\w-][\\w.-]*(\\/[\\w-][\\w.-]*)*$",
-          "description": "The file with one part that other dashboards can use."
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[\\w-][\\w.-]*(\\/[\\w-][\\w.-]*)*$",
+              "description": "The file with one part that other dashboards can use."
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

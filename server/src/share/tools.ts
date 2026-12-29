@@ -8,7 +8,7 @@ const list = (all: readonly string[]) => all.map((one) => `- ${one}`)
 const pictures = (seen: readonly { screen: string, picture: Buffer, problems: readonly string[] }[]): Content[] => seen.flatMap(({ screen, picture, problems }) => [
   text(`${screen}: ${problems.length ? `not good yet\n${list(problems).join('\n')}` : 'nothing wrong found'}`), { type: 'image', data: picture.toString('base64'), mimeType: 'image/png' },
 ])
-const WHAT = { key: 'a key', mail: 'a mail address', computer: 'the address of a computer' }
+const WHAT = { key: 'a key', mail: 'a mail address', computer: 'the address of a computer', photo: 'a photo that the person may have added' }
 /** What a block says about itself, as the kit does. */
 const MOST_PARTS = 20
 const docsOf = (code: string) => [...code.matchAll(/^export const .*$/gm).take(MOST_PARTS)].map(({ 0: line, index }) => {
@@ -45,7 +45,7 @@ export const shareTools = (sharing: Sharing, origin: string, versionOf: (dashboa
         const { file, found } = await sharing.share(dashboard)
         return [text(
           `To download it in a browser: ${origin}${file}`,
-          ...(found.length ? ['This is in it, and everybody who gets it can read it. Tell the person:', ...list(found.map(({ path, line, text, what }) => `${path}, line ${line}: ${text} (${WHAT[what]})`))] : []),
+          ...(found.length ? ['This is in it, and everybody who gets it can read it. Tell the person:', ...list(found.map(({ path, line, text, what }) => `${path}${line ? `, line ${line}: ${text}` : ''} (${WHAT[what]})`))] : []),
           'For others it goes in a public git repository, in a folder of its own, and one repository can have many. They paste the address of that repository or folder in their Aplat. A version is a tag like v1.2.0. Ask the person before you publish anything.',
         )]
       },

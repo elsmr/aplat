@@ -520,3 +520,44 @@ test('an update that asks for more names what was chosen to be started, and keep
   await yes({ sharing }, asks)
   assert.deepEqual([grants.startsOf('film', { ha: ['scene.film'] }), (await sharing.whence('film', null)).wantsMore], [{ ha: ['scene.film'] }, false])
 })
+
+test('the version on the wall keeps its rights until the new one has a yes, and one that waits gets nothing at all', async () => {
+  const { store, sharing, grants, file } = home()
+  const needs = { lights: { kind: 'light', many: true, optional: true, can: ['dim'] }, bed: { kind: 'light', optional: true, can: [] } } as const
+  const all = { ha: ['calendar', 'states'] }
+  const gets = (version: string, from = grants) => [from.of('board', all, version), Object.keys(from.needsOf('board', needs, version)), from.waits('board', version)]
+  const page = (html: string) => bytesOf({ 'package.json': about('Board', { connections: uses(all), things: { lights: { kind: 'light', many: true, can: ['dim'] }, bed: { kind: 'light' } }, messages: ['read'] }), 'index.html': html })
+  const publish = (base: string, html: string) => grants.giveWith('board', base, { waits: true }, [base, ...store.keptOf('board')], () => store.save('board', base, page(html), { by: 'A computer', keepFor: ['hall'] }))
+  const [whole, nothing] = [[all, ['lights', 'bed'], false], [{}, [], true]]
+
+  const mine = await store.save('board', null, page('mine'))
+  await assert.rejects(grants.giveWith('board', mine, { waits: true }, [mine], async () => { throw new Error('No space') }), /No space/)
+  assert.deepEqual([gets(mine), grants.isFromOthers('board')], [whole, false], 'a save that fails leaves no mark')
+  const first = await publish(mine, 'first')
+  assert.deepEqual([gets(mine), gets(first)], [whole, nothing])
+  const asked = await sharing.asking('board')
+  assert.match(asked.words.join('\n'), /who is there[^]*all lights[^]*messages of its screen/)
+  await yes({ sharing }, 'board')
+  assert.deepEqual([gets(mine), gets(first)], [whole, whole])
+
+  await grants.give('board', { uses: { ha: ['calendar'] } })
+  const small = [{ ha: ['calendar'] }, ['bed'], false]
+  assert.deepEqual(gets(first), small)
+  const second = await publish(first, 'second')
+  const third = await publish(second, 'third')
+  assert.deepEqual([mine, first, second, third].map((version) => gets(version)), [whole, small, nothing, nothing])
+  assert.deepEqual([mine, first, third].map((version) => gets(version, openGrants(file, async () => {}))), [whole, small, nothing], 'also after a restart')
+  await yes({ sharing }, 'board')
+  assert.deepEqual([first, third].map((version) => gets(version)), [small, whole], 'the old one gets no more than it had')
+})
+
+test('a photo that may be of a person is named, because nobody knows whose it is', async () => {
+  const { store, sharing } = home()
+  await store.save('old', null, bytesOf({ 'dashboard.json': JSON.stringify({ name: 'Old', choices: PHOTOS }), 'index.html': 'x', 'choices.json': '{ "photos": ["photos/1.jpg"] }', 'photos/1.jpg': '1', 'photos/13.jpg': 'not chosen' }))
+  const photo = { path: 'photos/13.jpg', line: 0, text: 'photos/13.jpg', what: 'photo' }
+  assert.deepEqual((await sharing.share('old')).found, [photo])
+  await store.save('old', await store.newest('old'), bytesOf({ 'package.json': about('Old', { choices: PHOTOS }) }))
+  assert.deepEqual((await sharing.share('old')).found, [photo])
+  await yes({ sharing }, (await take({ sharing }, packed({ 'package.json': about('Frame', { choices: PHOTOS }), 'index.html': 'x', 'photos/theirs.jpg': 'of the package' }))).id, 'frame')
+  assert.deepEqual((await sharing.share('frame')).found, [])
+})
