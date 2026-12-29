@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { shapeOf } from './hardware.ts'
+import { devices } from '../../devices/devices.ts'
+import { partsOf, shapeOf } from './hardware.ts'
 import { batteryOf, byReady, canUpdate, isAddress, missingIn, shownOn, turnsOf, when, withStart } from './words.ts'
 import type { Example, Job, Screen, Version } from './words.ts'
 
 const screen: Screen = {
-  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, isOnline: true, lastSeen: null, update: null, battery: null,
+  id: 'kitchen', name: 'Kitchen', model: 'reterminal-e1003', turn: 0, dashboard: 'today', dashboards: ['today'], turns: null, hasUrl: false, olderVersion: null, touch: true, keyboard: 'QWERTY', click: 0, tooWarm: null, deepClean: true, air: null, isOnline: true, lastSeen: null, update: null, battery: null,
   firmware: 'abc1234 2026-12-26 10:00', panel: { width: 1872, height: 1404, dpi: 227, shades: 2, touch: true, isLive: true },
 }
 const version = (version: string, asked: string | null, more: Partial<Version> = {}): Version => ({ version, at: `2026-12-27T10:0${version}:00Z`, text: 'Saved today', asked, by: 'Claude Code', reply: null, ...more })
@@ -54,5 +55,13 @@ test('moments and batteries are said as people do', () => {
 })
 
 test('a page has whole bytes in each row, also on a turned or odd screen', () => {
-  assert.deepEqual([shapeOf({ pixels: [1872, 1404], inches: 10.3, shades: 2, model: 'reterminal-e1003' }, true), shapeOf({ pixels: [1200, 825], inches: 9.7, shades: 4, model: 'other' }, true)].map(({ width, height, dpi }) => [width, height, dpi]), [[1400, 1872, 227], [824, 1200, 150]])
+  assert.deepEqual([shapeOf(devices['reterminal-e1003'], true), shapeOf(devices['inkplate-10'], true)].map(({ width, height, dpi }) => [width, height, dpi]), [[1400, 1872, 227], [824, 1200, 150]])
+})
+
+test('a screen shows the parts that its device has, and no others', () => {
+  const air = { celsius: 21.5, humidity: 40, isRoom: false }
+  const less = { ...devices['reterminal-e1003'], parts: [{ kind: 'button', id: 'back', name: 'Back' }, { kind: 'temperature', name: 'Thermometer' }] } as const
+  assert.deepEqual(partsOf(less, { ...screen, air }).map(({ name, says }) => [name, says]), [['Back', null], ['Thermometer', '21.5 °C inside the device']])
+  assert.deepEqual(partsOf(devices.trmnl, screen).map(({ name, says }) => [name, says]), [['Display', '7.5 inch, 800 by 480']])
+  assert.deepEqual(partsOf(devices['reterminal-e1003'], screen).flatMap(({ settings = [] }) => settings.map(({ name }) => name)), ['deepClean', 'touch', 'keyboard', 'click', 'tooWarm'])
 })

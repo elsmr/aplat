@@ -1,4 +1,4 @@
-/** @import { Device, Kind } from '../devices/devices.ts' */
+/** @import { Emulated, Kind } from '../devices/devices.ts' */
 /** @import { Area } from './glass.js' */
 import { change, look, newGlass, onMonitor, settle } from './glass.js'
 
@@ -15,10 +15,11 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
  * Tells what fingers do on a canvas that shows a device. A mouse is a finger, with Shift it is two and with Alt three.
  *
  * @param {HTMLCanvasElement} canvas
- * @param {Device} device
+ * @param {Emulated} device
  * @param {(fingers: { id: number, x: number, y: number, size: number }[]) => void} tell all that are down now, at most 60 times a second
  */
-const followFingers = (canvas, { width, height, touch }, tell) => {
+const followFingers = (canvas, { width, height, parts }, tell) => {
+  const most = MOST[parts.find(({ kind }) => kind === 'touch')?.fingers ?? 'none']
   /** The fingers of every pointer that is down. */
   let pointers = new Map()
   let told = { at: 0, hand: '[]' }
@@ -29,7 +30,7 @@ const followFingers = (canvas, { width, height, touch }, tell) => {
     told = { at: performance.now(), hand }
     tell(handOf())
   }
-  const inside = (value, most) => Math.max(0, Math.min(most - 1, Math.floor(value)))
+  const inside = (value, side) => Math.max(0, Math.min(side - 1, Math.floor(value)))
   const place = ({ clientX, clientY }) => {
     const box = canvas.getBoundingClientRect()
     return { x: inside((clientX - box.left) / box.width * width, width), y: inside((clientY - box.top) / box.height * height, height) }
@@ -42,7 +43,7 @@ const followFingers = (canvas, { width, height, touch }, tell) => {
     pointers = new Map([...pointers, [event.pointerId, { ids, apart, fingers }]])
   }
   canvas.onpointerdown = (event) => {
-    const free = Array.from({ length: MOST[touch] }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
+    const free = Array.from({ length: most }, (_, id) => id).filter((id) => !handOf().some((finger) => finger.id === id))
     if (!free.length) return
     canvas.setPointerCapture(event.pointerId)
     follow(event, { ids: free.slice(0, event.pointerType === 'mouse' ? 3 : 1), apart: place(event).x + 2 * APART < width ? APART : -APART })
@@ -66,7 +67,7 @@ const followFingers = (canvas, { width, height, touch }, tell) => {
  * Puts a device into a page, as the first thing in `parent`.
  *
  * @param {HTMLElement} parent
- * @param {Device} device
+ * @param {Emulated} device
  * @param {object} [options]
  * @param {number} [options.monitorDpi] real pixels per inch of the monitor. Then the device has its true size, else it fills the window
  * @param {number} [options.light] see `onMonitor`
@@ -98,7 +99,7 @@ export const openDevice = (parent, device, { monitorDpi, light = 1, hasTraces = 
     isMoving = glass.changes.length > 0
     if (isMoving) requestAnimationFrame(move)
   }
-  const press = ({ key }) => { if (device.buttons.includes(BUTTONS[key])) onButton(BUTTONS[key]) }
+  const press = ({ key }) => { if (device.parts.some(({ kind, id }) => kind === 'button' && id === BUTTONS[key])) onButton(BUTTONS[key]) }
   followFingers(canvas, device, onFingers)
   addEventListener('keydown', press)
   draw(whole, 0)

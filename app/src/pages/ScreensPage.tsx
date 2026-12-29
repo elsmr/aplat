@@ -1,6 +1,6 @@
 import { Button, Page, ScreenPage, State, Status, Wall } from 'aplat-design'
 import { useDashboards, useDrawing, useGlass, useNear, useScreens } from '../api.ts'
-import { drawingOf, factsOf, hardware, shapeOf } from '../hardware.ts'
+import { drawingOf, drawn, factsOf, hardware, hintOf, shapeOf } from '../hardware.ts'
 import { Examples } from '../parts/Examples.tsx'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { Make } from '../parts/Make.tsx'
@@ -8,7 +8,7 @@ import { UpdateNote } from '../parts/UpdateNote.tsx'
 import { awayOf, batteryOf, showsOf } from '../words.ts'
 import type { Dashboard, Screen } from '../words.ts'
 
-const trmnl = hardware.find(({ model }) => model === 'trmnl')!
+const trmnl = hardware.find(({ joins }) => joins === 'trmnl')!
 const usual = hardware[0]
 
 /** The first visit: the screen that asked for this server, or what to do without one. */
@@ -18,9 +18,9 @@ function NoScreens() {
   const picture = useDrawing('_example.time', shapeOf(screen, false))
   return (
     <ScreenPage
-      title="Add your first screen" screen={screen} picture={picture} moves="new"
+      title="Add your first screen" screen={drawn(screen, screen.name, screen)} picture={picture} moves="new"
       about={<>
-        <p className="max-w-[46ch] text-pretty">{isNear ? 'There is a TRMNL on your network. ' : 'An e-ink screen, or an old e-reader. '}Or make a dashboard first, and add a screen later.</p>
+        <p className="max-w-[46ch] text-pretty">{isNear ? `There is a TRMNL on your network, ${hintOf(screen)}. ` : 'An e-ink screen, or an old e-reader. '}Or make a dashboard first, and add a screen later.</p>
         <div className="mt-4.5 flex flex-wrap items-center gap-x-5.5 gap-y-3">
           <Button label={isNear ? 'Add the TRMNL' : 'Add a screen'} intent="primary" href={isNear ? '/screens/add?near' : '/screens/add'} />
           {isNear && <Button label="Another screen" href="/screens/add" />}

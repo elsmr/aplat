@@ -9,7 +9,7 @@ import { panelIn } from './app/preview.ts'
 import type { openPreviews } from './app/preview.ts'
 import type { openWork } from './app/work.ts'
 import { findOut } from './connections/app/find.ts'
-import { openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
+import { answerIn, openSignIns, problemOf, signInOf } from './connections/app/sign-in.ts'
 import type { SignedIn } from './connections/app/sign-in.ts'
 import { Refused, doorOf } from './connections/app/web.ts'
 import { choicesFor, readChanges } from './dashboards/dashboard.ts'
@@ -21,6 +21,7 @@ import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Answer } from './gestures.ts'
 import type { OpenScreen } from './server.ts'
 import type { openRehearsals } from './rehearse/rehearsals.ts'
+import { isSetting } from './panels/panel.ts'
 import { withBack } from './screens/round.ts'
 import type { Lost } from './screens/round.ts'
 import { STATES, WAYS, readState, readWay } from './rehearse/ways.ts'
@@ -215,21 +216,22 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const forInstaller = async (id: string) => {
     const text = await readFile(file, 'utf8')
     const screen = read(text).screens.find((one) => one.id === id)
-    if (screen?.model !== 'reterminal-e1003') throw new Error('Only a reTerminal E1003 gets our firmware.')
+    if (screen?.panel.joins !== 'cable') throw new Error('Our own software is not for this screen.')
     const { installer } = parse(text)
     return { installer: isWebPage(installer) ? installer : await ownInstaller(), given: { server: near().address, id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */
-  const change = (id: string, { name, dashboard, dashboards, turns, click, tooWarm, keyboard, pinch }: Record<string, any>) => inTurn(async () => {
-    if ([name, dashboard, dashboards, turns, click, tooWarm, keyboard, pinch].every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", a "click", "tooWarm", a "keyboard" or "pinch".')
+  const change = (id: string, { name, dashboard, dashboards, turns, pinch, ...more }: Record<string, any>) => inTurn(async () => {
+    const wanted = { name, dashboard, dashboards, turns, pinch, ...Object.fromEntries(Object.entries(more).filter(([one]) => isSetting(one))) }
+    if (Object.values(wanted).every((one) => one === undefined)) throw new Error('Give a "name", a "dashboard", "dashboards", "turns", "pinch" or a setting of one of its parts, like "click".')
     if (dashboards !== undefined && !Array.isArray(dashboards)) throw new Error('"dashboards" must be a list of names of dashboards.')
     if (name !== undefined && (typeof name !== 'string' || !name)) throw new Error('"name" must be a text.')
     if (dashboard !== undefined && dashboard !== null && typeof dashboard !== 'string') throw new Error('"dashboard" must be the name of a dashboard, or null for the url in the settings.')
     const before = screens.find((one) => one.id === id)?.state().dashboards ?? []
     const chosen = [...new Set<string>([dashboard, ...dashboards ?? []])].filter((one) => one && (one === dashboard || !before.includes(one)))
     for (const one of chosen) await store.read(one)
-    const text = changeScreen(await readFile(file, 'utf8'), id, { name, dashboard, dashboards, turns, click, tooWarm, keyboard, pinch })
+    const text = changeScreen(await readFile(file, 'utf8'), id, wanted)
     const next = nextIn(text, id)
     const screen = screens.find((one) => one.id === id)
     if (!screen || !next) throw new Error(`The screen "${id}" is new in the settings. Restart the server first.`)
@@ -565,6 +567,10 @@ export const openManager = ({ file, store, screens, connected, home, actions, ow
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
     if (`${method} ${pathname}` === 'GET /api/signed-in') return signIns.finish(searchParams)
+    if (`${method} ${pathname}` === 'POST /api/signed-in') {
+      const { signIn, address } = parse(body)
+      return signIns.finish(answerIn(address, signIn))
+    }
     const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return screens.map((screen) => screen.state())

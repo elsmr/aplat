@@ -50,7 +50,7 @@ const become = (newest) => {
   Object.assign(memory.canvas, { width: panel.width, height: panel.height })
   greys = new Uint8Array(panel.width * panel.height)
   photos = []
-  device = openDevice(document.body, { ...panel, shades: panel.glass.greys ? 4 : 2 }, { monitorDpi: Number(asked.get('monitor')), light: Number(asked.get('light') ?? LIGHT), hasTraces: ghosting.checked, isFast: asked.has('fast'), onFingers, onButton })
+  device = openDevice(document.body, { ...panel, shades: panel.glass.greys ? 4 : 2 }, { monitorDpi: Number(asked.get('monitor')), light: Number(asked.get('light') ?? LIGHT), hasTraces: ghosting.checked, isFast: asked.has('fast'), ...(panel.touch !== 'none' && { onFingers }), onButton })
 }
 const isEdge = (x) => x === 0 || x === panel.width || (panel.columns.from === 'right' ? panel.width - x : x) % panel.columns.step === 0
 
@@ -280,7 +280,7 @@ const connect = async () => {
       const sendSound = openSealer(current, voice.then((key) => crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt'])))
       hearAsked = openAsked(current, voice.then((key) => crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])), sendSound)
       if (navigator.mediaDevices) send(Uint8Array.of(22))
-      say(`Connected.${TOUCH[panel.touch]}${panel.buttons.length ? ' The arrow keys and Escape are the buttons.' : ''}`)
+      say(`Connected.${TOUCH[panel.touch]}${panel.parts.some(({ kind }) => kind === 'button') ? ' The arrow keys and Escape are the buttons.' : ''}`)
     }
     if (kind === 4 && current.isWelcome) takeArea(current, view)
     if (kind === 25 && current.isWelcome) takeGreys(current, view)

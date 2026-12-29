@@ -417,7 +417,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     send(next)
     return true
   }
-  const nights = setInterval(() => { if (first.deepClean && isDeepCleanDue(new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
+  const nights = setInterval(() => { if (screen.deepClean && isDeepCleanDue(new Date(), lastFlash, lastTouched) && flash()) say('Cleaned for the night') }, MINUTE).unref()
   const stopWaiting = () => {
     clearTimeout(overdue)
     overdue = undefined
@@ -633,9 +633,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
     page: () => round.page().contents(),
     reload,
     /** Takes another name or other dashboards. What is shown stays, unless it is gone or `dashboard` `isChosen` now. */
-    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, pinch: hasPinch }: Screen, isChosen: boolean) => {
+    become: ({ name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, deepClean, pinch: hasPinch }: Screen, isChosen: boolean) => {
       const before = screen
-      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, pinch: hasPinch }
+      screen = { ...screen, name, dashboard, dashboards, turns, url, home, click, tooWarm, keyboard, deepClean, pinch: hasPinch }
       speaker.become(click)
       alarm.look()
       air.correct(tooWarm)
@@ -652,7 +652,7 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
       if (url !== before.url || home !== before.home) reload(null)
     },
     /** For the manager, so without the key. */
-    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard, pinch: screen.pinch }),
+    state: () => ({ id: screen.id, name: screen.name, model: screen.model, dashboard: round.shown(), dashboards: screen.dashboards, turns: screen.turns, hasUrl: screen.url !== null, panel: shapeOf(screen.panel), turn: screen.turn, troubles: Object.fromEntries(round.opened().flatMap(([name, { trouble }]) => (trouble?.() ? [[name, trouble()!]] : []))), isOnline: socket !== null, since, lastSeen, lastStatus, network, charger, ...updates.state(), ...battery.state(), air: air.state(), click: screen.click, tooWarm: screen.tooWarm, keyboard: screen.keyboard, deepClean: screen.deepClean, touch: screen.panel.touch !== 'none', pinch: screen.pinch }),
     /** Offers a new version. The screen then asks for it part by part. */
     update: (release: Release) => {
       const offer = updates.start(release)

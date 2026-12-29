@@ -1,63 +1,54 @@
 import type { ScreenModel } from 'aplat-design'
+import { devices } from '../../devices/devices.ts'
+import type { Device, Part } from '../../devices/devices.ts'
 import type { Screen, Shape } from './words.ts'
 
-/** How a screen gets its page: our own software over a cable, the address of this server in its settings, or an address that it opens. */
-export type Path = 'cable' | 'trmnl' | 'browser' | 'other'
-export type Hardware = ScreenModel & {
-  /** The `model` in the settings of the server. */
-  model: 'reterminal-e1003' | 'trmnl' | 'kindle-paperwhite-3' | 'other'
-  path: Path
-  shades: 2 | 4 | 16
-  isPopular?: boolean
-}
+/** `model` is that in the settings of the server. */
+export type Hardware = Device & { model: string }
+export const hardware: readonly Hardware[] = Object.entries<Device>(devices).map(([model, device]) => ({ ...device, model }))
+/** Any screen with a browser, with a size of its own. */
+export const anyScreen = (size: Pick<Device, 'width' | 'height' | 'dpi' | 'shades'>): Hardware => ({ ...devices['kobo-clara'], ...size, name: 'Your screen', housing: 'light', hasChin: false, model: 'other' })
+export const deviceOf = ({ model, panel }: Pick<Screen, 'model' | 'panel'>): Hardware => hardware.find((one) => one.model === model) ?? anyScreen({ ...panel, shades: panel.shades as Device['shades'] })
 
-const dark = { housing: 'dark' } as const
-const reader = { housing: 'dark', chin: true, shades: 16, path: 'browser', model: 'other' } as const
-export const hardware: readonly Hardware[] = [
-  { name: 'reTerminal E1003', pixels: [1872, 1404], inches: 10.3, shades: 2, model: 'reterminal-e1003', path: 'cable', isPopular: true },
-  { name: 'TRMNL', pixels: [800, 480], inches: 7.5, shades: 2, model: 'trmnl', path: 'trmnl', isPopular: true, ...dark },
-  { ...reader, name: 'Kindle Paperwhite 3', pixels: [1072, 1448], inches: 6, model: 'kindle-paperwhite-3', isPopular: true },
-  { ...reader, name: 'Kobo Clara', pixels: [1072, 1448], inches: 6, isPopular: true },
-  { ...reader, name: 'Kobo Libra', pixels: [1264, 1680], inches: 7 },
-  { ...reader, name: 'Boox Note', pixels: [1404, 1872], inches: 10.3, chin: false },
-  { name: 'reTerminal E1001', pixels: [800, 480], inches: 7.5, shades: 2, model: 'other', path: 'other' },
-  { name: 'Inkplate 10', pixels: [1200, 825], inches: 9.7, shades: 4, model: 'other', path: 'other' },
-  { name: 'Inkplate 6', pixels: [800, 600], inches: 6, shades: 4, model: 'other', path: 'other' },
-  { name: 'M5Paper', pixels: [540, 960], inches: 4.7, shades: 16, model: 'other', path: 'other' },
-]
+const E1003 = devices['reterminal-e1003']
+/** For who has no screen yet. */
+export const noScreen = { panel: { width: E1003.width, height: E1003.height, dpi: E1003.dpi, shades: E1003.shades, touch: true, isLive: true }, model: 'reterminal-e1003', name: 'a 10 inch screen' }
 
-/** Only what someone saw working. */
-export const triedOf = (path: Path) => ({
-  cable: null,
-  trmnl: 'Nobody tried this with a real TRMNL yet, only with a pretend one.',
-  browser: 'Nobody tried this with a real one yet. It should work, because it only has to show a picture in its browser.',
-  other: 'We never tried this one. It works if its software can load a picture from an address again and again.',
-})[path]
+export const inchesOf = ({ width, height, dpi }: Pick<Shape, 'width' | 'height' | 'dpi'>) => Math.round(Math.hypot(width, height) / dpi * 10) / 10
+/** How to draw this one. */
+export const drawn = ({ housing, hasChin }: Device, name: string, { width, height, dpi }: Pick<Shape, 'width' | 'height' | 'dpi'>): ScreenModel =>
+  ({ name, pixels: [width, height], inches: inchesOf({ width, height, dpi }), housing, chin: hasChin && height > width })
+export const drawingOf = (screen: Pick<Screen, 'model' | 'panel' | 'name'>) => drawn(deviceOf(screen), screen.name, screen.panel)
 
-const GENERIC: Shape = { width: 1872, height: 1404, dpi: 227, shades: 2, touch: true, isLive: true }
-/** For who has no screen yet: that of the reTerminal E1003. */
-export const noScreen = { panel: GENERIC, model: 'reterminal-e1003', name: 'a 10 inch screen' }
-
-const inchesOf = ({ width, height, dpi }: Shape) => Math.round(Math.hypot(width, height) / dpi * 10) / 10
-const known = ({ model, panel }: Pick<Screen, 'model' | 'panel'>) =>
-  hardware.find((one) => one.model === model && (model !== 'other' || [...one.pixels].sort().join() === [panel.width, panel.height].sort().join()))
-
-/** How to draw this screen. */
-export const drawingOf = (screen: Pick<Screen, 'model' | 'panel' | 'name'>): ScreenModel => {
-  const { housing, chin } = known(screen) ?? {}
-  const { width, height } = screen.panel
-  return { name: screen.name, pixels: [width, height], inches: inchesOf(screen.panel), housing, chin: chin && height > width }
-}
+/** The mark for what nobody saw working yet, wherever someone chooses or sees a device. */
+const MARK = 'untested'
 export const factsOf = (screen: Pick<Screen, 'model' | 'panel'>) => {
-  const { panel, model } = screen
-  return `${[model === 'other' ? null : known(screen)?.name, `${inchesOf(panel)} inch`, panel.touch ? 'touch' : null].filter(Boolean).join(', ')}`
+  const { model, name, isTried } = deviceOf(screen)
+  return [model === 'other' ? null : name, `${inchesOf(screen.panel)} inch`, screen.panel.touch ? 'touch' : null, isTried ? null : MARK].filter(Boolean).join(', ')
 }
-export const pathOf = (screen: Pick<Screen, 'model' | 'panel'>): Path => known(screen)?.path ?? 'browser'
+const hasTouch = ({ parts }: Device) => parts.some(({ kind }) => kind === 'touch')
+export const hintOf = (device: Device) => [`${inchesOf(device)} inch`, hasTouch(device) ? 'touch' : null, device.isTried ? null : MARK].filter(Boolean).join(', ')
 
 const whole = (side: number) => side - side % 8
 /** What pages see on this hardware, before the server has it. */
-export const shapeOf = ({ pixels: [across, down], inches, shades, model }: Pick<Hardware, 'pixels' | 'inches' | 'shades' | 'model'>, isTurned: boolean): Shape => {
-  const isLive = model === 'reterminal-e1003'
-  const [width, height] = isTurned ? [down, across] : [across, down]
-  return { width: whole(width), height: isLive && !isTurned ? height : whole(height), dpi: Math.round(Math.hypot(across, down) / inches), shades, touch: isLive, isLive }
+export const shapeOf = (device: Device, isTurned: boolean): Shape => {
+  const isLive = device.listens === 'always'
+  const [width, height] = isTurned ? [device.height, device.width] : [device.width, device.height]
+  return { width: whole(width), height: isLive && !isTurned ? height : whole(height), dpi: device.dpi, shades: device.shades, touch: hasTouch(device), isLive }
 }
+
+/** What the buttons do is fixed in the server. */
+const BUTTONS: Record<string, string> = { left: 'Previous dashboard', right: 'Next dashboard', green: 'Cleans the display, or closes a message' }
+/** What there is to know of a part now. */
+const saysOf = (part: Part, device: Device, { air }: Pick<Screen, 'air'>): string | null => {
+  switch (part.kind) {
+    case 'display': return `${inchesOf(device)} inch, ${device.width} by ${device.height}`
+    case 'button': return BUTTONS[part.id] ?? null
+    case 'microphone': return 'Only on after a tap at the screen'
+    case 'temperature': return air && `${air.celsius} °C${air.isRoom ? '' : ' inside the device'}`
+    case 'humidity': return air && `${air.humidity}%${air.isRoom ? '' : ' inside the device'}`
+    default: return null
+  }
+}
+/** Without the battery, which stands beside the name of a screen. */
+export const partsOf = (device: Device, screen: Pick<Screen, 'air'>) => device.parts.filter(({ kind }) => kind !== 'battery').map((part) => ({ ...part, says: saysOf(part, device, screen) }))

@@ -31,9 +31,40 @@ export type Change = {
   traces: { changed: Trace, same: Trace }
 }
 
+/** What a person set for the parts of a screen, by the names in its settings. */
+export type Chosen = { touch: boolean, keyboard: string, click: number, tooWarm: number | null, deepClean: boolean }
+/** What a person can set. `name` is that in the settings of the screen, `usual` counts until someone sets it, and null is "nobody knows yet". */
+export type Setting = { name: keyof Chosen, label: string, hint?: string, /** Says nothing while this one is off. */ needs?: 'touch' } & (
+  | { type: 'switch', usual: boolean }
+  | { type: 'choice', options: readonly (string | number)[], usual: string | number }
+  | { type: 'number', unit: string, min: number, max: number, step: number, usual: number | null }
+)
+/**
+ * One thing that a device has and that a page, a person or the server can use. The `kind` says what it does, and the same kind does the same on each device:
+ * - `button`, `touch`: tell what a hand does. `touch` with 'one' finger hears only a tap or a drag
+ * - `temperature`, `humidity`, `battery`: tell a number, in °C and percent
+ * - `buzzer`: clicks, ticks and rings
+ * - `microphone`: hears speech, only after someone asks for it at the screen
+ * - `display`: shows the page. Each device has one
+ */
+export type Part = { name: string, settings?: readonly Setting[] } & (
+  | { kind: 'button', /** A short word, as in the message of the device. */ id: string }
+  | { kind: 'touch', fingers: 'many' | 'one' }
+  | { kind: 'buzzer' | 'microphone' | 'temperature' | 'humidity' | 'battery' | 'display' }
+)
+
 export type Size = { width: number, height: number }
 export type Device = {
-  /** In pixels, the width a multiple of 8. The height too when it `listens` sometimes, because it can be turned. */
+  name: string
+  /** Someone saw it working with Aplat. */
+  isTried: boolean
+  /** How it comes to Aplat: 'cable' puts our software on it, 'trmnl' has its own that asks us, 'browser' opens an address, and 'address' has software that can load a picture from one. */
+  joins: 'cable' | 'trmnl' | 'browser' | 'address'
+  parts: readonly Part[]
+  housing: 'light' | 'dark'
+  /** The edge below the glass is wider. */
+  hasChin?: boolean
+  /** In pixels. */
   width: number
   height: number
   dpi: number
@@ -44,11 +75,11 @@ export type Device = {
    */
   columns: { step: number, from: 'left' | 'right' }
   rows: { step: number }
-  touch: 'many' | 'one' | 'none'
-  /** Those that a page hears of. */
-  buttons: readonly ('left' | 'right' | 'green')[]
   /** 'always': shows changes at once. Else it wakes and fetches a picture. */
   listens: 'always' | 'sometimes'
+}
+/** One that the emulator can show: how its glass changes, and what it looks like around it. */
+export type Emulated = Device & {
   glass: {
     paper: Colour
     ink: Colour
@@ -75,7 +106,19 @@ export type Device = {
 const toBlack = [[0, 0], [15, 0.05], [30, 0.34], [45, 0.63], [60, 0.83], [75, 0.92], [90, 0.98], [282, 1]] as const
 const toWhite = [[0, 0], [15, 0.14], [30, 0.37], [45, 0.58], [60, 0.72], [75, 0.83], [90, 0.91], [282, 1]] as const
 
-export const devices = {
+const settings = {
+  touch: { name: 'touch', label: 'Touch', type: 'switch', usual: true },
+  keyboard: { name: 'keyboard', label: 'Keyboard', type: 'choice', options: ['QWERTY', 'AZERTY'], usual: 'QWERTY', needs: 'touch' },
+  click: { name: 'click', label: 'Tap sound', hint: 'Tap the screen to hear it. Quiet from 22:00 to 7:00 and on battery.', type: 'choice', options: [0, 1, 2, 3, 4, 5, 6], usual: 0, needs: 'touch' },
+  tooWarm: { name: 'tooWarm', label: 'Reads too warm by', hint: 'Compare it with another thermometer', type: 'number', unit: '°C', min: -10, max: 10, step: 0.5, usual: null },
+  deepClean: { name: 'deepClean', label: 'Clean it at night', hint: 'The whole page flashes once, against traces.', type: 'switch', usual: true },
+} as const satisfies Record<string, Setting>
+
+const display = { kind: 'display', name: 'Display' } as const
+/** For one that fetches a picture. */
+const fetches = { columns: { step: 8, from: 'left' }, rows: { step: 8 }, listens: 'sometimes', parts: [display], isTried: false } as const
+
+const emulated = {
   /**
    * - Pixels, dpi: sheet, ED103TC2, https://files.pine64.org/doc/quartz64/Eink%20P-511-828-V1_ED103TC2%20Formal%20Spec%20V1.0_20190514.pdf
    * - `shades`: ours. The glass can do 16, our firmware shows black and white.
@@ -92,12 +135,22 @@ export const devices = {
    * - `greys`: ours. How light they are was judged by eye (docs/07), and the time is that of the two passes at 22 °C, 4 and 2
    *   pushes with 2 of rest after each (it8951/src/photo.rs). Here the ink takes the straight way. Nobody saw it on the glass yet.
    * - `atOnce`, `table`, `sleeps`: ours (firmware/src/page.rs).
+   * - `parts`: ours (docs/01, part 7 and 8). Its light is not here: nothing may touch that pin.
    * - `frame`: sheet for the size, https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/. Where the glass is in it is
    *   read from the front view there, a few mm unsure. The colour is a guess.
    */
   'reterminal-e1003': {
-    width: 1872, height: 1404, dpi: 227, shades: 2, columns: { step: 32, from: 'right' }, rows: { step: 16 },
-    touch: 'many', buttons: ['left', 'right', 'green'], listens: 'always',
+    name: 'reTerminal E1003', isTried: true, joins: 'cable', housing: 'light',
+    width: 1872, height: 1404, dpi: 227, shades: 2, columns: { step: 32, from: 'right' }, rows: { step: 16 }, listens: 'always',
+    parts: [
+      { ...display, settings: [settings.deepClean] },
+      { kind: 'touch', name: 'Touch', fingers: 'many', settings: [settings.touch, settings.keyboard] },
+      { kind: 'button', id: 'left', name: 'Left button' }, { kind: 'button', id: 'right', name: 'Right button' }, { kind: 'button', id: 'green', name: 'Green button' },
+      { kind: 'buzzer', name: 'Buzzer', settings: [settings.click] },
+      { kind: 'microphone', name: 'Microphone' },
+      { kind: 'temperature', name: 'Thermometer', settings: [settings.tooWarm] }, { kind: 'humidity', name: 'Humidity' },
+      { kind: 'battery', name: 'Battery' },
+    ],
     glass: {
       paper: [0.43, 0.43, 0.4], ink: [0.031, 0.031, 0.031], toBlack, toWhite,
       changes: {
@@ -115,7 +168,7 @@ export const devices = {
     frame: { width: 224, height: 187, left: 7.2, top: 8, radius: 3, colour: [0.8, 0.8, 0.8] },
   },
   /**
-   * The first TRMNL, 7.5 inch. Its only button wakes it, no page hears of that.
+   * The first TRMNL, 7.5 inch. Its only button wakes it, no page hears of that. It tells its battery when it asks for a picture.
    * - Pixels, dpi, `paper`: sheet, GDEY075T7, gives back 35 %, https://www.laskakit.cz/user/related_files/gdey075t7.pdf. That
    *   the TRMNL has this panel is a guess. The tint is that of the E1003.
    * - `ink` (contrast 10), `frame` (size): sheet, https://trmnl.com/products/og/spec-sheet. Where the glass is in it is a guess.
@@ -125,8 +178,8 @@ export const devices = {
    *   5.8 steps darker, https://pmc.ncbi.nlm.nih.gov/articles/PMC7281290/.
    */
   trmnl: {
-    width: 800, height: 480, dpi: 124, shades: 2, columns: { step: 8, from: 'left' }, rows: { step: 8 },
-    touch: 'none', buttons: [], listens: 'sometimes',
+    ...fetches, name: 'TRMNL', joins: 'trmnl', housing: 'dark', width: 800, height: 480, dpi: 124, shades: 2,
+    parts: [display, { kind: 'battery', name: 'Battery' }],
     glass: {
       paper: [0.35, 0.35, 0.326], ink: [0.035, 0.035, 0.035], toBlack, toWhite,
       changes: {
@@ -153,8 +206,7 @@ export const devices = {
    * - `frame`: sheet for the size, https://wiki.mobileread.com/wiki/Kindle_paperwhite_3, the rest is a guess.
    */
   'kindle-paperwhite-3': {
-    width: 1072, height: 1448, dpi: 300, shades: 16, columns: { step: 8, from: 'left' }, rows: { step: 8 },
-    touch: 'none', buttons: [], listens: 'sometimes',
+    ...fetches, name: 'Kindle Paperwhite 3', joins: 'browser', housing: 'dark', hasChin: true, width: 1072, height: 1448, dpi: 300, shades: 16,
     glass: {
       paper: [0.44, 0.44, 0.41], ink: [0.0275, 0.0275, 0.0275], toBlack, toWhite,
       changes: {
@@ -166,4 +218,21 @@ export const devices = {
     },
     frame: { width: 117, height: 169, left: 13.2, top: 17, radius: 8, colour: [0.03, 0.03, 0.03] },
   },
+} satisfies Record<string, Emulated>
+/** Those with a glass that we know. The pictures of the examples are drawn for these. */
+export const known: Readonly<Record<keyof typeof emulated, Emulated>> = emulated
+
+const reader = { ...fetches, joins: 'browser', housing: 'dark', hasChin: true, dpi: 300, shades: 16 } as const
+const board = { ...fetches, joins: 'address', housing: 'light' } as const
+/** All that Aplat knows, the most common first. The numbers of those below are from their makers, without a link, and nobody checked them on a device. */
+export const devices = {
+  ...emulated,
+  'kobo-clara': { ...reader, name: 'Kobo Clara', width: 1072, height: 1448 },
+  'kobo-libra': { ...reader, name: 'Kobo Libra', width: 1264, height: 1680 },
+  'boox-note': { ...reader, name: 'Boox Note', width: 1404, height: 1872, dpi: 227, hasChin: false },
+  'reterminal-e1001': { ...board, name: 'reTerminal E1001', width: 800, height: 480, dpi: 124, shades: 2 },
+  'inkplate-10': { ...board, name: 'Inkplate 10', width: 1200, height: 825, dpi: 150, shades: 4 },
+  'inkplate-6': { ...board, name: 'Inkplate 6', width: 800, height: 600, dpi: 167, shades: 4 },
+  m5paper: { ...board, name: 'M5Paper', width: 540, height: 960, dpi: 234, shades: 16 },
 } satisfies Record<string, Device>
+export type Model = keyof typeof devices

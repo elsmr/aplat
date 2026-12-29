@@ -145,6 +145,37 @@ test('who says no, or comes back with the name of another place, is not connecte
   assert.equal((await back(await begin())).name, 'washing-machine')
 })
 
+test('from another computer someone pastes the address of the page that did not open', async (t) => {
+  const { app, signIn, heard, call } = await start()
+  t.after(app.stop)
+  const begin = async () => (await call('POST', 'connections', { app: 'skoop', address: app.origin })).signIn as string
+  const paste = (from: string, address: unknown) => call('POST', 'signed-in', { signIn: from, address })
+  const backTo = (answer: URLSearchParams) => `http://127.0.0.1:4180/signed-in?${answer}`
+  const [mine, other] = [await begin(), await begin()]
+  const [answer, ofOther] = [mine, other].map((one) => backTo(signIn.allow(one)))
+  const asked = signIn.heard.paths.length
+
+  for (const wrong of ['', 5, null, 'hello', mine, 'http://127.0.0.1:4180/signed-in', answer.split('&state')[0], `${answer}${'x'.repeat(10_000)}`]) assert.match((await paste(mine, wrong)).problem, /whole address/, String(wrong).slice(0, 80))
+  assert.match((await paste(mine, ofOther)).problem, /another sign-in/)
+  assert.match((await paste('no address', answer)).problem, /another sign-in/)
+  assert.equal(signIn.heard.paths.length, asked, 'nothing that is pasted is fetched, and no code is used')
+
+  assert.equal((await paste(mine, `  ${answer.replace('http://', '').replace('127.0.0.1:4180', app.origin.slice(7))}#top\n`)).title, 'Skoop', 'only what stands behind the ? counts')
+  assert.match((await paste(mine, answer)).problem, /not started here/, 'each is good once')
+  assert.match((await paste(other, `${ofOther.replace(/code=[^&]+/, 'code=guessed')}`)).problem, /did not work: invalid_grant/)
+  assert.match((await paste(other, ofOther)).problem, /not started here/)
+  for (const token of signIn.heard.all) assert.ok(!heard.join().includes(token))
+})
+
+test('a sign-in is good for ten minutes', async (t) => {
+  const { app, signIn, call } = await start()
+  t.after(app.stop)
+  const { signIn: address } = await call('POST', 'connections', { app: 'skoop', address: app.origin })
+  const back = `http://127.0.0.1:4180/signed-in?${signIn.allow(address)}`
+  t.mock.method(Date, 'now', ((now) => () => now + 10 * 60_000 + 1)(Date.now()))
+  assert.match((await call('POST', 'signed-in', { signIn: address, address: back })).problem, /took too long/)
+})
+
 test('a page gets a picture only when an answer of the app named it', async (t) => {
   const { app, actions, connect } = await start()
   t.after(app.stop)

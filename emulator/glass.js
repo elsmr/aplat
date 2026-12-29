@@ -1,4 +1,4 @@
-/** @import { Change, Device, Kind, Size } from '../devices/devices.ts' */
+/** @import { Change, Emulated, Kind, Size } from '../devices/devices.ts' */
 
 /**
  * The glass of an e-ink device over time. Pure: the same changes at the same times always give the same picture.
@@ -6,7 +6,7 @@
  *
  * @typedef {Size & { x: number, y: number }} Area
  * @typedef {{ area: Area, wanted: Uint8Array, rule: Change, start: number, end: number }} Running
- * @typedef {{ device: Device, shades: Uint8Array, traces: Int16Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
+ * @typedef {{ device: Emulated, shades: Uint8Array, traces: Int16Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
  */
 
 /** A trace is kept as whole numbers, so many for one step of L*. So fine because one change can add less than a hundredth of a step. */
@@ -31,7 +31,7 @@ const covers = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.wi
 const lengthOf = (phases) => phases.reduce((sum, [, ms]) => sum + ms, 0)
 
 /** White, and nothing was ever on it. */
-export const newGlass = (/** @type {Device} */ device) => /** @type {Glass} */ ({
+export const newGlass = (/** @type {Emulated} */ device) => /** @type {Glass} */ ({
   device, shades: new Uint8Array(device.width * device.height).fill(device.shades - 1), traces: new Int16Array(device.width * device.height), changes: [], rested: -Infinity,
 })
 
@@ -166,7 +166,7 @@ export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, 
 /**
  * The pixels of a turned page, packed from the high bits down. Rounded and not dithered, because that breaks up text.
  *
- * @param {Pick<Device, 'width' | 'height' | 'shades'>} device
+ * @param {Pick<Emulated, 'width' | 'height' | 'shades'>} device
  * @param {0 | 90 | 180 | 270} turn how far the picture is turned clockwise
  * @param {Uint8Array} colours blue, green, red and alpha
  */
