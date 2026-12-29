@@ -1,6 +1,7 @@
 /** The home of Demo. It does not exist, and it keeps what one changes until the page is closed. What it is like at a moment only comes from the clock that it gets. */
 import { energyHistory, sunAt, useAt, weatherNow } from './energy.js'
 import { foodActions, plateFor, recipeFor } from './food.js'
+import { own } from './own.js'
 
 const HOUR = 3_600_000
 const FLOORS = [{ name: 'Ground floor', level: 0 }, { name: 'Upstairs', level: 1 }]
@@ -179,7 +180,7 @@ export const openHouse = (clock, extra = 0) => {
     const [from, to] = [momentOf(start, new Date(clock().getTime() - 24 * HOUR)), new Date(Math.min(momentOf(end, clock()), clock()))]
     const moments = Array.from({ length: Math.max(0, Math.floor((to - from) / (HOUR / 6)) + 1) }, (_, i) => new Date(from.getTime() + i * HOUR / 6))
     return Object.fromEntries(list(ids).flatMap((id) => {
-      const [meter, one] = [METERS[id]?.[1], entities().find(({ entity_id: other }) => other === id)]
+      const [meter, one] = [own(METERS, id)?.[1], entities().find(({ entity_id: other }) => other === id)]
       if (meter) return [[id, moments.map((at) => ({ state: String(meter(at)), last_changed: at.toISOString() }))]]
       return one ? [[id, [{ state: one.state, last_changed: from.toISOString() }]]] : []
     }))
@@ -196,18 +197,18 @@ export const openHouse = (clock, extra = 0) => {
   const SERVICES = {
     light: { turn_on: (id, data) => dim(id, levelIn(data)), turn_off: (id) => dim(id, 0), toggle: (id) => dim(id, things[id].thing.isOn ? 0 : 100) }, scene: { turn_on: does.start },
     cover: { open_cover: (id) => set(id, { state: 'open', position: 100 }), close_cover: (id) => set(id, { state: 'closed', position: 0 }), set_cover_position: (id, { position }) => set(id, { state: position > 0 ? 'open' : 'closed', position }) },
-    climate: { set_temperature: (id, { temperature }) => temperature !== undefined && set(id, { target: temperature }), set_hvac_mode: (id, { hvac_mode: mode }) => (mode === 'auto' ? does.mode(id, 'auto') : set(id, { state: mode, mode: null })), set_preset_mode: (id, { preset_mode: mode }) => mode in MODES && does.mode(id, mode), turn_off: (id) => set(id, { state: 'off' }) },
+    climate: { set_temperature: (id, { temperature }) => temperature !== undefined && set(id, { target: temperature }), set_hvac_mode: (id, { hvac_mode: mode }) => (mode === 'auto' ? does.mode(id, 'auto') : set(id, { state: mode, mode: null })), set_preset_mode: (id, { preset_mode: mode }) => own(MODES, mode) && does.mode(id, mode), turn_off: (id) => set(id, { state: 'off' }) },
     fan: { set_preset_mode: (id, { preset_mode: mode }) => does.mode(id, mode), turn_on: (id) => set(id, { isOn: true }), turn_off: (id) => set(id, { isOn: false }) },
     media_player: { turn_on: does.on, turn_off: does.off, media_play: does.play, media_pause: does.pause, media_next_track: does.next, media_play_pause: (id) => does[things[id].thing.state === 'playing' ? 'pause' : 'play'](id), volume_set: (id, { volume_level: volume }) => set(id, { volume: Math.round(volume * 100) }) },
   }
   const callService = ({ domain, service, target, data }) => {
     const wish = { ...Object(data), ...Object(target) }
     const rooms = list(wish.area_id).map((area) => String(area).toLowerCase())
-    const own = (id) => domain === 'homeassistant' || domainOf(id) === domain
-    const ids = [...list(wish.entity_id).flatMap((id) => (id === 'all' ? Object.keys(things) : id)), ...Object.keys(things).filter((id) => rooms.includes(things[id].thing.area?.toLowerCase().replaceAll(' ', '_')))].filter(own)
+    const isMeant = (id) => domain === 'homeassistant' || domainOf(id) === domain
+    const ids = [...list(wish.entity_id).flatMap((id) => (id === 'all' ? Object.keys(things) : id)), ...Object.keys(things).filter((id) => rooms.includes(things[id].thing.area?.toLowerCase().replaceAll(' ', '_')))].filter(isMeant)
     for (const id of ids) {
-      if (things[id]) SERVICES[domainOf(id)]?.[service]?.(id, wish)
-      else if (plain[id] && ['turn_on', 'turn_off', 'toggle'].includes(service)) plain = { ...plain, [id]: { ...plain[id], state: service === 'toggle' ? (plain[id].state === 'on' ? 'off' : 'on') : service.slice(5), changed: clock().toISOString() } }
+      if (own(things, id)) own(own(SERVICES, domainOf(id)), service)?.(id, wish)
+      else if (own(plain, id) && ['turn_on', 'turn_off', 'toggle'].includes(service)) plain = { ...plain, [id]: { ...plain[id], state: service === 'toggle' ? (plain[id].state === 'on' ? 'off' : 'on') : service.slice(5), changed: clock().toISOString() } }
     }
     if (domain === 'todo' && service === 'add_item') norish.add_grocery({ name: wish.item })
     if (domain === 'todo' && service === 'update_item') for (const { id, text } of food.groceries.items) if ([id, text].includes(wish.item) && wish.status) norish.set_grocery_done({ id, done: wish.status === 'completed' })

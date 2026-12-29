@@ -34,7 +34,7 @@ import { openMeter } from './battery.ts'
 import type { Meter } from './battery.ts'
 import { signedInPage } from './connections/app/sign-in.ts'
 import { giveCopy, listBefore, takeCopy } from './copy.ts'
-import { choicesFor, isDashboard } from './dashboards/dashboard.ts'
+import { CHOSEN, choicesFor, isDashboard } from './dashboards/dashboard.ts'
 import type { Dashboard } from './dashboards/dashboard.ts'
 import { judgeOnce, openGuarded } from './dashboards/guard.ts'
 import { openPockets, openTrial } from './dashboards/pockets.ts'
@@ -79,7 +79,6 @@ import type { Owned, Screen, Settings } from './settings.ts'
 import { openGrants } from './share/grants.ts'
 import { guarded, idsOf, startsIn } from './share/guard.ts'
 import { markedStore } from './share/origin.ts'
-import { CHOSEN } from './share/package.ts'
 import { secretsIn } from './share/secrets.ts'
 import { openSharing } from './share/share.ts'
 import type { Sharing } from './share/share.ts'
@@ -982,7 +981,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     if (waiting.length) say(`"${id}" has something from others in it, and waits for the yes of the person to use: ${waiting.join(', ')}. That is at http://127.0.0.1:${port}/shared/${id}`)
     return { uses: grants.of(id, uses), actions: guarded(actions, grants.startsOf(id, chosen)) }
   }
-  store.ready.catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
+  store.ready.then(() => grants.settle(store.newest)).catch(({ message }) => log('server', `Dashboards cannot be saved: ${message}`))
   const connected = (dashboard: string, needs: Parameters<typeof connect>[0]) => connect(grants.needsOf(dashboard, needs), owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found())
   /** The things for its page. */
   const homeFor = (dashboard: string, needs: Parameters<typeof connect>[0]) => home.only(() => connected(dashboard, needs).allowed, manyIn(grants.needsOf(dashboard, needs)))

@@ -15,7 +15,10 @@ export type Texts = ReadonlyMap<string, string>
 /** From one form to the next. It gets the name of the settings, and gives all files that there are after it. */
 export type Step = (old: Texts, settings: string) => Texts
 /** The first one makes form 2. None is ever taken out, so that whoever skipped versions comes along. */
-const STEPS: readonly Step[] = []
+const STEPS: readonly Step[] = [
+  /** Nothing in these files is other than before, but dashboards can have a package.json since, and an Aplat of form 1 cannot read that. */
+  (old) => old,
+]
 export const FORM = STEPS.length + 1
 
 const USUAL_PORT = 4180

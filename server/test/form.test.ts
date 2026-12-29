@@ -51,7 +51,7 @@ test('settings without a number are the first form, and every change writes it',
 
 test('what has the right form is not touched', (t) => {
   const { folder, file } = folderWith(t, { ...OLD, ...OTHERS })
-  assert.equal(bringUp(file), 'ready')
+  assert.equal(bringUp(file, []), 'ready')
   assert.deepEqual([read(folder), foldersIn(folder)], [{ ...OLD, ...OTHERS }, []])
 })
 
@@ -74,11 +74,18 @@ test('who skipped versions gets all steps, and the files from before stay beside
 test('the files from before, put over the new ones, are right for the older Aplat again', (t) => {
   const { folder, file } = folderWith(t, OLD)
   bringUp(file, STEPS)
-  assert.equal(bringUp(file), 'newer')
+  assert.equal(bringUp(file, []), 'newer')
   cpSync(join(folder, 'before-1'), folder, { recursive: true })
-  assert.equal(bringUp(file), 'ready')
+  assert.equal(bringUp(file, []), 'ready')
   const now = read(folder)
   for (const [name, text] of Object.entries(OLD)) assert.equal(now[name], text)
+})
+
+test('since dashboards are packages the files have another form, so that an Aplat from before leaves them alone', (t) => {
+  const { folder, file } = folderWith(t, OLD)
+  assert.equal(bringUp(file), 'ready')
+  assert.deepEqual([FORM, JSON.parse(read(folder)['screens.json']), read(join(folder, 'before-1'))], [2, { form: 2, ...SETTINGS }, OLD])
+  assert.equal(bringUp(file, []), 'newer')
 })
 
 test('the power can go at any moment, also more than once', (t) => {

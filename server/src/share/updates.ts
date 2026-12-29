@@ -1,8 +1,7 @@
 import type { Origin, Release } from '../api.ts'
 
-const HOUR = 3_600_000
-/** Between two looks, and after one where a repository did not answer. */
-const [BETWEEN, AFTER_NOTHING] = [24 * HOUR, HOUR]
+/** Between two looks, also when a repository did not answer. */
+const BETWEEN = 24 * 3_600_000
 
 type Parts = {
   /** Those from a repository, by their name here. */
@@ -18,12 +17,11 @@ export const openUpdates = ({ installed, newer, mayAsk, now = Date.now }: Parts)
   let next = -Infinity
   let looking: Promise<void> | null = null
   const look = async () => {
-    let isAll = true
+    next = now() + BETWEEN
     for (const [id, origin] of await installed()) {
-      const release = await newer(origin).catch(() => { isAll = false; return undefined })
+      const release = await newer(origin).catch(() => undefined)
       if (release !== undefined) found = new Map([...found, [id, { commit: origin.commit, release }]])
     }
-    next = now() + (isAll ? BETWEEN : AFTER_NOTHING)
   }
   return {
     /** Starts a look when it is time. Ends when that is over. */

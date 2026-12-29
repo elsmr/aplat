@@ -2,16 +2,16 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { Actions } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
 import type { Dashboard as Told, Origin, Release, Share, Updated } from '../api.ts'
-import { ABOUT, OLD_ABOUT, choicesFitting, fromOld, isDashboard, isPackage, readChosen, readPackage } from '../dashboards/dashboard.ts'
-import type { Changes, Chosen, Dashboard } from '../dashboards/dashboard.ts'
-import { typed } from '../dashboards/store.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, OWN, fromOld, isDashboard, isOwn, isPackage, readChosen } from '../dashboards/dashboard.ts'
+import type { Changes, Dashboard } from '../dashboards/dashboard.ts'
+import { OTHERS, oneAtATime, typed } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
 import type { Look } from '../mcp/look.ts'
 import { known as devices } from '../panels/panel.ts'
 import { idsOf, startsIn } from './guard.ts'
 import { everyIn, join } from './grants.ts'
 import type { Grants } from './grants.ts'
-import { CHOSEN, kindOf } from './package.ts'
+import { isWanted, kindOf } from './package.ts'
 import type { Files, Package } from './package.ts'
 import { secretsOf } from './secrets.ts'
 import { fromRepository, newerOf, releasesOf } from './repository.ts'
@@ -20,6 +20,7 @@ import type { Count } from './words.ts'
 import { openUpdates } from './updates.ts'
 import { fromZip, zipOf } from './zip.ts'
 
+type Whence = Pick<Told, 'from' | 'madeBy' | 'author' | 'source' | 'release' | 'update' | 'wantsMore'>
 type Seen = { screen: string, picture: Buffer, problems: readonly string[] }
 /** Not saved: it came from someone. `left` is what no page can have, so it stays where it was. `updates` is the version here that it takes the place of. */
 type Waiting = Package & { seen: readonly Seen[], into: Into | null, origin: Origin | null, left: readonly string[], updates: { name: string, base: unknown } | null }
@@ -27,7 +28,7 @@ type Waiting = Package & { seen: readonly Seen[], into: Into | null, origin: Ori
 type Into = { name: string, base: unknown, by: string | null }
 type Repositories = { bring: typeof fromRepository, newer: typeof newerOf, releases: typeof releasesOf }
 type Parts = {
-  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'keptOf' | 'takenFrom' | 'begunBy' | 'list'>
+  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'keptOf' | 'ownOf' | 'takenFrom' | 'begunBy' | 'list'>
   repositories?: Repositories
   look: Look
   actions: Pick<Actions, 'list'>
@@ -47,7 +48,6 @@ type Parts = {
 }
 
 const MOST_WAITING = 10
-const OTHERS = 'Someone else'
 /** Whoever starts from one of ours has this name in its first version. */
 export const APLAT = 'Aplat'
 const OURS = 'https://github.com/elsmr/aplat'
@@ -65,9 +65,6 @@ const parse = (text: string | undefined) => {
     return {}
   }
 }
-/** What someone chose, and the pictures that they chose from the folder. All that is only of this home. */
-const ownIn = ({ choices }: Dashboard, chosen: Chosen) => [CHOSEN, ...Object.entries(chosen).flatMap(([name, value]) => ('files' in choices[name] ? value as readonly string[] : []))]
-
 /** Where a browser shows the files of an origin. Only GitHub says the same everywhere, elsewhere it is the repository. */
 export const sourceOf = ({ address, folder, version, commit }: Origin) => {
   const start = address.replace(/\.git$/, '')
@@ -77,6 +74,8 @@ export const sourceOf = ({ address, folder, version, commit }: Origin) => {
 /** Dashboards that go to others and come from others. */
 export const openSharing = ({ store, repositories = { bring: fromRepository, newer: newerOf, releases: releasesOf }, look, actions, secrets, grants, count, shownOn, hasRights, given: tellGiven, mayAsk = () => false }: Parts) => {
   let waiting: ReadonlyMap<string, Waiting> = new Map()
+  /** Two yeses at once could else give one name to both. */
+  const inTurn = oneAtATime()
 
   /** Looks at it in Demo in each size, and keeps it until the server stops or others came after it. */
   const hold = async ({ dashboard, files, into = null, origin = null, left = [], updates = null }: Package & Partial<Waiting>, id = `shared-${randomBytes(6).toString('hex')}`) => {
@@ -96,15 +95,12 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     return one
   }
 
-  /** The package as it is, without what is only of this home. Versions, connections and keys were never in the folder. */
+  /** The package as it is: what a page can have, without what is only of this home. Versions, connections and keys were never in the folder. */
   const packageOf = async (name: string): Promise<Files> => {
-    const { files } = await store.open(name)
-    const all: Files = new Map([...files].flatMap(([path, bytes]) => (bytes ? [[path, bytes] as const] : [])))
-    const dashboard = await store.read(name)
-    const own = ownIn(dashboard, choicesFitting(dashboard.choices, parse(textIn(all, CHOSEN))))
-    const isNew = isPackage(textIn(all, ABOUT))
-    const kept = without(all, (path) => own.includes(path) || (!isNew && [OLD_ABOUT, 'sample.json'].includes(path)))
-    return isNew ? kept : withFile(kept, ABOUT, fromOld(name, textIn(all, OLD_ABOUT)))
+    const [{ files }, own] = [await store.open(name), await store.ownOf(name)]
+    const all: Files = new Map([...files].flatMap(([path, bytes]) => (bytes && isWanted(path) && !own.includes(path) ? [[path, bytes] as const] : [])))
+    if (isPackage(textIn(all, ABOUT))) return all
+    return withFile(without(all, (path) => [OLD_ABOUT, 'sample.json'].includes(path)), ABOUT, fromOld(name, textIn(all, OLD_ABOUT)))
   }
   const share = async (name: string): Promise<Share> => ({ file: `/shared/${name}.zip`, found: secretsOf(await packageOf(name), secrets()) })
 
@@ -170,20 +166,24 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     return { mark: markOf(words), uses, starts: idsOf(more.chosen), every: everyIn(needs), from, left: [], isPart: false, id, name, about, author, source: from && sourceOf(from), release: from?.version ?? (release && `v${release}`), suggested: id, updates: null, isNew: false, words, seen: [] }
   }
 
-  /** The files of a newer version and nothing of the one before, except what is of this home. */
-  const changesFor = async (name: string, files: Files): Promise<Changes> => {
-    const [{ files: old }, { choices }, before] = [await store.open(name), readPackage(textIn(files, ABOUT)), await store.read(name)]
-    const chosen = parse(String(old.get(CHOSEN) ?? '{}'))
-    const own = ownIn(before, choicesFitting(before.choices, chosen))
-    const still = choicesFitting(choices, chosen)
-    return new Map<string, Buffer | null>([
-      ...[...old.keys()].filter((path) => !files.has(path) && !own.includes(path)).map((path) => [path, null] as const), ...files,
-      ...(old.has(CHOSEN) ? [[CHOSEN, Buffer.from(`${JSON.stringify(still, null, 2)}\n`)] as const] : []),
-    ])
+  /**
+   * The files of another version, with all that the person chose and added. That is in a folder of its own from then on, so no version can have a file with the
+   * same name. A choice that this version does not have stays too, for when it is there again.
+   */
+  const withOwn = async (name: string, files: Files): Promise<Files> => {
+    const [{ files: old }, own] = [await store.open(name), await store.ownOf(name)]
+    const placeOf = (path: string) => (isOwn(path) ? path : `${OWN}${path}`)
+    const moved = (value: unknown) => (Array.isArray(value) ? value.map((one) => (own.includes(one) ? placeOf(one) : one)) : value)
+    const chosen = Object.fromEntries(Object.entries(Object(parse(old.get(CHOSEN)?.toString()))).map(([choice, value]) => [choice, moved(value)]))
+    const kept = own.flatMap((path) => { const bytes = old.get(path); return bytes && path !== CHOSEN ? [[placeOf(path), bytes] as const] : [] })
+    return new Map([...files, ...kept, ...(old.has(CHOSEN) ? [[CHOSEN, Buffer.from(`${JSON.stringify(chosen, null, 2)}\n`)] as const] : [])])
   }
+  /** Those files, and nothing else of the version before. */
+  const changesTo = async (name: string, files: Files): Promise<Changes> =>
+    new Map<string, Buffer | null>([...[...(await store.open(name)).files.keys()].filter((path) => !files.has(path)).map((path) => [path, null] as const), ...files])
 
-  /** Only for the person, and only for what they saw: `mark` is that of the words. The rights are there before the files, so that it can never do more, whatever goes wrong in between. */
-  const agree = async (id: string, { name, mark }: { name?: unknown, mark?: unknown }): Promise<string> => {
+  /** Only for the person, and only for what they saw: `mark` is that of the words. */
+  const agree = (id: string, { name, mark }: { name?: unknown, mark?: unknown }): Promise<string> => inTurn(async () => {
     const isNew = waiting.has(id)
     const asked = await asking(id)
     need(asked.mark === mark, 'It asks for something else than you saw. Load this page again.')
@@ -198,20 +198,18 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     if (!isDashboard(target)) throw new Error('Give it a name of small letters, digits and dashes, at most 32.')
     need(updates || into || (!(await store.versions(target)).length && !hasRights(target)), `There is or was a dashboard "${target}". Give this one another name.`)
     if (updates) need((await store.versions(target))[0]?.version === updates.base, `"${target}" was changed meanwhile. Press "Update" again.`)
-    await grants.give(target, { uses: given, starts: asked.starts, every: asked.every, from: into ? null : asked.from }, into ? [String(into.base), ...store.keptOf(target)] : [])
-    await store.save(target, updates?.base ?? into?.base ?? null, updates ? await changesFor(target, files) : files, { by: into?.by ?? OTHERS, from: into ? null : origin, ...(!updates && { keepFor: shownOn(target) }) })
+    const base = updates?.base ?? into?.base ?? null
+    await grants.giveWith(target, base as string | null, { uses: given, starts: asked.starts, every: asked.every, from: into ? null : asked.from }, into ? [String(into.base), ...store.keptOf(target)] : [], async () =>
+      store.save(target, base, updates ? await changesTo(target, files) : files, { by: into?.by ?? OTHERS, from: into ? null : origin, ...(!updates && { keepFor: shownOn(target) }) }))
     waiting = new Map([...waiting].filter(([other]) => other !== id))
     if (updates) tellGiven(target)
     return target
-  }
+  })
 
   /** Where the files of a dashboard are from, and whether they are still those. Null for one of our own, also when only a part of it is from others. */
   const takenFrom = async (id: string) => {
     const usual = grants.fromOf(id)
-    if (!usual) return null
-    const dashboard = await store.read(id).catch(() => null)
-    const chosen = parse((await store.file(id, CHOSEN))?.bytes.toString())
-    return store.takenFrom(id, usual, dashboard ? ownIn(dashboard, choicesFitting(dashboard.choices, chosen)) : [CHOSEN])
+    return usual && store.takenFrom(id, usual)
   }
   const originOf = async (id: string) => {
     const taken = await takenFrom(id)
@@ -236,13 +234,13 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     const found = await repositories.bring(origin.address, origin.folder, wanted)
     if ('folders' in found) throw new Error('This version does not have this dashboard.')
     const next: Origin | null = found.origin && { ...found.origin, ...(origin.branch && { branch: origin.branch }) }
-    const changes = await changesFor(id, found.files)
-    const more = await moreFor(id, found.dashboard, changes.get(CHOSEN)?.toString() ?? null)
-    if (more.isMore) return { asks: (await hold({ ...found, origin: next, updates: { name: id, base: version } })).id }
-    await grants.renew(id, next)
-    const saved = await store.save(id, version, changes, { by: OTHERS, from: next })
-    tellGiven(id)
-    return { version: saved }
+    return inTurn(async (): Promise<Updated> => {
+      const files = await withOwn(id, found.files)
+      if ((await moreFor(id, found.dashboard, files.get(CHOSEN)?.toString() ?? null)).isMore) return { asks: (await hold({ ...found, files, origin: next, updates: { name: id, base: version } })).id }
+      const saved = await grants.giveWith(id, version as string, grants.keepFor(id, next), [], async () => store.save(id, version, await changesTo(id, files), { by: OTHERS, from: next }))
+      tellGiven(id)
+      return { version: saved }
+    })
   }
 
   /** Puts the part of a block in a folder of another dashboard. A part from someone else waits for a yes first, because it can then do all that this page may. */
@@ -269,10 +267,10 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
 
   const updates = openUpdates({
     newer: (origin) => repositories.newer(origin), mayAsk,
-    installed: async () => new Map((await Promise.all((await store.list()).map(async ({ id }) => [id, (await takenFrom(id))?.origin] as const))).flatMap(([id, origin]) => (origin ? [[id, origin] as const] : []))),
+    installed: async () => new Map((await Promise.all((await store.list()).map(async ({ id }) => [id, await takenFrom(id).then((taken) => taken?.origin, () => null)] as const))).flatMap(([id, origin]) => (origin ? [[id, origin] as const] : []))),
   })
   /** Who made a dashboard of this home, where it is from, and whether there is a newer one. */
-  const whence = async (id: string, dashboard: Dashboard | null): Promise<Pick<Told, 'from' | 'madeBy' | 'author' | 'source' | 'release' | 'update' | 'wantsMore'>> => {
+  const whence = async (id: string, dashboard: Dashboard | null): Promise<Whence> => {
     const [from, by] = [(await takenFrom(id))?.origin ?? null, await store.begunBy(id)]
     const madeBy = from || by === OTHERS ? 'others' : by === APLAT ? 'aplat' : 'you'
     const { directory } = Object(madeBy === 'aplat' ? parse((await store.file(id, ABOUT))?.bytes.toString()).repository : null)
@@ -283,10 +281,15 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     }
   }
 
+  /** One that git cannot read is still in the list, and so are all others. */
+  const asKnown = (id: string): Whence => ({ from: grants.fromOf(id), madeBy: grants.isFromOthers(id) ? 'others' : 'you', author: null, source: null, release: null, update: null, wantsMore: false })
+
   return {
-    whence, lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
+    whence: (id: string, dashboard: Dashboard | null) => whence(id, dashboard).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
+    /** What to save for another version of the package here. What the person chose and added stays. */
+    changesFor: async (name: string, files: Files) => changesTo(name, await withOwn(name, files)),
     /** What came from others and nobody said yes to yet. */
-    strangers: () => [...waiting.values()].filter(({ into }) => !into).map(({ files }) => files),
+    strangers: () => [...waiting.values()].filter(({ into }) => !into).map(({ files }) => without(files, isOwn)),
     /** The files of one that waits, for its page. */
     has: (id: string) => waiting.has(id),
     read: async (id: string) => held(id).dashboard,
