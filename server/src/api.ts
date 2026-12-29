@@ -34,7 +34,7 @@ export type Offer = { id: string, from: string, label: string }
 /** `ask` says what it is, and `now` is what someone chose for it. */
 export type Need = { name: string, ask?: string, kind: string, can: readonly string[], optional: boolean, many?: boolean, now: Offer | null, problem: string | null }
 export type Dashboard = {
-  id: string, name: string, about: string, uses: Uses, /** What it is whole without. */ optional: readonly string[], version: string | null, way: string
+  id: string, name: string, about: string, uses: Uses, /** What it is whole without. */ optional: readonly string[], version: string | null
   choices: Readonly<Record<string, unknown>>, needs: readonly Need[], messages: { can: readonly string[], problem: string | null }, problem: string | null
   /** Why a screen stays with the version before, that works. */
   trouble: string | null
@@ -119,8 +119,6 @@ export type Answers = {
   'POST signed-in': { title: string }
   'GET work': { agent: { name: string, at: number } | null, jobs: readonly Job[] }
   'POST previews': { id: string }
-  /** `pretended` are calls like "ha call_service", `madeUp` the apps whose data on it is not real. */
-  'GET previews/id': { pretended: readonly string[], madeUp: readonly string[] }
   /** With an `address`, or with a `zip` as base64, and the `folder` when there are several. */
   'POST shared': { id: string } | Several
   'GET shared/id': Asked

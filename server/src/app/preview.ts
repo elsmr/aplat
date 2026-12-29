@@ -7,7 +7,6 @@ import { known as devices, panels } from '../panels/panel.ts'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 import { inShades } from '../screens/picture.ts'
-import type { Trial } from '../rehearse/rehearse.ts'
 import type { Tried } from '../rehearse/ways.ts'
 import type { Act } from '../touch.ts'
 
@@ -56,7 +55,7 @@ export const openDrawings = (look: Look) => {
   }
 }
 
-type Page = { contents: () => WebContents | null, act: (act: Act) => void, trial: () => Trial | null, close: () => void }
+type Page = { contents: () => WebContents | null, act: (act: Act) => void, close: () => void }
 type Open = (slot: string, what: What, panel: Panel, how: Tried, changed: () => void) => Page
 type Shown = { number: number, bytes: Buffer }
 
@@ -94,10 +93,6 @@ const openPreview = (open: Open, slot: string, what: What, panel: Panel, how: Tr
   return {
     slot,
     close,
-    /** What someone pressed and what was not done, as names of actions. */
-    pretended: () => (opened.trial()?.pretended() ?? []).map(({ connection, action }) => `${connection} ${action}`),
-    /** The apps whose data is not real on it now. */
-    madeUp: () => [...new Set((opened.trial()?.madeUp() ?? []).map((one) => one.split(' ')[0]))],
     /** The picture behind `after`, as soon as there is one. Null when nothing changed for a while. */
     next: async (after: number): Promise<Shown | null> => {
       stay()
@@ -130,8 +125,6 @@ export const openPreviews = (open: Open) => {
       all = new Map([...all, [id, openPreview(open, slot, what, panel, how, () => { all = new Map([...all].filter(([one]) => one !== id)) })]])
       return id
     },
-    pretended: (id: string) => find(id).pretended(),
-    madeUp: (id: string) => find(id).madeUp(),
     next: (id: string, after: number) => find(id).next(after),
     touch: (id: string, touch: Record<string, unknown>) => find(id).touch(touch),
     stop: (id: string) => all.get(id)?.close(),

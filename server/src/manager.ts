@@ -31,7 +31,7 @@ import type { openRehearsals } from './rehearse/rehearsals.ts'
 import { isSetting } from './panels/panel.ts'
 import { withBack } from './screens/round.ts'
 import type { Lost } from './screens/round.ts'
-import { STATES, WAYS, readState, readWay } from './rehearse/ways.ts'
+import { readWay } from './rehearse/ways.ts'
 import { APPS, SOURCES, addScreen, changeAsking, changeHome, changeScreen, isWebPage, readSettings, removeScreen, withoutThings } from './settings.ts'
 import type { Owned, Screen } from './settings.ts'
 import { suggestionFor } from './things/allowed.ts'
@@ -68,7 +68,7 @@ type Parts = {
   /** The path of a short address that a browser can open for this screen, for a few minutes. */
   invite: (id: string) => string
   work: ReturnType<typeof openWork>
-  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'wayOf' | 'choose' | 'open'>
+  rehearsals: Pick<ReturnType<typeof openRehearsals>, 'open'>
   previews: ReturnType<typeof openPreviews>
   /** Who made it, where it is from and whether there is a newer one. */
   whence: Sharing['whence']
@@ -591,10 +591,11 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     return { choices, chosen: choicesFor(choices, chosen?.bytes.toString() ?? null), offers: Object.fromEntries(asked.filter((one) => one !== null)) }
   }
 
-  const startPreview = ({ dashboard, example, version, way, state, ...size }: Record<string, unknown>) => {
-    const what = example ? `_example.${example}` : version ? `${version}.${dashboard}` : String(dashboard)
-    need(/^([a-z0-9_-]+\.)?[a-z0-9-]+$/.test(what), 'Say which "dashboard" or "example" to open.')
-    return { id: previews.start(what, panelIn(new URLSearchParams(size as Record<string, string>)), { way: example ? 'made-up' : way === undefined ? rehearsals.wayOf(String(dashboard)) : readWay(way), state: state === undefined ? undefined : readState(state) }) }
+  /** In the app it is Live or in Demo. Whoever does not say it only looks. */
+  const startPreview = ({ dashboard, version, way = 'look', ...size }: Record<string, unknown>) => {
+    const what = `${String(version)}.${String(dashboard)}`
+    need(/^[0-9a-f]{40}\.[a-z0-9-]+$/.test(what), 'Say which "version" of which "dashboard" to open.')
+    return { id: previews.start(what, panelIn(new URLSearchParams(size as Record<string, string>)), { way: readWay(way) }) }
   }
 
   const messagesOf = (id: string, can: readonly string[]) => {
@@ -611,7 +612,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
   /** On the first screen where it has any. */
   const troubleOf = (id: string) => screens.map((screen) => screen.state().troubles?.[id]).find(Boolean) ?? null
   const list = async () => Promise.all((await store.list()).map(async ({ id, version, dashboard, problem }) =>
-    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, way: rehearsals.wayOf(id), choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard) })))
+    ({ id, name: dashboard?.name ?? id, about: dashboard?.about ?? '', uses: dashboard?.uses ?? {}, optional: dashboard?.optional ?? [], version, choices: dashboard?.choices ?? {}, needs: dashboard ? needsOf(id, dashboard.needs) : [], messages: messagesOf(id, dashboard?.messages ?? []), problem, trouble: troubleOf(id), ...await whence(id, dashboard) })))
 
   const carryOut = (method: string, path: string, body: string): unknown => {
     const { pathname, searchParams } = new URL(path, 'http://localhost')
@@ -623,7 +624,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
       const { signIn, address } = parse(body)
       return signIns.finish(answerIn(address, signIn)) satisfies Promise<Answers['POST signed-in']>
     }
-    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|ways|deleted|scenes)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/way|\/choices|\/put-back|\/sounds)?)?$/) ?? []
+    const [, what, id, more = ''] = pathname.match(/^\/api\/(screens|dashboards|connections|things|catalog|actions|examples|near|work|previews|deleted|scenes)(?:\/([a-z0-9.-]+)(\/versions|\/back|\/needs|\/messages|\/things|\/update|\/invite|\/installer|\/offers|\/need|\/choices|\/put-back|\/sounds)?)?$/) ?? []
     const route = `${method} ${what}${id ? '/id' : ''}${more}`
     if (route === 'GET screens') return sent(screens.map((screen) => screen.state())) satisfies Answers['GET screens']
     if (route === 'POST screens') return add(parse(body)).then(sent) satisfies Promise<Answers['POST screens']>
@@ -634,11 +635,8 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     if (route === 'GET near') return newestFirmware().then((firmware) => ({ ...near(), firmware })) satisfies Promise<Answers['GET near']>
     if (route === 'GET examples') return listExamples() satisfies Promise<Answers['GET examples']>
     if (route === 'GET work') return work.state() satisfies Answers['GET work']
-    if (route === 'GET ways') return { ways: WAYS, states: STATES }
-    if (route === 'POST dashboards/id/way') return { way: rehearsals.choose(id, parse(body).way) }
     if (route === 'POST previews') return startPreview(parse(body)) satisfies Answers['POST previews']
     if (route === 'POST previews/id') return { touched: previews.touch(id, parse(body)) ?? id }
-    if (route === 'GET previews/id') return { pretended: previews.pretended(id), madeUp: previews.madeUp(id) } satisfies Answers['GET previews/id']
     if (route === 'DELETE previews/id') return { closed: previews.stop(id) ?? id }
     if (route === 'DELETE dashboards/id') return removeDashboard(id)
     if (route === 'POST dashboards/id/put-back') return putBack(id)

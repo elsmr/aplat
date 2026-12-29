@@ -4,8 +4,8 @@ import type { Choice, Picked } from '../words.ts'
 
 const LONGEST_SIDE = 1872
 const MOST_PICTURES = 12
-/** Only this folder is of the home: no package has it, no update touches it, and it is never in a zip. */
-const nameOfFile = (name: string, i: number) => `own/${name.toLowerCase().replace(/\.\w+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `photo-${i + 1}`}.jpg`
+/** Only this folder is of the home: no package has it, no update touches it, and it is never in a zip. Phones call every picture image.jpg, so each gets a name that is new. */
+const nameOfFile = (name: string, i: number) => `own/${name.toLowerCase().replace(/\.\w+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'photo'}-${Date.now().toString(36)}${i}.jpg`
 /** No screen has more pixels, and a page has to load them. */
 const smaller = async (file: File) => {
   const image = await createImageBitmap(file).catch(() => { throw new Error(`"${file.name}" is not a picture that this browser can open.`) })

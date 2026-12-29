@@ -76,6 +76,7 @@ function OneDashboard({ dashboard, screens }: { dashboard: Dashboard, screens: r
         <Button label="Download" icon="download" onClick={download} />
         <Popover label="More" icon="more" iconOnly items={[
           ...(source ? [{ label: 'View source', icon: 'source', href: source } as const] : []),
+          { label: 'Make a copy', icon: 'copy', onClick: async () => { void go(`/dashboards/${(await change<Answers['POST dashboards']>('dashboards', { copy: id })).id}`) } },
           { label: 'Delete', icon: 'delete', confirm: `${on.length ? `It goes off ${listOf(on)}. ` : ''}Its versions stay, so you can put it back.`, onClick: remove },
         ]} />
       </>}

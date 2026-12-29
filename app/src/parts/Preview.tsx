@@ -8,6 +8,12 @@ import type { Answers } from '../words.ts'
 
 const AGAIN = 2000
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+/** A promise that somebody else ends. */
+const deferred = () => {
+  let resolve = () => {}
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
+}
 type Shown = { id: string, version: string }
 /** Live, what someone presses really happens. In Demo nothing is real. */
 export type Way = 'live' | 'made-up'
@@ -15,6 +21,8 @@ export type Way = 'live' | 'made-up'
 const useLive = ({ id, version }: Shown, { panel }: Kind, way: Way) => {
   const [picture, setPicture] = useState<string | null>(null)
   const opened = useRef<string | null>(null)
+  /** A press while the page is still loading waits for it, because until then the picture is only a still. */
+  const isReady = useRef(deferred())
   const last = useRef(Promise.resolve())
   const size = JSON.stringify(sizeIn(panel))
   useEffect(() => {
@@ -28,6 +36,7 @@ const useLive = ({ id, version }: Shown, { panel }: Kind, way: Way) => {
           if (isGone || !next.number) continue
           after = next.number
           setPicture(next.src)
+          isReady.current.resolve()
         } catch {
           // The server closes one that nobody looked at for a while.
           opened.current = null
@@ -48,8 +57,7 @@ const useLive = ({ id, version }: Shown, { panel }: Kind, way: Way) => {
 
   /** One after the other, or a page would see a finger go up before it came down. */
   const touch = (phase: 'down' | 'move' | 'up', x: number, y: number) => {
-    const preview = opened.current
-    if (preview) last.current = last.current.then(() => ask(`previews/${preview}`, { phase, x, y })).then(() => {}, () => {})
+    last.current = last.current.then(() => isReady.current.promise).then(() => ask(`previews/${opened.current}`, { phase, x, y })).then(() => {}, () => {})
   }
   return { picture, touch }
 }

@@ -207,11 +207,9 @@ test('an app that is not connected answers as in Demo for who looks, and is away
 })
 
 test('what answers look like is learned from real ones, kept, and gone with the connection', async (t) => {
-  const { open, saved, heard, forget, choose, wayOf, formsFor } = await house(t)
+  const { open, saved, heard, forget, formsFor } = await house(t)
   await open({ way: 'look' }).call('norish', 'list_groceries', {})
   await open({ way: 'live' }).call('app', 'request', { path: '/echo' })
-  assert.deepEqual([wayOf('kitchen'), choose('kitchen', 'made-up'), wayOf('kitchen'), choose('hall', 'live'), wayOf('hall'), wayOf('toString')], ['look', 'made-up', 'made-up', 'live', 'look', 'look'])
-  assert.throws(() => choose('kitchen', 'odd'), /"way" must be one of: look, made-up, live/)
   heard('ha', { name: 'x', what: '', input: {}, changes: false, sort: () => '/users/robin' }, {}, { a: 1 })
   await open({ way: 'live' }).call('washing', 'get_washing', {})
   assert.equal(typeof Object((await formsFor({ washing: ['get_washing'] })).washing).get_washing.left, 'number')
@@ -219,6 +217,4 @@ test('what answers look like is learned from real ones, kept, and gone with the 
   forget((name) => name === 'my-norish')
   const text = JSON.stringify(saved.at(-1))
   assert.deepEqual([text.includes('my-app'), text.includes('my-norish'), text.includes('robin'), text.includes('echo')], [true, false, false, false])
-  const later = memory(() => assert.fail(), JSON.parse(text))
-  assert.equal(later.wayOf('kitchen'), 'made-up')
 })

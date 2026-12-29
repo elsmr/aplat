@@ -43,7 +43,7 @@ const start = (settings = {}) => {
   const manage = openManager({
     actions, file, store: openStore(`${folder}/dashboards`), screens: [], home, owned: () => owned,
     connected: (dashboard, needs) => connect(needs, owned.rights.get(dashboard) ?? new Map(), owned.things.allowed, home.found()),
-    rehearsals: { wayOf: () => 'look', choose: () => 'look', open: () => { throw new Error('Not in this test.') } }, saveCopy: async (_from, _to, save) => save(), whence: async () => ({ from: null, madeBy: 'you', author: null, source: null, release: null, update: null, wantsMore: false }), lookForUpdates: async () => {}, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
+    rehearsals: { open: () => { throw new Error('Not in this test.') } }, saveCopy: async (_from, _to, save) => save(), whence: async () => ({ from: null, madeBy: 'you', author: null, source: null, release: null, update: null, wantsMore: false }), lookForUpdates: async () => {}, own: (next, changed) => { owned = next; home.become(next.things, changed); actions.refresh() },
   } as Partial<Parameters<typeof openManager>[0]> as Parameters<typeof openManager>[0])
   const call = async (method: string, path: string, body?: object) => {
     const answer = await manage(method, `/api/${path}`, body ? JSON.stringify(body) : '')
