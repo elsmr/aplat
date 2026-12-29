@@ -13,7 +13,7 @@ const NAV = [{ label: 'Screens', href: '/' }, { label: 'Dashboards', href: '/das
 
 export const Root = () => (
   <App
-    nav={NAV} aside={[{ label: 'Who may come in', href: '/devices' }]}
+    nav={NAV} aside={[{ label: 'Who has access', href: '/devices' }]}
     pages={{
       '/': ScreensPage, '/screens': ScreensPage, '/screens/add': AddScreenPage, '/screens/:id': ScreenPage,
       '/dashboards': DashboardsPage, '/dashboards/:id': DashboardPage, '/dashboards/example/:id': ExamplePage, '/dashboards/new/:id': NewDashboardPage, '/dashboards/by/agent': AgentPage,

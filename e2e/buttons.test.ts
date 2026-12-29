@@ -5,6 +5,7 @@ import { startAplat } from './aplat.ts'
 import { openBrowser } from './browser.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen, isWhite } from './screen.ts'
+import type { Picture } from './screen.ts'
 
 /** Three pages of its own. */
 const BOOK = `<div id="is"></div><script>
@@ -22,20 +23,22 @@ test('the buttons turn as they always did, until someone lets them start a scene
   const started = () => home.heard.filter(({ type }) => type === 'call_service').map(({ domain, service, target }) => [domain, service, target])
   await using aplat = await startAplat()
   using screen = await addScreen(aplat, 'Kitchen')
+  /** The glass also has dots for where it is among all pages, which the page itself does not have. */
+  const sees = (what: string, isIt: (glass: Picture) => boolean) => aplat.until(`the glass has ${what}`, () => isIt(screen.glass()))
   await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
   await aplat.ask('dashboards/book', { version: null, files: files('Book', BOOK) })
   await aplat.ask('dashboards/food', { version: null, files: files('Food', box(4)) })
   await aplat.ask('screens/kitchen', { dashboards: ['book', 'food'], dashboard: 'book' })
-  await screen.shows('the first page', hasBox(0))
+  await sees('the first page', hasBox(0))
 
   screen.press('right')
   screen.press('right')
-  await screen.shows('two pages further', hasBox(2))
+  await sees('two pages further', hasBox(2))
   screen.press('right')
-  await screen.shows('the next dashboard', hasBox(4))
+  await sees('the next dashboard', hasBox(4))
   screen.press('left')
   screen.press('left')
-  await screen.shows('two pages back', hasBox(1))
+  await sees('two pages back', hasBox(1))
   const cleaned = aplat.lines()
   screen.press('green')
   await aplat.says(/kitchen: Cleaned/, cleaned)
@@ -57,31 +60,32 @@ test('the buttons turn as they always did, until someone lets them start a scene
 
   await aplat.startAgain()
   await aplat.until('the screen is back', () => screen.connections() === 2)
-  await screen.shows('a page', (glass) => !isWhite(glass))
+  await sees('a page', (glass) => !isWhite(glass))
   const from = aplat.lines()
   screen.press('left')
   screen.press('left')
   await aplat.says(/kitchen: Started "scene.film"/, from)
   assert.deepEqual(started(), [['scene', 'turn_on', { entity_id: 'scene.film' }]])
   screen.press('green')
-  await screen.shows('the dashboard of the button', hasBox(4))
+  await sees('the dashboard of the button', hasBox(4))
 
   home.broken.add('call_service')
   screen.press('left')
   await aplat.says(/"scene.film" did not start: Home Assistant did not do it/)
-  await screen.shows('that it did not start', (glass) => !hasBox(4)(glass) && !isWhite(glass))
+  await sees('that it did not start', (glass) => !hasBox(4)(glass) && !isWhite(glass))
   screen.press('green')
-  await screen.shows('the dashboard again', hasBox(4))
+  await sees('the dashboard again', hasBox(4))
 
   home.broken.clear()
   const before = started().length
   home.set('scene.film', 'x', { friendly_name: 'Film', entity_id: SCENES.night })
+  await aplat.until('the scene is not there any more', async () => !(await aplat.ask('scenes')).house.length)
   await browser.open('screens/kitchen')
   await browser.sees('Film is gone, so this does nothing')
   const gone = aplat.lines()
   screen.press('left')
   await aplat.says(/"scene.film" did not start: "house" has no scene/, gone)
-  await screen.shows('no message', hasBox(4))
+  await sees('no message', hasBox(4))
   assert.equal(started().length, before)
   assert.deepEqual(browser.errors(), [])
 })

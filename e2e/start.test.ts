@@ -40,7 +40,7 @@ test('from a new Aplat, that the first browser gets without a code, to a dashboa
   await screen.tap(...NEXT)
   await screen.shows('the next step', (glass) => !cutOut(glass, STEP).equals(cutOut(dinner, STEP)))
 
-  await browser.press('Who may come in')
+  await browser.press('Who has access')
   await browser.sees('This browser')
   await browser.press('Remove')
   await browser.sees('You use this browser now')

@@ -19,7 +19,7 @@ export function DevicesPage() {
     else await devices.refetch()
   }
   return (
-    <Page title="Who may come in" body="Everyone here can open this Aplat. Remove who you do not know." className="md:pt-4.5 [&>*]:max-w-3xl">
+    <Page title="Who has access" body="Everyone here can open this Aplat. Remove anyone you don't know." className="md:pt-4.5 [&>*]:max-w-3xl">
       <Lost queries={[devices]} />
       <State query={kept(devices)} what="browsers and agents" empty={{ title: 'Nobody yet', body: 'A browser is here once it typed the code, and an agent once it has a key.' }}>
         {(all) => (
