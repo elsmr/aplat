@@ -86,3 +86,28 @@ test('it is cleaned once a day at its time, later when somebody touches it, and 
   assert.deepEqual(flashes('23:30'), [at('00:00'), at('23:30'), at('23:30', '2026-12-29'), at('23:30', '2026-12-30')], 'also over midnight')
   assert.deepEqual([isCleanDue('03:00', at('03:00'), at('00:30'), null), isCleanDue('03:00', at('05:00'), null, null)], [false, false])
 })
+
+/** Days on which the clocks change: at two in the night, by half an hour, and at midnight itself, so that this day begins at one. Kolkata never does. */
+const ZONES = { 'America/New_York': ['2027-03-14', '2027-11-07'], 'Australia/Lord_Howe': ['2027-04-04', '2027-10-03'], 'America/Santiago': ['2027-04-04', '2027-09-05'], 'Asia/Kolkata': ['2027-03-28'] }
+
+test('in every time zone each of these comes once on its day, and stays until the next, also when the clocks change', (t) => {
+  t.after(() => { process.env.TZ = 'Europe/Berlin' })
+  for (const [zone, days] of Object.entries(ZONES)) {
+    process.env.TZ = zone
+    for (const day of days) {
+      const noon = at('12:00', day)
+      const eve = new Date(noon.getFullYear(), noon.getMonth(), noon.getDate() - 1, 12)
+      const name = noon.toLocaleDateString('en', { weekday: 'short' }).toLowerCase()
+      const plan = read({ plans: [{ on: ALL.filter((one) => one !== name), blocks: [{ at: '07:00', dashboard: 'a' }, { at: '23:30', dashboard: 'c' }] }], other: 'b' })
+      const daily = startingNow(read({ every: 1, unit: 'days' }), 'a', eve)
+      /** From noon to noon two days later, minute by minute, with the date and hour at which something came. */
+      const comes = (turns: Turns, first: string) => Array.from({ length: 49 * 60 }, (_, minute) => new Date(eve.getTime() + minute * 60_000)).filter((now) => now < new Date(noon.getFullYear(), noon.getMonth(), noon.getDate() + 1, 12))
+        .reduce<{ shown: string, turned: Date, all: readonly string[] }>(({ shown, turned, all }, now) => {
+          const next = dueNow(turns, ['a', 'b', 'c'], shown, past(turned), now)
+          return next ? { shown: next, turned: now, all: [...all, `${next} ${now.getDate() - noon.getDate()} ${now.getHours() < 2 ? 'midnight' : now.toTimeString().slice(0, 5)}`] } : { shown, turned, all }
+        }, { shown: first, turned: eve, all: [] }).all
+      assert.deepEqual(comes(plan, 'a'), [`c ${eve.getDate() - noon.getDate()} 23:30`, 'b 0 midnight', `a ${new Date(noon.getTime() + 24 * 3_600_000).getDate() - noon.getDate()} 07:00`], `${zone}, ${day}`)
+      assert.deepEqual(comes(daily, 'a').map((one) => one.split(' ')[0]), ['b', 'c'], `${zone}, ${day}, every day`)
+    }
+  }
+})

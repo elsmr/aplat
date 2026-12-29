@@ -95,7 +95,11 @@ export const changedIn = (rows: ReturnType<typeof choosableIn>, values: Readonly
 export const appOf = <A extends { id: string, connect: string }>({ id, kind }: Pick<Connection, 'id' | 'kind'>, catalog: readonly A[]): A | undefined =>
   catalog.find((one) => one.id === id) ?? catalog.find(({ connect }) => connect === kind && !['mcp', 'api', 'sign-in'].includes(connect)) ?? catalog.find((one) => one.id === id.replace(/-\d+$/, ''))
 /** Where it is, without what only a program needs. */
-export const hostOf = (address: unknown) => (typeof address === 'string' && URL.canParse(address) ? new URL(address).host : null)
+/** "supervisor" is the name of the Home Assistant that Aplat runs in, only for its apps. */
+export const hostOf = (address: unknown) => {
+  const host = typeof address === 'string' && URL.canParse(address) ? new URL(address).host : null
+  return host === 'supervisor' ? 'This Home Assistant' : host
+}
 /** What is wrong with it, in words. Null when nothing is. */
 export const stateOfConnection = ({ state, awaySince, problem }: Pick<Connection, 'state' | 'awaySince' | 'problem'>) =>
   ({ works: null, unused: null, starting: null, away: [`Offline${awaySince ? ` since ${when(awaySince)}` : ''}`, problem?.replace(/^.* is offline(: |\.)/, '').replace(/\.$/, '')].filter(Boolean).join(': '), 'signed-out': problem?.replace(/\.$/, '') ?? 'Its sign-in is over' })[state]

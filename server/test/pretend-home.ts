@@ -61,6 +61,8 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
   }))
   /** Types that are answered with an error, as while Home Assistant starts. */
   const broken = new Set<string>(options.broken)
+  /** Things that do nothing, while the answer is yes. */
+  const deaf = new Set<string>()
   /** Types that are answered with this instead of the usual data. */
   const strange = new Map<string, unknown>()
   /** Takes connections and then says nothing. */
@@ -175,7 +177,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
       send(socket, { id: message.id, type: 'result', success: true, result: results[message.type]?.(message) ?? null })
       const after = message.type === 'call_service' ? AFTER[`${message.domain}.${message.service}`]?.(message.service_data) : undefined
       const id = Object(message.target).entity_id
-      if (after && states[id]) set(id, after[0] ?? states[id].s, after[1] as Record<string, unknown>)
+      if (after && states[id] && !deaf.has(id)) set(id, after[0] ?? states[id].s, after[1] as Record<string, unknown>)
       if (!(message.type in first)) return
       follows.get(socket)!.push(message)
       event(socket, message.id, strange.has(message.type) ? strange.get(message.type) : first[message.type](message))
@@ -202,7 +204,7 @@ export const pretendHome = async (port = 0, options: { isMute?: boolean, broken?
     push: (type: string, content: unknown) => {
       for (const [socket, messages] of follows) for (const one of messages) if (one.type === type) event(socket, one.id, content)
     },
-    broken,
+    broken, deaf,
     meters,
     /** Changes a state and tells who follows it. */
     set,
