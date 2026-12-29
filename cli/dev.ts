@@ -10,13 +10,15 @@ import { fileURLToPath } from 'node:url'
 import { known as devices } from '../devices/devices.ts'
 import { demoChoices } from '../kit/demo/demo.js'
 import { demoCode } from '../kit/demo/script.js'
-import { readPackage } from '../server/src/dashboards/dashboard.ts'
+import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
 import type { Dashboard } from '../server/src/dashboards/dashboard.ts'
 import { TYPES } from '../server/src/dashboards/store.ts'
 import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
 import type { Found } from '../server/src/mcp/look.ts'
 import { measure } from '../server/src/mcp/measure.js'
 import { known as panels } from '../server/src/panels/panel.ts'
+import { openLive } from './live.ts'
+import { readLogin } from './login.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const PORT = 4190
@@ -39,11 +41,14 @@ const bridgeFor = (dashboard: Dashboard) => `(() => {
 const dashboard = ${JSON.stringify(dashboard)}
 const openDemo = ${demoCode}
 const always = [${['hold.cjs', 'keyboard.cjs', 'scroll.cjs'].map(wrapped).join(', ')}]
+const preload = ${wrapped('../server/src/preload.cjs')}
 const [look, css] = ${JSON.stringify([textOf('kit/keyboard.css'), textOf('kit/given.css')])}
 const measure = ${measure}
 ${textOf('cli/page/bridge.js')}
 })()`
 const withBridge = (html: string) => html.replace(/^(\s*<!doctype[^>]*>)?/i, (start) => `${start}<script src="/aplat/bridge.js"></script>`)
+
+const parsed = (text: string | null) => { try { return JSON.parse(text ?? '{}') } catch { return {} } }
 
 type Answer = { type: string, body: string | Buffer, more?: Record<string, string> }
 /** Null for what is not there, or not in this folder. */
@@ -57,7 +62,7 @@ const fileIn = async (folder: string, path: string): Promise<Answer | null> => {
 export const startDev = async (given: string, { port, say }: { port?: string, say: (text: string) => void }) => {
   if (port !== undefined && !(Number(port) >= 0 && Number(port) < 65_536)) throw new Error(`"${port}" is not a port. Take a number like ${PORT}.`)
   const folder = await realpath(resolve(given)).catch(() => { throw new Error(`There is no folder "${given}".`) })
-  if (!existsSync(join(folder, 'package.json'))) throw new Error(`There is no dashboard in ${folder}: it needs a package.json. Make one with: aplat create my-dashboard`)
+  if (!existsSync(join(folder, 'package.json'))) throw new Error(`There is no dashboard in ${folder}: it needs a package.json. Make one with: aplat dashboard create my-dashboard`)
 
   const read = async () => {
     try {
@@ -75,6 +80,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
     say(problem)
   }
   let watching: readonly ServerResponse[] = []
+  const live = openLive(() => readFile(join(folder, 'package.json'), 'utf8'))
 
   const told = async (request: IncomingMessage) => {
     const { screen, state, problems = [], found, isRestless } = await json(request) as { screen: keyof typeof panels, state: string, problems?: string[], found?: Found | null, isRestless?: boolean }
@@ -91,15 +97,16 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
     if (path === '/aplat/told' && request.method === 'POST') return told(request)
     if (path === '/aplat/about.json') {
       const { dashboard, problem } = await read()
-      return { type: TYPES['.json'], body: JSON.stringify({ title: dashboard?.name ?? 'Aplat', problem, devices, smallest: SMALLEST }) }
+      return { type: TYPES['.json'], body: JSON.stringify({ title: dashboard?.name ?? 'Aplat', problem, devices, smallest: SMALLEST, home: readLogin()?.address ?? null }) }
     }
     if (ours) return Object.hasOwn(OURS, ours) ? fileIn(join(ROOT, OURS[ours]), rest) : null
     if (path.startsWith('/kit/')) return fileIn(join(ROOT, 'kit'), path.slice('/kit/'.length))
     const { dashboard } = await read()
     if (path === '/aplat/bridge.js') return dashboard && { type: TYPES['.js'], body: bridgeFor(dashboard) }
     if (path === '/choices.json') {
-      const chosen = await readFile(join(folder, 'choices.json'), 'utf8').then(JSON.parse).catch(() => ({}))
-      return { type: TYPES['.json'], body: JSON.stringify(dashboard ? demoChoices(dashboard.choices, chosen) : {}) }
+      const text = await readFile(join(folder, 'choices.json'), 'utf8').catch(() => null)
+      const isLive = request.headers.cookie?.split('; ').includes('aplat-data=live')
+      return { type: TYPES['.json'], body: JSON.stringify(!dashboard ? {} : isLive ? choicesFor(dashboard.choices, text) : demoChoices(dashboard.choices, parsed(text))) }
     }
     const file = await fileIn(folder, path.endsWith('/') ? `${path}index.html` : path)
     if (!file?.type.startsWith('text/html') || !dashboard) return file
@@ -107,17 +114,20 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
   }
 
   const server = createServer(async (request, response) => {
-    const { host, 'sec-fetch-dest': where, origin } = request.headers
+    const { host, 'sec-fetch-dest': where, 'sec-fetch-site': from, origin } = request.headers
     const at = (server.address() as { port: number }).port
     const hosts = ['localhost', '127.0.0.1'].map((name) => `${name}:${at}`)
     // A page on the internet can lead a name of its own to this computer, or send something here.
     if (!hosts.includes(host ?? '') || (origin && !hosts.some((one) => origin === `http://${one}`))) return void response.writeHead(403).end()
+    // Behind this are the connections of a home, so not even a page of another port here gets it.
+    if (![undefined, 'same-origin', 'none'].includes(from as string | undefined)) return void response.writeHead(403).end()
     const path = decodeURIComponent(URL.parse(request.url ?? '/', 'http://aplat')?.pathname ?? '/')
     if (path === '/aplat/changes') {
       response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }).write(': \n\n')
       watching = [...watching, response]
       return void response.on('close', () => { watching = watching.filter((one) => one !== response) })
     }
+    if (path.startsWith('/aplat/live')) return void await live.answer(request, response)
     // Who opens the page by itself wants to see it on a screen.
     if (where === 'document' && !path.startsWith('/aplat/')) return void response.writeHead(302, { location: '/aplat/' }).end()
     const answer = await answerTo(request, path).catch((error: Error) => { tell(error.message); return null })
@@ -142,7 +152,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
   }
   let soon: NodeJS.Timeout | undefined
   const watcher = watch(folder, { recursive: true }, (_, name) => {
-    // What git, an editor and `aplat picture` keep for themselves.
+    // What git, an editor and `aplat dashboard picture` keep for themselves.
     if (name?.split(sep).some((part) => part.startsWith('.') || part === 'node_modules' || part.endsWith('~'))) return
     clearTimeout(soon)
     soon = setTimeout(() => {
@@ -158,6 +168,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
     close: () => {
       clearTimeout(soon)
       watcher.close()
+      live.close()
       server.closeAllConnections()
       server.close()
     },

@@ -13,5 +13,5 @@ export const installSkills = (home = homedir()) => {
   const places = [join(home, '.agents', 'skills'), ...(existsSync(join(home, '.claude')) ? [join(home, '.claude', 'skills')] : [])]
   const names = readdirSync(SKILLS)
   for (const place of places) for (const name of names) cpSync(join(SKILLS, name), join(place, name), { recursive: true })
-  return `${names.join(' and ')} are in:\n${places.map((place) => `  ${place}`).join('\n')}`
+  return { skills: names, folders: places }
 }

@@ -429,7 +429,7 @@ While someone makes or tries a dashboard, its connections can be replaced. The p
 - **A real screen is always live**, and nothing can set it otherwise. It never shows made-up data. An agent gets `look`, can choose `made-up`, and never `live`. The preview in the app is `look` until you choose something else for that dashboard.
 - **Demo** is in `kit/demo/`: one home with lamps, heating, calendars, recipes and what a few more apps would answer. The server puts it into the page itself, before its own scripts, at an address like `_demo-1a2b.month.localhost`. That page has no bridge to the server, so nothing in it can reach an app or a real thing. `aplat dev` uses the same code. Of what someone chose only words count there, for all else it takes something of that home. An app that Demo does not know gets an answer in the form of earlier ones or of its schema, without asking it, else `null`. `state` makes it `empty`, `many`, `long` or `away`.
 - **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries, and planning recipes. It ends there. Scenes, scripts, history and all other apps: the call succeeds, and nothing else changes. We do not guess.
-- **What would have happened** is in a list: the agent gets it with `look` and `try_action`.
+- **What would have happened** is in a list: the agent gets it with `dashboard_look` and `connection_try`.
 
 What is remembered of an answer is in `screens.json.tries` next to the settings, that only you can read: the names of its fields, how long lists and texts are, what sort of text it is, numbers and dates rounded to a range, and words like `open` or `in_progress`. Not what was in it. Two things to know: a field called `type`, `status`, `category` or alike keeps its words when they are short and look like code, and when an app uses names of people in small letters as names of fields, they can be taken for that. It is deleted with the connection, and when that gets another address or key.
 
@@ -441,7 +441,7 @@ In `look` the things of `window.home` are real, and a change of one is dropped w
 
 ## Share a dashboard
 
-A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a package. To share one is to put its folder in a public git repository, and to install one is to paste its address, or to give a zip. One repository can have many. An agent does it with `share` and `take_over`.
+A dashboard, a template (a dashboard with choices) and a block (one part, for in another page) are the same: a package. To share one is to put its folder in a public git repository, and to install one is to paste its address, or to give a zip. One repository can have many. An agent does it with `share` and `dashboard_install`.
 
 **What goes out** is one zip with the package as it is: `/shared/<name>.zip`. Never what you chose (`choices.json` and the pictures that you added), the versions, what was asked for, or what you connected. Aplat sends nothing anywhere. When a page has a key, a mail address or the address of a computer in it, Aplat says so and stops nobody. `src/share/secrets.ts` looks for that. It does not know names, streets or faces: those you have to see yourself.
 

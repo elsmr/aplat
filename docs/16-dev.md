@@ -17,4 +17,4 @@ From a press to pixels for the emulator: 10 to 29 ms [m]. Also right in the canv
 - Chromium 156 draws a canvas inside the page at the wrong place. `cli/page/draw.js` looks for that fault, and only then each canvas gets `translate: 0px`, which moves nothing and repairs it.
 - One dot is a whole number of pixels where the monitor has room for that. On a smaller one the glass is made smaller: judge thin lines and photos on a larger one.
 - The letters are drawn by the computer in front of you, and on a screen by that of Aplat, often Linux: a pixel here and there **[not tried]**.
-- `aplat picture` starts a Chrome, Edge or Chromium that is there. Tried with the Electron of the tests, **not with a real one**.
+- `aplat dashboard picture` starts a Chrome, Edge or Chromium that is there. Tried with the Electron of the tests, **not with a real one**.

@@ -1,13 +1,12 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { known as devices } from '../devices/devices.ts'
+import type { TypedInput } from '../server/src/commands.ts'
 import { startDev } from './dev.ts'
-
-export const SCREENS = Object.keys(devices)
-export const STATES = ['usual', 'empty', 'many', 'long', 'away']
+import { ownFolder } from './publish.ts'
 
 const MOST_FOR_START = 20_000
 const MOST_FOR_PICTURE = 40_000
@@ -73,11 +72,6 @@ const openBrowser = async (path: string) => {
   }
 }
 
-const oneOf = (what: string, all: readonly string[], given: string | undefined) => {
-  if (given !== undefined && !all.includes(given)) throw new Error(`There is no ${what} "${given}", only: ${all.join(', ')}.`)
-  return given ?? all[0]
-}
-
 /** Like 2026-12-29T18:00. A time alone is of today. */
 const momentOf = (given: string | undefined) => {
   if (given === undefined) return null
@@ -87,15 +81,15 @@ const momentOf = (given: string | undefined) => {
 }
 
 /** Writes what a screen would show, dot for dot, and says what is wrong with it. */
-export const takePicture = async (folder: string, given: { screen?: string, state?: string, at?: string, out?: string, browser?: string }) => {
-  const [screen, state] = [oneOf('screen', SCREENS, given.screen), oneOf('state', STATES, given.state)]
+export const takePicture = async (folder: string, given: Omit<TypedInput<'dashboard picture'>, 'folder'>) => {
+  const { on: screen = 'reterminal-e1003', state = 'usual' } = given
   const at = momentOf(given.at)
   const path = browserFor(given.browser)
   const { address, close } = await startDev(folder, { port: '0', say: () => {} })
   try {
     const browser = await openBrowser(path)
     try {
-      const { width, height } = devices[screen as keyof typeof devices]
+      const { width, height } = devices[screen]
       await browser.ask('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await browser.ask('Page.navigate', { url: `${address}?plain&screen=${screen}&state=${state}${at ? `&at=${at}` : ''}` })
       const looked = `new Promise((done) => { const again = () => (globalThis.looked ? done(looked) : setTimeout(again, 20)); again() })`
@@ -103,13 +97,9 @@ export const takePicture = async (folder: string, given: { screen?: string, stat
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
       const { data } = await browser.ask('Page.captureScreenshot', { format: 'png' })
       const file = resolve(given.out ?? join(folder, '.aplat', 'picture.png'))
-      if (given.out === undefined) {
-        // Neither git nor Aplat takes it along.
-        mkdirSync(join(folder, '.aplat'), { recursive: true })
-        writeFileSync(join(folder, '.aplat', '.gitignore'), '*\n')
-      }
+      if (given.out === undefined) ownFolder(folder)
       writeFileSync(file, Buffer.from(data, 'base64'))
-      return { file, problems: result.value as readonly string[] }
+      return { file, problems: result.value as string[] }
     } finally {
       await browser.close()
     }

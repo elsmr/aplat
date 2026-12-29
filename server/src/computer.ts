@@ -1,11 +1,15 @@
 import type { WebSocket } from 'ws'
-import type { Answers } from './api.ts'
+import * as v from 'valibot'
+import { PUBLISH, TOOLS, TYPED } from './commands.ts'
+import type { Published } from './commands.ts'
+import { NAMED, readJson } from './contract.ts'
 import { REFUSED, openBridge } from './bridge.ts'
 import type { Gets, Wire } from './bridge.ts'
 import { isDashboard, readChanges, readPackage } from './dashboards/dashboard.ts'
 import type { Changes, Dashboard } from './dashboards/dashboard.ts'
 import { Outdated } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
+import type { Tool } from './mcp/mcp.ts'
 import { readFolder } from './share/package.ts'
 
 /** A page asks more than this only by mistake. The preload has the same for the pages of screens. */
@@ -17,11 +21,7 @@ const REMOVED = 4001
 const WRONG = 4002
 
 /** What a computer sends after its package: `n` when it waits for an answer. */
-const readAsked = (text: string) => {
-  const { what, given = [], n } = Object(JSON.parse(text))
-  if (typeof what !== 'string' || !Array.isArray(given) || given.length > MOST_GIVEN || (n !== undefined && !Number.isInteger(n))) throw new Error(REFUSED)
-  return { what, given, n: n as number | undefined }
-}
+const ASKED = v.object({ what: v.string(), given: v.optional(v.pipe(v.array(v.unknown()), v.maxLength(MOST_GIVEN)), []), n: v.optional(v.pipe(v.number(), v.integer())) })
 
 /**
  * The pages that somebody makes on another computer with `aplat dev`, and that see this home. Each has a connection of its own: first it says
@@ -39,7 +39,7 @@ export const openComputers = (getsFor: (dashboard: Dashboard) => Gets) => {
     const bridge = openBridge(getsFor(readPackage(about)), wire, { hear: nothing, refused: nothing, sawHome: nothing, sawAnswer: nothing, showsStatus: nothing, hasPages: nothing })
     socket.on('close', bridge.close)
     return async (text: string) => {
-      const { what, given, n } = readAsked(text)
+      const { what, given, n } = readJson(ASKED, text)
       if (n === undefined) return ons.get(what)?.(...given)
       try {
         send({ n, answer: await Promise.resolve(handles.get(what)?.(...given) ?? { problem: REFUSED }) })
@@ -92,34 +92,34 @@ type Parts = {
   /** Marks one that came from somebody else, so that it waits for a yes in the app. */
   mark: (id: string) => Promise<void>
   isWaiting: (id: string) => boolean
-  screens: () => readonly { id: string, name: string }[]
-  show: (screen: string, id: string) => Promise<void>
+  tools: readonly Tool[]
 }
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string> }
-const json = (body: object, code = 200): Answer => ({ code, type: 'application/json', body: JSON.stringify(body) })
+const json = (body: unknown, code = 200): Answer => ({ code, type: 'application/json', body: JSON.stringify(body) })
+/** What one can type that an agent has too. The rest an agent does with a key of its own. */
+const SHARED = Object.keys(TOOLS).filter((name) => Object.hasOwn(TYPED, name.replace('_', ' ')))
 
-/** What the command asks besides the pages: what there is, one of them as a zip, and to put one here. `by` is the name of the computer. Null for any other address. */
-export const answerComputer = async ({ store, changesFor, save, zip, mark, isWaiting, screens, show }: Parts, method: string, path: string, body: () => Promise<string>, by: string): Promise<Answer | null> => {
-  const [, id, isZip] = path.match(/^\/computer\/dashboards(?:\/([a-z0-9-]+)(\.zip)?)?$/) ?? [null]
-  if (id === null) return null
-  const publish = async (): Promise<Answers['POST computer/dashboards/id']> => {
-    const { files, version = null, screen, isFromOthers } = Object(JSON.parse(await body()))
-    const given = new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : [])))
-    const next = readFolder(given).files
-    const goal = screen === undefined ? null : screens().find((one) => one.id === screen || one.name === screen)
-    if (goal === undefined) throw new Error(`There is no screen "${screen}", only: ${screens().map((one) => one.id).join(', ') || 'none'}.`)
-    const isNew = !(await store.list()).some((one) => one.id === id)
-    if (isFromOthers && isNew) await mark(id!)
-    const saved = await save(id!, version, isNew ? next : await changesFor(id!, next), by)
-    if (goal) await show(goal.id, id!)
-    return { version: saved, screen: goal?.name ?? null, isWaiting: isWaiting(id!) }
+/** What the command asks besides the pages: the tools that it shares with agents, a dashboard as a zip, and to put one here. `by` is the name of the computer. Null for any other address. */
+export const answerComputer = async ({ store, changesFor, save, zip, mark, isWaiting, tools }: Parts, method: string, path: string, body: () => Promise<string>, by: string): Promise<Answer | null> => {
+  const [, tool] = path.match(/^\/computer\/tools\/([a-z_]+)$/) ?? []
+  const [, id, isZip] = path.match(/^\/computer\/dashboards\/([a-z0-9-]+?)(\.zip)?$/) ?? []
+  const publish = async (): Promise<Published> => {
+    const { files, version, isOver, isFromOthers } = readJson(PUBLISH, await body())
+    const next = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : [])))).files
+    const now = (await store.list()).find((one) => one.id === id)?.version ?? null
+    if (now !== null && now !== version && !isOver) {
+      throw new Outdated(version === null ? `There is a dashboard "${id}" in Aplat already. Give this one another name with --as, or let it take the place of that one with --over.`
+        : `"${id}" was changed in Aplat since you got or published it. Look at that first, or let yours take its place with --over. What is there now stays as a version.`)
+    }
+    if (isFromOthers && now === null) await mark(id)
+    return { version: await save(id, now, now === null ? next : await changesFor(id, next), by), isWaiting: isWaiting(id) }
   }
   try {
-    if (method === 'GET' && id === undefined) return json((await store.list()).map(({ id, version, dashboard }) => ({ id, version, name: dashboard?.name ?? id })) satisfies Answers['GET computer/dashboards'])
+    if (tool && method === 'POST' && SHARED.includes(tool)) return json((await tools.find(({ name }) => name === tool)!.run(readJson(NAMED, await body()), by)).output)
+    if (!id) return null
     if (!isDashboard(id)) return json({ problem: 'This cannot be the name of a dashboard.' }, 400)
     if (method === 'GET' && isZip) return { code: 200, type: 'application/zip', body: await zip(id), more: { 'x-version': String((await store.open(id)).version) } }
-    if (method === 'POST' && !isZip) return json(await publish())
-    return null
+    return method === 'POST' && !isZip ? json(await publish()) : null
   } catch (error) {
     return json({ problem: (error as Error).message }, error instanceof Outdated ? 409 : 400)
   }

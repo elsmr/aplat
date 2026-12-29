@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { Input, Tool } from '../mcp/mcp.ts'
+import type { ToolName } from '../commands.ts'
+import type { Tool } from '../mcp/mcp.ts'
+
+type Input = Parameters<Tool['run']>[0]
 
 /** What someone asked for in the app. `dashboard` is null for a new one, `screen` is where it should go. */
 export type Asked = { id: string, said: string, dashboard: string | null, screen: string | null }
@@ -21,7 +24,7 @@ const THINKS = 2 * 60_000
 const WAITS = 60 * 60_000
 const MOST_JOBS = 10
 /** The tools with which an agent says that it is done. */
-const ENDS: readonly string[] = ['show', 'done']
+const ENDS: readonly ToolName[] = ['screen_show', 'dashboard_done']
 const LONGEST = 2000
 
 /** The person has an agent already, so it only needs the words. */
@@ -36,14 +39,15 @@ export const ownAgent: Maker = {
 export const isWorking = ({ isOver, lastAt, by }: Job, now: number) => !isOver && now - lastAt < (by ? THINKS : WAITS)
 
 /** What an agent does, in the words of the person. Null for what is not worth a word. */
-export const stepFor = (tool: string, input: Input, nameOf: { screen: (id: string) => string, app: (id: string) => string }): string | null => {
+export const stepFor = (tool: ToolName, input: Input, nameOf: { screen: (id: string) => string, app: (id: string) => string }): string | null => {
   const size = input.screen ? `on ${nameOf.screen(input.screen)}` : input.width ? `in ${input.width} by ${input.height}` : ''
-  return {
-    start: 'Reading how Aplat works', kit: input.example ? `Reading the example ${input.example}` : 'Reading the examples', screens: 'Looking at your screens',
-    connections: input.connection ? `Looking at ${nameOf.app(input.connection)}` : 'Looking at your data', try_action: `Asking ${nameOf.app(input.connection)}`,
-    dashboards: input.dashboard ? `Reading ${input.dashboard}` : null, write_dashboard: input.version ? 'Changing the page' : 'Writing the page', go_back: 'Going back to an older version',
-    look: `Looking at it${size && ` ${size}`}`, show: `Putting it ${size}`,
-  }[tool] ?? null
+  const steps: Partial<Record<ToolName, string>> = {
+    start: 'Reading how Aplat works', kit: input.example ? `Reading the example ${input.example}` : 'Reading the examples', screen_list: 'Looking at your screens',
+    connection_list: input.connection ? `Looking at ${nameOf.app(input.connection)}` : 'Looking at your data', connection_try: `Asking ${nameOf.app(input.connection)}`,
+    dashboard_get: `Reading ${input.dashboard}`, dashboard_write: input.version ? 'Changing the page' : 'Writing the page', dashboard_go_back: 'Going back to an older version',
+    dashboard_look: `Looking at it${size && ` ${size}`}`, screen_show: `Putting it ${size}`,
+  }
+  return steps[tool] ?? null
 }
 
 /** The job that a step belongs to: that of its dashboard, else the one that someone waits for, else the one that this agent is at. */
@@ -64,13 +68,13 @@ export const openWork = ({ maker, nameOf, now = Date.now }: Parts) => {
   const step = (id: string, text: string | null) => change(id, ({ steps }) => ({ lastAt: now(), steps: text === null || steps.at(-1) === text ? steps : [...steps, text] }))
   const fresh = (asked: Omit<Job, 'handOver' | 'by' | 'steps' | 'startedAt' | 'lastAt' | 'isOver'>): Job => ({ ...asked, handOver: null, by: null, steps: [], startedAt: now(), lastAt: now(), isOver: false })
 
-  const heard = (tool: string, input: Input, by: string | null) => {
+  const heard = (tool: ToolName, input: Input, by: string | null) => {
     const text = stepFor(tool, input, nameOf)
     const known = jobFor(jobs, input.dashboard, by, now())
-    if (!known && !['start', 'write_dashboard'].includes(tool)) return null
+    if (!known && !['start', 'dashboard_write'].includes(tool)) return null
     const id = known?.id ?? randomUUID()
     if (!known) add(fresh({ id, said: null, dashboard: null, screen: null }))
-    change(id, (job) => ({ by, isOver: false, dashboard: job.dashboard ?? (tool === 'write_dashboard' ? input.dashboard : null), said: job.said ?? input.asked ?? null }))
+    change(id, (job) => ({ by, isOver: false, dashboard: job.dashboard ?? (tool === 'dashboard_write' ? input.dashboard : null), said: job.said ?? input.asked ?? null }))
     step(id, text)
     return id
   }
@@ -83,11 +87,11 @@ export const openWork = ({ maker, nameOf, now = Date.now }: Parts) => {
       ...tool,
       run: async (input, client) => {
         const id = heard(tool.name, input, client ?? 'Your agent')
-        const answer = await tool.run(input, client)
+        const { output, content } = await tool.run(input, client)
         if (id) step(id, null)
         if (id && ENDS.includes(tool.name)) change(id, () => ({ isOver: true }))
         const waiting = tool.name === 'start' ? jobs.filter((job) => job.said && job.steps.length < 2 && isWorking(job, now())) : []
-        return [...answer, ...waiting.map(({ said, dashboard, screen }) => ({ type: 'text' as const, text: `The person waits in the app for this: ${JSON.stringify({ asked: said, dashboard: dashboard ?? 'a new one', screen })}` }))]
+        return { output, content: [...content, ...waiting.map(({ said, dashboard, screen }) => ({ type: 'text' as const, text: `The person waits in the app for this: ${JSON.stringify({ asked: said, dashboard: dashboard ?? 'a new one', screen })}` }))] }
       },
     })),
     state: () => ({ agent, jobs: jobs.map((job) => ({ ...job, isOver: !isWorking(job, now()) })) }),

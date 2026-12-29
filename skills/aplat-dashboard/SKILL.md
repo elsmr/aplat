@@ -9,11 +9,11 @@ A small web page for an e-ink screen on a wall, always on, in black and white. P
 
 ## Way of working
 
-1. `aplat create <name>` makes a new one, `aplat get month` takes one that comes with Aplat, and `aplat get <address>` one from a public repository. Start from the one that is nearest: today, morning, week, month, time, glance, cook, desk, energy, film, photo and frame each have few lines.
+1. `aplat dashboard create <name>` makes a new one, `aplat dashboard get month` takes one that comes with Aplat, and `aplat dashboard get <address>` one from a public repository. Start from the one that is nearest: today, morning, week, month, time, glance, cook, desk, energy, film, photo and frame each have few lines.
 2. `aplat dev` shows it as on the screen and follows every save. It says its address and everything that is wrong. It goes on until it is ended, so start it in the background. While it runs, `/kit/blocks.js` at that address has all blocks, each with a comment that says what it takes: read those of the ones that you use.
-3. `aplat picture` writes `.aplat/picture.png` and says what is too small, cut off or broken. **Look at the picture** as if you walk by, and make it better. What do you see first?
-4. Look at it with `--state empty`, `many`, `long` and `away` too, and on two screens at least: `--screen trmnl` is small and cannot be touched. `--at 07:30` is another time of day.
+3. `aplat dashboard picture` writes `.aplat/picture.png` and says what is too small, cut off or broken. **Look at the picture** as if you walk by, and make it better. What do you see first?
+4. Look at it with `--state empty`, `many`, `long` and `away` too, and on two screens at least: `--on trmnl` is small and cannot be touched. `--at 07:30` is another time of day.
 
 ## Data
 
-There is only made-up data here: a home that does not exist, where everything can be pressed. `aplat ask` lists the apps and actions that it knows, and `aplat ask calendar list_events` shows an answer: look at that before you write code that reads it. For an action that it does not know the page gets `null`, and `aplat dev` says so. Never write data into the page to make up for that, or the real data of a home cannot take its place.
+There is only made-up data here: a home that does not exist, where everything can be pressed. `aplat connection list` has the apps and actions that it knows, and `aplat connection try calendar list_events` shows an answer: look at that before you write code that reads it. For an action that it does not know the page gets `null`, and `aplat dev` says so. Never write data into the page to make up for that, or the real data of a home cannot take its place.

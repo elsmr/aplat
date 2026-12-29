@@ -1,9 +1,9 @@
-/* global openDemo, dashboard, always, look, css, measure */
+/* global openDemo, dashboard, always, preload, look, css, measure */
 /**
- * Runs before the scripts of a page, and is there what the server and its preload are for a page on a screen: Demo as `home` and `aplat`,
- * lists that turn, holding and the keyboard. `dev.ts` puts the names above in front of it.
+ * Runs before the scripts of a page, and is there what the server and its preload are for a page on a screen: Demo or the real home as `home` and
+ * `aplat`, lists that turn, holding and the keyboard. `dev.ts` puts the names above in front of it.
  */
-const { screen, state, now, tell, isShifted, changed, smallest } = parent.forPage
+const { screen, state, isLive, now, tell, isShifted, changed, smallest } = parent.forPage
 const own = (name) => `aplat ${dashboard.name} ${name}`
 const store = { get: (name) => JSON.parse(localStorage.getItem(own(name))), set: (name, value) => localStorage.setItem(own(name), JSON.stringify(value)) }
 
@@ -21,9 +21,6 @@ console.error = (...what) => {
   tell(what.map(wordsOf).join(' '))
 }
 
-const demo = openDemo({ dashboard, screen, state, now, store, say: tell })
-Object.assign(window, { home: demo.home, aplat: { ...demo.aplat, clean: () => parent.forPage.clean() } })
-
 parent.forPage.measure = () => measure(smallest - 0.5)
 new MutationObserver(changed).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
 
@@ -38,18 +35,61 @@ if (isShifted) {
   }
 }
 
-/** The files of the kit that every page gets talk to the server of a screen. Here this answers them. */
+/** The files of the kit that every page gets, and the preload, talk to the server of a screen. This is in its place. */
 const heard = new Map()
 const emit = (what, ...more) => heard.get(what)?.(null, ...more)
 let isScrolling = false
 const mm = screen.touch ? screen.dpi / 25.4 : null
+/** What is not for the home but for the screen. The rest goes there in Live. */
+const here = {
+  'scroll:is': (_, is) => { isScrolling = is }, 'keys:open': () => ({ look, layout: 'QWERTY', mm, hears: false }),
+  'screen:clean': () => parent.forPage.clean(), 'aplat:pages': (count, at) => { pages = { count, at, turn: (to) => emit('aplat:turn', to) } },
+  'aplat:kept': (name) => ({ answer: store.get(name) }), 'aplat:keep': (name, value) => { store.set(name, value); return {} },
+}
+let pages = { count: 1, at: 0, turn: () => {} }
+
+/** The way to the home of whoever makes this page, through `aplat dev`. What one says goes there in the same order. */
+const openHome = () => {
+  const [id, waiting] = [Promise.withResolvers(), new Map()]
+  let last = id.promise
+  let count = 0
+  const source = new EventSource('/aplat/live')
+  source.onmessage = ({ data }) => {
+    const { id: mine, what, news, n, answer, ended, isOver } = JSON.parse(data)
+    if (mine) id.resolve(mine)
+    if (what) emit(what, ...news)
+    if (what === 'aplat' && news[1].problem) tell(news[1].problem)
+    if (n) waiting.get(n)?.(answer)
+    if (!ended) return
+    source.close()
+    tell(ended)
+    if (!isOver) setTimeout(() => location.reload(), 5000)
+  }
+  const post = (told) => {
+    last = last.then(async () => fetch(`/aplat/live?id=${await id.promise}`, { method: 'POST', body: JSON.stringify(told) })).catch(() => {})
+  }
+  return {
+    send: (what, ...given) => post({ what, given }),
+    invoke: (what, ...given) => new Promise((resolve) => {
+      waiting.set(++count, resolve)
+      post({ what, given, n: count })
+    }),
+  }
+}
+const home = isLive ? openHome() : null
 const electron = {
   webFrame: { insertCSS: addStyle },
+  contextBridge: { exposeInMainWorld: (name, value) => { window[name] = value } },
   ipcRenderer: {
     on: (what, fn) => heard.set(what, fn),
-    send: (what, _, answer) => { if (what === 'scroll:is') isScrolling = answer },
-    invoke: async (what) => (what === 'keys:open' ? { look, layout: 'QWERTY', mm, hears: false } : undefined),
+    send: (what, ...given) => (here[what] ?? ((...more) => home?.send(what, ...more)))(...given),
+    invoke: async (what, ...given) => (here[what] ? here[what](...given) : home?.invoke(what, ...given)),
   },
+}
+if (home) preload(() => electron, { argv: [`--aplat=${encodeURIComponent(JSON.stringify(screen))}`] })
+else {
+  const demo = openDemo({ dashboard, screen, state, now, store, say: tell })
+  Object.assign(window, { home: demo.home, aplat: { ...demo.aplat, clean: here['screen:clean'], pages: (count, at, turn) => { pages = { count, at, turn } } } })
 }
 if (mm) for (const give of always) give(() => electron, { type: 'renderer', argv: [`--finger-mm=${mm}`] }, {})
 
@@ -87,7 +127,7 @@ addEventListener('wheel', (event) => event.preventDefault(), { capture: true, pa
 
 /** The left and right button turn the pages of a page first. One without gets the arrow keys itself. */
 const turn = (by) => {
-  const { count, at, turn: go } = demo.pages()
+  const { count, at, turn: go } = pages
   if (at !== null && count > 1) return go(Math.min(count - 1, Math.max(0, at + by)))
   for (const type of ['keydown', 'keyup']) document.dispatchEvent(new KeyboardEvent(type, { key: by < 0 ? 'ArrowLeft' : 'ArrowRight', bubbles: true }))
 }

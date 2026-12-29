@@ -1,4 +1,4 @@
-/** The Electron of the server as a Chromium for `aplat picture`: one page that nobody sees. */
+/** The Electron of the server as a Chromium for `aplat dashboard picture`: one page that nobody sees. */
 import { BrowserWindow, app } from 'electron'
 
 app.dock?.hide()

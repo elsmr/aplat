@@ -7,19 +7,26 @@ import { followPage, forGlass } from './glass.js'
 const LIGHT = 1.73
 /** In that light a white housing would be as white as the monitor, and the page would seem grey in it. */
 const WHITE_HOUSING = [0.41, 0.41, 0.41]
-const STATES = { usual: 'Usual', empty: 'Nothing in it', many: 'A lot', long: 'Long words', away: 'Apps are away' }
+/** The first is the real home, and only there for who did `aplat login`. All others are made up. */
+const LIVE = 'live'
+const STATES = { [LIVE]: 'Live', usual: 'Demo', empty: 'Demo, nothing in it', many: 'Demo, a lot', long: 'Demo, long words', away: 'Demo, apps away' }
 const STILL = 1200
 const MOST_FOR_STILL = 12_000
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const find = (id) => document.getElementById(id)
 
 const asked = new URLSearchParams(location.search)
-/** Only the glass, dot for dot and without anything around it: for `aplat picture`. */
+/** Only the glass, dot for dot and without anything around it: for `aplat dashboard picture`. */
 const isPlain = asked.has('plain')
 const about = async () => (await fetch('/aplat/about.json')).json()
-const { devices, smallest, ...first } = await about()
+const { devices, smallest, home, ...first } = await about()
 const name = Object.hasOwn(devices, asked.get('screen')) ? asked.get('screen') : Object.keys(devices)[0]
-const state = Object.hasOwn(STATES, asked.get('state')) ? asked.get('state') : 'usual'
+const { [LIVE]: real, ...made } = STATES
+const states = home ? { [LIVE]: real, ...made } : made
+const state = Object.hasOwn(states, asked.get('state')) ? asked.get('state') : 'usual'
+const isLive = state === LIVE
+// `choices.json` is another one then, and the page asks for that without saying so.
+document.cookie = `aplat-data=${isLive ? LIVE : 'demo'}; path=/; SameSite=Strict`
 const device = devices[name]
 const { width, height, dpi, shades, parts, listens } = device
 const touch = parts.some(({ kind }) => kind === 'touch')
@@ -32,7 +39,7 @@ const choose = (id, all, chosen) => {
     location.search = asked
   }
 }
-choose('state', STATES, state)
+choose('state', states, state)
 choose('screen', Object.fromEntries(Object.entries(devices).map(([id, one]) => [id, one.name])), name)
 
 let problems = []
@@ -60,7 +67,7 @@ const entitle = ({ title, problem }) => {
 const drawing = isPlain ? null : await canDraw()
 /** What `bridge.js` takes from here, for the page. `measure` comes from there. */
 globalThis.forPage = {
-  screen: { name: 'Demo', width, height, dpi, shades, touch, isLive: listens === 'always' }, state, now: asked.get('at') ?? undefined, tell, smallest: smallest[name],
+  screen: { name: isLive ? 'aplat dev' : 'Demo', width, height, dpi, shades, touch, isLive: listens === 'always' }, state, isLive, now: asked.get('at') ?? undefined, tell, smallest: smallest[name],
   isShifted: drawing?.isShifted ?? false,
   changed: () => { changedAt = performance.now() },
   measure: null, turn: null, clean: null,
@@ -78,7 +85,7 @@ const look = async () => {
   await frame.contentDocument?.fonts.ready
   return { found: forPage.measure?.() ?? null, isRestless: !isStill() }
 }
-/** Ends with all that is wrong, in words. `aplat picture` waits for it. */
+/** Ends with all that is wrong, in words. `aplat dashboard picture` waits for it. */
 const lookAgain = async () => {
   add(await (await send(await look())).json())
   return problems

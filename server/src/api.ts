@@ -142,8 +142,4 @@ export type Answers = {
   'POST devices': Device & { key: string }
   /** Computers with the command aplat that ask to come in. POST to `wishes/<id>` is yes, DELETE is no. */
   'GET wishes': readonly Wish[]
-  /** For the command aplat on another computer, outside `/api`. `version` is what one starts from, to publish it again. */
-  'GET computer/dashboards': readonly { id: string, version: string | null, name: string }[]
-  /** `isWaiting` when it has something from others in it that nobody said yes to. */
-  'POST computer/dashboards/id': { version: string, screen: string | null, isWaiting: boolean }
 }

@@ -66,14 +66,14 @@ export const login = async (typed: string, { say, open }: { say: (text: string) 
     if (state === 'yes') break
   }
   writeLogin(mine)
-  return `This computer can use ${mine.address} now. "aplat dev" has Live beside the made-up data.`
+  return { address: mine.address }
 }
 
 /** Aplat forgets this computer, and this computer the key. */
 export const logout = async () => {
   const known = readLogin()
-  if (!known) return 'This computer is not connected to an Aplat.'
+  if (!known) return { address: null, isTold: false }
   const isTold = await askAplat(known, '/computer', { method: 'DELETE' }).then(() => true, () => false)
   rmSync(FILE, { force: true })
-  return isTold ? `This computer cannot use ${known.address} any more.` : `The key is gone from this computer. ${known.address} does not answer, so remove this computer there too, under Settings, Access.`
+  return { address: known.address, isTold }
 }

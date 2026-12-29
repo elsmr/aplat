@@ -84,7 +84,7 @@ test('who looks changes nothing, whoever asks, and for Demo no app is asked at a
   const tools = openTools({ store: null as never, screens: [], actions, rehearse: open, look: null as never, show: null as never })
   const agent = async () => {
     for (const [connection, action, input] of CHANGES) {
-      const [content] = await tools.find(({ name }) => name === 'try_action')!.run({ connection, action, input }, null)
+      const [content] = tools.connection_try.tell(await tools.connection_try.run({ connection, action, input: { ...input } }, null))
       assert.match(Object(content).text, /^Only pretended/)
     }
   }

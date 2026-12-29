@@ -20,11 +20,11 @@ test('a dashboard goes to someone else by a repository, only after a yes, and la
 
   const { version } = await save(null, `${box(2)}<!-- noor@home.test -->`)
   const agent = await openAgent(ours)
-  assert.match((await agent.use('share', { dashboard: 'door' })).text, /noor@home\.test \(a mail address\)/)
+  assert.match((await agent.use('dashboard_share', { dashboard: 'door' })).text, /noor@home\.test \(a mail address\)/)
   await save(version, box(2))
   await ours.ask('screens/kitchen', { dashboard: 'door' })
   const glass = await ourScreen.shows('its own dashboard', hasBox(2))
-  const [path] = (await agent.use('share', { dashboard: 'door' })).text.match(/shared\/door\.zip/)!
+  const [path] = (await agent.use('dashboard_share', { dashboard: 'door' })).text.match(/shared\/door\.zip/)!
   const zip = Buffer.from(await (await ours.get(path)).arrayBuffer())
   const given = Object.fromEntries(entriesOf(zip).map(({ path, read }) => [path, read(1e6)]))
   const week = Object.fromEntries(Object.entries(files('Week', box(4))).map(([path, text]) => [`week/${path}`, text]))

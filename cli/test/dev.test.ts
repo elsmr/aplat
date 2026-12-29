@@ -9,7 +9,7 @@ import { openNews } from '../../e2e/news.ts'
 import { create } from '../create.ts'
 import { startDev } from '../dev.ts'
 import { get } from '../get.ts'
-import { ask } from '../ask.ts'
+import { ask, listApps } from '../ask.ts'
 import { installSkills } from '../skills.ts'
 import { zipOf } from '../../server/src/share/zip.ts'
 
@@ -31,29 +31,29 @@ const open = async (folder: string) => {
   return { get, said: () => said, says: (words: RegExp) => news.until(`it says ${words}`, () => said.find((one) => words.test(one))), [Symbol.dispose]: close }
 }
 
-test('a new dashboard is a package with the rules in it, and never takes the place of something', () => {
-  assert.match(create('bus-times'), /cd bus-times/)
+test('a new dashboard is a package with the rules in it, and never takes the place of something', async () => {
+  assert.deepEqual(await create({ name: 'bus-times' }), { folder: 'bus-times' })
   const { name, uses } = readPackage(readFileSync('bus-times/package.json', 'utf8'))
   assert.deepEqual([name, uses], ['Bus times', { calendar: ['list_events'] }])
   assert.match(readFileSync('bus-times/AGENTS.md', 'utf8'), /^# A dashboard for Aplat[^]*^## Files[^]*^## Black, white and grey/m)
-  assert.throws(() => create('bus-times'), /already/)
-  for (const wrong of [undefined, '../up', 'Bus Times']) assert.throws(() => create(wrong))
+  await assert.rejects(create({ name: 'bus-times' }), /already/)
+  for (const name of ['', '../up', 'Bus Times']) await assert.rejects(create({ name }), /cannot be a name/)
 })
 
 test('one that somebody made is put in a folder to go on with', async () => {
-  assert.match(await get('month'), /cd month/)
+  assert.deepEqual(await get({ from: 'month' }), { folder: 'month' })
   assert.equal(readPackage(readFileSync('month/package.json', 'utf8')).name, 'Month')
-  await assert.rejects(get('month'), /already/)
+  await assert.rejects(get({ from: 'month' }), /already/)
   writeFileSync('bus.zip', zipOf('bus', new Map(['package.json', 'index.html'].map((name) => [name, readFileSync(`month/${name}`, 'utf8').replace('aplat-month', '@ada/bus')]).map(([name, text]) => [name, Buffer.from(text)]))))
-  assert.match(await get('bus.zip'), /cd bus\n/)
-  await assert.rejects(get('../month'), /There is no "\.\.\/month"/)
+  assert.deepEqual(await get({ from: 'bus.zip' }), { folder: 'bus' })
+  await assert.rejects(get({ from: '../month' }), /There is no "\.\.\/month"/)
 })
 
 test('an agent hears what an app answers, and gets the skills where it looks for them', async () => {
-  assert.match(await ask(), /^calendar: .*list_events/m)
-  assert.ok(Array.isArray(JSON.parse(await ask('calendar', 'list_events')).events))
-  await assert.rejects(ask('nothing'), /does not know "nothing"/)
-  await assert.rejects(ask('calendar', 'list_events', '{'), /not JSON/)
+  assert.ok(listApps().connections.find(({ id }) => id === 'calendar')!.actions.some(({ name }) => name === 'list_events'))
+  assert.ok(Array.isArray((await ask({ connection: 'calendar', action: 'list_events' }) as any).answer.events))
+  await assert.rejects(ask({ connection: 'nothing', action: 'x' }), /does not know "nothing"/)
+  await assert.rejects(ask({ connection: 'calendar', action: 'list_events', input: '{' }), /not valid JSON/)
   installSkills('someone')
   assert.deepEqual(['.agents', '.claude'].map((place) => existsSync(`someone/${place}/skills/e-ink-pages/SKILL.md`)), [true, false])
   mkdirSync('someone/.claude')
@@ -62,7 +62,7 @@ test('an agent hears what an app answers, and gets the skills where it looks for
 })
 
 test('a page gets the bridge before its own scripts, and the choices of Demo', async () => {
-  create('one')
+  await create({ name: 'one' })
   using dev = await open('one')
   assert.match((await dev.get('/')).text, /^<!doctype html><script src="\/aplat\/bridge\.js"><\/script>\n<html/)
   const bridge = await dev.get('/aplat/bridge.js')
@@ -72,7 +72,7 @@ test('a page gets the bridge before its own scripts, and the choices of Demo', a
 })
 
 test('it gives only this folder, and only to this computer', async () => {
-  create('two')
+  await create({ name: 'two' })
   mkdirSync('secret')
   writeFileSync('secret/key.txt', 'secret')
   using dev = await open('two')
@@ -82,7 +82,7 @@ test('it gives only this folder, and only to this computer', async () => {
 })
 
 test('a port that is taken is said in words', async () => {
-  create('four')
+  await create({ name: 'four' })
   const other = createServer().listen(0, '127.0.0.1')
   await once(other, 'listening')
   const { port } = other.address() as { port: number }
@@ -91,7 +91,7 @@ test('a port that is taken is said in words', async () => {
 })
 
 test('it says what is wrong in the package, again after each save', async () => {
-  create('three')
+  await create({ name: 'three' })
   using dev = await open('three')
   assert.deepEqual(dev.said(), [])
   const save = () => writeFileSync('three/package.json', '{ "aplat": { "title": "Three", } }')

@@ -54,7 +54,7 @@ import type { Message } from './messages/messages.ts'
 import { webSender } from './messages/web.ts'
 import { lately, ownSentences, remember } from './lately.ts'
 import { openLook } from './mcp/look.ts'
-import { openMcp } from './mcp/mcp.ts'
+import { openMcp, toolsFrom } from './mcp/mcp.ts'
 import { INSTRUCTIONS, openTools } from './mcp/tools.ts'
 import { factsOf, openPage } from './page.ts'
 import type { Judge } from './page.ts'
@@ -1158,7 +1158,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     given: (dashboard) => { for (const screen of all) if (screen.state().dashboards.includes(dashboard)) screen.reload(dashboard) },
     hasRights: (dashboard) => owned.rights.has(dashboard) || owned.mail.has(dashboard),
   })
-  const tools = [...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`)]
+  const tools = toolsFrom({ ...openTools({ store: written, screens: all, actions, rehearse: rehearsals.open, look, show }), ...shareTools(sharing, `http://127.0.0.1:${port}`) })
   const answerAgent = openMcp(work.watched(tools), INSTRUCTIONS, work.meet)
   const report = async () => reportOf({
     now: new Date(), startedAt, aplat: process.env.APLAT_VERSION ?? null, isContainer, form: FORM, memory: process.memoryUsage().rss, mayChange: owned.things.mayChange,
@@ -1298,7 +1298,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
             for (const one of all) if (one.state().dashboards.includes(id)) one.reload(id)
             return version
           },
-          screens: () => all.map(({ id, state }) => ({ id, name: state().name })), show,
+          tools,
         }, request.method!, request.url!, () => text(request), device.name)
         return told ? answer(told.code, told.type, told.body, told.more) : answer(404, 'application/json', JSON.stringify({ problem: 'There is no such command.' }))
       }

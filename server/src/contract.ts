@@ -1,0 +1,55 @@
+import { toJsonSchema } from '@valibot/to-json-schema'
+import * as v from 'valibot'
+
+/** What comes from outside is described by a schema, and read here, once, at the border. */
+type Any = v.GenericSchema
+type ObjectSchema = Any & { entries: Readonly<Record<string, Any>> }
+
+const isObject = (schema: Any): schema is ObjectSchema => 'entries' in schema
+const pathOf = (issue: v.BaseIssue<unknown>) => (issue.path ?? []).map(({ key }) => (typeof key === 'number' ? `[${key}]` : String(key))).join('.').replaceAll('.[', '[')
+/** What a schema says about itself, also through `optional`. */
+export const about = (schema: Any): string => v.getDescription(schema as never) ?? ('wrapped' in schema ? about(schema.wrapped as Any) : '')
+/** Whether one can leave it out. */
+export const canMiss = (schema: Any) => schema.type === 'optional' || schema.type === 'exact_optional'
+/** What is in an `optional`. */
+export const inside = (schema: Any): Any => ('wrapped' in schema ? inside(schema.wrapped as Any) : schema)
+
+/** The first thing that is wrong, in a sentence for a person. A schema that has a sentence of its own says that. */
+const sentence = (schema: Any, issue: v.BaseIssue<unknown>): string => {
+  const [path, entries] = [pathOf(issue), isObject(schema) ? schema.entries : {}]
+  if (issue.type === 'strict_object' && issue.expected === 'never') return `There is no "${path}" here, only: ${Object.keys(entries).join(', ') || 'nothing'}.`
+  if (issue.expected && issue.received === 'undefined') return [`Give "${path}"`, Object.hasOwn(entries, path) && about(entries[path])].filter(Boolean).join(': ')
+  // The words of valibot are for programmers, those of our schemas are not.
+  if (!issue.message.startsWith('Invalid ')) return issue.message
+  if (issue.kind === 'schema' && ['picklist', 'literal', 'union'].includes(issue.type)) return `"${path}" must be one of: ${String(issue.expected).replace(/^\(|\)$/g, '').replaceAll(' | ', ', ').replaceAll('"', '')}.`
+  const [first] = path.split(/[.[]/)
+  const is = `"${path}" must be of the type ${String(issue.expected).toLowerCase()}.`
+  return first !== path && Object.hasOwn(entries, first) ? `${is} ${about(entries[first])}`.trim() : is
+}
+
+/** For who reads JSON Schema: agents over MCP, and editors. */
+export const jsonSchemaOf = (schema: Any) => {
+  const { $schema: _, ...rest } = toJsonSchema(schema)
+  return rest
+}
+
+/** Any JSON with names in it. */
+export const NAMED = v.record(v.string(), v.unknown())
+
+/** The value as its schema says. Fails with what is wrong. */
+export const read = <const S extends Any>(schema: S, value: unknown): v.InferOutput<S> => {
+  const told = v.safeParse(schema, value)
+  if (told.success) return told.output
+  throw new Error(sentence(schema, told.issues[0]))
+}
+/** The same for a text that has to be JSON. */
+export const readJson = <const S extends Any>(schema: S, text: string): v.InferOutput<S> => {
+  const value = (() => {
+    try {
+      return JSON.parse(text)
+    } catch {
+      throw new Error('This is not valid JSON.')
+    }
+  })()
+  return read(schema, value)
+}
