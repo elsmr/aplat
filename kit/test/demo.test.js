@@ -83,3 +83,10 @@ test('as one text it is the same, holds a clock still, and has no way to ask any
   assert.doesNotMatch(demoCode, /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|ipcRenderer|import|require)\b/)
   assert.match(withDemo('<!DOCTYPE html>\n<p>', { state: '</script>' }), /^<!DOCTYPE html><script>[^]*\\u003c\/script>[^]*<\/script>\n<p>$/)
 })
+
+test('the weather of Demo agrees with itself', async () => {
+  const { aplat } = openDemo({ dashboard: dashboard({ connections: { 'open-meteo': { actions: ['request'] } } }), now: '2026-12-28T12:00' })
+  const { hourly } = await aplat.call('open-meteo', 'request', { path: '/v1/forecast', query: { hourly: 'precipitation,precipitation_probability,weather_code' } })
+  assert.ok(hourly.precipitation.some((mm) => mm > 0))
+  hourly.precipitation.forEach((mm, i) => assert.equal(mm > 0, hourly.precipitation_probability[i] > 50 && hourly.weather_code[i] === 61))
+})

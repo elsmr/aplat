@@ -63,7 +63,11 @@ export const [sunAt, useAt] = [SUN, USE].map(watts)
 export const openMeteo = ({ query }, now) => {
   const days = Number(Object(query).forecast_days ?? 7)
   const times = Array.from({ length: days * 24 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), i))
-  const known = { temperature_2m: (at) => warmthAt(at.getHours()), precipitation: (at) => (at.getDate() === now.getDate() ? RAIN[at.getHours()] ?? 0 : 0) }
+  const wetAt = (at) => (at.getDate() === now.getDate() ? RAIN[at.getHours()] ?? 0 : 0)
+  const known = {
+    temperature_2m: (at) => warmthAt(at.getHours()), precipitation: wetAt, rain: wetAt, precipitation_probability: (at) => (wetAt(at) ? 90 : 10), weather_code: (at) => (wetAt(at) ? 61 : 2),
+    is_day: (at) => Number(isDay(at)), wind_speed_10m: (at) => 10 + at.getHours() / 2, wind_direction_10m: () => 250, relative_humidity_2m: (at) => (wetAt(at) ? 92 : 78), cloud_cover: (at) => (wetAt(at) ? 100 : 40),
+  }
   const fields = String(Object(query).hourly ?? 'temperature_2m,precipitation').split(',')
   return {
     latitude: 52.5, longitude: 13.4, timezone: 'Europe/Berlin', hourly_units: { temperature_2m: '°C', precipitation: 'mm' },
