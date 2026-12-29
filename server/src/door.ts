@@ -181,12 +181,12 @@ export const openDoor = ({ kept, keep, tell, isNew, begun, owned }: { kept: unkn
       if (method === 'GET' && headers.accept?.includes('text/html')) return show(401, 'Then type its code once. After that this browser can open it.')
       return problem(401, 'Open Aplat in this browser and type the code first.')
     },
-    /** The commands under `/api/devices`, for who is in. Null for any other. */
-    manage: async (method: string, path: string, body: string): Promise<{ code: number, body: object } | null> => {
+    /** The commands under `/api/devices`, for who is in. Null for any other. `isThis` is the browser that asks. */
+    manage: async (method: string, path: string, body: string, headers: IncomingHttpHeaders = {}): Promise<{ code: number, body: object } | null> => {
       const place = path.match(/^\/api\/devices(?:\/([0-9a-f-]{36}))?$/)
       if (!place) return null
       const id = place[1]
-      if (method === 'GET' && !id) return { code: 200, body: known.map(({ hash, ...device }) => device) satisfies Answers['GET devices'] }
+      if (method === 'GET' && !id) return { code: 200, body: known.map(({ hash, ...device }) => ({ ...device, isThis: device.kind === 'browser' && hash === hashOf(cookieIn(headers) ?? '') })) satisfies Answers['GET devices'] }
       if (method === 'POST' && !id) {
         const { name } = Object(JSON.parse(body || '{}'))
         if (typeof name !== 'string' || !name.trim() || name.length > 60) return { code: 400, body: { problem: 'Give the agent a "name" of at most 60 letters.' } }
