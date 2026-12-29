@@ -47,9 +47,9 @@ A new version that does not work never takes the place of one that does. The scr
 
 ## Make your own
 
-Press **Create** for a new one, or **Build** at one that you have. There are two ways.
+Do you have a coding agent, a program that writes software for you, like Claude Code? It can make a dashboard in your Aplat. Aplat has none of its own.
 
-**Ask your agent.** Do you have a coding agent, a program that writes software for you, like Claude Code? It can make a dashboard in your Aplat. Aplat has none of its own.
+Press **Create** for a new one, or **Build** at one that you have.
 
 1. Press **Make a key for it**. You see the key only now.
 2. Copy the words, give them to your agent, and say at the end what you want.
@@ -60,12 +60,16 @@ Press **Create** for a new one, or **Build** at one that you have. There are two
 
 While it works, nothing in your home changes: a lamp that it presses is only pretended. When an agent changed a dashboard that is on a screen, the screen keeps the version before, until you press **Show this one** or your agent puts it there.
 
-**On your computer.** You work in a folder, with your own tools, and see every save at once. The page has the commands. When you sign in from the terminal, Aplat asks you in the browser whether that is you. What you publish waits there for your yes too, and until then your screens keep what they had.
+### On your computer
+
+Do you want to keep a dashboard in Git, or [share it](share.md)? Then make it in a folder, with your own tools or your agent. You see every save at once.
+
+At the bottom of **Create** or **Build**, press **Make it on your computer**. That page has the commands. When you sign in from the terminal, Aplat asks you in the browser whether that is you. What you publish waits there for your yes too, and until then your screens keep what they had.
 
 <!-- FILL IN (INK-130): with aplat on npm: npm install -g aplat, with Node 24 or newer. -->
-Both ways use the command `aplat`. **It is not on npm yet**, where such commands come from. For now you put it on your computer from the folder that you [built Aplat in](start.md#before-the-first-release): type `cd cli`, then `pnpm add -g .`
+The commands, and the skills that your agent learns, come with `aplat`. **It is not on npm yet**, where such commands come from. For now you put it on your computer from the folder that you [built Aplat in](start.md#before-the-first-release): type `cd cli`, then `pnpm add -g .`
 
-![The page Create, with the commands to type](pictures/computer.png)
+![The page Create a dashboard on your computer, with the commands to type](pictures/computer.png)
 
 ## More than one on a screen
 

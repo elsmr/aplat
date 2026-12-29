@@ -112,5 +112,11 @@ test('the person sees at once that an agent is done, what they can choose, and w
   await browser.press('Configure')
   await browser.sees('Your bus stop')
   await browser.sees('What we eat')
+
+  for (const [page, command] of [['dashboards/dinner/build', 'aplat dashboard get dinner'], ['dashboards/by/you', 'aplat dashboard create my-dashboard']]) {
+    await browser.open(page)
+    await browser.press('Make it on your computer')
+    await browser.sees(command)
+  }
   assert.deepEqual(browser.errors(), [])
 })

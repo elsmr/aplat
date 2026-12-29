@@ -91,7 +91,7 @@ function OnComputer({ dashboard, dashboards, screens }: { dashboard?: Dashboard,
 
 /** Where a new dashboard comes, until there is one. */
 const Nothing = () => <div className="grid aspect-4/3 w-full place-items-center rounded-xl border-2 border-dashed border-input p-6 text-center text-muted-foreground">Your dashboard appears here</div>
-function Picture({ what, screen, isInBrowser }: { what: string | null, screen: Kind, isInBrowser: boolean }) {
+function Picture({ what, screen, isInBrowser = false }: { what: string | null, screen: Kind, /** As the emulator on that computer. */ isInBrowser?: boolean }) {
   const picture = useDrawing(what, screen.panel)
   if (!what) return <Nothing />
   if (!isInBrowser) return <Drawn screen={drawingOf(screen)} picture={picture} alt="What it shows" within={['100cqw', '34rem']} />
@@ -103,41 +103,40 @@ function Picture({ what, screen, isInBrowser }: { what: string | null, screen: K
   )
 }
 
-const WAYS = [['agent', 'Ask your agent'], ['terminal', 'On your computer']] as const
-/** The two ways to make or change a dashboard: an agent does it in this Aplat, or someone works in a folder. */
-function Build({ dashboard, screens }: { dashboard?: Dashboard, screens: readonly Screen[] }) {
-  const [way, choose] = useState<(typeof WAYS)[number][0]>('agent')
+/** The steps, and beside them what comes of it. */
+const Two = ({ steps, children }: { steps: ReactNode, children: ReactNode }) => (
+  <div className="grid items-start gap-x-14 gap-y-8.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+    <div className="flex min-w-0 flex-col gap-6">{steps}</div>
+    <div className="@container flex min-w-0 flex-col gap-4 lg:sticky lg:top-7">{children}</div>
+  </div>
+)
+type Built = { dashboard?: Dashboard, screens: readonly Screen[] }
+
+/** An agent makes or changes a dashboard in this Aplat. */
+function Build({ dashboard, screens }: Built) {
   const [dashboards, job] = [useDashboards(), useJob(dashboard?.id)]
   const { screen } = useKind(screens)
   // Each step of an agent can be a new version.
   useEffect(() => { if (job) void dashboards.refetch() }, [job?.id, job?.steps.length, job?.isOver])
   const made = dashboard ?? dashboards.data?.find(({ id }) => id === job?.dashboard)
-  const bodies = { agent: dashboard ? 'Say what should change. It happens here, in this Aplat.' : 'Say what you want. It appears here, in this Aplat.', terminal: 'In a folder, with your own tools. Every save shows at once.' }
-  const what = way === 'terminal' && !dashboard ? '_example.morning' : made ? `${made.version}.${made.id}` : null
   return (
     <>
-      <div role="radiogroup" aria-label="How" className="grid gap-4 md:grid-cols-2">
-        {WAYS.map(([id, name]) => (
-          <label key={id} className="group relative flex cursor-pointer items-center gap-4 rounded-xl border border-input px-5 py-4.5 outline-offset-2 has-checked:border-foreground has-checked:bg-surface has-checked:ring-1 has-checked:ring-foreground has-focus-visible:outline-2">
-            <input type="radio" name="way" checked={way === id} onChange={() => choose(id)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-            <span className="grid size-11.5 shrink-0 place-items-center rounded-xl bg-subtle group-has-checked:bg-primary group-has-checked:text-primary-foreground"><Icon name={id} className="size-5.5" /></span>
-            <span className="leading-snug"><span className="block font-medium">{name}</span><span className="block text-xs text-muted-foreground">{bodies[id]}</span></span>
-          </label>
-        ))}
-      </div>
-      <div className="mt-3.5 grid items-start gap-x-14 gap-y-8.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-        <div className="flex min-w-0 flex-col gap-6">{way === 'agent' ? <WithAgent dashboard={dashboard} job={job} screens={screens} /> : <OnComputer dashboard={dashboard} dashboards={dashboards.data ?? []} screens={screens} />}</div>
-        <div className="@container flex min-w-0 flex-col gap-4 lg:sticky lg:top-7">
-          <Picture what={what} screen={screen} isInBrowser={way === 'terminal'} />
-          {way === 'agent' && !dashboard && made && <Button label={`Open ${made.name}`} intent="primary" href={`dashboards/${made.id}`} />}
-        </div>
-      </div>
+      <Two steps={<WithAgent dashboard={dashboard} job={job} screens={screens} />}>
+        <Picture what={made ? `${made.version}.${made.id}` : null} screen={screen} />
+        {!dashboard && made && <Button label={`Open ${made.name}`} intent="primary" href={`dashboards/${made.id}`} />}
+      </Two>
+      <p className="border-t pt-5 text-muted-foreground">Want to keep it in Git or share it? <a href={dashboard ? `dashboards/${dashboard.id}/computer` : 'dashboards/by/computer'} className="link">Make it on your computer</a></p>
     </>
   )
 }
-
-export function CreatePage() {
-  const screens = useScreens().data ?? []
-  return <Page title="Create a dashboard" back={{ label: 'Dashboards', href: 'dashboards' }}><Build screens={screens} /></Page>
+/** Someone makes or changes it in a folder, with their own tools. */
+function Computer({ dashboard, screens }: Built) {
+  const dashboards = useDashboards().data ?? []
+  const { screen } = useKind(screens)
+  return <Two steps={<OnComputer dashboard={dashboard} dashboards={dashboards} screens={screens} />}><Picture what={dashboard ? `${dashboard.version}.${dashboard.id}` : '_example.morning'} screen={screen} isInBrowser /></Two>
 }
+
+export const CreatePage = () => <Page title="Create a dashboard" back={{ label: 'Dashboards', href: 'dashboards' }}><Build screens={useScreens().data ?? []} /></Page>
+export const CreateOnComputerPage = () => <Page title="Create a dashboard on your computer" back={{ label: 'Create a dashboard', href: 'dashboards/by/you' }}><Computer screens={useScreens().data ?? []} /></Page>
 export const BuildPage = () => <WithDashboard>{(dashboard, screens) => <Page title={`Build ${dashboard.name}`} back={{ label: dashboard.name, href: `dashboards/${dashboard.id}` }}><Build key={dashboard.id} dashboard={dashboard} screens={screens} /></Page>}</WithDashboard>
+export const BuildOnComputerPage = () => <WithDashboard>{(dashboard, screens) => <Page title={`Build ${dashboard.name} on your computer`} back={{ label: `Build ${dashboard.name}`, href: `dashboards/${dashboard.id}/build` }}><Computer key={dashboard.id} dashboard={dashboard} screens={screens} /></Page>}</WithDashboard>
