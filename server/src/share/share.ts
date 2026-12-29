@@ -10,6 +10,7 @@ import { OTHERS, oneAtATime, typed } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'
 import type { Look } from '../mcp/look.ts'
 import { known as devices } from '../panels/panel.ts'
+import { APLAT } from '../names.ts'
 import { idsOf, startsIn } from './guard.ts'
 import { everyIn, join } from './grants.ts'
 import type { Grants } from './grants.ts'
@@ -51,7 +52,6 @@ type Parts = {
 
 const MOST_WAITING = 10
 /** Whoever starts from one of ours has this name in its first version. */
-export const APLAT = 'Aplat'
 const OURS = 'https://github.com/elsmr/aplat'
 
 const need = (ok: unknown, message: string) => {

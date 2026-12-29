@@ -1,33 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, hostname } from 'node:os'
-import { join } from 'node:path'
+import { hostname } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
+import { forgetOwn, readOwn, writeOwn } from './user.ts'
 
 /** The Aplat that this computer may use. `key` opens it, so it is only in a file of the user, never in the folder of a dashboard. */
 export type Login = { address: string, key: string }
 
 const PORT = 4180
 const LOOK_AGAIN = 1500
-const { env } = process
-const FOLDER = join(process.platform === 'win32' && env.APPDATA ? env.APPDATA : env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'aplat')
-const FILE = join(FOLDER, 'login.json')
+const FILE = 'login.json'
 
 export const readLogin = (): Login | null => {
-  try {
-    const { address, key } = JSON.parse(readFileSync(FILE, 'utf8'))
-    return typeof address === 'string' && typeof key === 'string' ? { address, key } : null
-  } catch {
-    return null
-  }
-}
-const writeLogin = (login: Login) => {
-  mkdirSync(FOLDER, { recursive: true, mode: 0o700 })
-  const next = `${FILE}.new`
-  rmSync(next, { force: true })
-  writeFileSync(next, `${JSON.stringify(login)}\n`, { mode: 0o600, flag: 'wx' })
-  chmodSync(next, 0o600)
-  renameSync(next, FILE)
+  const { address, key } = Object(readOwn(FILE))
+  return typeof address === 'string' && typeof key === 'string' ? { address, key } : null
 }
 
 /** As someone types it, like 192.168.0.5. Without a port it is that of Aplat. */
@@ -67,7 +52,7 @@ export const login = async (typed: string, { say, open }: { say: (text: string) 
     if (state === 'no') throw new Error('Somebody said no in Aplat.')
     if (state === 'yes') break
   }
-  writeLogin(mine)
+  writeOwn(FILE, `${JSON.stringify(mine)}\n`)
   return { address: mine.address }
 }
 
@@ -76,6 +61,6 @@ export const logout = async () => {
   const known = readLogin()
   if (!known) return { address: null, isTold: false }
   const isTold = await askAplat(known, '/computer', { method: 'DELETE' }).then(() => true, (error) => error instanceof Removed)
-  rmSync(FILE, { force: true })
+  forgetOwn(FILE)
   return { address: known.address, isTold }
 }

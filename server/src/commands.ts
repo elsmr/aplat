@@ -86,7 +86,7 @@ export const COMMANDS = [
     thing: 'dashboard', verb: 'dev',
     typed: {
       says: 'shows it as on the screen, and follows every save', args: ['folder'],
-      input: v.strictObject({ folder: FOLDER, port: maybe('usually 4190'), 'no-open': flag('does not open the browser'), trust: flag('for one of somebody else, once you read its code: it may use your real home in Live') }), output: v.object({ address: v.string() }),
+      input: v.strictObject({ folder: FOLDER, port: maybe('usually 4190'), 'no-open': flag('does not open the browser') }), output: v.object({ address: v.string() }),
     },
   },
   {

@@ -145,3 +145,12 @@ test('what screens show survives a restart, and a change by a person shows at on
   await save(two, 'three', [], again)
   assert.deepEqual([await shown(again), again.isBehind('a', 'hall')], ['three', false])
 })
+
+test('nobody else is called Aplat', async () => {
+  const { agent, store } = home()
+  for (const [i, name] of ['Aplat', ' a-PLAT ', 'Ａｐｌａｔ'].entries()) {
+    const use = await agent(name)
+    await use('dashboard_write', { dashboard: `clock-${i}`, files: FILES })
+    assert.equal((await store.versions(`clock-${i}`))[0].by, 'An agent')
+  }
+})

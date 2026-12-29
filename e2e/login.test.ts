@@ -69,24 +69,41 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   assert.equal((await fetch(aplat.at('api/screens'), { headers: { authorization: `Bearer ${key}`, 'x-forwarded-for': '192.0.2.1' } })).status, 401, 'the key opens nothing of the app')
 
   const dev = command.start('dev', 'lamps', '--port', '0')
-  const port = Number((await dev.says(/localhost:(\d+)/))[1])
-  const elsewhere: readonly Record<string, string>[] = [{ origin: 'http://evil.example' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'cross-site' }, { host: 'evil.example' }]
-  for (const headers of elsewhere) assert.equal(await statusFor(port, '/aplat/live', headers), 403)
+  const [, at, secret] = await dev.says(/localhost:(\d+)\/#(\S+)/)
+  const port = Number(at)
+  const strangers: readonly Record<string, string>[] = [{}, { 'x-aplat-key': 'x'.repeat(secret.length) }]
+  for (const headers of strangers) assert.equal(await statusFor(port, '/live', headers), 403, 'another program here has no way to the home')
   await using browser = await openBrowser({ folder: aplat.folder, port } as Parameters<typeof openBrowser>[0], 'browser', { host: `localhost:${port}` })
-  await browser.open('aplat/?state=live')
-  const until = (code: string) => browser.run(`new Promise((done, fail) => {
-    const end = performance.now() + 15_000
-    const again = () => { const is = (() => { try { return ${code} } catch { return false } })(); if (is) done(is); else if (performance.now() > end) fail(new Error(frames[0].document.body.innerText + document.body.innerText)); else setTimeout(again, 20) }
-    again()
-  })`)
+  await browser.open(`#${secret}`)
+  const inEmulator = '/aplat/?'
+  const until = (code: string) => browser.untilIn(inEmulator, code)
   const page = 'frames[0].document.body.innerText'
+  await until(`${page}.includes('No lamp')`)
+  // All that the page itself can try, while the bar says Demo.
+  assert.equal(await browser.runIn(inEmulator, `(async () => {
+    const heard = []
+    forPage.fromHome = (told) => heard.push(told)
+    addEventListener('message', ({ data }) => heard.push(data))
+    frames[0].parent.forPage.toHome({ begin: true })
+    const tried = await Promise.all(['live', 'trust'].map((path) => frames[0].fetch('http://localhost:${port}/' + path).then(() => 'reached', () => 'refused')))
+    await new Promise((done) => setTimeout(done, 500))
+    return [...tried, heard.length].join()
+  })()`), 'refused,refused,0')
+  const choose = (data: string) => browser.run(`(() => { const all = document.querySelector('#state'); all.value = '${data}'; all.dispatchEvent(new Event('change')) })()`)
+  await choose('live')
+  await browser.sees('Do you trust the code of this dashboard?')
+  await browser.sees('ha: states, call_service')
+  await browser.press('Stay in Demo')
+  await until(`${page}.includes('No lamp')`)
+  await choose('live')
+  await browser.press('I trust its code')
   await until(`${page}.includes('Lamp true')`)
-  await browser.run(`frames[0].document.querySelector('button').click()`)
+  await browser.runIn(inEmulator, `frames[0].document.querySelector('button').click()`)
   await until(`${page}.includes('Done')`)
   home.set('light.lamp', 'off')
   await until(`${page}.includes('Lamp false')`)
   assert.ok(home.heard.some(({ service, target }) => service === 'turn_off' && JSON.stringify(target).includes('light.lamp')))
-  await browser.run('frames[0].unlock(); 0')
+  await browser.runIn(inEmulator, 'frames[0].unlock(); 0')
   await until(`${page}.includes('never gets locks or alarms')`)
   assert.ok(!home.heard.some(({ service }) => service === 'unlock'))
 
@@ -107,7 +124,14 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   assert.ok((await aplat.ask('dashboards/lamps/versions')).length === 2)
   const asked = await aplat.ask('shared/lamps')
   await aplat.ask('shared/lamps', { mark: asked.mark })
-  assert.doesNotMatch(await command.run('dashboard', 'publish', 'lamps', '--over'), /waits for your yes/, 'the yes stays')
+  assert.match(await command.run('dashboard', 'publish', 'lamps', '--over'), /waits for your yes/, 'each version waits')
+  const refused = await new Promise<string>((done) => {
+    // It says nothing of its size, and the answer comes before all of it is there.
+    const large = request({ host: '127.0.0.1', port: aplat.port, path: '/computer/dashboards/lamps', method: 'POST', headers: { authorization: `Bearer ${key}`, 'transfer-encoding': 'chunked' } }, async (answer) => done(`${answer.statusCode} ${(await answer.setEncoding('utf8').toArray()).join('')}`))
+    large.on('error', () => {})
+    large.write('x'.repeat(16_000_000))
+  })
+  assert.equal(refused, '400 {"problem":"This is too large."}')
   assert.match(await command.run('dashboard', 'create', 'more-lamps', '--from', 'lamps'), /more-lamps is ready/)
   assert.deepEqual(JSON.parse(readFileSync(`${aplat.folder}/more-lamps/package.json`, 'utf8')).aplat.title, 'More lamps')
 

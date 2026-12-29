@@ -48,9 +48,9 @@ const DOERS: Doers = {
   'dashboard create': { run: create, tell: (made) => `${readyIn(made)}\n\nFor your coding agent, in every folder: aplat skills` },
   'dashboard get': { run: get, tell: readyIn },
   'dashboard dev': {
-    run: async ({ folder = '.', port, 'no-open': isQuiet, trust }) => {
-      const { address } = await startDev(folder, { port, say, isTrusted: trust })
-      if (!isQuiet) open(address)
+    run: async ({ folder = '.', port, 'no-open': isQuiet }) => {
+      const { address } = await startDev(folder, { port, say })
+      if (!isQuiet && process.stdout.isTTY) openInBrowser(address)
       return { address }
     },
     tell: ({ address }) => `${address}\nCtrl C ends it.`,

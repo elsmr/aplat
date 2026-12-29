@@ -3,6 +3,7 @@ import type * as v from 'valibot'
 import { TOOLS } from '../commands.ts'
 import type { CONTENT, ToolInput, ToolName, ToolOutput } from '../commands.ts'
 import { jsonSchemaOf, read } from '../contract.ts'
+import { isNameOfAplat } from '../names.ts'
 
 export type Content = v.InferOutput<typeof CONTENT>
 /** What does the work of each tool in `commands.ts`. `run` fails with a sentence that says what to do, `client` is the name that the agent gives itself, and `tell` says it to an agent. */
@@ -30,7 +31,8 @@ const LONGEST_NAME = 60
 const nameOf = (info: unknown) => {
   const { title, name } = Object(info)
   const text = [title, name].find((one) => typeof one === 'string' && one.trim())
-  return text ? text.trim().slice(0, LONGEST_NAME) as string : null
+  const own = text ? text.trim().slice(0, LONGEST_NAME) as string : null
+  return own && isNameOfAplat(own) ? 'An agent' : own
 }
 /** The session is only the name of the client, so there is nothing to remember, also after a restart. */
 const sessionOf = (client: string | null) => Buffer.from(JSON.stringify(client)).toString('base64url')

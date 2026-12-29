@@ -101,10 +101,10 @@ type Parts = {
   /** What has to change so that it has these files, without the pictures and choices of this home. */
   changesFor: (id: string, files: Changes & ReadonlyMap<string, Buffer>) => Promise<Changes>
   /**
-   * Saves it as one that waits for a yes in the app before it uses anything, and that never gets locks or alarms: nobody here saw what a computer
-   * puts here. A yes from before counts for what it had then. The versions before stay as they are.
+   * Saves it as one that waits for a yes in the app before it uses anything or is on a screen, and that never gets locks or alarms: nobody here
+   * saw what a computer puts here. The versions before stay as they are, and keep what they may do.
    */
-  save: (id: string, base: string | null, changes: Changes, next: Dashboard, by: string) => Promise<Published>
+  save: (id: string, base: string | null, changes: Changes, by: string) => Promise<Published>
   zip: (id: string) => Promise<Buffer>
   isFromOthers: (id: string) => boolean
   tools: readonly Tool[]
@@ -120,7 +120,7 @@ export const answerComputer = async ({ store, changesFor, save, zip, isFromOther
   const [, id, isZip] = path.match(/^\/computer\/dashboards\/([a-z0-9-]+?)(\.zip)?$/) ?? []
   const publish = async (): Promise<Published> => {
     const { files, version, isOver } = readJson(PUBLISH, await body())
-    const { files: next, dashboard } = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : []))))
+    const { files: next } = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : []))))
     const now = (await store.list()).find((one) => one.id === id)?.version ?? null
     if (now !== null && now !== version && !isOver) {
       throw new Outdated(version === null ? `There is a dashboard "${id}" in Aplat already. Give this one another name with --as, or let it take the place of that one with --over.`
@@ -128,7 +128,7 @@ export const answerComputer = async ({ store, changesFor, save, zip, isFromOther
     }
     // What no page can have never was in the folder of the command, so that it is not there says nothing.
     const changes = now === null ? next : new Map([...await changesFor(id, next)].filter(([name, bytes]) => bytes || isWanted(name)))
-    return save(id, now, changes, dashboard, by)
+    return save(id, now, changes, by)
   }
   /** The version belongs to the files, also when somebody saves at that moment. */
   const give = async (): Promise<Answer> => {

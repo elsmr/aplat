@@ -76,7 +76,7 @@ import type { Direction } from './screens/round.ts'
 import { actOnPage, glassOf, pictureOnGlass } from './screens/turned.ts'
 import { SOURCES } from './settings.ts'
 import type { Owned, Screen, Settings } from './settings.ts'
-import { everyIn, openGrants } from './share/grants.ts'
+import { openGrants } from './share/grants.ts'
 import { guarded, idsOf, startsIn } from './share/guard.ts'
 import { markedStore } from './share/origin.ts'
 import { secretsIn } from './share/secrets.ts'
@@ -187,6 +187,22 @@ const addressOf = ({ id, dashboard, url }: Screen, port: number) => (dashboard ?
 const ONLY_ITSELF = {
   'content-security-policy': "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'",
   'x-content-type-options': 'nosniff',
+}
+
+/** Counts what really comes: what a request says of itself can be anything. */
+const textWithin = async (request: IncomingMessage, most: number) => {
+  const parts: Buffer[] = []
+  let size = 0
+  for await (const part of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
+    size += part.length
+    if (size > most) {
+      // The rest is thrown away, so that the other side can hear why.
+      request.resume()
+      throw new Error('This is too large.')
+    }
+    parts.push(part)
+  }
+  return Buffer.concat(parts).toString()
 }
 
 /** The blocks for pages, under `/kit/` of every dashboard. Null for anything else, and for what is not a plain name. */
@@ -1293,7 +1309,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       if (!isFromOtherPage && request.url?.startsWith('/door/computers')) {
         const isTyped = request.method === 'POST' && Number(request.headers['content-length']) <= MOST_FOR_DOOR
-        const asked = door.askedBy(request.method!, request.url, request.headers, isTyped ? await text(request) : '')
+        const asked = door.askedBy(request.method!, request.url, request.headers, isTyped ? await textWithin(request, MOST_FOR_DOOR) : '', request.socket.remoteAddress ?? '')
         if (asked) return answer(asked.code, asked.type, asked.body)
       }
       if (!isFromOtherPage && /^\/computer(\/|$)/.test(request.url ?? '')) {
@@ -1303,23 +1319,16 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
           await door.forget(device.id)
           return answer(200, 'application/json', '{}')
         }
-        if (Number(request.headers['content-length'] ?? 0) > MOST_FOR_PUBLISH) return answer(413, 'application/json', JSON.stringify({ problem: 'This is too large.' }))
         const told = await answerComputer({
           store: written, changesFor: sharing.changesFor, zip: sharing.zip, isFromOthers: (id) => grants.isFromOthers(id), tools,
-          save: async (id, base, changes, next, by) => {
-            const isNew = !grants.isFromOthers(id)
-            const chosen = idsOf(startsIn(next, base ? (await store.file(id, CHOSEN))?.bytes.toString() ?? null : null))
-            const wanted = isNew ? [next.uses, everyIn(next.needs), chosen] : [grants.waiting(id, next.uses), grants.waitingEvery(id, next.needs), grants.waitingStarts(id, chosen)]
-            const isWaiting = wanted.some((all) => Object.keys(all).length > 0)
-            const shown = all.filter((one) => one.state().dashboards.includes(id))
-            // What hangs on the wall goes on until somebody said yes and shows this one.
-            const save = () => written.save(id, base, changes, { by, ...(isWaiting && { keepFor: shown.map((one) => one.id) }) })
-            const version = isNew ? await grants.giveWith(id, base, {}, [...(base ? [base] : []), ...store.keptOf(id)], save) : await save()
-            if (!isWaiting) for (const one of shown) one.reload(id)
-            return { version, isWaiting }
+          save: async (id, base, changes, by) => {
+            // Each version waits, whatever the one before had: what hangs on the wall goes on until somebody said yes and shows this one.
+            const before = grants.isFromOthers(id) ? [] : [...(base ? [base] : []), ...store.keptOf(id)]
+            const keepFor = all.filter((one) => one.state().dashboards.includes(id)).map((one) => one.id)
+            return { version: await grants.giveWith(id, base, {}, before, () => written.save(id, base, changes, { by, keepFor })), isWaiting: true }
           },
         }, request.method!, request.url!, async () => {
-          const given = await text(request)
+          const given = await textWithin(request, MOST_FOR_PUBLISH)
           // It can be removed while it still sends.
           if (!door.deviceOf(request.headers)) throw new Error('This computer was removed in Aplat.')
           return given

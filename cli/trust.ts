@@ -1,0 +1,14 @@
+import { realpathSync, statSync } from 'node:fs'
+import { readOwn, writeOwn } from './user.ts'
+
+const FILE = 'trusted.json'
+/** Another folder that comes to the same place later, like one of `git clone`, is another one. */
+const markOf = (folder: string) => {
+  const { dev, ino, birthtimeMs } = statSync(folder)
+  return `${realpathSync(folder)} ${dev} ${ino} ${Math.round(birthtimeMs)}`
+}
+const all = (): readonly string[] => { const known = readOwn(FILE); return Array.isArray(known) ? known : [] }
+
+/** Whether the user said that the code in this folder may use the real home. Nothing in the folder itself can say so. */
+export const isTrusted = (folder: string) => all().includes(markOf(folder))
+export const trust = (folder: string) => { if (!isTrusted(folder)) writeOwn(FILE, `${JSON.stringify([...all(), markOf(folder)], null, 1)}\n`) }

@@ -20,15 +20,14 @@ after(() => rmSync(root, { recursive: true, force: true }))
 const open = async (folder: string) => {
   const news = openNews()
   let said: readonly string[] = []
-  const { address, close } = await startDev(folder, { port: '0', say: (text) => { said = [...said, text]; news.tell() } })
-  const { port } = new URL(address)
+  const { address, page, close } = await startDev(folder, { port: '0', say: (text) => { said = [...said, text]; news.tell() } })
   /** Without changing the path, as `fetch` would do. */
-  const get = (path: string, headers: Record<string, string> = {}) => new Promise<{ code: number, text: string, type: string }>((done, fail) => {
+  const getFrom = ({ port }: URL) => (path: string, headers: Record<string, string> = {}) => new Promise<{ code: number, text: string, type: string }>((done, fail) => {
     request({ host: '127.0.0.1', port, path, headers: { host: `localhost:${port}`, ...headers } }, async (answer) => {
       done({ code: answer.statusCode!, type: answer.headers['content-type'] ?? '', text: (await answer.setEncoding('utf8').toArray()).join('') })
     }).on('error', fail).end()
   })
-  return { get, said: () => said, says: (words: RegExp) => news.until(`it says ${words}`, () => said.find((one) => words.test(one))), [Symbol.dispose]: close }
+  return { get: getFrom(new URL(page)), bar: getFrom(new URL(address)), said: () => said, says: (words: RegExp) => news.until(`it says ${words}`, () => said.find((one) => words.test(one))), [Symbol.dispose]: close }
 }
 
 test('a new dashboard is a package with the rules in it, and never takes the place of something', async () => {
@@ -90,15 +89,17 @@ test('a port that is taken is said in words', async () => {
   other.close()
 })
 
-test('an odd request does not end it, and a page of somebody else has no way to a real home', async () => {
+test('an odd request does not end it, and nobody without the key of the terminal comes near a real home', async () => {
   await create({ name: 'five' })
   using dev = await open('five')
   assert.equal((await dev.get('/100%.png')).code, 400)
   assert.equal((await dev.get('/')).code, 200)
-  mkdirSync('five/.aplat')
-  writeFileSync('five/.aplat/origin.json', '{ "from": "https://github.com/ada/walls" }')
-  using theirs = await open('five')
-  assert.equal((await theirs.get('/aplat/live')).code, 403)
+  for (const path of ['/live', '/trust']) {
+    assert.equal((await dev.get(path)).code, 404, 'the page has no such place')
+    const strangers: readonly Record<string, string>[] = [{}, { 'x-aplat-key': 'x'.repeat(32) }, { 'sec-fetch-site': 'same-origin' }]
+    for (const headers of strangers) assert.equal((await dev.bar(path, headers)).code, 403)
+  }
+  assert.match((await dev.bar('/')).text, /<iframe [^>]*sandbox="allow-scripts allow-same-origin allow-forms"/)
 })
 
 test('it says what is wrong in the package, again after each save', async () => {

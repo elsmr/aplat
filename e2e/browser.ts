@@ -95,6 +95,8 @@ export const openBrowser = async ({ port, folder, newestCode }: Aplat, name = 'b
     pressAt: (at: { x: number, y: number }) => wish({ press: at }),
     resize: (width: number, height: number) => wish({ size: { width, height } }),
     run: (code: string) => wish({ run: code }),
+    runIn: (frame: string, code: string) => wish({ run: code, inFrame: frame }),
+    untilIn: (frame: string, code: string) => wish({ run: code, inFrame: frame, isUntil: true }),
     picture: async (part: object | 'all' = 'all') => Buffer.from(await wish({ picture: part }), 'base64'),
     /** What went wrong in its pages and nobody caught. */
     errors: () => errors.filter((error) => error.startsWith('Uncaught')),
