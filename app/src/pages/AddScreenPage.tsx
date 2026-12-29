@@ -5,6 +5,7 @@ import { useChange, useDrawing, useNear, useScreens } from '../api.ts'
 import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
+import type { Answers } from '../words.ts'
 
 const OTHER = 'Another one'
 const list = 'w-[calc(100%+1.75rem)] max-w-none -mx-3.5 flex-col bg-transparent ring-0 [&>label]:justify-between [&>label]:text-foreground [&>label]:hover:bg-subtle [&>label]:has-checked:bg-surface [&>label]:has-checked:text-foreground [&>label]:has-focus-visible:outline-ring! [&_span]:text-base [&_span]:text-muted-foreground'
@@ -41,7 +42,7 @@ export function AddScreenPage() {
   const pick = (name: string) => { choose(name); turn(false) }
 
   const add = async () => {
-    const { id } = await change<{ id: string }>('screens', {
+    const { id } = await change<Answers['POST screens']>('screens', {
       name: name.trim() || room, model: model.model, ...(isTurned && { turn: 90 }), ...(model.model === 'other' && { size: { width, height, inches, shades: model.shades } }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }),
     })
     go(`/screens/${id}`, true)

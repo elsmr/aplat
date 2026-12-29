@@ -811,7 +811,9 @@ const openScreen = (first: Screen, open: Open, mail: Mail, battery: Meter, air: 
   }
 }
 
-export type OpenScreen = ReturnType<typeof openScreen>
+type Opened = ReturnType<typeof openScreen>
+/** With what only the versions of its dashboard know. */
+export type OpenScreen = Omit<Opened, 'state'> & { state: () => ReturnType<Opened['state']> & { olderVersion: string | null } }
 
 const meet = (socket: WebSocket, screens: readonly OpenScreen[]) => {
   const nonce = newNonce()
@@ -998,7 +1000,7 @@ export const serve = async ({ port, screens, pretend, messages, sensors, things,
   const used = keptIn(usedFileOf(file))
   const pictures = openPictures([], log, { all: Array.isArray(used) ? used : [], keep: (all) => keep(usedFileOf(file), all) })
   /** A screen that fetches is away when it missed two pictures. */
-  const stateOf = ({ id, every, state }: OpenScreen) => {
+  const stateOf = ({ id, every, state }: Opened) => {
     const seen = pictures.seen(id)
     const now = state()
     const more = { olderVersion: now.dashboard && store.keptOn(now.dashboard, id) }

@@ -60,7 +60,7 @@ const parse = (text: string) => {
   }
 }
 
-export const isWebPage = (url: unknown) =>
+export const isWebPage = (url: unknown): url is string =>
   typeof url === 'string' && URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol)
 
 const readSize = (size: unknown): Panel => {
