@@ -101,7 +101,7 @@ Someone else opens the same address on their own phone or computer. They press "
 
 - [Connect your calendar or Home Assistant](connect.md)
 - [Change a dashboard, or make your own](dashboards.md)
-- [Make a copy](update.md), now that it works
+- [Save a copy](update.md), now that it works
 
 ## Before the first release
 

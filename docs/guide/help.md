@@ -10,6 +10,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | "Is this your Aplat?" and it wants a code | You do not have to remember one: ask for a new one each time. Press "Show me a code". It is on your screens for a minute. Without a screen it is in the log. It works once, for ten minutes |
 | It is new to you, but wants a code already | Another browser was first. The log says which one. Come in with a code, and remove that browser at **Who has access**, at the bottom of the page |
 | `docker compose ps` does not say `healthy` | Wait a minute. Then look in the log. `failed to load seccomp profile`: the folder `docker` has to be next to `compose.yml` |
+| A page that says that your settings are from a newer Aplat | This Aplat is older than the one before it. Nothing was changed. Update it, and all is as it was |
 | The clocks are wrong | Write your time zone in the file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, then `docker compose up -d` |
 
 ## Installing the screen
@@ -56,6 +57,6 @@ Take the screen out of Aplat too: **Screens**, "Set up", "Remove this screen". I
 
 ## Still stuck?
 
-Write what you did and what you saw in an [issue](https://github.com/elsmr/aplat/issues). Read your log before you put it there: it can have names of things in your home. Never put a copy of Aplat there, because it has your keys in it.
+Write what you did and what you saw in an [issue](https://github.com/elsmr/aplat/issues). Read your log before you put it there: it can have names of things in your home. Never put a copy of your Aplat there, because it has your keys in it.
 
 Did you find something that is not safe? Then read [SECURITY.md](../../SECURITY.md) first.
