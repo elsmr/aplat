@@ -17,6 +17,8 @@ test('a broken version does not replace a good one, and every older one can come
   const second = await save(first, box(2))
   const good = await screen.shows('the second by itself', hasBox(2))
 
+  const late = await aplat.get('api/dashboards/door', { method: 'POST', body: JSON.stringify({ version: first, files: files('Door', box(5)) }) })
+  assert.equal(late.status, 409, 'a save that did not see the newest version')
   const broken = await save(second, `${box(3)}<script>nothing.here</script>`)
   await aplat.says(/The new version of "door" does not work, so the one before stays\. .*nothing is not defined/)
   await aplat.until('the glass says so above the good one', () => hasBox(2)(screen.glass()) && !screen.glass().equals(good))
