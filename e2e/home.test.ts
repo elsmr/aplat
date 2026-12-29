@@ -31,7 +31,7 @@ test('a lamp and a shopping list follow the home, also when it goes away and com
   t.after(kitchen.stop)
   await using aplat = await startAplat()
   using screen = await addScreen(aplat, 'Kitchen')
-  const wrong = await fetch(aplat.at('api/connections/house'), { method: 'POST', body: JSON.stringify({ kind: 'home-assistant', fields: { url: home.url, token: 'wrong' } }) })
+  const wrong = await aplat.get('api/connections/house', { method: 'POST', body: JSON.stringify({ kind: 'home-assistant', fields: { url: home.url, token: 'wrong' } }) })
   assert.deepEqual([wrong.status, await wrong.json()], [400, { problem: 'Home Assistant refuses the token.' }])
   await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
   await aplat.ask('connections/norish', { kind: 'norish', fields: { url: kitchen.url, key: KEY } })

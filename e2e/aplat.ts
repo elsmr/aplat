@@ -22,6 +22,8 @@ export const fromServer = createRequire(`${SERVER}package.json`)
 const ELECTRON: string = fromServer('electron')
 /** Enough to see why something did not happen. */
 const LAST_LINES = 25
+/** Aplat takes who says this for another computer at home, which is where people are. */
+export const ELSEWHERE = { 'x-forwarded-for': '192.0.2.1' }
 
 export type Aplat = Awaited<ReturnType<typeof startAplat>>
 
@@ -75,19 +77,32 @@ export const startAplat = async (settings: object = {}) => {
     await program.gone
   }
 
+  /** The first line of its log with this, as soon as it is there. With `from`, one that comes after so many lines. */
+  const says = (words: RegExp, from = 0) => until(`Aplat says ${words}`, () => said.slice(from).map((line) => line.match(words)).find(Boolean))
+  const lines = () => said.length
+  /** The code that somebody asked for after so many lines. */
+  const codeAfter = async (from: number) => (await says(/The code is ([A-Z]{4}-[A-Z]{4})/, from))[1]
+
   const at = (path: string) => `http://127.0.0.1:${port}/${path}`
-  /** A command of the API, as someone at the computer itself. */
+  const comeIn = async () => {
+    const from = lines()
+    const post = (path: string, body = '') => fetch(at(path), { method: 'POST', body, headers: ELSEWHERE, redirect: 'manual' })
+    await post('door/code')
+    const { status, headers } = await post('door', `code=${await codeAfter(from)}`)
+    assert.equal(status, 303)
+    return headers.get('set-cookie')!.split(';')[0]
+  }
+  let cookie: Promise<string> | undefined
+  /** As a browser on another computer, that typed its code once. */
+  const get = async (path: string, options: RequestInit = {}) => fetch(at(path), { ...options, headers: { ...ELSEWHERE, cookie: await (cookie ??= comeIn()) } })
   const ask = async (path: string, body?: object, method = body ? 'POST' : 'GET') => {
-    const answer = await fetch(at(`api/${path}`), { method, body: body && JSON.stringify(body) })
+    const answer = await get(`api/${path}`, { method, body: body && JSON.stringify(body) })
     const text = await answer.text()
     assert.equal(answer.status, 200, `${method} ${path}: ${text}`)
     return JSON.parse(text)
   }
   return {
-    port, folder, file, news, until, at, ask, stop,
-    /** The first line of its log with this, as soon as it is there. With `from`, one that comes after so many lines. */
-    says: (words: RegExp, from = 0) => until(`Aplat says ${words}`, () => said.slice(from).map((line) => line.match(words)).find(Boolean)),
-    lines: () => said.length,
+    port, folder, file, news, until, says, lines, codeAfter, at, get, ask, stop,
     /** Without a goodbye, as when the power is gone. */
     startAgain: async () => {
       await stop()

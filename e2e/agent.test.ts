@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ELSEWHERE, openAgent } from './agent.ts'
-import { startAplat } from './aplat.ts'
+import { openAgent } from './agent.ts'
+import { ELSEWHERE, startAplat } from './aplat.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen, pixelsOf } from './screen.ts'
 

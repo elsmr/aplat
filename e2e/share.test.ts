@@ -23,9 +23,11 @@ test('a dashboard goes to someone else, without what is private and only after a
   const glass = await ourScreen.shows('its own dashboard', hasBox(2))
   const [path] = (await agent.use('share', { dashboard: 'door' })).text.match(/shared\/files\/door\.aplat/)!
   const file = `${theirs.folder}/door.aplat`
-  writeFileSync(file, Buffer.from(await (await fetch(ours.at(path))).arrayBuffer()))
+  writeFileSync(file, Buffer.from(await (await ours.get(path)).arrayBuffer()))
 
-  await using browser = await openBrowser(theirs, true)
+  await using browser = await openBrowser(theirs)
+  await browser.comesIn()
+  await browser.sees('Screens')
   await browser.open('dashboards/by/others')
   await browser.sees('Choose the file that you got')
   await browser.choose(file)

@@ -29,7 +29,9 @@ test('a broken version does not replace a good one, and every older one can come
   await screen.shows('the first version again', hasBox(1))
   assert.equal((await aplat.ask('dashboards/door/versions')).length, 5)
 
-  await using browser = await openBrowser(aplat, true)
+  await using browser = await openBrowser(aplat)
+  await browser.comesIn()
+  await browser.sees('Screens')
   await browser.open('dashboards/door')
   await browser.press('Delete Door')
   await browser.sees('Its versions stay')

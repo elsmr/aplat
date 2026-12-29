@@ -12,12 +12,7 @@ test('from an empty folder to a dashboard that hears a finger', async () => {
   await using aplat = await startAplat()
   await using browser = await openBrowser(aplat)
 
-  await browser.open()
-  await browser.sees('Is this your Aplat?')
-  await browser.press('Show me a code')
-  const [, code] = await aplat.says(/The code is ([A-Z]{4}-[A-Z]{4})/)
-  await browser.fill('Code', code)
-  await browser.press('Open')
+  await browser.comesIn()
   await browser.sees('Add your first screen')
 
   await browser.press('Add a screen')

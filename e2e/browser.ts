@@ -12,7 +12,7 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
   const names = (one) => [one.getAttribute('aria-label'), one.labels?.[0]?.innerText, one.innerText].map((name) => name?.trim() ?? '')
   /** Behind a question that is open nothing can be pressed. */
   const asked = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].findLast((one) => one.checkVisibility() && !one.closest('[data-slot=toast]')) ?? document
-  const find = (name) => [...asked().querySelectorAll('a, button, input, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && names(one).some((own) => own.startsWith(name)))
+  const find = (name) => [...asked().querySelectorAll('a, button, input, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && !one.matches('[aria-disabled=true], [aria-busy=true]') && names(one).some((own) => own.startsWith(name)))
   const end = performance.now() + ${MOST}
   let before = ''
   const again = () => {
@@ -24,8 +24,8 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
   again()
 })`
 
-/** Someone with a browser, who finds things by the words on them. One that `isHere`, at the computer of Aplat, needs no code. */
-export const openBrowser = async ({ port, folder }: Aplat, isHere = false) => {
+/** Someone with a browser on another computer, who finds things by the words on them. */
+export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat) => {
   const { child, gone } = startElectron(`${folder}/browser`, [WINDOW, `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, '--force-prefers-reduced-motion'], true)
   const waiting = new Map<number, PromiseWithResolvers<any>>()
   const ready = Promise.withResolvers<void>()
@@ -55,13 +55,20 @@ export const openBrowser = async ({ port, folder }: Aplat, isHere = false) => {
     return one && isStill && one.contains(document.elementFromPoint(at.x, at.y)) && at
   }`) })
   const press = async (name: string) => { await wish({ press: await find(name) }) }
+  const fill = async (name: string, text: string) => {
+    await press(name)
+    await wish({ type: text })
+  }
+  const open = (path: string) => wish({ open: `http://${NAME}:${port}/${path}` })
   return {
-    open: (path = '') => wish({ open: `http://${isHere ? '127.0.0.1' : NAME}:${port}/${path}` }),
-    text: () => wish({ run: 'document.body.innerText' }),
-    press,
-    fill: async (name: string, text: string) => {
-      await press(name)
-      await wish({ type: text })
+    open, press, fill,
+    /** The first visit, with a code. */
+    comesIn: async () => {
+      const from = lines()
+      await open('')
+      await press('Show me a code')
+      await fill('Code', await codeAfter(from))
+      await press('Open')
     },
     /** In the only place of the page for a file. */
     choose: (file: string) => wish({ file }),

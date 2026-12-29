@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
+import { ELSEWHERE } from './aplat.ts'
 import type { Aplat } from './aplat.ts'
-
-/** Makes the server take us for someone elsewhere in the home. */
-export const ELSEWHERE = { 'x-forwarded-for': '192.0.2.1' }
 
 /** An agent on another computer, that has only the address of `/mcp` and the key that the person gave it. */
 export const openAgent = async ({ at, ask }: Aplat, name = 'An agent') => {

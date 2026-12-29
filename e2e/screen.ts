@@ -50,7 +50,7 @@ const touchOf = (fingers: readonly { x: number, y: number }[]) => Buffer.concat(
 })])
 
 /** A screen on the wall, which has only its id, its key and what is on its glass. When the server is gone it comes back by itself. */
-export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, key }: { id: string, key: string }, { firmware = 'e2e', hears = () => [] }: { firmware?: string, hears?: Hears } = {}) => {
+export const openScreen = ({ news, until, says, lines, get, port }: Aplat, { id, key }: { id: string, key: string }, { firmware = 'e2e', hears = () => [] }: { firmware?: string, hears?: Hears } = {}) => {
   const secret = Buffer.from(key, 'hex')
   let glass: Picture = Buffer.alloc(ROW * HEIGHT, 0xff)
   /** What is loaded and not shown yet. */
@@ -110,7 +110,7 @@ export const openScreen = ({ news, until, says, lines, at, port }: Aplat, { id, 
   connect()
 
   const send = (message: Buffer) => socket.send(message)
-  const page = async () => pixelsOf(Buffer.from(await (await fetch(at(`screens/${id}/page.png`))).arrayBuffer()))
+  const page = async () => pixelsOf(Buffer.from(await (await get(`screens/${id}/page.png`)).arrayBuffer()))
   /** Just after another page came Aplat ignores a finger, that was on its way to the page before. Who taps again is heard. */
   const tap = async (x: number, y: number): Promise<void> => {
     const from = lines()
