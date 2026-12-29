@@ -1,22 +1,37 @@
 # Share a dashboard
 
-You can give a dashboard to someone else, and take one from others.
+You can take a dashboard that someone else made, and give yours to others. That goes by the address of a **repository**: a public folder on the internet, for example at [GitHub](https://github.com). Taking one needs no account. Giving one does.
 
-<!-- FILL IN (INK-128): share with a link to a repository. In place of the next paragraph: how to make the folder, where to put it, and how to paste the address of one. -->
-**This is changing now.** Soon you share a dashboard with a link. The app still has the old way, with a file: "Open the file" at the bottom of **Dashboards**. Better wait for the new one.
+We tried this between two of our own Aplats. Nobody took one from GitHub yet, because there are none.
 
-## What goes along
+## Take one
 
-Only the dashboard itself, with made-up data. Never your keys, your connections, what you chose, or its older versions.
+1. Open **Dashboards**. At the bottom, press "Paste its address".
+2. Paste the address, like `https://github.com/ada/walls`, and press **Look at it**. Are there several in it? Then choose one.
+3. **Read what it wants.** You see the dashboard with made-up data, and in plain words what it reads and what it can change, in which app. Nothing is saved yet, and nothing in your home is asked.
+4. Press **Yes, take it**, or **No**.
 
-Aplat looks for names, addresses and things of your home in it, and says what it found. It cannot know everything. So read the made-up texts yourself before you send it.
+![A dashboard of someone else, with what it reads and changes, and the buttons Yes, take it and No](pictures/from-others.png)
 
-## Taking one from someone else
+**You see** it under your dashboards. Now it is like any other: make your choices, and press **Show on Kitchen**.
 
-1. You see it with made-up data first. Nothing in your home is asked.
-2. Aplat says in plain words what it reads and what it can change, in which app.
-3. Nothing is saved until you say yes. If it wants more later, you are asked again.
+It stays as you saw it, also when its maker changes it. For the newer one, paste the address again. If a dashboard ever wants more than you said yes to, you are asked again.
 
-What a dashboard from someone else never gets in Home Assistant, also after your yes: locks and alarms.
+**Say yes only to what you understand.** It can use what you allowed at any moment, also at night. A garage door counts as a blind. It can also show something that is not true, so never type a password on it. Locks and alarms in Home Assistant it never gets, also after your yes.
 
-**Say yes only to what you understand.** It can use all that you allowed at any moment, also at night. A garage door counts as a blind. And it can show something that is not true, so never type a password on it.
+## Give yours
+
+1. Open your dashboard and press **Share it**.
+2. **Does it have something of your home in it,** like a name or an address? Aplat shows what it found. Give it another word, or say that it may go. Then press **Look again**. Your own dashboard stays as it is. Keys and addresses never go.
+3. **Read the texts that you see then.** Aplat cannot know everything, like a street or the plan of last month.
+4. Press "Download the folder", and unpack it.
+5. Make a public repository, for example at GitHub, and drop the folder on its page. One repository can have many of these folders.
+6. Send others the address of that page.
+
+![The page Share Month, with what others see and how to put it in a repository](pictures/share.png)
+
+What goes along is only the dashboard itself, with made-up data. Your keys, what you connected, what you chose and the older versions stay with you. Aplat itself sends nothing.
+
+What is public can be copied by anybody, so you cannot take it back.
+
+Do you have [your own agent](dashboards.md#say-what-you-want)? It can do both for you. The yes to a dashboard of someone else you always give yourself.

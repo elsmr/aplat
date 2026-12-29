@@ -6,6 +6,7 @@
  * It needs the packages of `server/`, and the app built with `bun run build` in `app/`.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import { pretendGit } from '../../server/test/pretend-git.ts'
 import { startAplat } from '../../e2e/aplat.ts'
 import { openAgent } from '../../e2e/agent.ts'
 import { openBrowser } from '../../e2e/browser.ts'
@@ -22,6 +23,8 @@ const withHoliday = readFileSync(new URL('../../kit/examples/month/index.html', 
   .replace("hasWeeks: choices.weeks === 'Yes' })}`", "hasWeeks: choices.weeks === 'Yes' })}\n    <h1>14 days until our holiday</h1>`")
 
 const home = await pretendHome()
+const others = await pretendGit()
+process.env.GIT_SSL_CAINFO = others.ca
 await using aplat = await startAplat({ isNew: true })
 await using browser = await openBrowser(aplat, 'browser', { host: APLAT, given: ['--blink-settings=preferredColorScheme=1'] })
 const { open, press, fill, sees, resize, run } = browser
@@ -129,4 +132,17 @@ await agent.use('write_dashboard', {
 await open('dashboards/month?on=kitchen')
 await sees('Show on Kitchen')
 await take('versions', 860)
+
+await open('dashboards/month/share')
+await sees('Put it in a repository')
+await take('share', 1240)
+const example = new URL('../../kit/examples/glance/', import.meta.url)
+others.commit('ada/walls', Object.fromEntries(['dashboard.json', 'index.html', 'sample.json'].map((name) => [name, readFileSync(new URL(name, example))])))
+await open('dashboards/by/others')
+await fill('Its address', `${others.url}/ada/walls`)
+await press('Look at it')
+await sees('If you say yes')
+await run(`(() => { for (const one of document.querySelectorAll('main a')) one.textContent = one.textContent.replace(/127[.]0[.]0[.]1:\\d+/, 'git.example.org') })()`)
+await take('from-others', 1200)
 await home.stop()
+others.stop()
