@@ -1,9 +1,9 @@
 /** Runs in Electron, for `browser.ts`: one window that nobody sees, and does what the test asks. */
 import { once } from 'node:events'
 import { BrowserWindow, app } from 'electron'
-import type { WebContents } from 'electron'
+import type { Rectangle, WebContents } from 'electron'
 
-type Wish = { id: number, open?: string, run?: string, press?: { x: number, y: number }, type?: string, file?: string }
+type Wish = { id: number, open?: string, run?: string, press?: { x: number, y: number }, type?: string, file?: string, size?: { width: number, height: number }, /** This part of the page, or all of it. */ picture?: Rectangle | 'all' }
 
 /** What Electron says when the page went away before it answered. */
 const GONE = /frame was disposed/
@@ -28,15 +28,17 @@ const chooseFile = async ({ debugger: tools }: WebContents, file: string) => {
 }
 
 const start = () => {
-  const { webContents: page } = new BrowserWindow({ show: false, width: 1400, height: 1000, webPreferences: { offscreen: true, backgroundThrottling: false } })
+  const window = new BrowserWindow({ show: false, width: 1400, height: 1000, webPreferences: { offscreen: true, backgroundThrottling: false } })
+  const { webContents: page } = window
   page.on('console-message', ({ level, message }) => { if (level === 'error') process.send!({ error: message }) })
-  process.on('message', async ({ id, open, run: code, press, type, file }: Wish) => {
+  process.on('message', async ({ id, open, run: code, press, type, file, size, picture }: Wish) => {
     try {
       if (open) await page.loadURL(open)
       if (press) for (const kind of ['mouseDown', 'mouseUp'] as const) page.sendInputEvent({ type: kind, ...press, button: 'left', clickCount: 1 })
       if (type) await page.insertText(type)
       if (file) await chooseFile(page, file)
-      process.send!({ id, value: code && await run(page, code) })
+      if (size) window.setContentSize(size.width, size.height)
+      process.send!({ id, value: picture ? (await (picture === 'all' ? page.capturePage() : page.capturePage(picture))).toPNG().toString('base64') : code && await run(page, code) })
     } catch (error) {
       process.send!({ id, problem: wordsOf(error) })
     }

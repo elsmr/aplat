@@ -12,7 +12,7 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
   const names = (one) => [one.getAttribute('aria-label'), one.labels?.[0]?.innerText, one.innerText].map((name) => name?.trim() ?? '')
   /** Behind a question that is open nothing can be pressed. */
   const asked = () => [...document.querySelectorAll('[role=dialog], [role=alertdialog]')].findLast((one) => one.checkVisibility() && !one.closest('[data-slot=toast]')) ?? document
-  const find = (name) => [...asked().querySelectorAll('a, button, input, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && !one.matches('[aria-disabled=true], [aria-busy=true]') && names(one).some((own) => own.startsWith(name)))
+  const find = (name) => [...asked().querySelectorAll('a, button, input, textarea, label, [role=button]')].find((one) => one.checkVisibility() && !one.disabled && !one.matches('[aria-disabled=true], [aria-busy=true]') && names(one).some((own) => own.startsWith(name)))
   const end = performance.now() + ${MOST}
   let before = ''
   const again = () => {
@@ -25,8 +25,8 @@ const inPage = (what: string, look: string) => `new Promise((resolve, reject) =>
 })`
 
 /** Someone with a browser on another computer, who finds things by the words on them. */
-export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, name = 'browser') => {
-  const { child, gone } = startElectron(`${folder}/${name}`, [WINDOW, `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, '--force-prefers-reduced-motion'], true)
+export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, name = 'browser', { host = `${NAME}:${port}`, given = [] }: { /** What stands in the bar. */ host?: string, given?: readonly string[] } = {}) => {
+  const { child, gone } = startElectron(`${folder}/${name}`, [WINDOW, `--host-resolver-rules=MAP ${host} 127.0.0.1:${port}`, '--force-prefers-reduced-motion', ...given], true)
   const waiting = new Map<number, PromiseWithResolvers<any>>()
   const ready = Promise.withResolvers<void>()
   let errors: readonly string[] = []
@@ -59,7 +59,7 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     await press(name)
     await wish({ type: text })
   }
-  const open = (path: string) => wish({ open: `http://${NAME}:${port}/${path}` })
+  const open = (path: string) => wish({ open: `http://${host}/${path}` })
   return {
     open, press, fill,
     /** The first visit to an Aplat that somebody has, with a code. */
@@ -73,6 +73,9 @@ export const openBrowser = async ({ port, folder, lines, codeAfter }: Aplat, nam
     /** In the only place of the page for a file. */
     choose: (file: string) => wish({ file }),
     sees: (words: string) => wish({ run: inPage(`the words "${words}"`, `() => document.body.innerText.includes(${JSON.stringify(words)})`) }),
+    resize: (width: number, height: number) => wish({ size: { width, height } }),
+    run: (code: string) => wish({ run: code }),
+    picture: async (part: object | 'all' = 'all') => Buffer.from(await wish({ picture: part }), 'base64'),
     /** What went wrong in its pages and nobody caught. */
     errors: () => errors.filter((error) => error.startsWith('Uncaught')),
     [Symbol.asyncDispose]: async () => {
