@@ -1363,7 +1363,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       if (!isFromOtherPage && /^\/computer(\/|$)/.test(request.url ?? '')) {
         const device = origin === undefined ? door.deviceOf(request.headers) : null
-        if (device?.kind !== 'computer') return answer(401, 'application/json', JSON.stringify({ problem: 'This needs a yes in Aplat first: aplat login' }))
+        if (device?.kind !== 'computer') return answer(401, 'application/json', JSON.stringify({ problem: 'This needs a yes in Aplat first: npx aplat login' }))
         if (request.url === '/computer' && request.method === 'DELETE') {
           await door.forget(device.id)
           return answer(200, 'application/json', '{}')

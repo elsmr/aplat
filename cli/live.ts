@@ -27,7 +27,7 @@ export const openLive = (about: () => Promise<string>) => {
         tell({ ended: problem, isOver })
         response.end()
       }
-      if (!login) return end('This computer is not connected to an Aplat. Type: aplat login', true)
+      if (!login) return end('This computer is not connected to an Aplat. Type: npx aplat login', true)
       if (text === null) return end('There is no package.json.', false)
       const id = randomUUID()
       // Node takes headers here, which a browser does not.
@@ -52,7 +52,7 @@ export const openLive = (about: () => Promise<string>) => {
       socket.onclose = ({ code, reason }) => {
         clearTimeout(silent)
         if (!open.delete(id)) return
-        if (!isOpen) return end(`Your Aplat at ${login.address} does not let this computer in, or is not there. If it is there, type: aplat login`, false)
+        if (!isOpen) return end(`Your Aplat at ${login.address} does not let this computer in, or is not there. If it is there, type: npx aplat login`, false)
         end([REMOVED, WRONG].includes(code) ? reason : `Your Aplat at ${login.address} went away.`, code === REMOVED || code === WRONG)
       }
     },

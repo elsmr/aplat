@@ -12,7 +12,7 @@ import { openNews } from './news.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen } from './screen.ts'
 
-const APLAT = fileURLToPath(new URL('../cli/aplat.ts', import.meta.url))
+const [APLAT, CREATE] = ['aplat', 'create'].map((name) => fileURLToPath(new URL(`../cli/${name}.ts`, import.meta.url)))
 const PACKAGE = { name: 'aplat-lamps', aplat: { title: 'Lamps', things: { lights: { kind: 'light', can: ['switch'], many: true } }, connections: { ha: { actions: ['states', 'call_service'] } } } }
 const PAGE = `<!doctype html><title>Lamps</title><body style="background: #fff"><button style="width: 800px; height: 800px"></button><p></p>
 <script>
@@ -26,10 +26,10 @@ globalThis.unlock = () => aplat.call('ha', 'call_service', { domain: 'lock', ser
 /** The command, with a folder of its own for what it keeps of the user. */
 const openCommand = (folder: string) => {
   const env = { ...process.env, XDG_CONFIG_HOME: `${folder}/config` }
-  const start = (...words: string[]) => {
+  const begin = (program: string, words: readonly string[]) => {
     const news = openNews()
     let said: readonly string[] = []
-    const child = spawn(process.execPath, [APLAT, ...words], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(process.execPath, [program, ...words], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] })
     // A test that fails gets to no `stop`, and `aplat dev` never ends by itself.
     const end = () => child.kill()
     process.once('exit', end)
@@ -38,7 +38,8 @@ const openCommand = (folder: string) => {
     const ended = new Promise<{ code: number | null, said: string }>((done) => { child.on('close', (code) => done({ code, said: said.join('\n') })) })
     return { ended, says: (words: RegExp) => news.until(`it says ${words}`, () => said.map((line) => line.match(words)).find(Boolean), undefined, () => `\n${said.join('\n')}`), stop: () => { child.kill(); return ended } }
   }
-  return { start, run: async (...words: string[]) => { const { code, said } = await start(...words).ended; assert.equal(code, 0, said); return said }, fails: async (...words: string[]) => { const { code, said } = await start(...words).ended; assert.equal(code, 1, said); return said } }
+  const start = (...words: string[]) => begin(APLAT, words)
+  return { start, create: (...words: string[]) => begin(CREATE, words).ended, run: async (...words: string[]) => { const { code, said } = await start(...words).ended; assert.equal(code, 0, said); return said }, fails: async (...words: string[]) => { const { code, said } = await start(...words).ended; assert.equal(code, 1, said); return said } }
 }
 const statusFor = (port: number, path: string, headers: Record<string, string>) => new Promise<number>((done, fail) => {
   request({ host: '127.0.0.1', port, path, headers: { host: `localhost:${port}`, ...headers } }, (answer) => { answer.destroy(); done(answer.statusCode!) }).on('error', fail).end()
@@ -56,7 +57,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   writeFileSync(`${aplat.folder}/lamps/package.json`, JSON.stringify(PACKAGE))
   writeFileSync(`${aplat.folder}/lamps/index.html`, PAGE)
 
-  assert.match(await command.fails('screen', 'list'), /Type first: aplat login/)
+  assert.match(await command.fails('screen', 'list'), /Type first: npx aplat login/)
   const login = command.start('login', `127.0.0.1:${aplat.port}`)
   const [, sign] = await login.says(/Say yes to ([A-Z]{4}) in Aplat/)
   const [wish] = await aplat.ask('wishes')
@@ -138,7 +139,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
     large.write('x'.repeat(16_000_000))
   })
   assert.equal(refused, '400 {"problem":"This is too large."}')
-  assert.match(await command.run('dashboard', 'create', 'more-lamps', '--from', 'lamps'), /more-lamps is ready/)
+  assert.match((await command.create('more-lamps', '--from', 'lamps')).said, /more-lamps is ready/)
   assert.deepEqual(JSON.parse(readFileSync(`${aplat.folder}/more-lamps/package.json`, 'utf8')).aplat.title, 'More lamps')
 
   const door = (page: string) => {

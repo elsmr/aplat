@@ -4,7 +4,7 @@ import { Button, Icon, Page, Screen as Drawn, Steps, notify } from 'aplat-design
 import type { IconName } from 'aplat-design'
 import { cn } from 'cn'
 import { ask, useAddress, useDashboards, useDrawing, useScreens, useWork } from '../api.ts'
-import { DEV, NEW, PUBLISH, SKILLS, create, get, login, show } from '../commands.ts'
+import { DEV, NEW, PUSH, SKILLS, create, get, install, login, show } from '../commands.ts'
 import { drawingOf } from '../hardware.ts'
 import { useKind } from '../kinds.ts'
 import type { Kind } from '../kinds.ts'
@@ -74,17 +74,17 @@ const Hint = ({ icon, title, body, children }: { icon: IconName, title: string, 
   <div className="flex gap-4 border-t pt-5"><span className="grid w-7.5 shrink-0 justify-center pt-0.75"><Icon name={icon} /></span><div className="flex min-w-0 flex-1 flex-col gap-2.5"><div><h3 className="font-medium">{title}</h3><p className="text-xs text-muted-foreground">{body}</p></div>{children}</div></div>
 )
 function OnComputer({ dashboard, dashboards, screens }: { dashboard?: Dashboard, dashboards: readonly Dashboard[], screens: readonly Screen[] }) {
-  const signIn = { command: login(new URL(useAddress()).host), note: 'Once, to reach this Aplat' }
-  const publish = [{ command: PUBLISH }, ...(screens[0] ? [{ command: show(screens[0].id, dashboard?.id ?? NEW) }] : [])]
+  const { host } = new URL(useAddress())
+  const push = [{ command: PUSH, ...(!dashboard && { note: `The first time it asks where your Aplat is: ${host}` }) }, ...(screens[0] ? [{ command: show(screens[0].id, dashboard?.id ?? NEW) }] : [])]
   const from = (dashboards.find(({ madeBy }) => madeBy === 'aplat') ?? dashboards[0])?.id
   return (
     <>
       <Steps items={[
-        dashboard ? { title: 'Get it', content: <Terminal lines={[signIn, { command: get(dashboard.id) }, { command: `cd ${dashboard.id}` }]} /> } : { title: 'Start', content: <Terminal lines={[{ command: create() }, { command: `cd ${NEW}` }]} /> },
+        dashboard ? { title: 'Get it', content: <Terminal lines={[{ command: login(host), note: 'Once, to reach this Aplat' }, { command: get(dashboard.id) }, { command: install(dashboard.id) }]} /> } : { title: 'Start', content: <Terminal lines={[{ command: create(), note: `Without pnpm: npm create aplat@latest ${NEW}, and then npm run instead of pnpm` }, { command: install(NEW) }]} /> },
         { title: 'See it while you work', content: <Terminal lines={[{ command: DEV, note: 'Opens the emulator. Works without an Aplat, with Demo data' }]} /> },
-        { title: 'Put it on a screen', content: <><Terminal lines={dashboard ? publish : [signIn, ...publish]} /><p className="text-xs text-muted-foreground">Or ask your agent. It can do this over MCP.</p></> },
+        { title: 'Put it on a screen', content: <><Terminal lines={push} /><p className="text-xs text-muted-foreground">Or ask your agent. It can do this over MCP.</p></> },
       ]} />
-      {!dashboard && from && <Hint icon="link" title="Start from one you have" body="Once you are logged in, you can use your own dashboards and your real data."><Terminal lines={[{ command: create(from), note: 'After aplat login' }]} /></Hint>}
+      {!dashboard && from && <Hint icon="link" title="Start from one you have" body="Once you are logged in, you can use your own dashboards and your real data."><Terminal lines={[{ command: login(host) }, { command: create(from) }]} /></Hint>}
       <Hint icon="agent" title="Working with an agent?" body="These skills teach it to make good e-ink pages."><Terminal lines={[{ command: SKILLS }]} /></Hint>
     </>
   )

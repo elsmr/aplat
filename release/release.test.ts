@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -29,11 +29,29 @@ test('the number has to be newer than the last one', () => {
 const run = (...args: string[]) => spawnSync(process.execPath, [join(ROOT, 'release/release.ts'), ...args], { encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } })
 test('here nothing goes to others, and without a word more nothing happens at all', () => {
   const steps = stepsFor('1.4.0', '1.3.0', 'arm64')
-  const outside = /\b(push|gh |imagetools|release\/page)\b/
+  const outside = /\b(push|gh |imagetools|release\/page|npm publish)\b/
   assert.deepEqual(steps.filter(({ run }) => run.some((line) => outside.test(line))).map(({ name }) => name), steps.filter(({ only }) => only === 'github').map(({ name }) => name))
   for (const { name } of steps.filter(({ only }) => only === 'github')) assert.match(run('999.0.0', '--do', name).stderr, /only the workflow does it/)
   assert.deepEqual([run('999.0.0').status, /Nothing was done/.test(run('999.0.0').stdout)], [0, true])
   assert.match(run('999.0.0', '--look').stderr, /says .*, and the tag says 999\.0\.0/)
+})
+
+test('npm gets the command and the one that begins a project, with the number of the release', () => {
+  const out = mkdtempSync(`${tmpdir()}/pack-`)
+  const { version } = JSON.parse(read('package.json'))
+  const steps = stepsFor(version, null, 'arm64')
+  assert.ok(steps.find(({ name }) => name === 'parts')!.run.includes('node cli/pack.ts'))
+  execFileSync(process.execPath, [join(ROOT, 'cli/pack.ts'), out])
+  const published = steps.find(({ name }) => name === 'publish')!.run.filter((line) => line.startsWith('npm publish'))
+  assert.deepEqual(published.map((line) => line.match(/release\/out\/npm\/(\S+)/)![1]), readdirSync(out).filter((one) => one.endsWith('.tgz')).toSorted())
+  const inside = (name: string) => execFileSync('tar', ['-tzf', `${name}-${version}.tgz`], { cwd: out, encoding: 'utf8' }).split('\n').filter(Boolean).map((path) => path.replace('package/', ''))
+  const about = (name: string) => JSON.parse(readFileSync(`${out}/${name}/package.json`, 'utf8'))
+  assert.deepEqual([about('aplat').version, about('create-aplat').version, about('create-aplat').dependencies], [version, version, { aplat: version }])
+  assert.deepEqual(inside('create-aplat').toSorted(), ['LICENSE', 'index.js', 'package.json'])
+  const files = inside('aplat')
+  assert.deepEqual(files.filter((path) => /(^|\/)test\//.test(path) || (path.endsWith('.ts') && !path.startsWith('dashboards/'))), [], 'Node takes no TypeScript from node_modules')
+  const wants = files.filter((path) => /^(cli|server|devices)\/.*\.js$/.test(path)).flatMap((path) => [...readFileSync(`${out}/aplat/${path}`, 'utf8').matchAll(/^(?:import|export) .*from ['"]([^.'"][^'"]*)['"]/gm)].map(([, one]) => one))
+  assert.deepEqual([...new Set(wants)].filter((one) => !one.startsWith('node:') && !one.startsWith('/')).toSorted(), Object.keys(about('aplat').dependencies).toSorted())
 })
 
 test('the workflow does each step once, in an order in which nothing unsigned or untried gets out', () => {

@@ -48,7 +48,7 @@ test('each level says what there is, and a mistake is said in words', async () =
   for (const name of Object.keys(TYPED).filter((one) => one.startsWith('dashboard '))) assert.match(help, new RegExp(`aplat ${name}\\b`))
   assert.equal(await typed('dev', '--help'), helpFor(['dashboard dev' as TypedName]))
   for (const [words, problem] of [
-    [['nope'], /There is no "aplat nope"\. See: aplat$/], [['dashboard', 'nope'], /There is no "aplat dashboard nope"\. See: aplat dashboard$/], [['dashboard', 'create'], /Give "name": small letters/],
+    [['nope'], /There is no "aplat nope"\. See: aplat$/], [['dashboard', 'nope'], /There is no "aplat dashboard nope"\. See: aplat dashboard$/], [['dashboard', 'get'], /Give "from": its name/],
     [['dashboard', 'picture', '--state', 'odd'], /"state" must be one of: usual, empty, many, long, away\./], [['logout', 'now'], /There is too much: now/],
   ] as const) await assert.rejects(run(words), ({ message }: Error) => problem.test(message) || assert.fail(message))
 })

@@ -66,10 +66,6 @@ export const COMMANDS = [
     },
   },
   {
-    thing: 'dashboard', verb: 'create',
-    typed: { says: 'a new one, in a folder of that name', args: ['name'], input: v.strictObject({ name: words('small letters, digits and dashes'), from: maybe('begins with this one: of your Aplat, or one that comes with it, like month') }), output: PUT },
-  },
-  {
     thing: 'dashboard', verb: 'get',
     typed: {
       says: 'puts one in a folder: of your Aplat, of a repository, or from a zip', args: ['from', 'folder'],

@@ -17,6 +17,25 @@ export const nameIn = (about: string) => {
   return isDashboard(name) ? name : 'dashboard'
 }
 
+const TOOL = readJson(v.object({ version: v.string() }), readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+export const SCRIPTS = { dev: 'aplat dev', picture: 'aplat dashboard picture', push: 'aplat dashboard publish' }
+const PROJECT = v.looseObject({ scripts: v.optional(v.looseObject({})), dependencies: v.optional(v.looseObject({})), devDependencies: v.optional(v.looseObject({})), aplat: v.looseObject({}) })
+/** All that a dashboard from others keeps. Installing would run its scripts, and what it depends on. */
+const HARMLESS = ['$schema', 'name', 'version', 'description', 'author', 'license', 'type', 'repository', 'aplat']
+/** The package.json with the command in it, for `pnpm dev`. Aplat itself reads none of that. What is there already stays, when it is our own. */
+export const asProject = (about: string, { isTheirs, ...more }: { isTheirs: boolean, private?: true }) => {
+  const all = readJson(PROJECT, about)
+  const { aplat, scripts, devDependencies, ...rest }: typeof all = isTheirs ? { ...Object.fromEntries(Object.entries(all).filter(([name]) => HARMLESS.includes(name))), aplat: all.aplat } : all
+  const tools = { ...(!rest.dependencies?.aplat && { aplat: `^${TOOL.version}` }), ...devDependencies }
+  return `${JSON.stringify({ ...rest, ...more, scripts: { ...SCRIPTS, ...scripts }, devDependencies: tools, aplat }, null, 2)}\n`
+}
+/** What to type then, for the package manager that somebody has. */
+export const nextIn = (folder: string) => {
+  const manager = process.env.npm_config_user_agent?.match(/^(pnpm|yarn|bun)\//)?.[1] ?? 'npm'
+  const start = manager === 'npm' ? 'npm run' : manager
+  return `${folder} is ready.\n\n  cd ${folder}\n  ${manager} install\n  ${start} dev\n\nAnd to put it in your Aplat: ${start} push`
+}
+
 /** Never over something that is there. */
 export const putIn = (folder: string, files: Files) => {
   if (existsSync(folder) && readdirSync(folder).length) throw new Error(`There is something in the folder "${folder}" already.`)
@@ -24,4 +43,5 @@ export const putIn = (folder: string, files: Files) => {
     mkdirSync(dirname(join(folder, path)), { recursive: true })
     writeFileSync(join(folder, path), bytes)
   }
+  writeFileSync(join(folder, '.gitignore'), 'node_modules\n')
 }

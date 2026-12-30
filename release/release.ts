@@ -40,7 +40,7 @@ export const stepsFor = (version: string, before: string | null, arch: string): 
   const changes = before ? `git log --no-merges --format='- %s' v${before}..HEAD` : `echo 'The first release.'`
   return [
     { name: 'check', what: 'Check everything', run: ['pnpm install --frozen-lockfile --prefer-offline', 'node check.ts all'], only: 'checks' },
-    { name: 'parts', what: 'Build the app and the installer', run: ['pnpm install --frozen-lockfile --prefer-offline', '(cd app && pnpm build)', '(cd installer && pnpm build)'] },
+    { name: 'parts', what: 'Build the app and the installer, and pack the command for npm', run: ['pnpm install --frozen-lockfile --prefer-offline', '(cd app && pnpm build)', '(cd installer && pnpm build)', 'node cli/pack.ts'] },
     { name: 'firmware', what: 'Build the firmware, for Wi-Fi and for the cable. The key is not here', run: [`(cd firmware && RELEASE=${version} IMAGE=target/${version}.bin LATER=yes SIGN=aplat.firmware ./run screen)`] },
     { name: 'sign', what: 'Sign it, when the owner said yes', run: ['cd firmware', `[ "$(sed -n 2p target/screen.version)" = ${version} ]`, `node sign.ts target/screen.bin "$(sed -n 1p target/screen.version)" ${version} aplat.firmware`] },
     {
@@ -56,6 +56,7 @@ export const stepsFor = (version: string, before: string | null, arch: string): 
         ...each((kind) => `docker buildx imagetools create -t ghcr.io/elsmr/${kind}:${version} ${ARCHES.map((one) => `ghcr.io/elsmr/${kind}:${version}-${one}`).join(' ')}`),
         `release/page installer/dist firmware/target/${version}.bin firmware/target/${version}.licenses.txt`,
         `{ ${changes}; for one in ${ARCHES.join(' ')}; do printf '\\n## On %s\\n\\n' $one; cat release/out/numbers-$one.md; done; } > release/out/notes.md`,
+        ...['aplat', 'create-aplat'].map((name) => `npm publish ./release/out/npm/${name}-${version}.tgz --access public --provenance`),
         `docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`,
         `gh release create v${version} --verify-tag --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt firmware/target/${version}.bin`,
         // Only now, because Home Assistant reads there which version there is.
@@ -111,7 +112,7 @@ const tryOut = (version: string, steps: readonly Step[], hasChecks: boolean) => 
   const hasDocker = spawnSync('docker', ['info'], { stdio: 'ignore' }).status === 0
   const left = steps.filter(({ only }) => only === 'github' || (only === 'docker' && !hasDocker) || (only === 'checks' && !hasChecks))
   for (const step of steps) if (!left.includes(step)) doStep(step, COPY, env)
-  for (const from of ['installer/dist', 'firmware/aplat.firmware', 'firmware/aplat.licenses.txt', `firmware/target/${version}.bin`, `release/out/numbers-${ARCH}.md`]) if (existsSync(join(COPY, from))) cpSync(join(COPY, from), join(OUT, from === 'installer/dist' ? 'installer' : basename(from)), { recursive: true })
+  for (const from of ['installer/dist', 'firmware/aplat.firmware', 'firmware/aplat.licenses.txt', `firmware/target/${version}.bin`, `release/out/numbers-${ARCH}.md`, 'release/out/npm']) if (existsSync(join(COPY, from))) cpSync(join(COPY, from), join(OUT, from === 'installer/dist' ? 'installer' : basename(from)), { recursive: true })
   rmSync(COPY, { recursive: true, force: true })
   console.log(`\nThis is a trial: no real screen takes this firmware. It is in ${OUT}.\nNOT done:`)
   left.forEach(say)
