@@ -9,9 +9,9 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | The page does not open | Type `http://`, not `https://`, and `:4180` at the end. Is the number still right? Your router shows it. Is this computer in the same network, and not in the one for guests? |
 | It wants a code | Look at your screen: it shows one for a minute. Press "Show the code again" when it is gone. Without a screen it is in the log. It works once, for ten minutes, and you do this once on each device |
 | It is new to you, but wants a code already | Another browser was first. The log says which one. Come in with a code, and remove that browser in **Settings**, at **Access** |
-| `docker compose ps` does not say `healthy` | Wait a minute. Then look in the log. `failed to load seccomp profile`: the folder `docker` has to be next to `compose.yml` |
+| `docker compose ps` does not say `healthy` | Wait a minute. Then look in the log |
 | A page that says that your settings are from a newer Aplat | This Aplat is older than the one before it. Nothing was changed. Update it, and all is as it was |
-| The clocks are wrong | Write your time zone in the file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, then `docker compose up -d` |
+| The clocks are wrong | Write your time zone in `compose.yml`, like `TZ: Europe/Paris`, then `docker compose up -d` |
 
 ## Installing the screen
 

@@ -14,7 +14,6 @@ Aplat is under the [MIT licence](LICENSE). These parts are not ours and keep the
 | `kit/photos` | [Reine](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg) | CC0 |
 | `firmware/bootloader.bin` | [ESP-IDF](https://github.com/espressif/esp-idf) of Espressif, see [docs/08](docs/08-safe-updates.md) | Apache 2.0, [text](LICENSES/Apache-2.0.txt) |
 | `firmware/build.rs` | [esp-generate](https://github.com/esp-rs/esp-generate) | MIT or Apache 2.0, the [text](LICENSES/Apache-2.0.txt) of the second |
-| `docker/seccomp.json` | [Docker's list](https://github.com/moby/profiles/blob/main/seccomp/default.json), changed: it also allows `clone`, `unshare` and `chroot` | Apache 2.0, [text](LICENSES/Apache-2.0.txt) |
 | `server/test/calendars` | tests of [node-ical](https://github.com/jens-maus/node-ical) | Apache 2.0, [text](LICENSES/Apache-2.0.txt) |
 | the curve in `server/src/battery.ts` | [Seeed](https://github.com/Seeed-Projects/OSHW-reTerminal-Series-E-D) | MIT |
 

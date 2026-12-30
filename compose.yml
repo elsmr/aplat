@@ -8,7 +8,8 @@ services:
     ports: ["4180:4180"]
     volumes: ["data:/data"]
     environment:
-      TZ: ${TZ:-Etc/UTC}
+      # Your own, like Europe/Paris, or clocks are wrong.
+      TZ: Etc/UTC
     restart: unless-stopped
     # Throws old lines away. Docker keeps all of them otherwise.
     logging: {driver: local}
@@ -17,7 +18,7 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges
-      # Lets Chromium lock up each page in a sandbox of its own. All else is what Docker allows anyway.
-      - seccomp=docker/seccomp.json
+      # Docker's own list forbids what Chromium needs to lock up each page in a sandbox. See docker/README.md.
+      - seccomp=unconfined
 volumes:
   data:
