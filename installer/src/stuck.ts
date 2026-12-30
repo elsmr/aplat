@@ -1,5 +1,5 @@
 /** What the page says when it does not go on: what is true, and then the next step. */
-import type { Device } from '../../devices/devices.ts'
+import type { Device } from '@elsmr/eink-devices'
 
 export type OnCable = Extract<Device, { joins: 'cable' }>
 

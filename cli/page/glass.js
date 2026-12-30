@@ -1,4 +1,4 @@
-/** @import { Emulated } from '../../devices/devices.ts' */
+/** @import { Emulated } from '@elsmr/eink-devices' */
 import { GREYS } from '/kit/picture.js'
 
 /** As the server does it: a photo gets its greys when nothing changed for so long, in ms. */

@@ -1,4 +1,4 @@
-/** @import { Emulated, Kind } from '../devices/devices.ts' */
+/** @import { Emulated, Kind } from '@elsmr/eink-devices' */
 /** @import { Area } from './glass.js' */
 import { change, look, newGlass, onMonitor, settle } from './glass.js'
 

@@ -1,6 +1,6 @@
 /** What goes into the flash of a screen, and what is in it. Pure, without a cable. */
 import * as v from 'valibot'
-import type { ByCable } from '../../devices/devices.ts'
+import type { ByCable } from '@elsmr/eink-devices'
 import { Stuck } from './stuck.ts'
 
 export type Wifi = { name: string, password: string }

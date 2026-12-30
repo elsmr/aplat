@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Button, Facts, Field, Form, Icon, Section, Segmented, Status } from 'aplat-design'
-import type { Setting } from '../../../devices/devices.ts'
+import type { Setting } from '@elsmr/eink-devices'
 import { ask, useChange, useRefresh, useScenes } from '../api.ts'
 import { choicesOf, deviceOf, factsOf } from '../hardware.ts'
 import { go } from '../moving.ts'

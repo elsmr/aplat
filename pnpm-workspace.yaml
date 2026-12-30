@@ -1,4 +1,4 @@
-packages: [app, design, installer, server]
+packages: [app, cli, design, installer, server, 'packages/*']
 allowBuilds:
   # It only prints a warning about versions.
   protobufjs: false

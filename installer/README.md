@@ -10,7 +10,7 @@ A web page that puts Aplat on a screen over USB. The reTerminal E1003 is the fir
 
 ## Another device
 
-Everything about a device is one entry in `devices/devices.ts`. With `joins: 'cable'` it needs `cable`: its USB chip, how to recognise it, and the words for the person who holds it. The page takes the rest from there, also the picture. Aplat says which `model` it wants, and one that says none means the first.
+Everything about a device is one entry in `packages/eink-devices/devices.ts`. With `joins: 'cable'` it needs `cable`: its USB chip, how to recognise it, and the words for the person who holds it. The page takes the rest from there, also the picture. Aplat says which `model` it wants, and one that says none means the first.
 
 What that entry cannot give is the firmware. Its image needs the name in `cable.firmware` and the partitions of `firmware/partitions.csv`, and `./firmware/<version>.bin` is only one file now, for the E1003.
 

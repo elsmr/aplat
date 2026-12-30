@@ -1,6 +1,6 @@
 import type { ScreenModel, Tones } from 'aplat-design'
-import { devices, ownParts } from '../../devices/devices.ts'
-import type { Device, Does, Emulated } from '../../devices/devices.ts'
+import { devices, ownParts } from '@elsmr/eink-devices'
+import type { Device, Does, Emulated } from '@elsmr/eink-devices'
 import { onMonitor } from '../../emulator/glass.js'
 import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
 

@@ -20,6 +20,7 @@ test('what both sides share checks both', () => {
 test('a test runs for what it imports through others, and for what it reads', () => {
   assert.ok(testsFor(['server/src/door.ts'], tests).includes('server/test/door.test.ts'))
   assert.ok(testsFor(['skills/e-ink-pages/SKILL.md'], tests).includes('server/test/mcp.test.ts'))
+  assert.ok(testsFor(['packages/eink-devices/devices.ts'], tests).includes('server/test/settings.test.ts'), 'also from a package')
   assert.ok(!testsFor(['server/src/voice/level.ts'], tests).includes('server/test/door.test.ts'))
   assert.deepEqual(testsFor(['e2e/home.test.ts'], tests), ['e2e/home.test.ts'])
 })

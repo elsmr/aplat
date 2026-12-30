@@ -1,7 +1,7 @@
-import { devices, known as emulated } from '../../../devices/devices.ts'
-import type { Buttons, Chosen, Device, Does, Model, Part, Setting } from '../../../devices/devices.ts'
+import { devices, known as emulated } from '@elsmr/eink-devices'
+import type { Buttons, Chosen, Device, Does, Model, Part, Setting } from '@elsmr/eink-devices'
 
-export type { Buttons, Chosen, Does, Size } from '../../../devices/devices.ts'
+export type { Buttons, Chosen, Does, Size } from '@elsmr/eink-devices'
 /** A device as a page sees it: turned like its screen, and with `touch` 'none' where that is switched off. */
 export type Panel = Device & { touch: 'many' | 'one' | 'none' }
 

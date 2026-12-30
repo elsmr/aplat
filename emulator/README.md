@@ -1,6 +1,6 @@
 # E-ink emulator
 
-Shows any page as an e-ink device would: its colours, how fast the ink moves, what one sees meanwhile and what traces stay. What a device is like comes from [`devices/`](../devices/devices.ts), so another device is only data. It knows no server.
+Shows any page as an e-ink device would: its colours, how fast the ink moves, what one sees meanwhile and what traces stay. What a device is like comes from [`eink-devices`](../packages/eink-devices/README.md), so another device is only data. It knows no server.
 
 In the root of the project, with the Electron of the server:
 

@@ -12,7 +12,8 @@ Aplat keeps a web page open for each screen and sends what changes, in black and
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
 | [`installer/`](../installer/README.md) | puts the firmware on a screen over USB, from a web page |
 | [`docker/`](../docker/README.md) | runs the server on a NAS or another computer that is always on |
-| `devices/`, [`emulator/`](../emulator/README.md) | what e-ink devices are like, and how a page looks on them |
+| [`packages/`](../packages/eink-devices/README.md) | what others build on, each with an outside of its own: `eink-devices`, what e-ink devices are like |
+| [`emulator/`](../emulator/README.md) | how a page looks on them |
 | `drive/`, `media/` | experiments: driving the panel directly, video |
 
 ## What the hardware allows

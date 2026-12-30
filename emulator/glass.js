@@ -1,4 +1,4 @@
-/** @import { Change, Emulated, Kind, Size } from '../devices/devices.ts' */
+/** @import { Change, Emulated, Kind, Size } from '@elsmr/eink-devices' */
 
 /**
  * The glass of an e-ink device over time. Pure: the same changes at the same times always give the same picture.

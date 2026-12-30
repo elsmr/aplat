@@ -2,7 +2,7 @@
  * What `/api` answers, for the server and for the app. Only types: the server checks with `satisfies` that it gives this, and the app
  * reads nothing else, so what changes on one side stops the other from building.
  */
-import type { Buttons, Chosen } from '../../devices/devices.ts'
+import type { Buttons, Chosen } from '@elsmr/eink-devices'
 import type { Turns } from './screens/schedule.ts'
 
 /** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */

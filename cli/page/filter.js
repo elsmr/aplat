@@ -1,4 +1,4 @@
-/** @import { Emulated } from '../../devices/devices.ts' */
+/** @import { Emulated } from '@elsmr/eink-devices' */
 import { look, newGlass } from '/aplat/emulator/glass.js'
 import { forGlass } from './glass.js'
 

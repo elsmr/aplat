@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { devices } from '../../devices/devices.ts'
+import { devices } from '@elsmr/eink-devices'
 import { choicesOf, shapeOf } from './hardware.ts'
 import { batteryOf, behindOn, canUpdate, changedIn, changesOf, choosableIn, hostOf, isAddress, isWrong, issueFor, makerOf, missingIn, placeOf, stateOfConnection, when, withStart } from './words.ts'
 import type { Need, Screen, Version } from './words.ts'

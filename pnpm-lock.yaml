@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:packages/eink-devices
       oxlint:
         specifier: 1.99.0
         version: 1.99.0(oxlint-tsgolint@7.1.2000)
@@ -17,6 +20,9 @@ importers:
 
   app:
     dependencies:
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:../packages/eink-devices
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
@@ -54,6 +60,18 @@ importers:
       vite:
         specifier: ^8.4.5
         version: 8.4.6(@types/node@24.19.5)(jiti@2.7.0)
+
+  cli:
+    dependencies:
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:../packages/eink-devices
+      '@valibot/to-json-schema':
+        specifier: 1.8.1
+        version: 1.8.1(valibot@1.6.0(typescript@6.0.3))
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
 
   design:
     dependencies:
@@ -103,6 +121,9 @@ importers:
 
   installer:
     dependencies:
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:../packages/eink-devices
       aplat-design:
         specifier: workspace:*
         version: link:../design
@@ -150,8 +171,17 @@ importers:
         specifier: ^8.4.5
         version: 8.4.6(@types/node@22.20.8)(jiti@2.7.0)
 
+  packages/eink-devices:
+    dependencies:
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
+
   server:
     dependencies:
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:../packages/eink-devices
       '@valibot/to-json-schema':
         specifier: 1.8.1
         version: 1.8.1(valibot@1.6.0(typescript@6.0.3))

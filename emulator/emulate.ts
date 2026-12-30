@@ -16,8 +16,8 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { BrowserWindow, app, session } from 'electron'
-import { known as devices } from '../devices/devices.ts'
-import type { Emulated, Kind } from '../devices/devices.ts'
+import { known as devices } from '@elsmr/eink-devices'
+import type { Emulated, Kind } from '@elsmr/eink-devices'
 import { inShades } from './glass.js'
 
 /** For a page to draw what it only gets after it has loaded. */

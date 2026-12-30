@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BrowserWindow, app } from 'electron'
 import './temp.ts'
-import { devices } from '../../devices/devices.ts'
+import { devices } from '@elsmr/eink-devices'
 
 /** This part of the stems has to have the usual width. */
 const EVEN = 0.9

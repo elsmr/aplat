@@ -1,13 +1,13 @@
 /**
  * Puts Aplat on a screen, from a page in a browser. It knows no server and draws nothing, and what is special about a
- * device is all in `devices/devices.ts`.
+ * device is all in `@elsmr/eink-devices`.
  *
  * The settings hold a password and a key, and so does the copy of the old ones. So `say` only gets sizes and addresses, and
  * nothing goes to the console.
  */
 import { ESPLoader, HardReset, Transport, WebUSBSerialPort } from 'esptool-js'
-import { devices } from '../../devices/devices.ts'
-import type { ByCable, Device } from '../../devices/devices.ts'
+import { devices } from '@elsmr/eink-devices'
+import type { ByCable, Device } from '@elsmr/eink-devices'
 import { LOG, answersIn, linesTo, openCable, versionIn, wifiTroubleIn } from './cable.ts'
 import type { Cable, Say } from './cable.ts'
 import { TABLE, checkedWifi, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, wifiOn } from './parts.ts'

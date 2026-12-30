@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { devices } from '../../devices/devices.ts'
+import { devices } from '@elsmr/eink-devices'
 import { change, look, newGlass, settle } from '../glass.js'
 
 const small = (name, more = {}) => ({ ...devices[name], width: 96, height: 16, ...more })

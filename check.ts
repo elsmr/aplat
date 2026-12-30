@@ -31,7 +31,7 @@ const LIVE = { 'live, first half': live('live.ts', 'first'), 'live, second half'
 /** These files, these checks. The first line that fits counts, and what no line knows runs everything. The tests of `node` are not here: they are found by what they import. */
 export const TABLE: readonly (readonly [files: RegExp, checks: readonly string[]])[] = [
   [/^(docs|LICENSES|docker|home-assistant|\.github)\/|^[^/]*(\.md|repository\.yaml|LICENSE|\.gitignore|\.dockerignore|\.mcp\.json|Dockerfile|compose\.yml)$|(README|brand)\.md$/, []],
-  [/^server\/src\/api\.ts$|^devices\//, ['lint', 'server types', 'app types', 'app tests', 'app build', 'installer types']],
+  [/^server\/src\/api\.ts$|^packages\//, ['lint', 'server types', 'app types', 'app tests', 'app build', 'installer types']],
   [/^(server|dashboards|kit)\//, ['lint', 'server types', 'dashboard types']],
   [/^(e2e|emulator|cli|skills|release)\//, ['lint', 'server types']],
   [/^app\//, ['lint', 'app types', 'app tests', 'app build']],
@@ -51,12 +51,17 @@ const changedFiles = () => {
 }
 export const checksFor = (files: readonly string[]) => [...new Set(files.flatMap((file) => TABLE.find(([known]) => known.test(file))?.[1] ?? Object.keys(CHECKS)))]
 
+/** Where each thing is that somebody can import from `packages/`, by its name, like `@elsmr/eink-devices/schema`. */
+const TAKEN = new Map(everyFile().filter((file) => /^packages\/[^/]+\/package\.json$/.test(file) && existsSync(join(ROOT, file))).flatMap((file) => {
+  const { name, exports } = JSON.parse(readFileSync(join(ROOT, file), 'utf8')) as { name: string, exports: Readonly<Record<string, string>> }
+  return Object.entries(exports).map(([as, path]) => [join(name, as), join(file, '..', path)] as const)
+}))
 const seen = new Map<string, readonly string[]>()
 /** What a file names with a path of its own: what it imports, and what it reads. Types are for the compiler. */
 const namedIn = (file: string) => {
   if (!seen.has(file)) {
     const isCode = /\.(ts|js|cjs)$/.test(file) && existsSync(join(ROOT, file))
-    seen.set(file, !isCode ? [] : [...readFileSync(join(ROOT, file), 'utf8').replace(/^(im|ex)port type .*$/gm, '').matchAll(/['"`](\.\.?\/[^'"`$\n]*)/g)].map(([, path]) => relative(ROOT, resolve(ROOT, file, '..', path)) + (path.endsWith('/') ? '/' : '')))
+    seen.set(file, !isCode ? [] : [...readFileSync(join(ROOT, file), 'utf8').replace(/^(im|ex)port type .*$/gm, '').matchAll(/['"`]((?:\.\.?|@elsmr)\/[^'"`$\n]*)/g)].map(([, path]) => TAKEN.get(path) ?? relative(ROOT, resolve(ROOT, file, '..', path)) + (path.endsWith('/') ? '/' : '')))
   }
   return seen.get(file)!
 }

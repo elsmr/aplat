@@ -1,0 +1,13 @@
+{
+  "name": "@elsmr/eink-devices",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./devices.ts",
+    "./schema": "./schema.ts"
+  },
+  "dependencies": {
+    "valibot": "1.6.0"
+  }
+}

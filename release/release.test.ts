@@ -40,22 +40,25 @@ test('here nothing goes to others, and without a word more nothing happens at al
 
 test('npm gets the command and the one that begins a project, with the number of the release', () => {
   const out = mkdtempSync(`${tmpdir()}/pack-`)
-  const PACKAGE = v.object({ version: v.string(), dependencies: v.optional(v.record(v.string(), v.string()), {}) })
+  const PACKAGE = v.object({ version: v.string(), dependencies: v.optional(v.record(v.string(), v.string()), {}), bundleDependencies: v.optional(v.array(v.string()), []) })
   const { version } = readJson(PACKAGE, read('package.json'))
   const steps = stepsFor(version, null, 'arm64')
   assert.ok(steps.find(({ name }) => name === 'parts')!.run.includes('node cli/pack.ts'))
   execFileSync(process.execPath, [join(ROOT, 'cli/pack.ts'), out])
   const published = steps.find(({ name }) => name === 'publish')!.run.filter((line) => line.startsWith('npm publish'))
   assert.deepEqual(published.map((line) => line.match(/release\/out\/npm\/(\S+)/)![1]), readdirSync(out).filter((one) => one.endsWith('.tgz')).toSorted())
-  const inside = (name: string) => execFileSync('tar', ['-tzf', `elsmr-${name}-${version}.tgz`], { cwd: out, encoding: 'utf8' }).split('\n').filter(Boolean).map((path) => path.replace('package/', ''))
+  const filesIn = (name: string) => execFileSync('tar', ['-tzf', `elsmr-${name}-${version}.tgz`], { cwd: out, encoding: 'utf8' }).split('\n').filter(Boolean).map((path) => path.replace('package/', ''))
   const about = (name: string) => readJson(PACKAGE, readFileSync(`${out}/${name}/package.json`, 'utf8'))
   assert.deepEqual([about('aplat').version, about('create-aplat').version, about('create-aplat').dependencies], [version, version, { '@elsmr/aplat': version }])
-  assert.deepEqual(inside('create-aplat').toSorted(), ['LICENSE', 'index.js', 'package.json'])
-  const files = inside('aplat')
+  assert.deepEqual(filesIn('create-aplat').toSorted(), ['LICENSE', 'index.js', 'package.json'])
+  const files = filesIn('aplat')
   assert.deepEqual(files.filter((path) => /(^|\/)test\//.test(path) || (path.endsWith('.ts') && !path.startsWith('dashboards/'))), [], 'Node takes no TypeScript from node_modules')
   assert.deepEqual(files.filter((path) => /^server\/src\/(actions|rehearse\/rehearse|areas|api)/.test(path)), [], 'only what runs')
-  const wants = files.filter((path) => /^(cli|server|devices)\/.*\.js$/.test(path)).flatMap((path) => [...readFileSync(`${out}/aplat/${path}`, 'utf8').matchAll(/^(?:import|export) .*from ['"]([^.'"][^'"]*)['"]/gm)].map(([, one]) => one))
+  const wants = files.filter((path) => /^(cli|server|node_modules)\/.*\.js$/.test(path)).flatMap((path) => [...readFileSync(`${out}/aplat/${path}`, 'utf8').matchAll(/^(?:import|export) .*from ['"]([^.'"][^'"]*)['"]/gm)].map(([, one]) => one.match(/^(@[^/]+\/)?[^/]+/)?.[0] ?? one))
   assert.deepEqual([...new Set(wants)].filter((one) => !one.startsWith('node:') && !one.startsWith('/')).toSorted(), Object.keys(about('aplat').dependencies).toSorted())
+  const inside = about('aplat').bundleDependencies
+  assert.deepEqual([...new Set(files.flatMap((path) => path.match(/^node_modules\/(@[^/]+\/[^/]+)/)?.[1] ?? []))].toSorted(), inside.toSorted())
+  for (const name of inside) assert.deepEqual(about(`aplat/node_modules/${name}`).dependencies, {}, 'npm would leave out what they name')
 })
 
 test('the workflow does each step once, in an order in which nothing unsigned or untried gets out', () => {

@@ -1,6 +1,5 @@
 *
 !dashboards
-!devices
 !docker
 !emulator
 !firmware/aplat.*
@@ -9,6 +8,7 @@
 !*/package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
+!packages
 !LICENSE
 !THIRD-PARTY.md
 !app/dist
@@ -16,6 +16,7 @@
 !protocol/src/alone
 !server
 !skills
+packages/*/test
 server/before-*
 server/dashboards
 server/put-back*

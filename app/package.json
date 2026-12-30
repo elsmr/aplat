@@ -10,6 +10,7 @@
     "test": "node --test 'src/*.test.ts'"
   },
   "dependencies": {
+    "@elsmr/eink-devices": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "aplat-design": "workspace:*",
     "cn": "^0.5.2",
