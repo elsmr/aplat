@@ -44,6 +44,7 @@ export const Installer = ({ does }: { does: Does }) => {
             <h1 ref={heading} tabIndex={-1} className={cn('text-[2.5rem] leading-[1.05] font-medium tracking-tight text-balance', isTrouble && 'text-danger')}>{title}</h1>
             {text && <p className="max-w-prose text-pretty">{whole(text)}</p>}
           </div>
+          {stage.at === 'alone' && <p>No Aplat yet? <Anchor href="https://github.com/elsmr/aplat/blob/main/docs/guide/start.md" className="link">Start here</Anchor></p>}
           {isWorking && <progress max={1} value={stage.done} aria-label={title} className="sr-only" />}
           {stage.at === 'connect' && (
             <>

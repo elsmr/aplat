@@ -6,6 +6,8 @@ import type { Found, Network, OnCable, Reached, Step, Wifi } from '../install.ts
 export type Stage =
   /** Nothing can be done here. */
   | { at: 'nothing' }
+  /** Opened by a person and not by an Aplat. */
+  | { at: 'alone' }
   | { at: 'connect', /** The person did not find it in the list of the browser. */ isMissing: boolean }
   | { at: 'working', done: number }
   /** It has Aplat already. */
@@ -39,7 +41,7 @@ export const stepOf = (plan: Plan, step: Step, done: number): View => {
 }
 
 export const OPENING: View = { title: 'Put Aplat on your screen', stage: { at: 'nothing' } }
-export const ALONE: View = { title: 'Open your Aplat first', text: 'Press “Add a screen” there. It opens this page and tells it what the screen has to know.', stage: { at: 'nothing' } }
+export const ALONE: View = { title: 'Open your Aplat first', text: 'Press “Add a screen” there. It opens this page and tells it what the screen has to know.', stage: { at: 'alone' } }
 export const connectTo = ({ name, cable }: OnCable): View => ({ title: `Connect your ${name}`, text: cable.plugIn, stage: { at: 'connect', isMissing: false } })
 export const known = (hasWifi: boolean, version: string | null): View => ({ title: 'This screen has Aplat already', stage: { at: 'known', hasWifi, version } })
 /** Like "1.4.0, 30 December". */
