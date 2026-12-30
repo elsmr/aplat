@@ -28,6 +28,7 @@ export const lightsOf = (home: Home) => {
   }
   const levelOf = (target: string) => { const one = oneFor(target); return one ? home.lightNamed(one).level : levelOfAll(lampsOf(target)) }
   const nameOf = (target: string) => (target === GROUND ? home.ground[0]?.floor?.name ?? 'All lamps' : roomNamed(target)?.name ?? home.lightNamed(target)?.label ?? null)
+  const canDim = (target: string) => lampsOf(target).some(({ isDimmable }) => isDimmable)
   const rowsOf = (target: string) => {
     const names = target === GROUND ? home.groups.among(home.ground.map(({ name }) => name)) : home.groups.isGroup(target) ? home.groups.inGroup(target) : null
     return names ? names.map(home.lightNamed) : roomNamed(target)?.rows ?? []
@@ -35,9 +36,15 @@ export const lightsOf = (home: Home) => {
   return {
     lampsOf, levelOf, nameOf, rowsOf, roomNamed,
     isThere: (target: string) => (target === GROUND ? home.ground.length > 0 : Boolean(roomNamed(target) ?? home.lightNamed(target))),
-    levelsAt: (target: string, level: number) => { const one = oneFor(target); return one ? { [one]: level } : levelsFor(lampsOf(target), level) },
+    /** Dimming lights no lamp that is off, unless all are. One order for a group would, so then each lamp gets its own. */
+    levelsAt: (target: string, level: number) => {
+      const [one, lamps] = [oneFor(target), lampsOf(target)]
+      const lit = lamps.filter((lamp) => lamp.level > 0)
+      if (level > 0 && canDim(target) && lit.length > 0 && lit.length < lamps.length) return levelsFor(lit, level)
+      return one ? { [one]: level } : levelsFor(lamps, level)
+    },
     devicesOf: (target: string) => roomNamed(target)?.devices ?? [],
-    canDim: (target: string) => lampsOf(target).some(({ isDimmable }) => isDimmable),
+    canDim,
   }
 }
 

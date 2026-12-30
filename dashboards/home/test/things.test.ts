@@ -5,6 +5,7 @@ import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 import { connect, viewOf } from '../../../server/src/things/allowed.ts'
 import { nameOfMany } from '../../../server/src/things/kinds.ts'
 import type { Event, Forecast, Kind, Meal, Message, Status, Thing } from '/kit/aplat.d.ts'
+import { lightsOf } from '../lights.ts'
 import { MOODS, ageOf, batteryOf, changeOf, conditionOf, homeOf, inPlaces, isUnchanged, levelAt, levelOfAll, levelsFor, messageOf, readingsOf, reasonOf, valueOf, withClock, withWishes } from '../things.ts'
 import type { Readings, Things, Wishes } from '../things.ts'
 
@@ -261,6 +262,14 @@ test('a group is as light as its lamps, also while one of them is only asked', (
   assert.equal(levelIn({ 'living.all': { value: 60 }, 'living.shelf': { value: 20 } }), 40)
   assert.equal(levelIn({ 'living.all': { value: 0 } }), 0)
   assert.equal(homeOf({ ...things, 'living.all': light(30, { members: ['living.sofa', 'living.shelf'], others: 2 }) }, now).lightNamed('living.all').level, 30)
+})
+
+test('dimming a room or a group leaves the lamps that are off alone, unless all are', () => {
+  const at = (sofa: number, shelf: number, tree: number) => lightsOf(homeOf({ 'living.all': light(0, { members: ['living.sofa', 'living.shelf'] }), 'living.sofa': light(sofa), 'living.shelf': light(shelf), 'living.tree': light(tree, { isDimmable: false }), 'hall.left': light(100, { isDimmable: false }), 'hall.right': light(0, { isDimmable: false }) }, now)).levelsAt
+  assert.deepEqual([at(40, 0, 0)('living', 60), at(40, 0, 100)('living', 100), at(0, 0, 100)('living', 60)], [{ 'living.sofa': 60 }, { 'living.sofa': 100, 'living.tree': 100 }, {}])
+  assert.deepEqual([at(40, 0, 0)('living.all', 60), at(40, 20, 0)('living.all', 60), at(0, 0, 0)('living.all', 60)], [{ 'living.sofa': 60 }, { 'living.all': 60 }, { 'living.all': 60 }])
+  assert.deepEqual([at(40, 0, 0)('living', 0), at(0, 0, 0)('living', 60)], [{ 'living.sofa': 0, 'living.shelf': 0, 'living.tree': 0 }, { 'living.sofa': 60, 'living.shelf': 60 }])
+  assert.deepEqual(at(0, 0, 0)('hall', 100), { 'hall.left': 100, 'hall.right': 100 }, 'lamps that only switch have no level to dim')
 })
 
 const noon = Date.parse('2026-12-28T12:00:00Z')
