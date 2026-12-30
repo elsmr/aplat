@@ -57,7 +57,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   writeFileSync(`${aplat.folder}/lamps/package.json`, JSON.stringify(PACKAGE))
   writeFileSync(`${aplat.folder}/lamps/index.html`, PAGE)
 
-  assert.match(await command.fails('screen', 'list'), /Type first: npx aplat login/)
+  assert.match(await command.fails('screen', 'list'), /Type first: npx @elsmr\/aplat login/)
   const login = command.start('login', `127.0.0.1:${aplat.port}`)
   const [, sign] = await login.says(/Say yes to ([A-Z]{4}) in Aplat/)
   const [wish] = await aplat.ask('wishes')

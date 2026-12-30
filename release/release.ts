@@ -56,7 +56,7 @@ export const stepsFor = (version: string, before: string | null, arch: string): 
         ...each((kind) => `docker buildx imagetools create -t ghcr.io/elsmr/${kind}:${version} ${ARCHES.map((one) => `ghcr.io/elsmr/${kind}:${version}-${one}`).join(' ')}`),
         `release/page installer/dist firmware/target/${version}.bin firmware/target/${version}.licenses.txt`,
         `{ ${changes}; for one in ${ARCHES.join(' ')}; do printf '\\n## On %s\\n\\n' $one; cat release/out/numbers-$one.md; done; } > release/out/notes.md`,
-        ...['aplat', 'create-aplat'].map((name) => `npm publish ./release/out/npm/${name}-${version}.tgz --access public --provenance`),
+        ...['aplat', 'create-aplat'].map((name) => `npm publish ./release/out/npm/elsmr-${name}-${version}.tgz --access public --provenance`),
         `docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`,
         `gh release create v${version} --verify-tag --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt firmware/target/${version}.bin`,
         // Only now, because Home Assistant reads there which version there is.

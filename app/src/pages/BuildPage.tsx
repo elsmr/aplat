@@ -81,7 +81,7 @@ function OnComputer({ dashboard, dashboards, screens }: { dashboard?: Dashboard,
   return (
     <>
       <Steps items={[
-        dashboard ? { title: 'Get it', content: <Terminal lines={[{ command: login(host), note: 'Once, to reach this Aplat' }, { command: get(dashboard.id) }, { command: install(dashboard.id) }]} /> } : { title: 'Start', content: <Terminal lines={[{ command: create(), note: `Without pnpm: npm create aplat@latest ${NEW}, and then npm run instead of pnpm` }, { command: install(NEW) }]} /> },
+        dashboard ? { title: 'Get it', content: <Terminal lines={[{ command: login(host), note: 'Once, to reach this Aplat' }, { command: get(dashboard.id) }, { command: install(dashboard.id) }]} /> } : { title: 'Start', content: <Terminal lines={[{ command: create(), note: `Without pnpm: npm create @elsmr/aplat@latest ${NEW}, and then npm run instead of pnpm` }, { command: install(NEW) }]} /> },
         { title: 'See it while you work', content: <Terminal lines={[{ command: DEV, note: 'Opens the emulator. Works without an Aplat, with Demo data' }]} /> },
         { title: 'Put it on a screen', content: <><Terminal lines={push} /><p className="text-xs text-muted-foreground">Or ask your agent. It can do this over MCP.</p></> },
       ]} />

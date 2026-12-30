@@ -39,7 +39,7 @@ export const askAplat = async ({ address, key }: Omit<Login, 'key'> & { key?: st
     .catch(() => { throw new Error(`There is no Aplat that answers at ${address}.`) })
   if (answer.ok) return answer
   const { problem } = readOr(PROBLEM, await answer.text(), { problem: null })
-  if (answer.status === 401) throw new Removed(`This computer may not use ${address} any more. Ask again with: npx aplat login`)
+  if (answer.status === 401) throw new Removed(`This computer may not use ${address} any more. Ask again with: npx @elsmr/aplat login`)
   throw new Error(problem ?? `${address} does not understand this. Is it an Aplat, and as new as this command?`)
 }
 

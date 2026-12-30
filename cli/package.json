@@ -1,5 +1,5 @@
 {
-  "name": "aplat",
+  "name": "@elsmr/aplat",
   "version": "0.1.0",
   "description": "Make a dashboard for an e-ink screen on your own computer.",
   "license": "MIT",

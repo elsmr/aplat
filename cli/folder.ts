@@ -18,6 +18,7 @@ export const nameIn = (about: string) => {
 }
 
 const TOOL = readJson(v.object({ version: v.string() }), readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const ON_NPM = '@elsmr/aplat'
 export const SCRIPTS = { dev: 'aplat dev', picture: 'aplat dashboard picture', push: 'aplat dashboard publish' }
 const PROJECT = v.looseObject({ scripts: v.optional(v.looseObject({})), dependencies: v.optional(v.looseObject({})), devDependencies: v.optional(v.looseObject({})), aplat: v.looseObject({}) })
 /** All that a dashboard from others keeps. Installing would run its scripts, and what it depends on. */
@@ -26,7 +27,7 @@ const HARMLESS = ['$schema', 'name', 'version', 'description', 'author', 'licens
 export const asProject = (about: string, { isTheirs, ...more }: { isTheirs: boolean, private?: true }) => {
   const all = readJson(PROJECT, about)
   const { aplat, scripts, devDependencies, ...rest }: typeof all = isTheirs ? { ...Object.fromEntries(Object.entries(all).filter(([name]) => HARMLESS.includes(name))), aplat: all.aplat } : all
-  const tools = { ...(!rest.dependencies?.aplat && { aplat: `^${TOOL.version}` }), ...devDependencies }
+  const tools = { ...(!rest.dependencies?.[ON_NPM] && { [ON_NPM]: `^${TOOL.version}` }), ...devDependencies }
   return `${JSON.stringify({ ...rest, ...more, scripts: { ...SCRIPTS, ...scripts }, devDependencies: tools, aplat }, null, 2)}\n`
 }
 /** What to type then, for the package manager that somebody has. */

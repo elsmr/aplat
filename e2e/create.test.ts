@@ -40,6 +40,8 @@ before(async () => {
     return [about.name, { file, about }]
   }))
   writeFileSync(`${folder}/chromium`, `#!/bin/sh\nexec "${fromServer('electron')}" "${ROOT}cli/test/chromium.ts" "$@"\n`, { mode: 0o755 })
+  mkdirSync(`${folder}/bin`)
+  for (const program of ['open', 'xdg-open']) writeFileSync(`${folder}/bin/${program}`, '#!/bin/sh\n', { mode: 0o755 })
   await new Promise<void>((done) => { registry.listen(0, '127.0.0.1', done) })
 })
 after(() => { registry.close(); registry.closeAllConnections() })
@@ -54,7 +56,8 @@ const openTerminal = (name: string) => {
   writeFileSync(`${home}/.npmrc`, `registry=http://127.0.0.1:${(registry.address() as AddressInfo).port}/\n`)
   const { npm_config_user_agent: _, ...own } = process.env
   const env = {
-    ...own, HOME: home, XDG_CONFIG_HOME: `${home}/.config`, XDG_CACHE_HOME: `${home}/.cache`, XDG_DATA_HOME: `${home}/.data`, XDG_STATE_HOME: `${home}/.state`, APLAT_BROWSER: `${folder}/chromium`,
+    // Without this the command opens the browser of whoever runs the test.
+    ...own, PATH: `${folder}/bin:${own.PATH}`, HOME: home, XDG_CONFIG_HOME: `${home}/.config`, XDG_CACHE_HOME: `${home}/.cache`, XDG_DATA_HOME: `${home}/.data`, XDG_STATE_HOME: `${home}/.state`, APLAT_BROWSER: `${folder}/chromium`,
     // The pnpm of this computer can be kept there.
     COREPACK_HOME: process.env.COREPACK_HOME ?? `${process.env.XDG_CACHE_HOME ?? `${homedir()}/.cache`}/node/corepack`,
     npm_config_cache: `${home}/.npm`, npm_config_update_notifier: 'false',
@@ -75,13 +78,13 @@ after(() => { for (const child of running) if (child.exitCode === null && child.
 const aboutIn = (path: string) => JSON.parse(readFileSync(`${path}/package.json`, 'utf8'))
 
 for (const [manager, { create, get, run }] of Object.entries({
-  npm: { create: 'npm create --yes aplat@latest', get: 'npx --yes aplat', run: 'npm run' }, pnpm: { create: 'pnpm create aplat', get: 'pnpm dlx aplat', run: 'pnpm' },
+  npm: { create: 'npm create --yes @elsmr/aplat@latest', get: 'npx --yes @elsmr/aplat', run: 'npm run' }, pnpm: { create: 'pnpm create @elsmr/aplat', get: 'pnpm dlx @elsmr/aplat', run: 'pnpm' },
 })) test(`with ${manager}, from nothing to a dashboard in Aplat`, async () => {
   const terminal = openTerminal(manager)
   const made = await terminal.run('', `${create} my-dashboard`)
   assert.ok(made.includes(`  cd my-dashboard\n  ${manager} install\n  ${run} dev\n`), made)
   const { private: isPrivate, scripts, devDependencies } = aboutIn(`${terminal.home}/my-dashboard`)
-  assert.deepEqual([isPrivate, scripts, devDependencies], [true, { dev: 'aplat dev', picture: 'aplat dashboard picture', push: 'aplat dashboard publish' }, { aplat: `^${VERSION}` }])
+  assert.deepEqual([isPrivate, scripts, devDependencies], [true, { dev: 'aplat dev', picture: 'aplat dashboard picture', push: 'aplat dashboard publish' }, { '@elsmr/aplat': `^${VERSION}` }])
   assert.equal(readFileSync(`${terminal.home}/my-dashboard/.gitignore`, 'utf8'), 'node_modules\n')
   await terminal.run('my-dashboard', `${manager} install`)
 
@@ -100,7 +103,7 @@ for (const [manager, { create, get, run }] of Object.entries({
   assert.deepEqual([month.scripts, month.devDependencies, month.author], [scripts, devDependencies, 'Elias Meire'])
 
   await using aplat = await startAplat()
-  assert.match((await terminal.start('my-dashboard', `${run} push`).ended).said, /Type first: npx aplat login/, 'nobody is there to ask')
+  assert.match((await terminal.start('my-dashboard', `${run} push`).ended).said, /Type first: npx @elsmr\/aplat login/, 'nobody is there to ask')
   const push = terminal.start('my-dashboard', `${run} push`, { isPerson: true })
   await push.says(/The address of your Aplat/)
   push.type(`127.0.0.1:${aplat.port}`)

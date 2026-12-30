@@ -82,7 +82,7 @@ const fileIn = async (folder: string, path: string): Promise<Answer | null> => {
 export const startDev = async (given: string, { port, say }: { port?: string, say: (text: string) => void }) => {
   if (port !== undefined && !(Number(port) >= 0 && Number(port) < 65_536)) throw new Error(`"${port}" is not a port. Take a number like ${PORT}.`)
   const folder = await realpath(resolve(given)).catch(() => { throw new Error(`There is no folder "${given}".`) })
-  if (!existsSync(join(folder, 'package.json'))) throw new Error(`There is no dashboard in ${folder}: it needs a package.json. Make one with: npm create aplat@latest my-dashboard`)
+  if (!existsSync(join(folder, 'package.json'))) throw new Error(`There is no dashboard in ${folder}: it needs a package.json. Make one with: npm create @elsmr/aplat@latest my-dashboard`)
 
   const read = async () => {
     try {
@@ -201,7 +201,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
     if (!problem) return
     if (!first) await new Promise((done) => { bar.close(done) })
     if (problem.code !== 'EADDRINUSE') throw problem
-    if (!left) throw new Error(`Something else uses port ${at} or ${at + 1}. Take another one: npx aplat dev --port 5000`)
+    if (!left) throw new Error(`Something else uses port ${at} or ${at + 1}. Take another one: npx @elsmr/aplat dev --port 5000`)
     return listen(at + 2, left - 1)
   }
   await listen(Number(port ?? PORT), port === undefined ? MOST_PORTS : 0)

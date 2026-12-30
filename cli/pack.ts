@@ -1,5 +1,5 @@
 /**
- * Makes the two packages for npm: `aplat`, the command, and `create-aplat`, that begins a project with it. Publishes nothing.
+ * Makes the two packages for npm: `@elsmr/aplat`, the command, and `@elsmr/create-aplat`, that begins a project with it. Publishes nothing.
  *
  *     node cli/pack.ts [folder]     usually release/out/npm
  *
@@ -20,7 +20,7 @@ const READS = [
 const USES = ['valibot', '@valibot/to-json-schema']
 
 const textOf = (path: string) => readFileSync(join(ROOT, path), 'utf8')
-const { private: _, ...shared } = readJson(v.looseObject({ version: v.string() }), textOf('cli/package.json'))
+const { private: _, ...shared } = readJson(v.looseObject({ name: v.string(), version: v.string() }), textOf('cli/package.json'))
 const { dependencies } = readJson(v.object({ dependencies: v.record(v.string(), v.string()) }), textOf('server/package.json'))
 
 rmSync(OUT, { recursive: true, force: true })
@@ -35,7 +35,7 @@ copy('cli/create-aplat/index.js', 'create-aplat/index.js')
 
 const packages = {
   aplat: { ...shared, bin: { aplat: 'cli/aplat.js' }, dependencies: Object.fromEntries(USES.map((one) => [one, dependencies[one]])) },
-  'create-aplat': { ...shared, name: 'create-aplat', description: 'Begin a dashboard for an e-ink screen: npm create aplat@latest my-dashboard', bin: { 'create-aplat': 'index.js' }, dependencies: { aplat: shared.version } },
+  'create-aplat': { ...shared, name: '@elsmr/create-aplat', description: 'Begin a dashboard for an e-ink screen: npm create @elsmr/aplat@latest my-dashboard', bin: { 'create-aplat': 'index.js' }, dependencies: { [shared.name]: shared.version } },
 }
 for (const [name, about] of Object.entries(packages)) {
   copy('LICENSE', `${name}/LICENSE`)

@@ -30,7 +30,7 @@ const open = (address: string) => { if (process.stdout.isTTY) openInBrowser(addr
 /** The one of before is offered, for who says yes again. */
 const askAddress = async () => {
   const before = readLogin()?.address
-  if (!process.stdin.isTTY) throw new Error('Give the address of your Aplat: npx aplat login 192.168.0.5:4180')
+  if (!process.stdin.isTTY) throw new Error('Give the address of your Aplat: npx @elsmr/aplat login 192.168.0.5:4180')
   const terminal = createInterface(process.stdin, process.stdout)
   try {
     return (await terminal.question(`The address of your Aplat${before ? ` [${before}]` : ', like 192.168.0.5:4180'}: `)) || (before ?? '')
@@ -87,7 +87,7 @@ const DOERS: Doers = {
       if (!readLogin() && process.stdin.isTTY) say(DOERS.login.tell(await DOERS.login.run({})))
       return publish(folder, { as, isOver: over })
     },
-    tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Something in it is from others, so it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: npx aplat screen show <screen> ${id}`].join('\n'),
+    tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Something in it is from others, so it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: npx @elsmr/aplat screen show <screen> ${id}`].join('\n'),
   },
   'screen list': { run: () => useTool('screen_list', {}), tell: ({ screens }) => table(screens.map(({ id, name, dashboard, isOnline }) => [id, name, dashboard !== null && `shows ${dashboard}`, !isOnline && 'offline']), 'There are no screens yet.') },
   'screen show': { run: (wish) => useTool('screen_show', wish), tell: ({ screen }) => `${screen} shows it now.` },

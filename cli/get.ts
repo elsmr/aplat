@@ -44,13 +44,13 @@ export const take = async (from: string, chosen?: string): Promise<Taken | Sever
   if (own) return own
   const ours = OURS.get(from)
   if (ours) return { files: filesIn(ours), origin: null }
-  throw new Error(`There is no "${from}". Give the address of a repository, a zip file, or a name: ${[...OURS.keys()].join(', ')}${readLogin() ? '' : '. After npx aplat login those of your Aplat too'}.`)
+  throw new Error(`There is no "${from}". Give the address of a repository, a zip file, or a name: ${[...OURS.keys()].join(', ')}${readLogin() ? '' : '. After npx @elsmr/aplat login those of your Aplat too'}.`)
 }
 
 /** Puts a dashboard in a folder here, to go on with it. */
 export const get = async ({ from, folder }: TypedInput<'dashboard get'>) => {
   const taken = await take(from, folder)
-  if ('folders' in taken) throw new Error(`There is more than one in it. Take one of these:\n\n${taken.folders.map(({ folder, name }) => `  npx aplat dashboard get ${from} ${folder}    ${name}`).join('\n')}`)
+  if ('folders' in taken) throw new Error(`There is more than one in it. Take one of these:\n\n${taken.folders.map(({ folder, name }) => `  npx @elsmr/aplat dashboard get ${from} ${folder}    ${name}`).join('\n')}`)
   const about = taken.files.get(ABOUT)!.toString()
   const name = nameIn(about)
   putIn(name, new Map([...taken.files, [ABOUT, Buffer.from(asProject(about, { isTheirs: isTheirs(taken) }))]]))

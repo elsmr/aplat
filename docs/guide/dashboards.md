@@ -67,13 +67,13 @@ Do you want to keep a dashboard in Git, or [share it](share.md)? Then make it in
 At the bottom of **Create** or **Build**, press **Make it on your computer**. That page has the commands to type. They need [Node](https://nodejs.org) 24.2 or newer, and install nothing outside the folder:
 
 ```sh
-pnpm create aplat my-dashboard
+pnpm create @elsmr/aplat my-dashboard
 cd my-dashboard && pnpm install
 pnpm dev
 pnpm push
 ```
 
-`pnpm dev` shows it as on the screen, and `pnpm push` puts it in your Aplat. The first time that asks where your Aplat is, and your browser asks whether that is you. With npm it is `npm create aplat@latest my-dashboard`, `npm install`, `npm run dev` and `npm run push`.
+`pnpm dev` shows it as on the screen, and `pnpm push` puts it in your Aplat. The first time that asks where your Aplat is, and your browser asks whether that is you. With npm it is `npm create @elsmr/aplat@latest my-dashboard`, `npm install`, `npm run dev` and `npm run push`.
 
 What you push is on the screens that have that dashboard at once. Only one that you took from others waits for your yes, as when you [install it in the app](share.md).
 
