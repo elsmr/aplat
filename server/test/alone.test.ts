@@ -16,6 +16,8 @@ import { panels } from '../src/panels/panel.ts'
 import { pictureOnGlass } from '../src/screens/turned.ts'
 import { read, timeMessage } from '../src/protocol.ts'
 
+process.env.TZ = 'Europe/Berlin'
+
 const PANEL = panels['reterminal-e1003']
 const NOW = Date.UTC(2026, 11, 27, 13, 45, 26)
 const black = (width: number, height: number) => Buffer.alloc(width / 8 * height)
