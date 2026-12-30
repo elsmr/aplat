@@ -1,3 +1,13 @@
-/node_modules
-/.env
+node_modules
+.DS_Store
+.env
 /.check
+/.scratch
+
+# The settings of a home and all that Aplat keeps beside them have its keys in them. `data` and `aplat.tar` are where docker/README.md puts them.
+screens.json*
+/data
+/aplat.tar
+*.copy
+*.secret
+*.pem
