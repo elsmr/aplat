@@ -42,12 +42,15 @@ test('someone says that their own screen has touch, and a press in its browser r
     }
     look()
   })`)
-  /** Chromium drops a press while a new page is not drawn yet, so it presses again until the page heard one. */
+  /** Chromium drops a press while a new page is not drawn yet, and Aplat ignores one right after a dashboard came. So it presses again until both heard one. */
   const pressAt = async (x: number, y: number): Promise<void> => {
+    const from = aplat.lines()
     const { left, top, width, height } = await reader.run(`(() => { globalThis.isPressed = false; addEventListener('click', () => { isPressed = true }, { once: true, capture: true }); return document.getElementById('glass').getBoundingClientRect().toJSON() })()`)
     await reader.pressAt({ x: Math.round(left + width * x), y: Math.round(top + height * y) })
     if (!await reader.run(`new Promise((done) => setTimeout(() => done(isPressed), 300))`)) return pressAt(x, y)
+    const [, became] = await aplat.says(/Touch: (tap|ignored)/, from)
     await reader.run(`new Promise((done) => { const look = () => (isBusy ? setTimeout(look, 20) : done()); look() })`)
+    if (became === 'ignored') return pressAt(x, y)
   }
   await reader.resize(900, 1000)
   await open()
