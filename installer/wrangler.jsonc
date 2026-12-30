@@ -1,0 +1,8 @@
+// The installer for everybody. Cloudflare builds it from each commit on main, see docs/08.
+{
+  "name": "aplat",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "site", "binding": "ASSETS" },
+  "routes": [{ "pattern": "aplat.elsmr.dev", "custom_domain": true }]
+}

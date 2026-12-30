@@ -51,14 +51,13 @@ export const stepsFor = (version: string, before: string | null, arch: string): 
     { name: 'measure', what: 'Measure size, memory, processor and a tap, beside the release before', run: ['mkdir -p release/out', `node release/numbers.ts ${own} ${before ? `${IMAGE}:${before}` : 'none'} release/out/numbers-${arch}.md`], only: 'docker' },
     { name: 'push', what: 'Put the images where people get them. Nobody hears of them yet', run: each((kind) => `docker tag ${kind}:${version}-${arch} ghcr.io/elsmr/${kind}:${version}-${arch} && docker push ghcr.io/elsmr/${kind}:${version}-${arch}`), only: 'github' },
     {
-      name: 'publish', what: 'Tell everybody: the installer first, and last the release, because then each Aplat says that there is a newer one', only: 'github',
+      name: 'publish', what: 'Tell everybody. Last the release, because then each Aplat says that there is a newer one, and the installer has its firmware from there', only: 'github',
       run: [
         ...each((kind) => `docker buildx imagetools create -t ghcr.io/elsmr/${kind}:${version} ${ARCHES.map((one) => `ghcr.io/elsmr/${kind}:${version}-${one}`).join(' ')}`),
-        `release/page installer/dist firmware/target/${version}.bin firmware/target/${version}.licenses.txt`,
         `{ ${changes}; for one in ${ARCHES.join(' ')}; do printf '\\n## On %s\\n\\n' $one; cat release/out/numbers-$one.md; done; } > release/out/notes.md`,
         ...['aplat', 'create-aplat'].map((name) => `npm publish ./release/out/npm/elsmr-${name}-${version}.tgz --access public --provenance`),
         `docker buildx imagetools create -t ${IMAGE}:latest ${IMAGE}:${version}`,
-        `gh release create v${version} --verify-tag --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt firmware/target/${version}.bin`,
+        `gh release create v${version} --verify-tag --title 'Aplat ${version}' --notes-file release/out/notes.md firmware/aplat.firmware firmware/aplat.licenses.txt firmware/target/${version}.bin firmware/target/${version}.licenses.txt`,
         // Only now, because Home Assistant reads there which version there is.
         `git push origin HEAD:main || echo 'The branch main has something else by now. Merge v${version} into it.'`,
       ],
