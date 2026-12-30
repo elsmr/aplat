@@ -1,4 +1,4 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { names as ICONS } from '@elsmr/aplat-kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
 import { listExamples } from '../app/examples.ts'
@@ -43,7 +43,7 @@ export const INSTRUCTIONS = 'Aplat shows pages on the e-ink screens in a home. Y
 const cut = (text: string) => (text.length > MOST_LETTERS ? `${text.slice(0, MOST_LETTERS)}\n... ${text.length - MOST_LETTERS} more letters` : text)
 const json = (value: unknown) => cut(JSON.stringify(value) ?? 'nothing')
 
-const KIT = new URL('../../../kit/', import.meta.url)
+const OURS = new URL('../../../dashboards/', import.meta.url)
 const SKILLS = new URL('../../../skills/', import.meta.url)
 const EXAMPLE = [ABOUT, 'index.html']
 /** What a file of the kit says about itself, and of each export its comment and first line. The code behind it is much longer. */
@@ -52,9 +52,8 @@ const DOCS = /(?:\/\*\*(?:(?!\*\/)[^])*\*\/\n)?export const [^\n]*|\/\*\*(?:(?!\
 /** The same text that an agent without this server reads. What is above it is only for finding it. */
 const skill = async (path: string) => (await readFile(new URL(path, SKILLS), 'utf8')).replace(/^---\n[^]*?\n---\n+/, '')
 const inKit = (path: string) => readFile(new URL(path, import.meta.resolve('@elsmr/aplat-kit/kit.css')), 'utf8')
-const examples = async () => (await readdir(new URL('examples/', KIT), { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
 const pictureOf = async (example: string, model: string): Promise<Content> =>
-  ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, KIT))).toString('base64'), mimeType: 'image/png' })
+  ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, OURS))).toString('base64'), mimeType: 'image/png' })
 
 const MOST_TOLD = 10
 /** What would have happened. */
@@ -130,17 +129,18 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
     start: { run: async () => say(await readFile(new URL('start.md', import.meta.url), 'utf8'), await skill('aplat-dashboard/files.md')), tell: asItIs },
     kit: {
       run: async ({ example }) => {
-        const all = await examples()
+        // Home is too large to learn from.
+        const all = (await listExamples()).filter(({ id }) => id !== 'home')
         if (example === undefined) {
           const [rules, style, ...code] = await Promise.all([skill('e-ink-pages/SKILL.md'), ...['kit.css', 'blocks.js', 'page.js'].map(inKit)])
-          const asked = (await listExamples()).filter(({ id }) => all.includes(id)).map(({ id, ask }) => json({ example: id, asked: ask }))
+          const asked = all.map(({ id, ask }) => json({ example: id, asked: ask }))
           return [
             ...say(rules), ...say('=== /kit/blocks.js: each comment and the first line behind it', ...code.flatMap((one) => one.match(DOCS) ?? [])),
             ...say(`=== /kit/kit.css\n${style}`), ...say(`Icons: ${ICONS.join(', ')}`), ...say('Examples:', ...asked),
           ]
         }
-        if (!all.includes(example)) throw new Error(`There is no example "${example}", only: ${all.join(', ')}.`)
-        const files = await Promise.all(EXAMPLE.map(async (path) => say(`=== ${path}\n${cut(await readFile(new URL(`examples/${example}/${path}`, KIT), 'utf8'))}`)))
+        if (!all.some(({ id }) => id === example)) throw new Error(`There is no example "${example}", only: ${all.map(({ id }) => id).join(', ')}.`)
+        const files = await Promise.all(EXAMPLE.map(async (path) => say(`=== ${path}\n${cut(await readFile(new URL(`${example}/${path}`, OURS), 'utf8'))}`)))
         return [...files.flat(), ...await Promise.all(['reterminal-e1003', 'trmnl'].map((model) => pictureOf(example, model)))]
       },
       tell: asItIs,

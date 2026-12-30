@@ -15,7 +15,7 @@ import type { Act } from '../touch.ts'
 type What = string
 export const EXAMPLE = '_example'
 
-const KIT = new URL('../../../kit/', import.meta.url)
+const PICTURES = new URL('../../../dashboards/pictures/', import.meta.url)
 const MOST_OPEN = 3
 /** A page that nobody looks at any more closes after this. A browser asks again all the time while it is on a page. */
 const LEFT = 45_000
@@ -54,7 +54,7 @@ type Kept = {
 }
 /**
  * Pictures for lists. Each version of a dashboard has one on the disk for each kind of screen that somebody looked at it for, so a page is only
- * opened for the first. Those of the examples are in the kit for the screens that we know.
+ * opened for the first. Those of the examples are beside them for the screens that we know.
  */
 export const openDrawings = ({ look, folder, newest }: Kept) => {
   /** Two lists at once are one page. */
@@ -76,7 +76,7 @@ export const openDrawings = ({ look, folder, newest }: Kept) => {
   const ofExample = async (what: What, panel: Panel) => {
     const [example, on] = what.split('.').reverse()
     const model = on === EXAMPLE && Object.entries(devices).find(([, one]) => isSame(one, panel))?.[0]
-    return model ? readFile(new URL(`pictures/${example}-${model}.png`, KIT)).catch(() => null) : null
+    return model ? readFile(new URL(`${example}-${model}.png`, PICTURES)).catch(() => null) : null
   }
   const draw = async (what: What, panel: Panel): Promise<Buffer> => {
     const version = !what.includes('.') && await newest(what)

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, globSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { TypedInput } from '@elsmr/aplat-api'
 import { ABOUT, isDashboard } from '@elsmr/aplat-dashboard'
@@ -11,11 +11,8 @@ import { asProject, filesIn, nameIn, putIn } from './folder.ts'
 import { inAplat, readLogin } from './login.ts'
 import { remember } from './publish.ts'
 
-const EXAMPLES = fileURLToPath(new URL('../kit/examples', import.meta.url))
-const OURS: ReadonlyMap<string, string> = new Map([
-  ['home', fileURLToPath(new URL('../dashboards/home', import.meta.url))],
-  ...readdirSync(EXAMPLES, { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => [name, join(EXAMPLES, name)] as const),
-])
+const WITH_APLAT = fileURLToPath(new URL('../dashboards', import.meta.url))
+const OURS: ReadonlyMap<string, string> = new Map(globSync(`*/${ABOUT}`, { cwd: WITH_APLAT }).map(dirname).toSorted().map((id) => [id, join(WITH_APLAT, id)]))
 
 /** `origin` is what `aplat dashboard publish` has to know of it. */
 type Taken = { files: Files, origin: Parameters<typeof remember>[1] | null }

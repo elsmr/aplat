@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { globSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { dirname } from 'node:path'
 import { test } from 'node:test'
 import './temp.ts'
 import type { Asking, Listed } from '../src/actions/actions.ts'
@@ -186,8 +187,8 @@ test('a block of someone else gets into a page only with a yes to all that this 
 
 test('Home and all of the kit can be sent and installed again, and have nothing in them that others should not see', async () => {
   const { store, sharing } = home([])
-  const kit = new URL('../../kit/examples/', import.meta.url)
-  for (const name of ['home', ...readdirSync(kit, { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name)]) {
+  const kit = new URL('../../dashboards/', import.meta.url)
+  for (const name of globSync('*/package.json', { cwd: kit.pathname }).map(dirname)) {
     await store.save(name, null, await filesOf(name))
     assert.deepEqual((await sharing.share(name)).found, [], name)
     const taken = fromZip(await sharing.zip(name))
@@ -262,7 +263,7 @@ test('Aplat looks once a day and only when it may, and says who made what', asyn
   await store.save('own', null, bytesOf(FILES))
   await store.save('month', null, await filesOf('month'), { by: 'Aplat' })
   assert.partialDeepStrictEqual(await Promise.all(['own', 'month'].map(async (name) => sharing.whence(name, await store.read(name)))), [
-    { madeBy: 'you', source: null, author: null, release: 'v1.0.0' }, { madeBy: 'aplat', author: 'Elias Meire', source: 'https://github.com/elsmr/aplat/tree/main/kit/examples/month', release: 'v1.0.0' },
+    { madeBy: 'you', source: null, author: null, release: 'v1.0.0' }, { madeBy: 'aplat', author: 'Elias Meire', source: 'https://github.com/elsmr/aplat/tree/main/dashboards/month', release: 'v1.0.0' },
   ])
   const origin: Origin = { address: 'https://git.example/x', folder: '', commit: '1' }
   let [now, asked, mayAsk, isAway] = [0, 0, false, false]
@@ -356,7 +357,8 @@ test('what is started is a choice of the person, seen in the yes, and an example
 test('a page that takes over text from others is marked too, and what is on the wall stays ours', async () => {
   const { store, sharing, grants } = home()
   const code = Array.from({ length: 12 }, (_, i) => `const partOfSomeoneElse${i} = doSomethingWith(${i})`)
-  const theirs = { 'package.json': about('Theirs'), 'index.html': code.join('\n'), 'logo.png': 'x'.repeat(80) }
+  const ofTheKit = readFileSync(new URL(import.meta.resolve('@elsmr/aplat-kit/blocks.js')), 'utf8')
+  const theirs = { 'package.json': about('Theirs'), 'index.html': code.join('\n'), 'blocks.js': ofTheKit, 'logo.png': 'x'.repeat(80) }
   const written = markedStore(store, grants, () => sharing.strangers())
   const page = (html: string, more = {}) => bytesOf({ 'package.json': about('Mine', { connections: uses({ ha: ['states'] }) }), 'index.html': html, ...more })
   await written.save('before', null, page(code.join('\n')))
@@ -367,7 +369,7 @@ test('a page that takes over text from others is marked too, and what is on the 
   await written.save('picture', null, page('mine', { 'art/other.png': theirs['logo.png'] }))
   await written.save('own', null, page('mine'))
   await written.save('one-line', null, page(code[0]))
-  await written.save('kit', null, new Map([...page(''), ['index.html', readFileSync(new URL('../../kit/examples/glance/index.html', import.meta.url))]]))
+  await written.save('kit', null, page('', { 'mine.js': ofTheKit }))
   assert.deepEqual(['before', 'from-waiting', 'text', 'picture', 'own', 'one-line', 'kit'].filter((name) => grants.isFromOthers(name)), ['from-waiting', 'text'], 'a picture is no page: a family has the same one in more')
   assert.deepEqual([grants.of('text', { ha: ['states'] }), (await sharing.asking('text')).isNew], [{}, false])
 

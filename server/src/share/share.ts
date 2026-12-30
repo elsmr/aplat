@@ -285,7 +285,8 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
   const whence = async (id: string, dashboard: Dashboard | null, version?: string | null): Promise<Whence> => {
     const [from, by] = [await cameFrom(id, version), await store.begunBy(id)]
     const madeBy = from || by === OTHERS ? 'others' : by === APLAT ? 'aplat' : 'you'
-    const directory = madeBy === 'aplat' ? dashboard?.directory : null
+    // Where they were until December 2026.
+    const directory = madeBy === 'aplat' ? dashboard?.directory?.replace(/^kit\/examples\//, 'dashboards/') : null
     return {
       from, madeBy, author: dashboard?.author ?? null, wantsMore: await wantsMore(id),
       source: from ? sourceOf(from) : directory ? sourceOf({ address: OURS, folder: directory, commit: 'main' }) : null,

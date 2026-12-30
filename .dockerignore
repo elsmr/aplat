@@ -3,7 +3,6 @@
 !docker
 !firmware/aplat.*
 !firmware/start.bin
-!kit
 !*/package.json
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
@@ -15,6 +14,8 @@
 !protocol/src/alone
 !server
 !skills
+dashboards/test
+dashboards/home/test
 packages/*/test
 packages/aplat-design/**
 !packages/aplat-design/package.json

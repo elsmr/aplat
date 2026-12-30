@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/photo" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/photo" },
   "aplat": {
     "title": "On this day",
     "ask": "One photo of ours from this day in an earlier year, chosen for how well it looks on this screen, with where it was.",

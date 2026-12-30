@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/today" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/today" },
   "aplat": {
     "title": "Today",
     "ask": "The time, our appointments of today and tomorrow, and the month next to it.",

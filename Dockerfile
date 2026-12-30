@@ -50,7 +50,6 @@ COPY --from=parts /app/server/node_modules server/node_modules
 COPY --from=firmware /firmware firmware
 COPY protocol/src/alone protocol/src/alone
 COPY dashboards dashboards
-COPY kit kit
 COPY --from=parts /app/packages packages
 COPY packages packages
 COPY skills skills

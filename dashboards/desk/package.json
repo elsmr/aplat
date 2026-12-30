@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/desk" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/desk" },
   "aplat": {
     "title": "At my desk",
     "ask": "How long until my next meeting and what I should read before it. Under that, pull requests waiting for me and what I promised this week.",

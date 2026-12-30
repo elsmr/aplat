@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { globSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { test } from 'node:test'
 import { demoChoices, openDemo } from '@elsmr/aplat-kit/demo'
 import { choicesFor, readPackage } from '@elsmr/aplat-dashboard'
@@ -7,7 +8,8 @@ import { fromRepository } from '@elsmr/aplat-dashboard/repository'
 import { pretendGit } from '../../packages/aplat-dashboard/test/pretend-git.ts'
 
 const dashboard = (aplat) => readPackage(JSON.stringify({ aplat: { title: 'x', ...aplat } }))
-const HOME = readPackage(readFileSync(new URL('../home/package.json', import.meta.url), 'utf8'))
+/** Their folders, from the root. */
+const ALL = globSync('dashboards/*/package.json', { cwd: new URL('../../', import.meta.url).pathname }).map(dirname)
 
 test('what is chosen in Demo is of the home that does not exist, never of the real one', () => {
   const { choices } = dashboard({ choices: { hours: { ask: 'Time', of: ['24 hours', '12 hours'] }, washer: { ask: 'The washing machine', from: ['ha', 'states', { kind: 'sensor' }] }, who: { ask: 'Calendars', from: ['ha', 'states', { kind: 'calendar' }], many: true }, stop: { ask: 'Your stop', example: 'Harbour' }, all: { ask: 'Meters', none: 'All', from: ['ha', 'states', {}], many: true } } })
@@ -19,8 +21,7 @@ test('what is chosen in Demo is of the home that does not exist, never of the re
 })
 
 test('every action that Home and the examples use has an answer', async () => {
-  const folder = new URL('../../kit/examples/', import.meta.url)
-  const all = [HOME, ...readdirSync(folder, { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => readPackage(readFileSync(new URL(`${name}/package.json`, folder), 'utf8')))]
+  const all = ALL.map((folder) => readPackage(readFileSync(new URL(`../../${folder}/package.json`, import.meta.url), 'utf8')))
   const said = []
   for (const dashboard of all) {
     const { aplat } = openDemo({ dashboard, say: (text) => said.push(text) })
@@ -34,7 +35,7 @@ test('all our packages fit the schema for editors', () => {
   const root = new URL('../../', import.meta.url)
   const { properties: { aplat: { properties: fields } } } = JSON.parse(readFileSync(new URL(import.meta.resolve('@elsmr/aplat-dashboard/package.schema.json')), 'utf8'))
   const inEach = (part) => Object.keys(fields[part].additionalProperties.properties)
-  for (const folder of ['dashboards/home', ...readdirSync(new URL('kit/examples', root), { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => `kit/examples/${name}`)]) {
+  for (const folder of ALL) {
     const { aplat, repository, $schema } = JSON.parse(readFileSync(new URL(`${folder}/package.json`, root), 'utf8'))
     assert.deepEqual([repository.directory, $schema.endsWith('/packages/aplat-dashboard/package.schema.json')], [folder, true])
     for (const field of Object.keys(aplat)) assert.ok(field in fields, `${folder} ${field}`)
@@ -48,7 +49,7 @@ test('from a repository each of them is one to choose', async (t) => {
   t.after(stop)
   const root = new URL('../../', import.meta.url).pathname
   const read = (folder) => Object.fromEntries(readdirSync(root + folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => [`${one.parentPath}/${one.name}`.slice(root.length), readFileSync(`${one.parentPath}/${one.name}`)]))
-  commit('ada/aplat', { ...read('kit/examples'), ...read('dashboards/home') })
+  commit('ada/aplat', read('dashboards'))
   const all = await fromRepository(`${url}/ada/aplat`)
   assert.ok(all.folders.length > 12 && all.folders.some(({ folder, name }) => folder === 'dashboards/home' && name === 'Home'))
   await Promise.all(all.folders.map(async ({ folder }) => assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)))

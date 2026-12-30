@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/week" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/week" },
   "aplat": {
     "title": "Our week",
     "ask": "Our week with a row for each of us and one for who cooks. Birthdays on top, and leave out what is only for work.",

@@ -1,7 +1,7 @@
 /**
  * For `docker/measure`.
  *
- * node measure.mjs folder <folder> <count>       a data folder with that many screens, each with another example of the kit
+ * node measure.mjs folder <folder> <count>       a data folder with that many screens, each with another of our dashboards
  * node measure.mjs touch <count> <touches>       is all of those screens, and touches when it gets SIGUSR1
  */
 import { createHmac, randomBytes } from 'node:crypto'
@@ -20,7 +20,7 @@ const makeFolder = (folder, count) => {
   mkdirSync(`${folder}/dashboards`, { recursive: true })
   const ids = ALL.slice(0, count)
   for (const id of ids) {
-    cpSync(new URL(`../kit/examples/${id}`, import.meta.url), `${folder}/dashboards/${id}`, { recursive: true })
+    cpSync(new URL(`../dashboards/${id}`, import.meta.url), `${folder}/dashboards/${id}`, { recursive: true })
     const page = `${folder}/dashboards/${id}/index.html`
     writeFileSync(page, readFileSync(page, 'utf8') + CORNER)
   }

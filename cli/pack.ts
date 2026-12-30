@@ -19,7 +19,7 @@ const OUT = resolve(process.argv[2] ?? join(ROOT, 'release/out/npm'))
 const READS = [
   'cli/page', 'cli/template', 'dashboards/home', 'packages/aplat-design/fonts', 'packages/aplat-design/logo/mark.svg', 'packages/aplat-design/mode.js', 'packages/aplat-design/tokens.css',
   'packages/eink-emulator/canvas.js', 'packages/eink-emulator/follow.js', 'packages/aplat-kit/*.js', 'packages/aplat-kit/*.cjs', 'packages/aplat-kit/*.css', 'packages/aplat-kit/*.LICENSE', 'packages/aplat-kit/demo',
-  'packages/aplat-kit/fonts', 'packages/aplat-kit/photos', 'kit/examples/*/*', 'skills',
+  'packages/aplat-kit/fonts', 'packages/aplat-kit/photos', 'dashboards/*/index.html', 'dashboards/*/package.json', 'skills',
 ]
 const TEXTS = v.record(v.string(), v.string())
 const ABOUT = v.looseObject({ name: v.string(), private: v.optional(v.boolean()), exports: TEXTS, dependencies: v.optional(TEXTS, {}) })

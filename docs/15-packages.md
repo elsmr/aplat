@@ -92,7 +92,7 @@ What a person chose is never in a package: it is in `choices.json`, and the pict
 
 ## More in one repository, and versions
 
-Every folder with such a `package.json` and an `index.html` is a dashboard, at any depth: in this repository `dashboards/home` and each folder in `kit/examples`. One installs it by the address of its folder, or of the repository and then chooses.
+Every folder with such a `package.json` and an `index.html` is a dashboard, at any depth: in this repository each in `dashboards/`. One installs it by the address of its folder, or of the repository and then chooses.
 
 A version is a tag of the repository like `v1.2.0` (`v1` and `1.2` count too, `v2.0.0-beta` does not), for all dashboards in it at once. Without tags it is the newest commit. `version` in `package.json` is for people and npm, the tag decides.
 

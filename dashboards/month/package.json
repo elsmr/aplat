@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/month" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/month" },
   "aplat": {
     "title": "Month",
     "ask": "The time and the date, and below it this month with today marked.",

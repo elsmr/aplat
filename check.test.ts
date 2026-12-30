@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { TABLE, checksFor, everyFile, testsFor } from './check.ts'
 
-const tests = everyFile().filter((file) => /^(server|kit|e2e)\/.*\.test\.(ts|js)$/.test(file))
+const tests = everyFile().filter((file) => /^(server|packages|e2e)\/.*\.test\.(ts|js)$/.test(file))
 /** What everything depends on, so all of it runs. */
 const FOR_ALL = ['.oxlintrc.json', 'check.test.ts', 'check.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'rust-toolchain.toml']
 

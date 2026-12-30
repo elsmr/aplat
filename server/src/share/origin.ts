@@ -20,9 +20,9 @@ const isCompared = (path: string) => extname(path).toLowerCase() !== '.json' && 
 const linesIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) => (bytes && isCompared(path) && isText(path) ? bytes.toString().split('\n').map((line) => line.trim()).filter((line) => line.length >= LINE) : [])))
 const contentsIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) => (bytes && isCompared(path) && bytes.length >= WHOLE_FILE ? [bytes.toString('base64')] : [])))
 
-/** Everything of the kit and of our Home. Pages that are made of it look alike, whoever made them. */
+/** Everything of the kit and of our own dashboards. Pages that are made of it look alike, whoever made them. */
 const readKit = async (): Promise<Some> => {
-  const folders = ['kit', 'packages/aplat-kit', 'dashboards/home'].map((name) => new URL(`../../../${name}/`, import.meta.url))
+  const folders = [new URL('.', import.meta.resolve('@elsmr/aplat-kit/kit.css')), new URL('../../../dashboards/', import.meta.url)]
   const all = (await Promise.all(folders.map((folder) => readdir(folder, { recursive: true, withFileTypes: true })))).flat().filter((one) => one.isFile()).map((one) => `${one.parentPath}/${one.name}`)
   return new Map(await Promise.all(all.map(async (path) => [path, await readFile(path)] as const)))
 }

@@ -18,7 +18,7 @@ const [APLAT, HOME] = ['192.168.1.10:4180', '192.168.1.20:8123']
 const WIDE = 1200
 const WISH = 'Say below it how many days until our holiday'
 /** What an agent could make of that. */
-const withHoliday = readFileSync(new URL('../../kit/examples/month/index.html', import.meta.url), 'utf8')
+const withHoliday = readFileSync(new URL('../../dashboards/month/index.html', import.meta.url), 'utf8')
   .replace('auto minmax(0, 1fr) / minmax(0, 1fr)', 'auto minmax(0, 1fr) auto / minmax(0, 1fr)')
   .replace("hasWeeks: choices.weeks === 'Yes' })}`", "hasWeeks: choices.weeks === 'Yes' })}\n    <h1>14 days until our holiday</h1>`")
 
@@ -151,7 +151,7 @@ await take('configure')
 await open('settings/backup')
 await sees('Download a backup')
 await take('copies', 500)
-const example = new URL('../../kit/examples/glance/', import.meta.url)
+const example = new URL('../../dashboards/glance/', import.meta.url)
 others.commit('ada/walls', Object.fromEntries(['package.json', 'index.html'].map((name) => [name, readFileSync(new URL(name, example))])))
 await open('dashboards/by/others')
 await fill('Address of a repository', `${others.url}/ada/walls`)

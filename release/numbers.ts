@@ -39,7 +39,7 @@ if (import.meta.main) {
   const toolsOf = (version: string) => {
     const folder = join(HERE, 'release/out/before')
     mkdirSync(folder, { recursive: true })
-    execFileSync('bash', ['-euo', 'pipefail', '-c', 'git archive "$1" docker kit | tar -x -C "$2"', 'bash', `v${version}`, folder], { cwd: HERE })
+    execFileSync('bash', ['-euo', 'pipefail', '-c', 'git archive "$1" docker dashboards | tar -x -C "$2"', 'bash', `v${version}`, folder], { cwd: HERE })
     return folder
   }
   const measure = (one: string, tools = HERE): All => Object.fromEntries(['1', '5'].map((screens) => {

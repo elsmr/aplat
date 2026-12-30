@@ -1,6 +1,8 @@
-# The examples
+# What comes with Aplat
 
-Each is a whole dashboard, a package as in [docs/15](../../docs/15-packages.md): copy its folder, or install it by its address. `ask` in its `package.json` is what someone said to get it. `server/node_modules/.bin/electron server/draw.ts` draws them all in the home of Demo, and says what is cut off or too small.
+`home` is the dashboard for a home. The others are examples.
+
+Each is a whole dashboard, a package as in [docs/15](../docs/15-packages.md): copy its folder, or install it by its address. `ask` in its `package.json` is what someone said to get it. `server/node_modules/.bin/electron server/draw.ts` draws them all in the home of Demo, and says what is cut off or too small.
 
 Names of things in a home are `choices`. None of them needs a connection to be seen: without one the place of its data stays empty, and in Demo it is there.
 
@@ -49,4 +51,4 @@ A folder has at most 100 files and 10 MB, no links, and no address of somewhere 
 | | `github` search_pull_requests | Name and input from its documentation. The answer is as in GitHub's API: **guess** |
 | | `linear` list_issues | Name and input from its published list. The fields of an answer and the state `started` are a **guess** |
 
-The photos in `kit/photos` are [Reine, Norway](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten, Norway](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg), both CC0. The posters are drawn for Demo.
+The photos in `packages/aplat-kit/photos` are [Reine, Norway](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten, Norway](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg), both CC0. The posters are drawn for Demo.

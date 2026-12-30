@@ -36,7 +36,7 @@ export const TABLE: readonly (readonly [files: RegExp, checks: readonly string[]
   [/^(docs|LICENSES|docker|home-assistant|\.github)\/|^[^/]*(\.md|repository\.yaml|LICENSE|\.gitignore|\.dockerignore|\.mcp\.json|Dockerfile|compose\.yml)$|(README|brand)\.md$/, []],
   [/^packages\/aplat-design\//, ['lint', 'server types', 'design types', 'app types', 'app tests', 'app build', 'installer types', 'installer tests', 'installer build']],
   [/^server\/src\/api\.ts$|^packages\//, ['lint', 'server types', 'app types', 'app tests', 'app build', 'installer types']],
-  [/^(server|dashboards|kit)\//, ['lint', 'server types', 'dashboard types']],
+  [/^(server|dashboards)\//, ['lint', 'server types', 'dashboard types']],
   [/^(e2e|cli|skills|release)\//, ['lint', 'server types']],
   [/^app\//, ['lint', 'app types', 'app tests', 'app build']],
   [/^installer\//, ['lint', 'installer types', 'installer tests', 'installer build']],
@@ -122,7 +122,7 @@ const main = async (asked: readonly string[]) => {
   const seconds = ((performance.now() - began) / 1000).toFixed(1)
   const ran = [...checks, ...(chosen.unit.length ? [`${chosen.unit.length} of ${units.length} test files`] : []), ...(chosen.flows.length ? [`${chosen.flows.length} flows`] : []), ...(isAll ? Object.keys(LIVE) : [])]
   console.log(`${failed.length ? `✖ ${failed.length} failed` : '✔'} ${files.length} files, ${seconds} s: ${ran.join(', ') || 'nothing to check'}`)
-  if (!isAll && !chosen.flows.length && files.some((file) => /^(server\/src|app|kit|packages)\//.test(file))) console.log('  Not run: the flows from the outside, node check.ts e2e')
+  if (!isAll && !chosen.flows.length && files.some((file) => /^(server\/src|app|packages)\//.test(file))) console.log('  Not run: the flows from the outside, node check.ts e2e')
   process.exitCode = failed.length ? 1 : 0
 }
 if (import.meta.main) await main(process.argv.slice(2)).catch(({ message }: Error) => { console.error(message); process.exitCode = 1 })

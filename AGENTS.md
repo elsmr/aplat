@@ -15,7 +15,7 @@ It prints only what is wrong, and ends with 1 then. Run it before each commit, a
 
 ## Dashboards: always with our own tools
 
-For each change in `dashboards/` and `kit/examples/`, work as somebody who makes a dashboard does. Never look at a page in another way, like a script or a server of your own. When one of these tools is wrong or misses something, mend the tool first: whoever uses Aplat has the same problem.
+For each change in `dashboards/`, work as somebody who makes a dashboard does. Never look at a page in another way, like a script or a server of your own. When one of these tools is wrong or misses something, mend the tool first: whoever uses Aplat has the same problem.
 
 1. `node cli/aplat.ts dev dashboards/home` in the background, from before the first change until the last. It shows the page in the emulator, loads it again at each save, and says its address and all that is wrong. Read what it says after each save.
 2. `node cli/aplat.ts dashboard picture dashboards/home` and look at the picture. Also with `--state empty`, `many`, `long` and `away`, and with `--on trmnl`.

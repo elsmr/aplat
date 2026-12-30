@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/cook" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/cook" },
   "aplat": {
     "title": "Dinner in time",
     "ask": "Tonight's recipe step by step, timed so it is ready at 18:30. Cross off what we have at home, and put the rest on the shopping list.",

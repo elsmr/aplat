@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/film" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/film" },
   "aplat": {
     "title": "Film night",
     "ask": "New episodes of what we follow and how long they are. Tap one to start it on the TV and dim the lights.",

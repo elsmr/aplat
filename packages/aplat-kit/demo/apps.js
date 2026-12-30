@@ -1,4 +1,4 @@
-/** What other apps would answer. In the form of their documentation, see the table in `kit/examples/README.md` for how sure that is. */
+/** What other apps would answer. In the form of their documentation, see the table in `dashboards/README.md` for how sure that is. */
 import { openMeteo, prices } from './energy.js'
 import { own } from './own.js'
 

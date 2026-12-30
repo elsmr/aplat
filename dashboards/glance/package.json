@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/glance" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/glance" },
   "aplat": {
     "title": "Only when it matters",
     "ask": "Be a quiet clock. Only when the washing is done, a door is still open at night or the bins have to go out, say so, big.",

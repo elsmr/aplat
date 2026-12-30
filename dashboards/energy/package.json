@@ -6,7 +6,7 @@
   "author": "Elias Meire",
   "license": "MIT",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "kit/examples/energy" },
+  "repository": { "type": "git", "url": "git+https://github.com/elsmr/aplat.git", "directory": "dashboards/energy" },
   "aplat": {
     "title": "Sun and power",
     "ask": "What the roof makes against what the house uses, over the day. Then the cheapest two hours tonight for the dishwasher and the car.",
