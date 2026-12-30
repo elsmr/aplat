@@ -311,8 +311,8 @@ const all: readonly Command[] = COMMANDS
 export const TOOLS = Object.fromEntries(all.flatMap(({ thing, verb, tool }) => (tool ? [[thing ? `${thing}_${verb}` : verb, tool]] : []))) as Readonly<Record<ToolName, ForAgents>>
 export const TYPED = Object.fromEntries(all.flatMap(({ thing, verb, typed }) => (typed ? [[thing ? `${thing} ${verb}` : verb, typed]] : []))) as Readonly<Record<TypedName, Typed>>
 
-/** What `aplat dashboard publish` gives to Aplat, and gets back. `version` is the one it started from, null when it never was there. */
-export const PUBLISH = v.strictObject({ files: anything, version: v.nullable(v.string()), isOver: v.boolean() })
+/** What `aplat dashboard publish` gives to Aplat, and gets back. `version` is the one it started from, null when it never was there. `isFromOthers` is what the folder says of itself. */
+export const PUBLISH = v.strictObject({ files: anything, version: v.nullable(v.string()), isOver: v.boolean(), isFromOthers: v.boolean() })
 export const PUBLISHED = v.object({ version: v.string(), isWaiting: v.boolean() })
 export type Publish = v.InferOutput<typeof PUBLISH>
 export type Published = v.InferOutput<typeof PUBLISHED>

@@ -1370,11 +1370,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }
         const told = await answerComputer({
           store: written, changesFor: sharing.changesFor, zip: sharing.zip, isFromOthers: (id) => grants.isFromOthers(id), tools,
-          save: async (id, base, changes, by) => {
-            // Each version waits, whatever the one before had: what hangs on the wall goes on until somebody said yes and shows this one.
-            const keepFor = all.filter((one) => one.state().dashboards.includes(id)).map((one) => one.id)
-            return { version: await grants.giveWith(id, base, { waits: true }, base ? await store.idsOf(id) : [], () => written.save(id, base, changes, { by, keepFor })), isWaiting: true }
-          },
+          save: (id, base, changes, by, isTheirs) => sharing.publish(id, base, isTheirs, (keepFor) => written.save(id, base, changes, { by, keepFor })),
         }, request.method!, request.url!, async () => {
           const given = await textWithin(request, MOST_FOR_PUBLISH)
           // It can be removed while it still sends.

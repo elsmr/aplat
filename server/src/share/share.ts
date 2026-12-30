@@ -32,7 +32,7 @@ type Waiting = Package & { seen: readonly Seen[], into: Into | null, origin: Ori
 type Into = { name: string, base: unknown, by: string | null }
 type Repositories = { bring: typeof fromRepository, newer: typeof newerOf, releases: typeof releasesOf }
 type Parts = {
-  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'idsOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'originOf' | 'begunBy' | 'list'>
+  store: Pick<Store, 'open' | 'save' | 'versions' | 'read' | 'file' | 'idsOf' | 'ownOf' | 'photosIn' | 'changesTo' | 'takenFrom' | 'originOf' | 'begunBy' | 'list' | 'reveal'>
   repositories?: Repositories
   look: Look
   actions: Pick<Live, 'list' | 'ids'>
@@ -259,6 +259,21 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
     }
   }
 
+  /**
+   * Saves what a computer publishes. One from others waits for a yes the first time, and later when it wants more than it may, and the
+   * screens keep the version before until then. All else they show at once.
+   */
+  const publish = (id: string, base: string | null, isTheirs: boolean, save: (keepFor: readonly string[]) => Promise<string>) => inTurn(async () => {
+    const screens = shownOn(id)
+    const version = await (isTheirs && !grants.isFromOthers(id) ? grants.giveWith(id, base, { waits: true }, await store.idsOf(id), () => save(screens)) : save(screens))
+    const isWaiting = await wantsMore(id)
+    if (!isWaiting) {
+      for (const screen of screens) await store.reveal(id, screen)
+      tellGiven(id)
+    }
+    return { version, isWaiting }
+  })
+
   /** Only where it is from, that the list asks all the time. */
   const cameFrom = async (id: string, version?: string | null) => (grants.isFromOthers(id) ? await store.originOf(id, version) ?? grants.fromOf(id) : null)
   const updates = openUpdates({
@@ -282,7 +297,7 @@ export const openSharing = ({ store, repositories = { bring: fromRepository, new
 
   return {
     /** `version` is the newest, when that is known. */
-    whence: (id: string, dashboard: Dashboard | null, version?: string | null) => whence(id, dashboard, version).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update,
+    whence: (id: string, dashboard: Dashboard | null, version?: string | null) => whence(id, dashboard, version).catch(() => asKnown(id)), lookForUpdates: updates.look, share, take, choose, asking, agree, useBlock, takenFrom, releases, update, publish,
     /** What to save for another version of the package here. What the person chose and added stays. */
     changesFor: store.changesTo,
     /** What came from others and nobody said yes to yet. */

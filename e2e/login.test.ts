@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { createInterface } from 'node:readline'
 import { test } from 'node:test'
@@ -9,6 +9,7 @@ import { TOKEN, pretendHome } from '../server/test/pretend-home.ts'
 import { startAplat } from './aplat.ts'
 import { openBrowser } from './browser.ts'
 import { openNews } from './news.ts'
+import { box, files, hasBox } from './pages.ts'
 import { addScreen } from './screen.ts'
 
 const APLAT = fileURLToPath(new URL('../cli/aplat.ts', import.meta.url))
@@ -49,7 +50,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   await using aplat = await startAplat()
   await aplat.ask('connections/house', { kind: 'home-assistant', fields: { url: home.url, token: TOKEN } })
   await aplat.ask('things', { mayChange: true })
-  using _ = await addScreen(aplat, 'Kitchen')
+  using screen = await addScreen(aplat, 'Kitchen')
   const command = openCommand(aplat.folder)
   mkdirSync(`${aplat.folder}/lamps`)
   writeFileSync(`${aplat.folder}/lamps/package.json`, JSON.stringify(PACKAGE))
@@ -111,10 +112,10 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   await until(`${page}.includes('never gets locks or alarms')`)
   assert.ok(!home.heard.some(({ service }) => service === 'unlock'))
 
-  assert.match(await command.run('dashboard', 'publish', 'lamps'), /lamps is in your Aplat[^]*waits for your yes: .*\/shared\/lamps/)
+  assert.match(await command.run('dashboard', 'publish', 'lamps'), /lamps is in your Aplat: [^\n]*\nOn a screen/)
   assert.match(await command.run('dashboard', 'list'), /^lamps +Lamps$/m)
   const grantsOf = async () => (await aplat.ask('dashboards')).find(({ id }: { id: string }) => id === 'lamps').wantsMore
-  assert.equal(await grantsOf(), true, 'it has nothing before the yes')
+  assert.equal(await grantsOf(), false)
   assert.match(await command.run('screen', 'show', 'kitchen', 'lamps'), /kitchen shows it now/)
   assert.match(await command.run('screen', 'list'), /^kitchen +Kitchen  shows lamps$/m)
   assert.match(await command.run('dashboard', 'copy', 'lamps', 'Lamps upstairs'), /as lamps-upstairs/)
@@ -129,9 +130,7 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   await aplat.ask('dashboards/lamps', { version, files: { 'index.html': `${PAGE}<p>Changed in Aplat</p>` } })
   assert.match(await command.fails('dashboard', 'publish', 'lamps'), /was changed in Aplat since/)
   assert.ok((await aplat.ask('dashboards/lamps/versions')).length === 2)
-  const asked = await aplat.ask('shared/lamps')
-  await aplat.ask('shared/lamps', { mark: asked.mark })
-  assert.match(await command.run('dashboard', 'publish', 'lamps', '--over'), /waits for your yes/, 'each version waits')
+  assert.doesNotMatch(await command.run('dashboard', 'publish', 'lamps', '--over'), /waits/)
   const refused = await new Promise<string>((done) => {
     // It says nothing of its size, and the answer comes before all of it is there.
     const large = request({ host: '127.0.0.1', port: aplat.port, path: '/computer/dashboards/lamps', method: 'POST', headers: { authorization: `Bearer ${key}`, 'transfer-encoding': 'chunked' } }, async (answer) => done(`${answer.statusCode} ${(await answer.setEncoding('utf8').toArray()).join('')}`))
@@ -141,6 +140,31 @@ test('a computer gets a yes, sees the real home, puts a dashboard there, and is 
   assert.equal(refused, '400 {"problem":"This is too large."}')
   assert.match(await command.run('dashboard', 'create', 'more-lamps', '--from', 'lamps'), /more-lamps is ready/)
   assert.deepEqual(JSON.parse(readFileSync(`${aplat.folder}/more-lamps/package.json`, 'utf8')).aplat.title, 'More lamps')
+
+  const door = (page: string) => {
+    mkdirSync(`${aplat.folder}/door`, { recursive: true })
+    for (const [name, text] of Object.entries({ ...files('Door', page), 'package.json': JSON.stringify({ name: 'aplat-door', aplat: { title: 'Door' } }) })) writeFileSync(`${aplat.folder}/door/${name}`, text)
+    return command.run('dashboard', 'publish', 'door')
+  }
+  // The dots of two dashboards are on the glass too.
+  const shows = (what: string, n: number) => aplat.until(`the screen shows ${what}`, () => hasBox(n)(screen.glass()))
+  await door(box(1))
+  await command.run('screen', 'show', 'kitchen', 'door')
+  await shows('what was published', 1)
+  await door(box(2))
+  await shows('the next version by itself', 2)
+  await door(`${box(3)}<script>nothing.here</script>`)
+  await aplat.says(/The new version of "door" does not work, so the one before stays/)
+  await shows('the one before', 2)
+  await door(box(4))
+  await shows('the repaired one', 4)
+  writeFileSync(`${aplat.folder}/theirs.zip`, Buffer.from(await (await aplat.get('shared/door.zip')).arrayBuffer()))
+  rmSync(`${aplat.folder}/door`, { recursive: true })
+  await command.run('dashboard', 'get', 'theirs.zip')
+  const publishTheirs = () => command.run('dashboard', 'publish', 'door', '--as', 'theirs')
+  assert.match(await publishTheirs(), /is from others, so it waits for your yes: .*\/shared\/theirs/)
+  await aplat.ask('shared/theirs', { mark: (await aplat.ask('shared/theirs')).mark })
+  assert.doesNotMatch(await publishTheirs(), /waits/, 'it wants nothing more')
 
   const device = (await aplat.ask('devices')).find(({ kind }: { kind: string }) => kind === 'computer')
   await aplat.ask(`devices/${device.id}`, undefined, 'DELETE')

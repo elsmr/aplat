@@ -64,7 +64,7 @@ While it works, nothing in your home changes: a lamp that it presses is only pre
 
 Do you want to keep a dashboard in Git, or [share it](share.md)? Then make it in a folder, with your own tools or your agent. You see every save at once.
 
-At the bottom of **Create** or **Build**, press **Make it on your computer**. That page has the commands. When you sign in from the terminal, Aplat asks you in the browser whether that is you. What you publish waits there for your yes too, and until then your screens keep what they had.
+At the bottom of **Create** or **Build**, press **Make it on your computer**. That page has the commands. When you sign in from the terminal, Aplat asks you in the browser whether that is you. What you publish is on the screens that have that dashboard at once. Only one that you took from others waits for your yes, as when you [install it in the app](share.md).
 
 <!-- FILL IN (INK-130): with aplat on npm: npm install -g aplat, with Node 24 or newer. -->
 The commands, and the skills that your agent learns, come with `aplat`. **It is not on npm yet**, where such commands come from. For now you put it on your computer from the folder that you [built Aplat in](start.md#before-the-first-release): type `cd cli`, then `pnpm add -g .`

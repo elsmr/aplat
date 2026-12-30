@@ -100,11 +100,8 @@ type Parts = {
   store: Pick<Store, 'list' | 'open'>
   /** What has to change so that it has these files, without the pictures and choices of this home. */
   changesFor: (id: string, files: Changes & ReadonlyMap<string, Buffer>) => Promise<Changes>
-  /**
-   * Saves it as one that waits for a yes in the app before it uses anything or is on a screen, and that never gets locks or alarms: nobody here
-   * saw what a computer puts here. The versions before stay as they are, and keep what they may do.
-   */
-  save: (id: string, base: string | null, changes: Changes, by: string) => Promise<Published>
+  /** Saves it and shows it on the screens that have it, unless it is from others and needs a yes first. */
+  save: (id: string, base: string | null, changes: Changes, by: string, isFromOthers: boolean) => Promise<Published>
   zip: (id: string) => Promise<Buffer>
   isFromOthers: (id: string) => boolean
   tools: readonly Tool[]
@@ -119,7 +116,7 @@ export const answerComputer = async ({ store, changesFor, save, zip, isFromOther
   const [, tool] = path.match(/^\/computer\/tools\/([a-z_]+)$/) ?? []
   const [, id, isZip] = path.match(/^\/computer\/dashboards\/([a-z0-9-]+?)(\.zip)?$/) ?? []
   const publish = async (): Promise<Published> => {
-    const { files, version, isOver } = readJson(PUBLISH, await body())
+    const { files, version, isOver, isFromOthers: isTheirs } = readJson(PUBLISH, await body())
     const { files: next } = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : []))))
     const now = (await store.list()).find((one) => one.id === id)?.version ?? null
     if (now !== null && now !== version && !isOver) {
@@ -128,7 +125,7 @@ export const answerComputer = async ({ store, changesFor, save, zip, isFromOther
     }
     // What no page can have never was in the folder of the command, so that it is not there says nothing.
     const changes = now === null ? next : new Map([...await changesFor(id, next)].filter(([name, bytes]) => bytes || isWanted(name)))
-    return save(id, now, changes, by)
+    return save(id, now, changes, by, isTheirs)
   }
   /** The version belongs to the files, also when somebody saves at that moment. */
   const give = async (): Promise<Answer> => {

@@ -38,7 +38,7 @@ export const publish = async (given: string, { as, isOver }: { as?: string, isOv
   const id = as ?? (isSame && before.id ? before.id : nameIn(about.toString()))
   if (!isDashboard(id)) throw new Error(`"${id}" cannot be a name. Take small letters, digits and dashes, at most 32.`)
   const wish: Publish = {
-    version: isSame ? before.version ?? null : null, isOver,
+    version: isSame ? before.version ?? null : null, isOver, isFromOthers: before.from !== undefined,
     files: Object.fromEntries([...files].map(([path, bytes]) => [path, { base64: bytes.toString('base64') }])),
   }
   const { version, isWaiting } = read(PUBLISHED, await (await askAplat(login, `/computer/dashboards/${id}`, { method: 'POST', body: JSON.stringify(wish) })).json())

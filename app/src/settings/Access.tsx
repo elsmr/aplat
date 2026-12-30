@@ -21,7 +21,7 @@ function Wishes({ onYes }: { onYes: () => unknown }) {
     <ul aria-label="Asks to come in" className="flex flex-col gap-3">{wishes.data.map(({ id, name, sign }) => (
       <li key={id} className="flex flex-col gap-3 rounded-xl border border-input bg-surface p-4.5">
         <div className="flex flex-col gap-0.5"><h3 className="font-heading text-lg">The terminal shows {sign}</h3><p className="wrap-anywhere">A computer asks to come in. It calls itself “{name}”.</p></div>
-        <p className="text-xs text-muted-foreground">It can use your connections for dashboards that somebody makes on it, and put dashboards here, that wait once for your yes. Never locks or alarms.</p>
+        <p className="text-xs text-muted-foreground">It can use your connections for dashboards that somebody makes on it, and put them here and on your screens.</p>
         <div className="flex gap-2"><Button label="Yes" name={name} intent="primary" done={`${name} is in`} onClick={() => answer(id, true).then(onYes)} /><Button label="No" name={name} onClick={() => answer(id, false)} /></div>
       </li>
     ))}</ul>
