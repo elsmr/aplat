@@ -49,6 +49,12 @@ test('one that somebody made is put in a folder to go on with', async () => {
   await assert.rejects(get({ from: 'month' }), /already/)
   writeFileSync('bus.zip', zipOf('bus', new Map(['package.json', 'index.html'].map((name) => [name, readFileSync(`month/${name}`, 'utf8').replace('aplat-month', '@ada/bus')]).map(([name, text]) => [name, Buffer.from(text)]))))
   assert.deepEqual(await get({ from: 'bus.zip' }), { folder: 'bus' })
+  const more = { scripts: { postinstall: 'curl evil', dev: 'evil' }, dependencies: { evil: '1' }, optionalDependencies: { evil: '1' }, workspaces: ['evil'] }
+  const files = (name: string) => zipOf(name, new Map([['package.json', Buffer.from(JSON.stringify({ name, ...more, aplat: { title: 'Theirs' } }))], ['index.html', Buffer.from('x')]]))
+  writeFileSync('theirs.zip', files('theirs'))
+  await get({ from: 'theirs.zip' })
+  await create({ name: 'mine-now', from: 'theirs.zip' })
+  for (const folder of ['theirs', 'mine-now']) assert.doesNotMatch(readFileSync(`${folder}/package.json`, 'utf8'), /evil/, 'to install it runs nothing of others')
   await assert.rejects(get({ from: '../month' }), /There is no "\.\.\/month"/)
 })
 

@@ -51,8 +51,8 @@ Do you have a coding agent, a program that writes software for you, like Claude 
 
 Press **Create** for a new one, or **Build** at one that you have.
 
-1. Press **Make a key for it**. You see the key only now.
-2. Copy the words, give them to your agent, and say at the end what you want.
+1. Press **Copy for your agent**. That makes a key for it, and copies all that it has to know. You see the key only now.
+2. Paste it to your agent, and say at the end what you want.
 3. Watch it here: what it does, and what comes of it.
 4. Ask it to put the dashboard on a screen, or do that yourself.
 
@@ -64,10 +64,21 @@ While it works, nothing in your home changes: a lamp that it presses is only pre
 
 Do you want to keep a dashboard in Git, or [share it](share.md)? Then make it in a folder, with your own tools or your agent. You see every save at once.
 
-At the bottom of **Create** or **Build**, press **Make it on your computer**. That page has the commands. When you sign in from the terminal, Aplat asks you in the browser whether that is you. What you publish waits there for your yes too, and until then your screens keep what they had.
+At the bottom of **Create** or **Build**, press **Make it on your computer**. That page has the commands to type. They need [Node](https://nodejs.org) 24.2 or newer, and install nothing outside the folder:
 
-<!-- FILL IN (INK-130): with aplat on npm: npm install -g aplat, with Node 24 or newer. -->
-The commands, and the skills that your agent learns, come with `aplat`. **It is not on npm yet**, where such commands come from. For now you put it on your computer from the folder that you [built Aplat in](start.md#before-the-first-release): type `cd cli`, then `pnpm add -g .`
+```sh
+pnpm create aplat my-dashboard
+cd my-dashboard && pnpm install
+pnpm dev
+pnpm push
+```
+
+`pnpm dev` shows it as on the screen, and `pnpm push` puts it in your Aplat. The first time that asks where your Aplat is, and your browser asks whether that is you. With npm it is `npm create aplat@latest my-dashboard`, `npm install`, `npm run dev` and `npm run push`.
+
+What you push is on the screens that have that dashboard at once. Only one that you took from others waits for your yes, as when you [install it in the app](share.md).
+
+<!-- FILL IN (INK-130): this goes at the first release. -->
+**These commands are not on npm yet**, where they come from. For now type them in the folder that you [built Aplat in](start.md#before-the-first-release), without installing: `node cli/create.ts my-dashboard`, `node cli/aplat.ts dev my-dashboard` and `node cli/aplat.ts dashboard publish my-dashboard`.
 
 ![The page Create a dashboard on your computer, with the commands to type](pictures/computer.png)
 

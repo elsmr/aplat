@@ -7,7 +7,7 @@ import { ABOUT, isDashboard } from '../server/src/dashboards/dashboard.ts'
 import type { Files } from '../server/src/share/package.ts'
 import { fromRepository } from '../server/src/share/repository.ts'
 import { fromZip } from '../server/src/share/zip.ts'
-import { filesIn, nameIn, putIn } from './folder.ts'
+import { asProject, filesIn, nameIn, putIn } from './folder.ts'
 import { askAplat, readLogin } from './login.ts'
 import { remember } from './publish.ts'
 
@@ -29,6 +29,7 @@ const fromAplat = async (id: string): Promise<Taken | null> => {
   const origin = { address: login.address, id, version: answer.headers.get('x-version')! }
   return { files: taken.files, origin: answer.headers.has('x-from-others') ? { ...origin, from: login.address } : origin }
 }
+export const isTheirs = ({ origin }: Taken) => origin !== null && 'from' in origin
 /** One of the own Aplat, one that comes with it, or one of somebody else. */
 export const take = async (from: string, chosen?: string): Promise<Taken | Several> => {
   if (from.startsWith('https://')) {
@@ -43,15 +44,16 @@ export const take = async (from: string, chosen?: string): Promise<Taken | Sever
   if (own) return own
   const ours = OURS.get(from)
   if (ours) return { files: filesIn(ours), origin: null }
-  throw new Error(`There is no "${from}". Give the address of a repository, a zip file, or a name: ${[...OURS.keys()].join(', ')}${readLogin() ? '' : '. After aplat login those of your Aplat too'}.`)
+  throw new Error(`There is no "${from}". Give the address of a repository, a zip file, or a name: ${[...OURS.keys()].join(', ')}${readLogin() ? '' : '. After npx aplat login those of your Aplat too'}.`)
 }
 
 /** Puts a dashboard in a folder here, to go on with it. */
 export const get = async ({ from, folder }: TypedInput<'dashboard get'>) => {
   const taken = await take(from, folder)
-  if ('folders' in taken) throw new Error(`There is more than one in it. Take one of these:\n\n${taken.folders.map(({ folder, name }) => `  aplat dashboard get ${from} ${folder}    ${name}`).join('\n')}`)
-  const name = nameIn(taken.files.get(ABOUT)!.toString())
-  putIn(name, taken.files)
+  if ('folders' in taken) throw new Error(`There is more than one in it. Take one of these:\n\n${taken.folders.map(({ folder, name }) => `  npx aplat dashboard get ${from} ${folder}    ${name}`).join('\n')}`)
+  const about = taken.files.get(ABOUT)!.toString()
+  const name = nameIn(about)
+  putIn(name, new Map([...taken.files, [ABOUT, Buffer.from(asProject(about, { isTheirs: isTheirs(taken) }))]]))
   if (taken.origin) remember(name, taken.origin)
   return { folder: name }
 }

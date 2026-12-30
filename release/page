@@ -1,6 +1,6 @@
 #!/bin/bash
 # release/page <folder of the installer> <firmware for the cable> <its licences>
-# Puts the installer in the branch `page`, that Cloudflare shows at aplat.elsmr.dev. The firmware of older releases stays: an older Aplat asks for its own.
+# Puts the installer in the folder `install` of the branch `page`, that Cloudflare shows at aplat.elsmr.dev. The firmware of older releases stays: an older Aplat asks for its own.
 set -euo pipefail
 page=$(mktemp -d)
 trap 'git worktree remove --force "$page"' EXIT
@@ -10,10 +10,11 @@ if git ls-remote --exit-code origin refs/heads/page >/dev/null; then
 else
   git worktree add --quiet --orphan -b page "$page"
 fi
-find "$page" -mindepth 1 -maxdepth 1 ! -name .git ! -name firmware -exec rm -r {} +
-mkdir -p "$page/firmware"
-cp -R "$1/." "$page/"
-cp "$2" "$3" "$page/firmware/"
+install="$page/install"
+mkdir -p "$install/firmware"
+find "$install" -mindepth 1 -maxdepth 1 ! -name firmware -exec rm -r {} +
+cp -R "$1/." "$install/"
+cp "$2" "$3" "$install/firmware/"
 git -C "$page" add --all
 git -C "$page" commit --quiet -m "The installer of $(basename "$2" .bin)"
 git push --quiet origin "$(git -C "$page" rev-parse HEAD):refs/heads/page"

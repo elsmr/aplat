@@ -41,7 +41,7 @@ export class Stuck extends Error {
 
 /** For when the list of the browser is empty. Nobody can see from here which one it is, so in the order that is quickest to try. */
 export const NOT_IN_THE_LIST = [
-  { when: 'Always first', next: 'Slide the switch on its back to ON and press the green button on top. It falls asleep after 30 seconds, and then no computer sees it.' },
+  { when: 'It can be off or asleep', next: 'Slide the switch on its back to ON and press the green button on top. It falls asleep after 30 seconds.' },
   { when: 'The red light is on, but it is still not in the list', next: 'This cable only charges. Take the one from the box.' },
   { when: 'You have a Mac', next: 'It needs a driver for the USB chip in the screen, and your yes in the settings.', link: 'https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/' },
   { when: 'You have Windows', next: 'Wait a minute with the cable in: Windows gets the driver by itself.' },

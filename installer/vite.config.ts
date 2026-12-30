@@ -44,4 +44,4 @@ const pretend = (): Plugin => ({
   },
 })
 
-export default defineConfig({ plugins: [mode(), licenses('licenses.txt', ['fonts/OFL.txt']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
+export default defineConfig({ /** One public copy is in a folder, and that in Aplat is not. */ base: './', plugins: [mode(), licenses('licenses.txt', ['fonts/OFL.txt']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })

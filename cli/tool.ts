@@ -5,7 +5,7 @@ import { askAplat, readLogin } from './login.ts'
 
 export const needLogin = () => {
   const login = readLogin()
-  if (!login) throw new Error('This needs your own Aplat. Type first: aplat login')
+  if (!login) throw new Error('This needs your own Aplat. Type first: npx aplat login')
   return login
 }
 

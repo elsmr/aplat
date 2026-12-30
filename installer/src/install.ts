@@ -67,6 +67,16 @@ const quiet = { clean() {}, writeLine() {}, write() {} }
 /** What this browser can do. Empty in Safari. */
 export const ways = (): Way[] => (['serial', 'usb'] as const).filter((way) => way in navigator)
 
+/** The only screen that is on a cable now and that this browser was allowed to use before. Null when there is none, or more than one. */
+export const knownPort = async (): Promise<SerialPort | null> => {
+  if (!ways().includes('serial')) return null
+  const ports = (await navigator.serial.getPorts()).filter((port) => {
+    const { usbVendorId, usbProductId } = port.getInfo()
+    return usbVendorId === USB_CHIP.vendor && usbProductId === USB_CHIP.product
+  })
+  return ports.length === 1 ? ports[0] : null
+}
+
 /** Lets the person choose the screen in a list of the browser. Only works right after a click. */
 export const choose = async (way: Way = 'serial'): Promise<SerialPort> => {
   if (!ways().includes(way)) throw new Stuck('no-browser')

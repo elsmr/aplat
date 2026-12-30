@@ -24,7 +24,7 @@ const need = (ok: unknown, message: string) => {
 
 export const isText = (path: string) => [...CODE, ...WORDS, '.json', '.txt'].includes(extname(path).toLowerCase())
 /** Not what is hidden, and not the tools and tests of its maker. */
-export const isForPages = (path: string) => [...Object.keys(TYPES), ...WORDS].includes(extname(path).toLowerCase()) && !path.toLowerCase().startsWith('test/') && !path.split('/').some((part) => /^\.[^.]/.test(part))
+export const isForPages = (path: string) => [...Object.keys(TYPES), ...WORDS].includes(extname(path).toLowerCase()) && !path.toLowerCase().startsWith('test/') && path !== 'package-lock.json' && !path.split('/').some((part) => /^\.[^.]/.test(part))
 /** All three are the same thing: with choices it is a template, and with a part for others a block. */
 export const kindOf = ({ block, choices }: Dashboard) => (block ? 'block' : Object.keys(choices).length ? 'template' : 'dashboard')
 

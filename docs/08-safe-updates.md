@@ -53,7 +53,8 @@ GitHub needs this, once:
 
 1. An environment `release`: the owner has to say yes, only tags like `v*` may use it, and admins cannot go past it. The owner may say yes to a release of their own. In it the secret `SIGNING_KEY`, the text of the file with the private key.
 2. A rule for tags like `v*`: only the owner makes, moves or deletes one.
-3. After the first release, both packages `aplat` and `aplat-home-assistant` are made public by hand, and Cloudflare shows the branch `page` at aplat.elsmr.dev.
+3. After the first release, both packages `aplat` and `aplat-home-assistant` are made public by hand, and Cloudflare shows the branch `page` at aplat.elsmr.dev. The installer is in its folder `install`.
+4. On npm the packages `aplat` and `create-aplat` get this repository and `release.yml` as their trusted publisher, with leave to use `npm publish`. npm offers that only for a package that is there already, so before the first release the owner publishes both once by hand: `node cli/pack.ts`, then `npm publish` for each file in `release/out/npm`, `aplat` first. That has to be another number than the one of the release, and npm forgets a trusted publisher that is not used within two days.
 
 `node release/release.ts 1.4.0` says all steps, and with `--trial` it does those that this computer can, with a key that is only for that.
 

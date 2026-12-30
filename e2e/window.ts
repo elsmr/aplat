@@ -49,6 +49,7 @@ const start = () => {
   const window = new BrowserWindow({ show: false, width: 1400, height: 1000, webPreferences: { offscreen: true, backgroundThrottling: false } })
   const { webContents: page } = window
   page.on('console-message', ({ level, message }) => { if (level === 'error') process.send!({ error: message }) })
+  page.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { show: false, webPreferences: { offscreen: true } } }))
   process.on('message', async ({ id, open, run: code, inFrame, isUntil, press, type, file, size, picture }: Wish) => {
     try {
       if (open) await page.loadURL(open)

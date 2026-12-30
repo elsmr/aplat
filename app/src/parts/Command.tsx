@@ -17,15 +17,13 @@ export const copy = async (text: string) => {
 const box = 'rounded-xl bg-(--kit-code) py-1.5 pr-1.5 pl-4 font-mono text-xs text-white [--kit-focus:#fff]'
 /** What a command is about. Behind it comes what it does. */
 const NOUNS = ['dashboard', 'screen', 'connection']
-/** A command of ours in the colours of what each word is: the program, what it is about, what it does, and options. */
+/** A command in the colours of what each word is: the program, what it is about, what it does, and options. */
 const Coloured = ({ command }: { command: string }) => {
   const words = command.split(' ')
-  const verb = words[0] !== 'aplat' ? -1 : NOUNS.includes(words[1]) ? 2 : 1
-  const colourOf = (word: string, i: number) => (i === 0 ? 'font-bold' : word.startsWith('--') ? 'text-(--kit-code-other)' : i === verb ? 'text-(--kit-code-verb)' : i < verb ? 'text-(--kit-code-noun)' : undefined)
+  const verb = words[1] !== 'aplat' ? -1 : NOUNS.includes(words[2]) ? 3 : 2
+  const colourOf = (word: string, i: number) => (i === 0 || (i === 1 && word === 'aplat') ? 'font-bold' : word.startsWith('--') ? 'text-(--kit-code-other)' : i === verb ? 'text-(--kit-code-verb)' : i < verb ? 'text-(--kit-code-noun)' : undefined)
   return words.map((word, i) => <span key={`${i} ${word}`}>{i > 0 && ' '}<span className={colourOf(word, i)}>{word}</span></span>)
 }
-/** The same in a text for somebody else. */
-export const Inline = ({ command }: { command: string }) => <span className="text-white"><Coloured command={command} /></span>
 const Copy = ({ name, text }: { name: string, text: string }) => <Button label="Copy" icon="copy" iconOnly name={name} intent="quiet" done="Copied" onClick={() => copy(text)} className="self-start hover:bg-white/15" />
 const Row = ({ command, note }: { command: string, note?: string }) => (
   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">

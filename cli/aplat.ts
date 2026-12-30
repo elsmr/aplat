@@ -8,8 +8,8 @@ import type { TypedInput, TypedName, TypedOutput } from '../server/src/commands.
 import { about, canMiss, inside, read } from '../server/src/contract.ts'
 import { DAYS } from '../server/src/screens/schedule.ts'
 import { ask, listApps } from './ask.ts'
-import { create } from './create.ts'
 import { openInBrowser, startDev } from './dev.ts'
+import { nextIn } from './folder.ts'
 import { get } from './get.ts'
 import { login, logout, readLogin } from './login.ts'
 import { takePicture } from './picture.ts'
@@ -30,7 +30,7 @@ const open = (address: string) => { if (process.stdout.isTTY) openInBrowser(addr
 /** The one of before is offered, for who says yes again. */
 const askAddress = async () => {
   const before = readLogin()?.address
-  if (!process.stdin.isTTY) throw new Error('Give the address of your Aplat: aplat login 192.168.0.5:4180')
+  if (!process.stdin.isTTY) throw new Error('Give the address of your Aplat: npx aplat login 192.168.0.5:4180')
   const terminal = createInterface(process.stdin, process.stdout)
   try {
     return (await terminal.question(`The address of your Aplat${before ? ` [${before}]` : ', like 192.168.0.5:4180'}: `)) || (before ?? '')
@@ -40,7 +40,6 @@ const askAddress = async () => {
 }
 /** One line for each, with what is not there left out. */
 const table = (rows: readonly (readonly (string | false | undefined)[])[], none: string) => rows.map(([id, ...more]) => [String(id).padEnd(24), ...more].filter(Boolean).join('  ')).join('\n') || none
-const readyIn = ({ folder }: { folder: string }) => `${folder} is ready.\n\n  cd ${folder}\n  aplat dev`
 
 const tellScreen = ({ screen, dashboards, turns }: TypedOutput<'screen schedule'>) => [
   `${screen}: ${dashboards.join(', ') || 'nothing'}`,
@@ -59,8 +58,7 @@ const dayOf = (text: string) => { const day = DAYS.find((one) => one === text); 
 
 const DOERS: Doers = {
   'dashboard list': { run: () => useTool('dashboard_list', {}), tell: ({ dashboards }) => table(dashboards.map(({ id, name, onScreens, problem, trouble }) => [id, name, onScreens.length > 0 && `on ${onScreens.join(', ')}`, problem ?? trouble]), 'There are no dashboards yet.') },
-  'dashboard create': { run: create, tell: (made) => `${readyIn(made)}\n\nFor your coding agent, in every folder: aplat skills` },
-  'dashboard get': { run: get, tell: readyIn },
+  'dashboard get': { run: get, tell: ({ folder }) => nextIn(folder) },
   'dashboard dev': {
     run: async ({ folder = '.', port, 'no-open': isQuiet }) => {
       const { address } = await startDev(folder, { port, say })
@@ -85,8 +83,11 @@ const DOERS: Doers = {
   'dashboard copy': { run: (wish) => useTool('dashboard_copy', wish), tell: ({ id }) => `It is in your Aplat as ${id}.` },
   'dashboard delete': { run: (wish) => useTool('dashboard_delete', wish), tell: ({ id, wasOn }) => `${id} is gone${wasOn.length ? `, also from ${wasOn.join(', ')}` : ''}. For 30 days the app can put it back.` },
   'dashboard publish': {
-    run: ({ folder = '.', as, over = false }) => publish(folder, { as, isOver: over }),
-    tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Before it gets your data it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: aplat screen show <screen> ${id}`].join('\n'),
+    run: async ({ folder = '.', as, over = false }) => {
+      if (!readLogin() && process.stdin.isTTY) say(DOERS.login.tell(await DOERS.login.run({})))
+      return publish(folder, { as, isOver: over })
+    },
+    tell: ({ address, id, isWaiting }) => [`${id} is in your Aplat: ${address}/dashboards/${id}`, ...(isWaiting ? [`Something in it is from others, so it waits for your yes: ${address}/shared/${id}`] : []), `On a screen: npx aplat screen show <screen> ${id}`].join('\n'),
   },
   'screen list': { run: () => useTool('screen_list', {}), tell: ({ screens }) => table(screens.map(({ id, name, dashboard, isOnline }) => [id, name, dashboard !== null && `shows ${dashboard}`, !isOnline && 'offline']), 'There are no screens yet.') },
   'screen show': { run: (wish) => useTool('screen_show', wish), tell: ({ screen }) => `${screen} shows it now.` },
@@ -108,7 +109,7 @@ const DOERS: Doers = {
   },
   'connection list': { run: async ({ live }) => (live ? useTool('connection_list', {}) : listApps()), tell: ({ connections }) => table(connections.map(({ id, actions }) => [id, actions.map(({ name }) => name).join(', ')]), 'Nothing is connected yet.') },
   'connection try': { run: ask, tell: ({ answer }) => JSON.stringify(answer, null, 2) },
-  login: { run: async ({ address }) => login(address ?? await askAddress(), { say, open }), tell: ({ address }) => `This computer can use ${address} now. aplat dev has Live beside the made-up data.` },
+  login: { run: async ({ address }) => login(address ?? await askAddress(), { say, open }), tell: ({ address }) => `This computer can use ${address} now. The dev page has Live beside the made-up data.` },
   logout: {
     run: logout,
     tell: ({ address, isTold }) => (address === null ? 'This computer is not connected to an Aplat.' : isTold ? `This computer cannot use ${address} any more.`

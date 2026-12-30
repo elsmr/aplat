@@ -19,7 +19,7 @@
 
 - **The Seeed reTerminal E1003**, 10.3 inches with touch. It is the only screen that we tried. TRMNL, Kindle, Kobo and others are in the list as *Untested*.
 - **A computer that is always on**, with Docker: a NAS, a small computer or a Raspberry Pi. Aplat lives there.
-- **A computer with Chrome or Edge and a USB cable**, once, to put Aplat on the screen.
+- **A computer with Chrome, Edge or Firefox and a USB cable**, once, to put Aplat on the screen.
 
 ## The guide
 

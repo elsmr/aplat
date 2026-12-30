@@ -25,6 +25,7 @@ A released version asks GitHub at most once a day, while someone has Aplat open,
 ## Who can come in
 
 - The computer of the server itself, a browser with a code that is on your screens for a minute, and an agent with its own key, which opens nothing but `/mcp`.
+- A computer on which someone typed `aplat login`, after a yes in the app. Its key can use your connections, change dashboards and put them on your screens, and opens nothing else of the app.
 - A reTerminal and the server prove to each other that they have the same key, without sending it. A screen that fetches pictures, like a TRMNL, does send its key.
 - When Aplat is away, a reTerminal looks for it on your network and stays only with one that has the key. A stranger who answers learns the name and version of the screen. Someone who stands between both and passes every word on can see what it shows, but cannot listen or install firmware.
 - **Your own network has to be safe.** Aplat speaks http. Only what someone says to a screen is encrypted. Who listens in your network can see what is on your screens and take the key of a browser or an agent. So do not put Aplat on the internet, and use a VPN from outside.
@@ -40,4 +41,6 @@ Agents write the dashboards, so each runs in a sandbox of Chromium, as if a stra
 | change something in them, when its dashboard may | ask or change what its dashboard does not name |
 | send something out through such an app, like a message | load or send anything on the internet by itself |
 
-What an app lets a page change ends at the rights of the key that you gave. So give a key that can do no more than your screens should. A dashboard from someone else shows first what it reads and changes, and waits for your yes.
+What an app lets a page change ends at the rights of the key that you gave. So give a key that can do no more than your screens should.
+
+**Your own dashboards have no other limit,** also those that your agent or a computer that logged in put there: they can open a lock or switch off an alarm in Home Assistant when they name `call_service`. A dashboard from someone else shows first what it reads and changes, and waits for your yes. It never gets locks and alarms, also after that.

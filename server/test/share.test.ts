@@ -565,6 +565,28 @@ test('the version on the wall keeps its rights until the new one has a yes, and 
   assert.deepEqual([first, third].map((version) => gets(version)), [small, whole], 'the old one gets no more than it had')
 })
 
+test('what a computer publishes is on the wall at once, and one from others waits for a yes only when it wants more than it may', async () => {
+  const { store, sharing, grants, reloads } = home()
+  const page = (html: string, actions: readonly string[]) => bytesOf({ 'package.json': about('Board', { connections: uses({ ha: actions }) }), 'index.html': html })
+  const all = { ha: ['calendar', 'states', 'call_service'] }
+  const publish = async (id: string, html: string, actions: readonly string[], isTheirs: boolean) => {
+    const base = await store.newest(id)
+    const { isWaiting } = await sharing.publish(id, base, isTheirs, (keepFor) => store.save(id, base, page(html, actions), { by: 'A computer', keepFor }))
+    return [isWaiting, (await store.on('hall').file(id, 'index.html'))!.bytes.toString(), grants.of(id, all, await store.versionOn(id, 'hall')).ha]
+  }
+  assert.deepEqual(await publish('own', 'one', ['calendar'], false), [false, 'one', all.ha])
+  assert.deepEqual(await publish('own', 'two', all.ha, false), [false, 'two', all.ha])
+  assert.deepEqual([reloads, grants.isFromOthers('own')], [['own', 'own'], false])
+
+  await store.save('board', null, page('mine', ['calendar']))
+  assert.deepEqual(await publish('board', 'theirs', ['calendar'], true), [true, 'mine', all.ha])
+  assert.deepEqual(grants.of('board', all), {}, 'nothing before the yes')
+  await yes({ sharing }, 'board')
+  assert.deepEqual(await publish('board', 'theirs, two', ['calendar'], true), [false, 'theirs, two', ['calendar']])
+  assert.deepEqual(await publish('board', 'theirs, three', ['calendar', 'states'], true), [true, 'theirs, two', ['calendar']])
+  assert.deepEqual(await publish('board', 'theirs, four', ['calendar'], false), [false, 'theirs, four', ['calendar']], 'also from a folder that does not know it')
+})
+
 test('a photo that may be of a person is named, because nobody knows whose it is', async () => {
   const { store, sharing } = home()
   await store.save('old', null, bytesOf({ 'dashboard.json': JSON.stringify({ name: 'Old', choices: PHOTOS }), 'index.html': 'x', 'choices.json': '{ "photos": ["photos/1.jpg"] }', 'photos/1.jpg': '1', 'photos/13.jpg': 'not chosen' }))
