@@ -34,7 +34,7 @@ We tried Aplat in Docker on a Mac with an Apple chip, with Colima. Docker Deskto
 
 Open a terminal on that computer. On a NAS or a small computer without a monitor you do that from your own: switch on SSH in its settings, then type `ssh your-name@192.168.1.10` in the terminal of your own computer, with its number.
 
-<!-- FILL IN (INK-130): with the public image this is: save compose.yml and docker/seccomp.json, write .env, `docker compose up -d`. Then "Before the first release" goes. -->
+<!-- FILL IN (INK-130): with the public image this is: save compose.yml, write your time zone in it, `docker compose up -d`. Then "Before the first release" goes. -->
 **There is no ready image yet.** Do what stands under [Before the first release](#before-the-first-release), and come back.
 
 **You see** `Started` at the end. After half a minute `docker compose ps`, typed in the same folder, says `healthy`.
@@ -135,10 +135,10 @@ cd aplat
 
 That makes a folder `aplat` and goes into it. Everything below you type there.
 
-Make a file with the name `.env` in that folder, with your own time zone in it. Otherwise the clocks are wrong. [This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has them all, in the column "TZ identifier".
+Open the file `compose.yml` in that folder and write your own time zone behind `TZ:`, in the place of `Etc/UTC`. Otherwise the clocks are wrong. [This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has them all, in the column "TZ identifier".
 
 ```
-TZ=Europe/Paris
+TZ: Europe/Paris
 ```
 
 Then build and start it. The first time takes some minutes:

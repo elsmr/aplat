@@ -15,7 +15,7 @@ pnpm --dir installer build
 docker compose up -d --build
 ```
 
-First write your time zone in a file `.env` next to `compose.yml`, like `TZ=Europe/Paris`, or clocks are wrong.
+First write your time zone at `TZ` in `compose.yml`, like `Europe/Paris`, or clocks are wrong.
 
 Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Access", in Settings, after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
@@ -44,10 +44,9 @@ The screen keeps the address of the Mac until you write a new one to it with the
 
 ## The sandbox
 
-Agents write the pages, so Chromium locks each one up. It needs three things that Docker forbids: `clone` and `unshare` for a new user namespace, and `chroot`. `seccomp.json` is Docker's own list with those three. The container has no other rights, cannot get more, does not run as root and cannot write to its own disk.
+Agents write the pages, so Chromium locks each one up. It needs three things that Docker forbids: `clone` and `unshare` for a new user namespace, and `chroot`. Docker takes another list only from a second file, so `compose.yml` switches its list off with `seccomp=unconfined`. Each page still has the list of Chromium. Aplat itself has none, so a page that breaks out of its sandbox can ask more of the kernel. The container has no other rights, cannot get more, does not run as root and cannot write to its own disk.
 
-- `failed to load seccomp profile`: `docker/seccomp.json` is not next to `compose.yml`. Some web pages for Docker cannot load such a file. There, `seccomp=unconfined` also keeps the sandbox of Chromium on, but takes away Docker's list around it.
-- `The SUID sandbox helper binary was found, but is not configured correctly`: the computer does not allow user namespaces, or the list above is missing. **Do not add `--no-sandbox`:** then a bad page gets much closer to your keys.
+- `The SUID sandbox helper binary was found, but is not configured correctly`: the computer does not allow user namespaces, or `seccomp=unconfined` is missing. **Do not add `--no-sandbox`:** then a bad page gets much closer to your keys.
 
 ## What is in it
 
