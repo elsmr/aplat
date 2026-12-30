@@ -84,7 +84,7 @@ function Install({ screen: { id, name }, reach }: { screen: Screen, reach: Retur
 
 const Waiting = ({ name }: { name: string }) => <p role="status" className="flex items-center gap-3 text-xs"><span aria-hidden className="size-2.5 animate-pulse rounded-full bg-foreground" />Waiting for {name}</p>
 const stepsByCable = (screen: Screen, reach: ReturnType<typeof useReach>, shows: string | null) => [
-  { title: 'Plug it in', content: isPhone ? <Alert title="This needs a computer" body={`Open Aplat there in Chrome, Edge or Firefox. ${screen.name} gets its software over a USB cable, and this device cannot do that.`} /> : <p className={small}>With a USB cable to this computer, and switch it on.</p> },
+  { title: 'Plug it in', content: isPhone ? <Alert title="This needs a computer" body={`Open Aplat there in Chrome, Edge or Firefox. ${screen.name} gets its software over a USB cable, and this device cannot do that.`} /> : <p className={small}>With a USB cable to this computer.</p> },
   { title: 'Install Aplat on it', content: <><p className={small}>It replaces the software that is on it now, and keeps the Wi-Fi. Only this once: later updates come over Wi-Fi.</p>{!isPhone && <Install screen={screen} reach={reach} />}</> },
   { title: shows ? `It shows ${shows}` : 'Choose what it shows', content: <Waiting name={screen.name} /> },
 ]

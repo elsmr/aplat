@@ -17,7 +17,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 
 | You see | Do |
 |---|---|
-| The screen is not in the list of the browser | Slide the switch on its back to ON and press the green button on top. It sleeps after 30 seconds |
+| The screen is not in the list of the browser, or does not answer | It can be off or asleep. Slide the switch on its back to ON and press the green button on top. It falls asleep after 30 seconds |
 | Still not, and a red light is on | That cable only charges. Take the one from the box |
 | Still not, on a Mac | It needs a driver, and your yes in the settings: [how](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/) |
 | Still not, on Windows | Wait a minute with the cable in. Windows gets the driver by itself |
@@ -51,7 +51,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 
 ## I want the software of Seeed back
 
-You can do that at any time, over the cable, on [their page](https://sensecraft.seeed.cc/hmi/tools/firmware), in Chrome or Edge on a computer. Switch the screen on and press the green button first, as when you put Aplat on it. Choose the reTerminal E1003 there, and "Full Flash".
+You can do that at any time, over the cable, on [their page](https://sensecraft.seeed.cc/hmi/tools/firmware), in Chrome or Edge on a computer. Plug the screen in, as when you put Aplat on it. Choose the reTerminal E1003 there, and "Full Flash". Is the screen not in the list, or does nothing happen? Then switch it on and press the green button.
 
 Take the screen out of Aplat too: **Screens**, your screen, **Device**, "Remove this screen". Its dashboards stay.
 

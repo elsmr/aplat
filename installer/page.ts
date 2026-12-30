@@ -10,7 +10,7 @@ const STEPS: Record<Step, readonly [title: string, text?: string]> = {
   join: ['Joining your Wi-Fi'],
   reach: ['Looking for Aplat', 'This can take a minute.'],
 }
-const CONNECT = ['Connect your screen', 'Plug it into this computer, slide the switch on its back to ON and press the green button on top.'] as const
+const CONNECT = ['Connect your screen', 'Plug it into this computer with its USB cable.'] as const
 const WIFI_TROUBLES: readonly (Reached | null)[] = ['no-wifi', 'not-found', 'security', 'password', 'no-address']
 /** After an installation the screen needs a moment before it answers. */
 const HELLOS_AFTER_START = 12
