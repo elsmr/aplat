@@ -17,6 +17,9 @@ importers:
 
   app:
     dependencies:
+      '@elsmr/aplat-design':
+        specifier: workspace:*
+        version: link:../packages/aplat-design
       '@elsmr/eink-devices':
         specifier: workspace:*
         version: link:../packages/eink-devices
@@ -26,9 +29,6 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.108.9
         version: 5.109.0(@types/react@19.3.4)(react@19.3.1)
-      aplat-design:
-        specifier: workspace:*
-        version: link:../design
       cn:
         specifier: ^0.5.2
         version: 0.5.2
@@ -63,6 +63,9 @@ importers:
 
   cli:
     dependencies:
+      '@elsmr/aplat-design':
+        specifier: workspace:*
+        version: link:../packages/aplat-design
       '@elsmr/eink-devices':
         specifier: workspace:*
         version: link:../packages/eink-devices
@@ -76,7 +79,59 @@ importers:
         specifier: 1.6.0
         version: 1.6.0(typescript@6.0.3)
 
-  design:
+  installer:
+    dependencies:
+      '@elsmr/aplat-design':
+        specifier: workspace:*
+        version: link:../packages/aplat-design
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:../packages/eink-devices
+      cn:
+        specifier: ^0.5.2
+        version: 0.5.2
+      esptool-js:
+        specifier: 0.8.0
+        version: 0.8.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
+    devDependencies:
+      '@tailwindcss/vite':
+        specifier: ^4.3.5
+        version: 4.3.5(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0))
+      '@types/node':
+        specifier: ^22.10.6
+        version: 22.20.8
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      '@types/w3c-web-serial':
+        specifier: ^1.0.8
+        version: 1.0.9
+      '@types/w3c-web-usb':
+        specifier: ^1.0.10
+        version: 1.0.14
+      '@vitejs/plugin-react':
+        specifier: ^6.4.0
+        version: 6.4.0(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0))
+      typescript:
+        specifier: ~6.0.2
+        version: 6.0.3
+      vite:
+        specifier: ^8.4.5
+        version: 8.4.6(@types/node@22.20.8)(jiti@2.7.0)
+
+  packages/aplat-design:
     dependencies:
       '@base-ui/react':
         specifier: ^1.10.0
@@ -121,58 +176,6 @@ importers:
       vite:
         specifier: ^8.4.5
         version: 8.4.6(@types/node@24.19.5)(jiti@2.7.0)
-
-  installer:
-    dependencies:
-      '@elsmr/eink-devices':
-        specifier: workspace:*
-        version: link:../packages/eink-devices
-      aplat-design:
-        specifier: workspace:*
-        version: link:../design
-      cn:
-        specifier: ^0.5.2
-        version: 0.5.2
-      esptool-js:
-        specifier: 0.8.0
-        version: 0.8.0
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-      valibot:
-        specifier: 1.6.0
-        version: 1.6.0(typescript@6.0.3)
-    devDependencies:
-      '@tailwindcss/vite':
-        specifier: ^4.3.5
-        version: 4.3.5(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0))
-      '@types/node':
-        specifier: ^22.10.6
-        version: 22.20.8
-      '@types/react':
-        specifier: ^19.3.4
-        version: 19.3.4
-      '@types/react-dom':
-        specifier: ^19.3.0
-        version: 19.3.0(@types/react@19.3.4)
-      '@types/w3c-web-serial':
-        specifier: ^1.0.8
-        version: 1.0.9
-      '@types/w3c-web-usb':
-        specifier: ^1.0.10
-        version: 1.0.14
-      '@vitejs/plugin-react':
-        specifier: ^6.4.0
-        version: 6.4.0(vite@8.4.6(@types/node@22.20.8)(jiti@2.7.0))
-      typescript:
-        specifier: ~6.0.2
-        version: 6.0.3
-      vite:
-        specifier: ^8.4.5
-        version: 8.4.6(@types/node@22.20.8)(jiti@2.7.0)
 
   packages/eink-devices:
     dependencies:

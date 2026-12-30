@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { BareButton, Dropdown, Facts, Icon, Tag } from 'aplat-design'
+import { BareButton, Dropdown, Facts, Icon, Tag } from '@elsmr/aplat-design'
 import { isNewer, nameOf } from './view.ts'
 import { WifiFields, wifiIn } from './WifiFields.tsx'
 import type { WifiChoice } from './useInstaller.ts'

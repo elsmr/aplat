@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Alert, Button, Page } from 'aplat-design'
+import { Alert, Button, Page } from '@elsmr/aplat-design'
 
 type Asked = { data: unknown, error: Error | null }
 /** What was there stays when the server is gone for a moment. */

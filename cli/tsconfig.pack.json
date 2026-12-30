@@ -1,5 +1,5 @@
 {
   "extends": "../server/tsconfig.json",
   "compilerOptions": { "noEmit": false, "rootDir": "..", "rewriteRelativeImportExtensions": true, "typeRoots": ["../server/node_modules/@types"] },
-  "include": ["../packages/*/*.ts"], "files": ["aplat.ts", "create.ts"]
+  "include": ["../packages/*/*.ts"], "exclude": ["../packages/aplat-design"], "files": ["aplat.ts", "create.ts"]
 }

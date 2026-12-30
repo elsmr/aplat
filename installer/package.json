@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@elsmr/eink-devices": "workspace:*",
-    "aplat-design": "workspace:*",
+    "@elsmr/aplat-design": "workspace:*",
     "cn": "^0.5.2",
     "esptool-js": "0.8.0",
     "react": "^19.3.1",

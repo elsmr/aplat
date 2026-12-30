@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { Alert, Bone, Button, Status, Steps } from 'aplat-design'
+import { Alert, Bone, Button, Status, Steps } from '@elsmr/aplat-design'
 import { ask, useChange, useNear } from '../api.ts'
 import { deviceOf } from '../hardware.ts'
 import type { Answers, Screen } from '../words.ts'

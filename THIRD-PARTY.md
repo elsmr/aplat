@@ -8,9 +8,9 @@ Aplat is under the [MIT licence](LICENSE). These parts are not ours and keep the
 |---|---|---|
 | `kit/fonts`, `dashboards/home/fonts/inter-*`, the letters in `protocol/src/alone/letters.bin` and `firmware/notices` | [Inter](https://github.com/rsms/inter) | OFL 1.1, [text](kit/fonts/inter.LICENSE) |
 | `dashboards/home/fonts/clock-*` | six typefaces, changed | OFL 1.1, [names and text](dashboards/home/fonts/clock.LICENSE) |
-| `design/fonts` | [Special Gothic](https://github.com/alistairmccready/Special-Gothic) | OFL 1.1, [text](design/fonts/OFL.txt) |
+| `packages/aplat-design/fonts` | [Special Gothic](https://github.com/alistairmccready/Special-Gothic) | OFL 1.1, [text](packages/aplat-design/fonts/OFL.txt) |
 | `kit/icons.js`, `dashboards/home/icons.ts`, `protocol/src/alone/signs` | [Lucide](https://lucide.dev), some from Feather | ISC and MIT, [text](kit/icons.LICENSE) |
-| `design/logos` | see [there](design/logos/README.md) | each its own |
+| `packages/aplat-design/logos` | see [there](packages/aplat-design/logos/README.md) | each its own |
 | `kit/photos` | [Reine](https://commons.wikimedia.org/wiki/File:Reine,_Norway_(Unsplash).jpg) and [Lofoten](https://commons.wikimedia.org/wiki/File:Lofoten,_Norway_(Unsplash_dVV1h3odR9s).jpg) | CC0 |
 | `firmware/bootloader.bin` | [ESP-IDF](https://github.com/espressif/esp-idf) of Espressif, see [docs/08](docs/08-safe-updates.md) | Apache 2.0, [text](LICENSES/Apache-2.0.txt) |
 | `firmware/build.rs` | [esp-generate](https://github.com/esp-rs/esp-generate) | MIT or Apache 2.0, the [text](LICENSES/Apache-2.0.txt) of the second |

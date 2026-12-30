@@ -55,8 +55,8 @@ test('npm gets the command and the one that begins a project, with the number of
   assert.deepEqual(files.filter((path) => /(^|\/)test\//.test(path) || (path.endsWith('.ts') && !path.startsWith('dashboards/'))), [], 'Node takes no TypeScript from node_modules')
   assert.deepEqual(files.filter((path) => /^server\/src\/(actions|rehearse\/rehearse|areas|api)/.test(path)), [], 'only what runs')
   const wants = files.filter((path) => /^(cli|server|node_modules)\/.*\.js$/.test(path)).flatMap((path) => [...readFileSync(`${out}/aplat/${path}`, 'utf8').matchAll(/^(?:import|export) .*from ['"]([^.'"][^'"]*)['"]/gm)].map(([, one]) => one.match(/^(@[^/]+\/)?[^/]+/)?.[0] ?? one))
-  assert.deepEqual([...new Set(wants)].filter((one) => !one.startsWith('node:') && !one.startsWith('/')).toSorted(), Object.keys(about('aplat').dependencies).toSorted())
   const inside = about('aplat').bundleDependencies
+  assert.deepEqual([...new Set([...wants, ...inside])].filter((one) => !one.startsWith('node:') && !one.startsWith('/')).toSorted(), Object.keys(about('aplat').dependencies).toSorted())
   assert.deepEqual([...new Set(files.flatMap((path) => path.match(/^node_modules\/(@[^/]+\/[^/]+)/)?.[1] ?? []))].toSorted(), inside.toSorted())
   for (const name of inside) assert.deepEqual(about(`aplat/node_modules/${name}`).dependencies, {}, 'npm would leave out what they name')
 })

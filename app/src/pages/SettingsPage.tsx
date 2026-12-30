@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
-import { Anchor, Appearance, Icon, Page, Section } from 'aplat-design'
-import type { IconName } from 'aplat-design'
+import { Anchor, Appearance, Icon, Page, Section } from '@elsmr/aplat-design'
+import type { IconName } from '@elsmr/aplat-design'
 import { cn } from 'cn'
 import { useParams } from 'wouter'
 import { About } from '../settings/About.tsx'

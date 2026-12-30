@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, Cards, CardsLoading, Field, FileButton, Form, List, Page, Row, Section, State } from 'aplat-design'
+import { Button, Card, Cards, CardsLoading, Field, FileButton, Form, List, Page, Row, Section, State } from '@elsmr/aplat-design'
 import { asText, useChange, useDeleted, useDrawing, useExamples, useScreens } from '../api.ts'
 import { noScreen, tonesOf } from '../hardware.ts'
 import { go } from '../moving.ts'

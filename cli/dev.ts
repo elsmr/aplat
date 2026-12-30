@@ -34,8 +34,10 @@ const TOGETHER = 60
 const LONGEST = 500
 /** As for a page on a screen: it loads only itself. Its frames stay here too, so that it cannot go elsewhere with what it knows. */
 const ONLY_ITSELF = "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'"
+const folderOf = (name: string) => dirname(fileURLToPath(import.meta.resolve(name)))
+const DESIGN = folderOf('@elsmr/aplat-design/tokens.css')
 /** What `/aplat/` has, besides what is made here. */
-const OURS: Readonly<Record<string, string>> = { page: join(ROOT, 'cli/page'), emulator: dirname(fileURLToPath(import.meta.resolve('@elsmr/eink-emulator'))), design: join(ROOT, 'design') }
+const OURS: Readonly<Record<string, string>> = { page: join(ROOT, 'cli/page'), emulator: folderOf('@elsmr/eink-emulator'), design: DESIGN }
 
 const SMALLEST = Object.fromEntries(Object.entries(panels).map(([name, panel]) => [name, smallestText(panel)]))
 
@@ -177,7 +179,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
     const answer = async (): Promise<Answer | null> => {
       if (path === '/') return fileIn(join(ROOT, 'cli'), 'page/bar.html')
       if (path === '/page/bar.js') return fileIn(join(ROOT, 'cli'), 'page/bar.js')
-      if (path.startsWith('/design/')) return fileIn(join(ROOT, 'design'), path.slice('/design/'.length))
+      if (path.startsWith('/design/')) return fileIn(DESIGN, path.slice('/design/'.length))
       if (path !== '/about.json') return null
       const { dashboard } = await read()
       return json200({ title: dashboard?.name ?? 'Aplat', page: addressOf(page), home: readLogin()?.address ?? null, wants: dashboard ? wantsOf(dashboard) : '', screens: Object.fromEntries(Object.entries(devices).map(([id, one]) => [id, one.name])) })

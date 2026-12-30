@@ -1,4 +1,4 @@
-import { Field, FileButton, Form, Icon, RowsLoading, Section, State } from 'aplat-design'
+import { Field, FileButton, Form, Icon, RowsLoading, Section, State } from '@elsmr/aplat-design'
 import { useChange, useChoices } from '../api.ts'
 import type { Choice, Picked } from '../words.ts'
 

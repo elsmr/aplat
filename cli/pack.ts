@@ -8,6 +8,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { readJson, v } from '../server/src/contract.ts'
 
@@ -15,68 +16,65 @@ const ROOT = resolve(import.meta.dirname, '..')
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'release/out/npm'))
 /** What the command reads while it runs. */
 const READS = [
-  'cli/page', 'cli/template', 'dashboards/home', 'design/fonts', 'design/logo/mark.svg', 'design/mode.js', 'design/tokens.css',
-  'kit/*.js', 'kit/*.cjs', 'kit/*.css', 'kit/*.LICENSE', 'kit/demo', 'kit/examples/*/*', 'kit/fonts', 'kit/photos', 'server/src/preload.cjs', 'skills',
+  'cli/page', 'cli/template', 'dashboards/home', 'packages/aplat-design/fonts', 'packages/aplat-design/logo/mark.svg', 'packages/aplat-design/mode.js', 'packages/aplat-design/tokens.css',
+  'packages/eink-emulator/canvas.js', 'kit/*.js', 'kit/*.cjs', 'kit/*.css', 'kit/*.LICENSE', 'kit/demo', 'kit/examples/*/*', 'kit/fonts', 'kit/photos', 'server/src/preload.cjs', 'skills',
 ]
 const TEXTS = v.record(v.string(), v.string())
 const ABOUT = v.looseObject({ name: v.string(), private: v.optional(v.boolean()), exports: TEXTS, dependencies: v.optional(TEXTS, {}) })
-type About = v.InferOutput<typeof ABOUT>
 
-const textOf = (path: string) => readFileSync(join(ROOT, path), 'utf8')
-const aboutOf = (folder: string) => readJson(ABOUT, textOf(`${folder}/package.json`))
-const { version } = readJson(v.object({ version: v.string() }), textOf('cli/package.json'))
-const LIBRARIES: ReadonlyMap<string, { folder: string, about: About }> = new Map(globSync('packages/*/package.json', { cwd: ROOT }).map(dirname).map((folder) => { const about = aboutOf(folder); return [about.name, { folder, about }] }))
-/** The private packages that one needs, also through each other. */
-const insideOf = ({ dependencies }: About): readonly string[] => [...new Set(Object.keys(dependencies).flatMap((name) => { const about = LIBRARIES.get(name)?.about; return about?.private ? [name, ...insideOf(about)] : [] }))]
-/** Its package.json for npm. One that stands inside another names no dependencies, those are named around it: npm takes what it names for bundled too, and leaves it out. */
-const asPacked = ({ private: _, dependencies: __, exports, ...about }: About) => ({ ...about, version, exports: Object.fromEntries(Object.entries(exports).map(([as, path]) => [as, path.replace(/\.ts$/, '.js')])) })
-/** The one around them. */
-const withInside = (about: About) => {
-  const inside = insideOf(about)
-  const all = [about, ...inside.map((name) => LIBRARIES.get(name)!.about)].flatMap(({ dependencies }) => Object.entries(dependencies))
-  return { ...asPacked(about), dependencies: Object.fromEntries(all.map(([name, one]) => [name, LIBRARIES.has(name) ? version : one])), bundleDependencies: inside }
-}
+const aboutOf = (folder: string) => readJson(ABOUT, readFileSync(join(ROOT, folder, 'package.json'), 'utf8'))
+const { version } = readJson(v.object({ version: v.string() }), readFileSync(join(ROOT, 'cli/package.json'), 'utf8'))
+const LIBRARIES = new Map(globSync('packages/*/package.json', { cwd: ROOT }).map(dirname).map((folder) => [folder, aboutOf(folder)]))
+const libraryOf = (path: string) => path.split('/').slice(0, 2).join('/')
 
 rmSync(OUT, { recursive: true, force: true })
 const MADE = join(OUT, 'made')
 execFileSync(process.execPath, [join(ROOT, 'server/node_modules/typescript/bin/tsc'), '-p', 'cli/tsconfig.pack.json', '--outDir', MADE], { cwd: ROOT, stdio: 'inherit' })
+const asJs = (path: string) => path.replace(/\.ts$/, '.js')
+/** What is JavaScript here already stays as it is. */
+const placeOf = (path: string) => join(existsSync(join(ROOT, path)) ? ROOT : MADE, path)
+
+type Needed = { files: ReadonlySet<string>, /** Of others, by their name. */ others: Readonly<Record<string, string>> }
+/** The files here that this one needs to run, with itself. TypeScript also makes those of which only a type is used. */
+const needed = (path: string, before: Needed): Needed => {
+  if (before.files.has(path)) return before
+  const wanted = [...readFileSync(placeOf(path), 'utf8').matchAll(/^(?:import|export) (?:.* from )?['"]([^'"/][^'"]*)['"]/gm)].map(([, name]) => name).filter((name) => !name.startsWith('node:'))
+  return wanted.reduce((all, name) => {
+    if (name.startsWith('.')) return needed(join(dirname(path), name), all)
+    const [package_] = name.match(/^(@[^/]+\/)?[^/]+/)!
+    const own = [...LIBRARIES].find(([, about]) => about.name === package_)
+    if (own?.[1].private) return needed(asJs(relative(ROOT, createRequire(join(ROOT, path)).resolve(name))), all)
+    const from = LIBRARIES.get(libraryOf(path)) ?? aboutOf('cli')
+    return { ...all, others: { ...all.others, [package_]: own ? version : from.dependencies[package_] } }
+  }, { ...before, files: new Set([...before.files, path]) } as Needed)
+}
+
 const copy = (from: string, to: string) => {
   mkdirSync(dirname(join(OUT, to)), { recursive: true })
   cpSync(from, join(OUT, to))
-}
-/** What is JavaScript here already stays as it is. */
-const placeOf = (path: string) => [ROOT, MADE].map((root) => join(root, path)).find((one) => existsSync(one))
-/** This file and what it needs to run. TypeScript also makes the files of which only a type is used. */
-const runs = (path: string, seen: ReadonlySet<string> = new Set()): ReadonlySet<string> => {
-  const place = placeOf(path)
-  if (seen.has(path) || !place) return seen
-  return [...readFileSync(place, 'utf8').matchAll(/^(?:import|export) (?:.* from )?['"](\.[^'"]+)['"]/gm)].reduce((all, [, one]) => runs(join(dirname(path), one), all), new Set([...seen, path]) as ReadonlySet<string>)
 }
 const write = (folder: string, about: object) => {
   copy(join(ROOT, 'LICENSE'), `${folder}/LICENSE`)
   writeFileSync(join(OUT, folder, 'package.json'), `${JSON.stringify(about, null, 2)}\n`)
 }
-/** All that somebody can take from a library, in `to`. */
-const putLibrary = ({ folder, about }: { folder: string, about: About }, to: string) => {
-  for (const start of Object.values(asPacked(about).exports)) for (const path of runs(join(folder, start))) copy(placeOf(path)!, join(to, relative(folder, path)))
-}
-const putInside = (about: About, to: string) => {
-  for (const one of insideOf(about).map((name) => LIBRARIES.get(name)!)) {
-    putLibrary(one, `${to}/node_modules/${one.about.name}`)
-    write(`${to}/node_modules/${one.about.name}`, asPacked(one.about))
-  }
-}
 
-const command = aboutOf('cli')
-for (const path of runs('cli/create.js', runs('cli/aplat.js'))) copy(placeOf(path)!, `aplat/${path}`)
-for (const path of execFileSync('git', ['ls-files', '--', ...READS.map((one) => `:(glob)${one}${/[*.]/.test(one) ? '' : '/**'}`), ':!**/test/**'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean)) copy(join(ROOT, path), `aplat/${path}`)
+const read = execFileSync('git', ['ls-files', '--', ...READS.map((one) => `:(glob)${one}${/[*.]/.test(one) ? '' : '/**'}`), ':!**/test/**'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean)
+const { files, others } = ['cli/aplat.js', 'cli/create.js', ...read.filter((path) => /^packages\/.*\.js$/.test(path))].reduce((all, path) => needed(path, all), { files: new Set(), others: {} } as Needed)
+const all = [...new Set([...files, ...read])]
+const inside = [...new Set(all.filter((path) => path.startsWith('packages/')).map(libraryOf))].map((folder) => [folder, LIBRARIES.get(folder)!] as const)
+const nameOf = (path: string) => { const one = inside.find(([folder]) => folder === libraryOf(path)); return one ? `node_modules/${one[1].name}/${relative(one[0], path)}` : path }
+for (const path of all) copy(placeOf(path), `aplat/${nameOf(path)}`)
 copy(join(ROOT, 'cli/README.md'), 'aplat/README.md')
-putInside(command, 'aplat')
-write('aplat', { ...withInside(command), bin: { aplat: 'cli/aplat.js' }, exports: { './create': './cli/create.js' } })
+// Without what they need: npm takes that for bundled too, and leaves it out. The package around them names it.
+for (const [folder, { name, exports }] of inside) write(`aplat/node_modules/${name}`, { name, version, type: 'module', exports: Object.fromEntries(Object.entries(exports).map(([as, path]) => [as, asJs(path)]).filter(([, path]) => path.includes('*') || all.includes(join(folder, path)))) })
+
+const { private: _, dependencies: __, ...shared } = { ...aboutOf('cli'), version }
+const names = inside.map(([, { name }]) => name)
+write('aplat', { ...shared, bin: { aplat: 'cli/aplat.js' }, exports: { './create': './cli/create.js' }, dependencies: { ...others, ...Object.fromEntries(names.map((name) => [name, version])) }, bundleDependencies: names })
 
 copy(join(ROOT, 'cli/create-aplat/index.js'), 'create-aplat/index.js')
-const { exports: _, ...shared } = asPacked(command)
-write('create-aplat', { ...shared, name: '@elsmr/create-aplat', description: 'Begin a dashboard for an e-ink screen: npm create @elsmr/aplat@latest my-dashboard', bin: { 'create-aplat': 'index.js' }, dependencies: { [command.name]: version } })
+const { exports: ___, ...about } = shared
+write('create-aplat', { ...about, name: '@elsmr/create-aplat', description: 'Begin a dashboard for an e-ink screen: npm create @elsmr/aplat@latest my-dashboard', bin: { 'create-aplat': 'index.js' }, dependencies: { [shared.name]: version } })
 
 rmSync(MADE, { recursive: true })
 for (const name of ['aplat', 'create-aplat']) execFileSync('npm', ['pack', '--silent', `./${name}`], { cwd: OUT, stdio: 'inherit' })

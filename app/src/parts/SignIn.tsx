@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Field, Form, notify } from 'aplat-design'
+import { Button, Field, Form, notify } from '@elsmr/aplat-design'
 import { useChange } from '../api.ts'
 import type { Answers } from '../words.ts'
 

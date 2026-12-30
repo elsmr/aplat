@@ -1,4 +1,4 @@
-import { Alert, Button, Icon, Main, Page, PageTitle, Shelf, ShelfLoading, State } from 'aplat-design'
+import { Alert, Button, Icon, Main, Page, PageTitle, Shelf, ShelfLoading, State } from '@elsmr/aplat-design'
 import { useAplat, useDashboards, useGlass, useNear, useNewest, useScreens } from '../api.ts'
 import { drawingOf, noScreen } from '../hardware.ts'
 import { Help } from '../parts/Help.tsx'

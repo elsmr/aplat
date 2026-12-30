@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bone, Field, Form, notify, Page, ready, Search, State } from 'aplat-design'
+import { Bone, Field, Form, notify, Page, ready, Search, State } from '@elsmr/aplat-design'
 import { useCatalog, useChange, useConnections } from '../api.ts'
 import { go } from '../moving.ts'
 import { Connect } from '../parts/Connect.tsx'

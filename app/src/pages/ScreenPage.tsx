@@ -1,4 +1,4 @@
-import { Alert, Bone, Page, Popover, RowsLoading, Screen as Drawn, State, Tabs, Tag } from 'aplat-design'
+import { Alert, Bone, Page, Popover, RowsLoading, Screen as Drawn, State, Tabs, Tag } from '@elsmr/aplat-design'
 import { useParams } from 'wouter'
 import { ask, useDashboards, useGlass, useNear, useRefresh, useScreens } from '../api.ts'
 import { deviceOf, drawingOf, noScreen } from '../hardware.ts'

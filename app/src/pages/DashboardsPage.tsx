@@ -1,4 +1,4 @@
-import { Button, Card, Cards, CardsLoading, Page, State, Tag } from 'aplat-design'
+import { Button, Card, Cards, CardsLoading, Page, State, Tag } from '@elsmr/aplat-design'
 import { useConnections, useDashboards, useDrawing, useScreens } from '../api.ts'
 import { noScreen, tonesOf } from '../hardware.ts'
 import { keptWith, Lost } from '../parts/Lost.tsx'

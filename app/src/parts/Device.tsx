@@ -1,10 +1,11 @@
 import { useRef } from 'react'
-import { Button, Facts, Field, Form, Icon, Section, Segmented, Status } from 'aplat-design'
+import { Button, Facts, Field, Form, Icon, Section, Segmented, Status } from '@elsmr/aplat-design'
+import { versionOf } from '@elsmr/aplat-design/version'
 import type { Setting } from '@elsmr/eink-devices'
 import { ask, useChange, useRefresh, useScenes } from '../api.ts'
 import { choicesOf, deviceOf, factsOf } from '../hardware.ts'
 import { go } from '../moving.ts'
-import { batteryOf, canUpdate, updateOf, versionOf } from '../words.ts'
+import { batteryOf, canUpdate, updateOf } from '../words.ts'
 import type { Dashboard, Screen } from '../words.ts'
 
 const SIGNAL = ['Very weak', 'Weak', 'Good', 'Very good']

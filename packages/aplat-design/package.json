@@ -1,11 +1,18 @@
 {
-  "name": "aplat-design",
+  "name": "@elsmr/aplat-design",
   "private": true,
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./components/index.ts",
+    "./version": "./version.ts",
+    "./logos": "./logos.ts",
+    "./vite": "./vite.ts",
     "./styles.css": "./styles.css",
+    "./tokens.css": "./tokens.css",
+    "./mode.js": "./mode.js",
+    "./fonts/*": "./fonts/*",
+    "./logo/*": "./logo/*",
     "./logos/*": "./logos/*"
   },
   "scripts": {

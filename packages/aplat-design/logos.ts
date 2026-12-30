@@ -1,4 +1,4 @@
-const files = import.meta.glob<string>('../../design/logos/*.svg', { eager: true, import: 'default' })
+const files = import.meta.glob<string>('./logos/*.svg', { eager: true, import: 'default' })
 const named = Object.fromEntries(Object.entries(files).map(([path, address]) => [path.match(/([^/]+)\.svg$/)![1], address]))
 
 const SAME: Record<string, string> = { ha: 'home-assistant', 'open-meteo': 'weather', calendar: 'google-calendar', bvg: 'transport', awattar: 'power' }

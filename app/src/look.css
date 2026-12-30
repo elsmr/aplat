@@ -1,4 +1,4 @@
-@import 'aplat-design/styles.css';
+@import '@elsmr/aplat-design/styles.css';
 
 /* What is on two pages moves from one to the other, all else fades. brand.md of the design system says how. */
 ::view-transition-group(*) { animation-duration: var(--kit-enter); animation-timing-function: var(--kit-ease) }

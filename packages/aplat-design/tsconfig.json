@@ -4,5 +4,5 @@
     "types": ["vite/client"], "jsx": "react-jsx",
     "strict": true, "noEmit": true, "skipLibCheck": true, "noUnusedLocals": true
   },
-  "include": ["components", "page"]
+  "include": ["components", "page", "logos.ts", "version.ts"]
 }

@@ -1,4 +1,4 @@
-import { Screen } from 'aplat-design'
+import { Screen } from '@elsmr/aplat-design'
 import type { OnCable } from '../install.ts'
 import type { Stage } from './view.ts'
 

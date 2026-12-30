@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { App } from 'aplat-design'
+import { App } from '@elsmr/aplat-design'
 import { BASE, go } from './moving.ts'
 import { AddScreenPage } from './pages/AddScreenPage.tsx'
 import { BuildOnComputerPage, BuildPage, CreateOnComputerPage, CreatePage } from './pages/BuildPage.tsx'

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Facts, RowsLoading, Section, State, Tag } from 'aplat-design'
+import { Button, Facts, RowsLoading, Section, State, Tag } from '@elsmr/aplat-design'
 import { ask, useAplat, useNewest } from '../api.ts'
 import { Terminal } from '../parts/Command.tsx'
 import { keptWith } from '../parts/Lost.tsx'

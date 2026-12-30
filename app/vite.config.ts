@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
-import { licenses, mode } from '../design/vite.ts'
+import { licenses, mode } from '@elsmr/aplat-design/vite'
 
 const server = process.env.APLAT ?? 'http://127.0.0.1:4180'
 /** The server only answers its own pages, so a request from here says that it is one. */

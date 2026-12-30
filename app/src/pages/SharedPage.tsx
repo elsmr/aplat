@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Page, RowsLoading, Screen, Section, State, Tag } from 'aplat-design'
+import { Button, Page, RowsLoading, Screen, Section, State, Tag } from '@elsmr/aplat-design'
 import { useParams } from 'wouter'
 import { ask, useChange } from '../api.ts'
 import { drawingOf, drawn, hardware, noScreen } from '../hardware.ts'

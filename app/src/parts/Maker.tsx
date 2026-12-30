@@ -1,4 +1,4 @@
-import { Tag } from 'aplat-design'
+import { Tag } from '@elsmr/aplat-design'
 import { useCatalog, useConnections } from '../api.ts'
 import { makerOf } from '../words.ts'
 import type { Dashboard } from '../words.ts'

@@ -1,5 +1,5 @@
 /** What the page can show, and in which words. Pure. */
-import { builtAt, versionOf } from '../../../app/src/words.ts'
+import { builtAt, versionOf } from '@elsmr/aplat-design/version'
 import { Stuck, wordsOf } from '../install.ts'
 import type { Found, Network, OnCable, Reached, Step, Wifi } from '../install.ts'
 

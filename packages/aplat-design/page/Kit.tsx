@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { Alert, Appearance, AppLogo, Button, Card, Cards, CardsLoading, Connection, DayBar, Dropdown, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, Popover, ready, Row, RowsLoading, Screen, Search, Section, Segmented, Shelf, Sortable, State, Status, Steps, StepsLoading, Tabs, Tag } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import spotify from '../logos/spotify.svg'
-import glance from '../../kit/pictures/glance-trmnl.png'
-import month from '../../kit/pictures/month-reterminal-e1003.png'
-import week from '../../kit/pictures/week-kindle-paperwhite-3.png'
+import glance from './pictures/glance-trmnl.png'
+import month from './pictures/month-reterminal-e1003.png'
+import week from './pictures/week-kindle-paperwhite-3.png'
 import tokens from '../tokens.css?raw'
 
 const kitchen: ScreenModel = { name: 'Kitchen', pixels: [1872, 1404], inches: 10.3 }

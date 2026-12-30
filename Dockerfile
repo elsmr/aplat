@@ -7,8 +7,8 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 # All of them, or pnpm also installs what only the others need.
 COPY app/package.json app/
 COPY cli/package.json cli/
-COPY design/package.json design/
 COPY installer/package.json installer/
+COPY packages/aplat-design/package.json packages/aplat-design/
 COPY packages/eink-devices/package.json packages/eink-devices/
 COPY packages/eink-emulator/package.json packages/eink-emulator/
 COPY server/package.json server/

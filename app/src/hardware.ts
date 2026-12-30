@@ -1,4 +1,4 @@
-import type { ScreenModel, Tones } from 'aplat-design'
+import type { ScreenModel, Tones } from '@elsmr/aplat-design'
 import { devices, ownParts } from '@elsmr/eink-devices'
 import type { Device, Does, Emulated } from '@elsmr/eink-devices'
 import { onMonitor } from '@elsmr/eink-emulator'

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Anchor, Button, Facts } from 'aplat-design'
+import { Anchor, Button, Facts } from '@elsmr/aplat-design'
 import { cn } from 'cn'
 import type { OnCable } from '../install.ts'
 import { Glass } from './Glass.tsx'

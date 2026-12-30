@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { BareButton, Button } from 'aplat-design'
+import { BareButton, Button } from '@elsmr/aplat-design'
 import type { Network, Wifi } from '../install.ts'
 import { WifiFields, wifiIn } from './WifiFields.tsx'
 

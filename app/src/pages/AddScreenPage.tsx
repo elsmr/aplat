@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Field, Form, Icon, List, Page, Screen, Tag } from 'aplat-design'
+import { Button, Field, Form, Icon, List, Page, Screen, Tag } from '@elsmr/aplat-design'
 import { useChange, useDashboards, useDrawing, useNear, useScreens } from '../api.ts'
 import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Button, DayBar, Dropdown, Field, Form, notify, Section, Segmented } from 'aplat-design'
+import { Button, DayBar, Dropdown, Field, Form, notify, Section, Segmented } from '@elsmr/aplat-design'
 import { useChange } from '../api.ts'
 import { DAYS, STEP, addPlan, beginAt, blocksOf, cut, daysLeft, endOf, firstPlans, minutesOf, show, split, timeOf, toggleDay, withBlocks } from '../schedule.ts'
 import type { Block, Plans } from '../schedule.ts'

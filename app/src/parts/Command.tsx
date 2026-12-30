@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Button } from 'aplat-design'
+import { Button } from '@elsmr/aplat-design'
 
 /** Browsers have a clipboard only at https and on the computer of Aplat itself. Elsewhere the old way still works, from something selected. */
 export const copy = async (text: string) => {

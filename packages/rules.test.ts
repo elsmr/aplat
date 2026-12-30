@@ -5,19 +5,14 @@ import { dirname, join, normalize } from 'node:path'
 import { test } from 'node:test'
 import { everyFile } from '../check.ts'
 
-/** From before there were packages, by who does it. What was mended goes out, and nothing comes in. */
+/** From before there were packages, by who does it. The tests of programs are not here: they may take what they try. What was mended goes out, and nothing comes in. */
 const STILL_WRONG: Readonly<Record<string, readonly string[]>> = {
-  app: ['aplat-design', 'cli/folder.ts', 'cli/page/glass.js', 'design/vite.ts', 'server/src/commands.ts', 'server/src/screens/schedule.ts'],
-  cli: ['e2e/news.ts', 'kit/aplat.d.ts', 'kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'server/src/api.ts', 'server/src/commands.ts', 'server/src/contract.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts', 'server/src/things/allowed.ts', 'server/test/temp.ts'],
-  'dashboards/home': ['kit/demo/demo.js', 'kit/demo/food.js', 'kit/demo/script.js', 'server/src/connections/home-assistant/follow.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/server.ts', 'server/src/settings.ts', 'server/src/things/allowed.ts', 'server/src/things/kinds.ts', 'server/test/pretend-calendars.ts', 'server/test/pretend-home.ts', 'server/test/temp.ts'],
-  design: ['kit/pictures/glance-trmnl.png', 'kit/pictures/month-reterminal-e1003.png', 'kit/pictures/week-kindle-paperwhite-3.png'],
-  docs: ['server/test/pretend-git.ts', 'server/test/pretend-home.ts'],
-  e2e: ['server/src/protocol.ts', 'server/src/share/zip.ts', 'server/test/port.ts', 'server/test/pretend-git.ts', 'server/test/pretend-home.ts', 'server/test/temp.ts'],
+  app: ['cli/page/glass.js'],
+  cli: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'server/src/api.ts', 'server/src/commands.ts', 'server/src/contract.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts'],
   firmware: ['server/src/voice/level.ts', 'server/src/voice/speech.ts'],
-  installer: ['aplat-design', 'app/src/words.ts', 'design/vite.ts', 'server/test/temp.ts'],
   kit: ['server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/page.ts', 'server/src/panels/panel.ts', 'server/src/png.ts', 'server/src/screens/picture.ts'],
-  release: ['installer/worker.ts', 'server/src/contract.ts', 'server/src/newest.ts', 'server/test/temp.ts'],
-  server: ['firmware/sign.ts', 'installer/src/parts.ts', 'kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'kit/icons.js', 'kit/picture.js', 'kit/scroll.cjs'],
+  release: ['server/src/newest.ts'],
+  server: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'kit/icons.js', 'kit/picture.js'],
 }
 
 const ROOT = join(import.meta.dirname, '..')
@@ -58,8 +53,11 @@ const wrongIn = (file: string) => {
   }).map((what) => ({ who: own === '.' ? file.split('/')[0] : own, what }))
 }
 
+/** What tries a program may take from it. A library has to work, and to be tried, without any program. */
+const isTry = (file: string) => !isLibrary(packageOf(file)) && /^(e2e|docs)\/|(^|\/)test\/|\.test\.tsx?$/.test(file)
+
 test('a package is used by its name, and only by who has it in its package.json. Programs do not use each other', () => {
-  const code = files.filter((file) => /\.(tsx?|[cm]?js)$/.test(file) && !file.endsWith('.d.ts'))
+  const code = files.filter((file) => /\.(tsx?|[cm]?js)$/.test(file) && !file.endsWith('.d.ts') && !isTry(file))
   const wrong = Object.entries(Object.groupBy(code.flatMap(wrongIn), ({ who }) => who)).map(([who, all]) => [who, [...new Set(all!.map(({ what }) => what))].toSorted()] as const)
   assert.deepEqual(Object.fromEntries(wrong), STILL_WRONG, 'Mend it. What is no longer wrong goes out of the list, and nothing comes into it')
 })

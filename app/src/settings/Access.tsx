@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon, List, Row, Section, State } from 'aplat-design'
+import { Button, Icon, List, Row, Section, State } from '@elsmr/aplat-design'
 import { ask } from '../api.ts'
 import { kept, Lost } from '../parts/Lost.tsx'
 import { when } from '../words.ts'

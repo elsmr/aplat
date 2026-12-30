@@ -1,6 +1,21 @@
-# The design of Aplat
+# aplat-design
 
 The brand and the components of the app. [brand.md](brand.md) says what makes it recognisable: read it, and look at `brand.png`, before you design anything.
+
+```tsx
+import { Button, Page } from '@elsmr/aplat-design'
+import '@elsmr/aplat-design/styles.css'
+
+const Kitchen = () => <Page title="Kitchen"><Button label="Clean the display" onClick={clean} /></Page>
+```
+
+A page without React takes `tokens.css`, `fonts/special-gothic.css` and `mode.js`. How the version of a program is written for a person is here too:
+
+```ts
+import { versionOf } from '@elsmr/aplat-design/version'
+
+console.log(versionOf('1.4.0 2025-12-26 11:20')) // 26 December 2025
+```
 
 ```sh
 pnpm dev     # all components on one page, in light and dark
@@ -15,8 +30,8 @@ pnpm check   # the types
 | `styles.css` | gives those values to Tailwind under the names that components use. The app imports it |
 | `components/` | one file for each, and `index.ts` with what the app gets. The icons are in `Icon.tsx`, by what they say |
 | `page/Kit.tsx` | the page that shows them all |
-| `mode.js` | light or dark, before the first paint |
-| `fonts/`, `logo/`, `logos/` | our typeface, our logo, and the logos of apps that bring data |
+| `mode.js` | light or dark, before the first paint. `vite.ts` puts it in a page, and writes the licences of what is in it |
+| `fonts/`, `logo/`, `logos/` | our typeface, our logo, and the logos of apps that bring data. `logos.ts` finds the one of an app |
 
 ## To change something
 

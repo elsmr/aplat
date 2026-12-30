@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Button, Icon } from 'aplat-design'
+import { Button, Icon } from '@elsmr/aplat-design'
 import { cn } from 'cn'
 import type { Found } from '../install.ts'
 import type { Line } from './useInstaller.ts'

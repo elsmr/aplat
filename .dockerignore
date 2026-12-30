@@ -16,6 +16,8 @@
 !server
 !skills
 packages/*/test
+packages/aplat-design/**
+!packages/aplat-design/package.json
 server/before-*
 server/dashboards
 server/put-back*

@@ -1,4 +1,4 @@
-import { Anchor, Button, Picture, Popover, Section, Sortable, Tag } from 'aplat-design'
+import { Anchor, Button, Picture, Popover, Section, Sortable, Tag } from '@elsmr/aplat-design'
 import { useChange, useDrawing } from '../api.ts'
 import { tonesOf } from '../hardware.ts'
 import type { Dashboard, Screen } from '../words.ts'

@@ -5,7 +5,7 @@ A web page that puts Aplat on a screen over USB. The reTerminal E1003 is the fir
 - `src/install.ts`: the steps, for any page: `ways`, `choose`, `greet`, `look`, `install`, `connectBy`, `leave`, `askAplat`. Every failure is a `Stuck` with a reason, and `wordsOf` says what is true and what to do next.
 - `src/cable.ts`: what the page and our firmware say to each other.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
-- `src/page/`: the page, in React with the parts of `design/`. `view.ts` is what it can show and in which words, `useInstaller.ts` the way from one to the next, and `Installer.tsx` draws it. The build renders the first view into `index.html`, so it is there before any script. On each step one title and one black button lead, the screen fills with ink as far as the work is, and the log says what the page does and what the screen answers. Neither the page nor our firmware says a password or a key there.
+- `src/page/`: the page, in React with the parts of `packages/aplat-design/`. `view.ts` is what it can show and in which words, `useInstaller.ts` the way from one to the next, and `Installer.tsx` draws it. The build renders the first view into `index.html`, so it is there before any script. On each step one title and one black button lead, the screen fills with ink as far as the work is, and the log says what the page does and what the screen answers. Neither the page nor our firmware says a password or a key there.
 - `usb.html`: can this browser talk to the screen at all? `node one-file.ts` makes one file of it, for another computer.
 
 ## Another device

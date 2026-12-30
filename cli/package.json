@@ -10,6 +10,7 @@
   "bin": { "aplat": "./aplat.ts" },
   "exports": { "./create": "./create.ts" },
   "dependencies": {
+    "@elsmr/aplat-design": "workspace:*",
     "@elsmr/eink-devices": "workspace:*",
     "@elsmr/eink-emulator": "workspace:*",
     "@valibot/to-json-schema": "1.8.1",

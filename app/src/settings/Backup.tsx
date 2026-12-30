@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, List, Row, Section, Status } from 'aplat-design'
+import { Button, List, Row, Section, Status } from '@elsmr/aplat-design'
 import { ask, nextStart, putBack, useAplat } from '../api.ts'
 import { listOf, when } from '../words.ts'
 import type { Answers } from '../words.ts'

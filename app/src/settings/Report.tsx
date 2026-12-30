@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bone, Button, Section, State } from 'aplat-design'
+import { Bone, Button, Section, State } from '@elsmr/aplat-design'
 import { useReport } from '../api.ts'
 import { issueFor } from '../words.ts'
 

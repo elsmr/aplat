@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Bone, Button, Dropdown, notify, Page, Popover, Screen as Drawn, Segmented, State } from 'aplat-design'
+import { Alert, Bone, Button, Dropdown, notify, Page, Popover, Screen as Drawn, Segmented, State } from '@elsmr/aplat-design'
 import { useParams } from 'wouter'
 import { ask, useChange, useConnections, useDashboards, useRefresh, useScreens } from '../api.ts'
 import { drawingOf, noScreen } from '../hardware.ts'

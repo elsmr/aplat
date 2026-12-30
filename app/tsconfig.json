@@ -1,1 +1,1 @@
-{ "extends": "../design/tsconfig.json", "compilerOptions": { "allowJs": true }, "include": ["src"], "exclude": ["src/*.test.ts"] }
+{ "extends": "../packages/aplat-design/tsconfig.json", "compilerOptions": { "allowJs": true }, "include": ["src"], "exclude": ["src/*.test.ts"] }
