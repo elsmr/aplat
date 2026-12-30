@@ -29,5 +29,6 @@ More is in `cli/README.md` and `skills/aplat-dashboard/SKILL.md`.
 
 - Many work here at the same time: a test takes a free port (`server/test/port.ts`) and a folder of its own, that goes away by itself (`server/test/temp.ts`).
 - No test waits in real time: `hurry()` in `server/test/clock.ts` lets timers go faster.
+- What folders may use of each other is in `packages/rules.test.ts`, and which package is for what in `docs/README.md`.
 - A new file outside the known folders needs a line in the table of `check.ts`.
 - The firmware only builds with the tools of Espressif, see `firmware/run`. No check does that.

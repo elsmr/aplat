@@ -12,8 +12,22 @@ Aplat keeps a web page open for each screen and sends what changes, in black and
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
 | [`installer/`](../installer/README.md) | puts the firmware on a screen over USB, from a web page |
 | [`docker/`](../docker/README.md) | runs the server on a NAS or another computer that is always on |
-| `packages/` | what the others build on, each with its own outside, and they never on each other: [`eink-devices`](../packages/eink-devices/README.md), what e-ink devices are like, and [`eink-emulator`](../packages/eink-emulator/README.md), how a page looks on one, [`aplat-core`](../packages/aplat-core/README.md), how all of it reads what comes from outside, [`aplat-kit`](../packages/aplat-kit/README.md), all that a page can use, [`aplat-dashboard`](../packages/aplat-dashboard/README.md), what a dashboard is, [`aplat-api`](../packages/aplat-api/README.md), all that Aplat can do for a program, and [`aplat-design`](../packages/aplat-design/README.md), the brand and the components of the app |
+| `packages/` | what the others build on, see below |
 | `drive/`, `media/` | experiments: driving the panel directly, video |
+
+## Packages
+
+Each has its own outside, in `exports`, and a README with a use of it. `server/`, `app/`, `cli/` and `installer/` use them by their name and never each other. `packages/rules.test.ts` holds that. They run from the source, without a build. All are private: `cli/pack.ts` puts what the command uses of them inside `@elsmr/aplat`.
+
+| Package | What it is |
+|---|---|
+| [`aplat-api`](../packages/aplat-api/README.md) | all that Aplat can do for a program, and the way into one |
+| [`aplat-dashboard`](../packages/aplat-dashboard/README.md) | what a dashboard is, how one is read and sent, and what is wrong with its page |
+| [`aplat-kit`](../packages/aplat-kit/README.md) | all that a page can use, and the home of Demo |
+| [`aplat-core`](../packages/aplat-core/README.md) | how all of it reads what comes from outside |
+| [`aplat-design`](../packages/aplat-design/README.md) | the brand, and the components of the app and the installer |
+| [`eink-emulator`](../packages/eink-emulator/README.md) | how a page looks on e-ink. Knows nothing of Aplat |
+| [`eink-devices`](../packages/eink-devices/README.md) | what e-ink devices are like |
 
 ## What the hardware allows
 
