@@ -51,8 +51,8 @@ Do you have a coding agent, a program that writes software for you, like Claude 
 
 Press **Create** for a new one, or **Build** at one that you have.
 
-1. Press **Make a key for it**. You see the key only now.
-2. Copy the words, give them to your agent, and say at the end what you want.
+1. Press **Copy for your agent**. That makes a key for it, and copies all that it has to know. You see the key only now.
+2. Paste it to your agent, and say at the end what you want.
 3. Watch it here: what it does, and what comes of it.
 4. Ask it to put the dashboard on a screen, or do that yourself.
 

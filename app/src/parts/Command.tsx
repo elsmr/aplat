@@ -24,8 +24,6 @@ const Coloured = ({ command }: { command: string }) => {
   const colourOf = (word: string, i: number) => (i === 0 ? 'font-bold' : word.startsWith('--') ? 'text-(--kit-code-other)' : i === verb ? 'text-(--kit-code-verb)' : i < verb ? 'text-(--kit-code-noun)' : undefined)
   return words.map((word, i) => <span key={`${i} ${word}`}>{i > 0 && ' '}<span className={colourOf(word, i)}>{word}</span></span>)
 }
-/** The same in a text for somebody else. */
-export const Inline = ({ command }: { command: string }) => <span className="text-white"><Coloured command={command} /></span>
 const Copy = ({ name, text }: { name: string, text: string }) => <Button label="Copy" icon="copy" iconOnly name={name} intent="quiet" done="Copied" onClick={() => copy(text)} className="self-start hover:bg-white/15" />
 const Row = ({ command, note }: { command: string, note?: string }) => (
   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">

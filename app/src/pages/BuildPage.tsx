@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Icon, Page, Screen as Drawn, Steps } from 'aplat-design'
+import { Button, Icon, Page, Screen as Drawn, Steps, notify } from 'aplat-design'
 import type { IconName } from 'aplat-design'
 import { cn } from 'cn'
 import { ask, useAddress, useDashboards, useDrawing, useScreens, useWork } from '../api.ts'
@@ -8,14 +8,11 @@ import { DEV, NEW, PUBLISH, SKILLS, create, get, login, show } from '../commands
 import { drawingOf } from '../hardware.ts'
 import { useKind } from '../kinds.ts'
 import type { Kind } from '../kinds.ts'
-import { Inline, Terminal, Words } from '../parts/Command.tsx'
+import { Terminal, Words, copy } from '../parts/Command.tsx'
 import type { Answers, Dashboard, Job, Screen } from '../words.ts'
 import { WithDashboard } from './DashboardPage.tsx'
 
-/** Only who comes from another computer needs a key. */
-const needsKey = !['127.0.0.1', 'localhost'].includes(location.hostname)
 const IDEAS = [['Clock', 'a quiet clock that says when the washing is done'], ['Family week', 'the week of the whole family'], ['Bins', 'when the bins go out, large, the evening before']] as const
-
 
 /** The last thing that an agent did since this page was opened, or is doing now: to this dashboard, or to a new one. */
 const useJob = (id: string | undefined): Job | null => {
@@ -39,19 +36,24 @@ const isFor = (dashboard: Dashboard | undefined, idea: string) => (dashboard ? `
 function WithAgent({ dashboard, job, screens }: { dashboard?: Dashboard, job: Job | null, screens: readonly Screen[] }) {
   const [idea, choose] = useState('')
   const address = `${useAddress()}/mcp`
-  /** Seen only on this page. A browser copies only right after a press, so the key has to be there before that. */
+  /** Seen only on this page. Also at localhost: through Docker an agent on the same computer comes from another one. */
   const [key, setKey] = useState<string>()
   const last = isFor(dashboard, idea)
-  const header = `Authorization: Bearer ${key ?? '…'}`
-  const isWhole = !needsKey || key !== undefined
-  const prompt = [`Connect to my Aplat over MCP: ${address}`, ...(needsKey ? [`With this header: ${header}`] : []), `Install its skills with: ${SKILLS}`, last].join('\n')
+  const headerWith = (one = '…') => `Authorization: Bearer ${one}`
+  const wordsWith = (one: string) => [`Connect to my Aplat over MCP: ${address}`, `With this header: ${headerWith(one)}`, last].join('\n')
+  const give = async () => {
+    const one = key ?? (await ask<Answers['POST devices']>('devices', { name: 'Coding agent' })).key
+    setKey(one)
+    // Some browsers only copy right after a press, and not when a key had to be made first.
+    await copy(wordsWith(one)).then(() => notify('Copied'), () => notify('Your browser did not copy it', { body: 'The words are whole now. Copy them there.' }))
+  }
   return (
     <>
       <Steps items={[
         { title: 'Give this to your agent', content: (
           <>
-            <Words name="for your agent" text={isWhole ? prompt : null}>Connect to my Aplat over MCP: <b>{address}</b>{needsKey && <>{'\n'}With this header: <b>{header}</b></>}{'\n'}Install its skills with: <Inline command={SKILLS} />{'\n'}{last}</Words>
-            {!isWhole && <Button label="Make a key for it" intent="primary" onClick={async () => setKey((await ask<Answers['POST devices']>('devices', { name: 'Coding agent' })).key)} />}
+            <Words name="for your agent" text={key ? wordsWith(key) : null}>Connect to my Aplat over MCP: <b>{address}</b>{'\n'}With this header: <b>{headerWith(key)}</b>{'\n'}{last}</Words>
+            <Button label="Copy for your agent" icon="copy" intent="primary" onClick={give} />
             {!dashboard && <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">Ideas</span>{IDEAS.map(([name, words]) => <button key={name} type="button" aria-pressed={idea === words} onClick={() => choose(idea === words ? '' : words)} className="h-8 rounded-full border border-input px-3.25 text-[0.875rem] font-medium hover:bg-(--kit-selected) aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">{name}</button>)}</div>}
           </>
         ) },
@@ -61,8 +63,7 @@ function WithAgent({ dashboard, job, screens }: { dashboard?: Dashboard, job: Jo
       <details className="border-t pt-4"><summary className="cursor-pointer font-medium">Set it up by hand</summary>
         <div className="flex flex-col gap-4 pt-3.5 text-xs">
           <div className="flex flex-col gap-1.5">Address for MCP<Words name="the address" text={address}><b>{address}</b></Words></div>
-          {needsKey && <div className="flex flex-col gap-1.5">Its key, as a header<Words name="the key" text={isWhole ? header : null}><b>{header}</b></Words></div>}
-          <div className="flex flex-col gap-1.5">Skills for good e-ink pages<Terminal lines={[{ command: SKILLS }]} /></div>
+          <div className="flex flex-col gap-1.5">{key ? 'Its key, as a header' : 'Its key, as a header. “Copy for your agent” makes it'}<Words name="the key" text={key ? headerWith(key) : null}><b>{headerWith(key)}</b></Words></div>
         </div>
       </details>
     </>

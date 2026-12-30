@@ -125,8 +125,10 @@ await take('home', 860)
 await takeScreen('screen')
 
 await open('dashboards/by/you')
-await press('Make a key for it')
-await sees('Authorization')
+await run(`document.execCommand = () => true`)
+await press('Copy for your agent')
+await sees('Copied')
+await press('Close toast')
 const agent = await openAgent(aplat, 'Claude Code')
 await run(`new Promise((done) => {
   const look = () => {

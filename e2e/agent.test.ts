@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { TOKEN, pretendHome } from '../server/test/pretend-home.ts'
 import { openAgent } from './agent.ts'
 import { ELSEWHERE, startAplat } from './aplat.ts'
+import type { Aplat } from './aplat.ts'
 import { openBrowser } from './browser.ts'
 import { box, files, hasBox } from './pages.ts'
 import { addScreen, pixelsOf } from './screen.ts'
@@ -75,6 +76,20 @@ test('an agent plans a screen, copies a dashboard and chooses for it, as the per
   assert.match((await agent.use('dashboard_configure', { dashboard: 'evening', things: { lamp: { connection: 'house', id: 'light.lamp' } } })).text, /Only the person can switch it on/)
 })
 
+const comesInWith = async (aplat: Aplat, words: string) => {
+  const [, key] = words.match(/Bearer ([\w-]+)/) ?? []
+  return (await fetch(aplat.at('mcp'), { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', headers: { ...ELSEWHERE, ...(key && { authorization: `Bearer ${key}` }) } })).status
+}
+test('what someone copies at localhost lets an agent in too, because through Docker that is another computer', async () => {
+  await using aplat = await startAplat()
+  await using browser = await openBrowser(aplat, 'browser', { host: `localhost:${aplat.port}` })
+  await browser.open('dashboards/by/you')
+  await browser.run(`navigator.clipboard.writeText = async (text) => { window.copied = text }`)
+  await browser.press('Copy for your agent')
+  await browser.sees('Copied')
+  assert.equal(await comesInWith(aplat, await browser.run('copied')), 200)
+})
+
 /** It asks an app that is there and one that is not. */
 const DINNER = `${box(1)}<script>
   aplat.follow('ha', 'states', { ids: ['light.lamp'] }, ({ answer }) => { if (answer) document.body.insertAdjacentHTML('beforeend', '${box(2)}') })
@@ -93,12 +108,17 @@ test('the person sees at once that an agent is done, what they can choose, and w
 
   await browser.open('dashboards/by/you')
   await browser.sees('An agent is connected')
-  await browser.press('Make a key for it')
-  const key = await browser.run(`new Promise((done) => {
-    const look = () => { const [, key] = document.body.innerText.match(/Bearer ([\\w-]+)/) ?? []; if (key) done(key); else setTimeout(look, 16) }
-    look()
-  })`)
-  assert.equal((await fetch(aplat.at('mcp'), { method: 'POST', body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}', headers: { ...ELSEWHERE, authorization: `Bearer ${key}` } })).status, 200, 'the words to copy have a key that works')
+  // Not the clipboard of who runs this. The old way of copying takes what is selected.
+  await browser.run(`document.execCommand = () => { window.copied = document.activeElement.value; return true }`)
+  await browser.press('Copy for your agent')
+  await browser.sees('Copied')
+  const copied: string = await browser.run('copied')
+  assert.doesNotMatch(copied, /aplat skills/)
+  assert.equal(await comesInWith(aplat, copied), 200)
+  await browser.run(`document.execCommand = () => false`)
+  await browser.press('Copy for your agent')
+  await browser.sees('Your browser did not copy it')
+  assert.equal((await aplat.ask('devices')).filter(({ name }: { name: string }) => name === 'Coding agent').length, 1, 'a second press makes no second key')
 
   const more = { connections: { ha: { actions: ['states'] }, norish: { actions: ['list_groceries'], required: true } }, choices: { stop: { ask: 'Your bus stop', example: 'Harbour' } } }
   await agent.use('dashboard_write', { dashboard: 'dinner', asked: 'What we eat', files: files('Dinner', DINNER, more) })
