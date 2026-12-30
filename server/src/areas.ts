@@ -1,5 +1,6 @@
 import { GREYS } from '@elsmr/aplat-kit/picture.js'
-import type { Panel, Size } from './panels/panel.ts'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
+import type { Size } from '@elsmr/eink-devices'
 
 /** The most areas under way at a time. */
 export const MOST = 8

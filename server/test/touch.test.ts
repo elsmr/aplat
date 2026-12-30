@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { panels } from '../src/panels/panel.ts'
-import type { Panel } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import { HOLD, follow, hold, letGo, noHand, noTyping, readTouches, typed } from '../src/touch.ts'
 import type { Act, Finger, Hand } from '../src/touch.ts'
 

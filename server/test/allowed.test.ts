@@ -5,7 +5,7 @@ import type { Entity, HomeData } from '../src/connections/home-assistant/data.ts
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
 import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.ts'
 import { norish } from '../src/connections/norish/source.ts'
-import { readPackage } from '../src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import { connect, readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
 import type { News, Source } from '../src/things/connection.ts'
 import { said, seen } from './fits.ts'

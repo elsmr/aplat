@@ -1,42 +1,27 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import { oneAtATime } from '../dashboards/store.ts'
-import { pixels } from '../panels/panel.ts'
-import type { Panel } from '../panels/panel.ts'
+import { smallestText, wordsFor } from '@elsmr/aplat-dashboard/check'
+import type { Found } from '@elsmr/aplat-dashboard/check'
+import { measure } from '@elsmr/aplat-dashboard/measure.js'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import type { Pretended, Trial } from '../rehearse/rehearse.ts'
 import type { Tried, Way } from '../rehearse/ways.ts'
 import { png } from '../png.ts'
 import { EMPTY, inShades, isEmpty } from '../screens/picture.ts'
-import { measure } from './measure.js'
 
 /** Never live: whoever only looks changes nothing. */
 export type SafeWay = Exclude<Way, 'live'>
 export type Wish = Tried & { way?: SafeWay }
 export type Look = (dashboard: string, panel: Panel, wish: Wish) => Promise<{ picture: Buffer, problems: readonly string[], pretended: readonly Pretended[], madeUp: readonly string[] }>
-export type Found = { missing: string[], small: { text: string, size: number }[], cut: string[], over: [string, string][], under: string[], scrolls: string[], tooWide: number, tooHigh: number }
 type Page = { contents: () => WebContents | null, isWaiting: () => boolean, trial: () => Trial | null, close: () => void }
 type Open = (dashboard: string, panel: Panel, wish: Wish, changed: () => void, hear: (error: string) => void) => Page
 
-/** Letters of this size have capitals of 2.9 mm, the least for someone who stands at the screen. */
-const SMALLEST = 4
 /** So a page that changes every second never counts as calm. */
 const CALM = 1200
 const MOST_FOR_CALM = 12_000
 const MOST_FOR_ANSWER = 10_000
 const MOST_ERRORS = 10
-
-export const smallestText = (panel: Panel) => pixels(panel, SMALLEST)
-
-export const wordsFor = (panel: Panel, { missing, small, cut, over, under, scrolls, tooWide, tooHigh }: Found) => [
-  ...missing.map((name) => `The page wants the file "${name}", which is not in the dashboard.`),
-  ...small.map(({ text, size }) => `"${text}" is too small to read: ${size} px. On this screen text needs at least ${smallestText(panel)} px (${SMALLEST} mm).`),
-  ...cut.map((text) => `"${text}" is cut off.`),
-  ...over.map(([a, b]) => `"${a}" and "${b}" are on top of each other.`),
-  ...under.map((text) => `"${text}" is behind something else.`),
-  ...(panel.touch === 'none' ? scrolls : []).map((text) => `The box with "${text}" is too full and scrolls. Nobody can touch this screen: show less.`),
-  ...(tooHigh ? [`The page is ${tooHigh} px higher than the screen, and that part is never seen.`] : []),
-  ...(tooWide ? [`The page is ${tooWide} px wider than the screen, and that part is never seen.`] : []),
-]
 
 const inTime = <T>(work: Promise<T>) => Promise.race([work, wait(MOST_FOR_ANSWER, null, { ref: false }).then(() => { throw new Error('The page does not answer. Does it have a loop that never ends?') })])
 

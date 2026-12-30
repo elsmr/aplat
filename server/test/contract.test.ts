@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { Aplat, Home, Kind, Thing } from '@elsmr/aplat-kit/aplat.d.ts'
 import { openDemo } from '@elsmr/aplat-kit/demo'
-import { readPackage } from '../src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import type { View } from '../src/things/allowed.ts'
 
 type Sent = View['things'][string]

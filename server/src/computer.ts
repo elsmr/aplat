@@ -5,12 +5,12 @@ import type { Published } from './commands.ts'
 import { NAMED, readJson } from '@elsmr/aplat-core'
 import { REFUSED, openBridge } from './bridge.ts'
 import type { Gets, Wire } from './bridge.ts'
-import { isDashboard, readChanges, readPackage } from './dashboards/dashboard.ts'
-import type { Changes, Dashboard } from './dashboards/dashboard.ts'
+import { isDashboard, readChanges, readPackage } from '@elsmr/aplat-dashboard'
+import type { Changes, Dashboard } from '@elsmr/aplat-dashboard'
 import { Outdated } from './dashboards/store.ts'
 import type { Store } from './dashboards/store.ts'
 import type { Tool } from './mcp/mcp.ts'
-import { isWanted, readFolder } from './share/package.ts'
+import { isWanted, readFolder } from '@elsmr/aplat-dashboard/package'
 
 /** A page asks more than this only by mistake. The preload has the same for the pages of screens. */
 const MOST_IN_A_SECOND = 200

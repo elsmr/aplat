@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
 import { inflateSync } from 'node:zlib'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 
 const [id = 'pretend', minutes = '5', server = 'http://127.0.0.1:4180'] = process.argv.slice(2)
 const { width: WIDTH, height: HEIGHT } = panels['reterminal-e1003']

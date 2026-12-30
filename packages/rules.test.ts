@@ -7,7 +7,7 @@ import { everyFile } from '../check.ts'
 
 /** From before there were packages, by who does it. The tests of programs are not here: they may take what they try. What was mended goes out, and nothing comes in. */
 const STILL_WRONG: Readonly<Record<string, readonly string[]>> = {
-  cli: ['server/src/api.ts', 'server/src/commands.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts'],
+  cli: ['server/src/commands.ts', 'server/src/screens/schedule.ts'],
 }
 
 const ROOT = join(import.meta.dirname, '..')

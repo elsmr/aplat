@@ -6,7 +6,7 @@
  * It needs the packages of `server/`, and the app built with `pnpm build` in `app/`.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { pretendGit } from '../../server/test/pretend-git.ts'
+import { pretendGit } from '../../packages/aplat-dashboard/test/pretend-git.ts'
 import { startAplat } from '../../e2e/aplat.ts'
 import { openAgent } from '../../e2e/agent.ts'
 import { openBrowser } from '../../e2e/browser.ts'

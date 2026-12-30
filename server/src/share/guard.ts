@@ -1,7 +1,7 @@
 import type { Asking } from '../actions/actions.ts'
 import type { Uses } from '../actions/visit.ts'
-import { choicesFitting, chosenIn } from '../dashboards/dashboard.ts'
-import type { Dashboard, Picked } from '../dashboards/dashboard.ts'
+import { choicesFitting, chosenIn } from '@elsmr/aplat-dashboard'
+import type { Dashboard, Picked } from '@elsmr/aplat-dashboard'
 
 /**
  * What a page with something from others in it can do in Home Assistant. A list of what may, because too much else can open a

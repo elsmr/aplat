@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 import { follow } from '../src/pinch.ts'
 import type { Pinch } from '../src/pinch.ts'
 import type { Finger } from '../src/touch.ts'

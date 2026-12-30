@@ -34,7 +34,7 @@ const registry = createServer((request, response) => {
 })
 before(async () => {
   execFileSync(process.execPath, [`${ROOT}cli/pack.ts`, npm])
-  for (const name of USES) execFileSync('npm', ['pack', '--silent', '--ignore-scripts', `${ROOT}server/node_modules/${name}`], { cwd: npm, env: { ...process.env, npm_config_cache: `${folder}/cache` } })
+  for (const name of USES) execFileSync('npm', ['pack', '--silent', '--ignore-scripts', `${ROOT}packages/aplat-core/node_modules/${name}`], { cwd: npm, env: { ...process.env, npm_config_cache: `${folder}/cache` } })
   known = new Map(readdirSync(npm).filter((one) => one.endsWith('.tgz')).map((file) => {
     const about = JSON.parse(execFileSync('tar', ['-xzOf', file, 'package/package.json'], { cwd: npm, encoding: 'utf8' }))
     return [about.name, { file, about }]

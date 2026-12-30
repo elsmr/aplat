@@ -1,13 +1,7 @@
 import * as v from 'valibot'
 import { LOOSELY, NAMED, read, readJson, readOr } from '@elsmr/aplat-core'
-import { MAIL } from '../messages/messages.ts'
 import { ACTIONS, MANY, isMany, rightsOf } from '@elsmr/aplat-kit'
-import type { Kind } from '@elsmr/aplat-kit'
-import type { Need } from '../things/connection.ts'
-
-const MAYBE = v.optional(v.nullable(v.string()))
-/** Where a package was taken from, see `Origin` in api.ts. */
-export const ORIGIN = v.looseObject({ address: v.string(), folder: v.string(), commit: v.string(), version: MAYBE, branch: MAYBE, tree: v.optional(v.string()) })
+import type { Kind, ManyKind } from '@elsmr/aplat-kit'
 
 /** The file that says what a dashboard is: that of a package, with a field "aplat". See docs/15-packages.md. */
 export const ABOUT = 'package.json'
@@ -72,6 +66,11 @@ const CHOICE = v.pipe(
 )
 export type Choice = v.InferOutput<typeof CHOICE>
 
+/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. `ask` says to a person what it is, in a few words. */
+export type Need = { can: readonly string[], ask?: string } & ({ kind: Kind, optional: boolean, many?: false } | { kind: ManyKind, optional: true, many: true })
+/** What a dashboard can do with the messages of its screen. Opening one belongs to `read`. */
+export const MAIL: readonly string[] = ['read', 'seen']
+
 /** `required` only when the dashboard is of no use without. */
 const THING = v.pipe(
   v.object({
@@ -104,7 +103,7 @@ const nameIn = (value: unknown) => (v.is(TEXT, value) && value.trim() ? value.tr
 /** npm also has it as one text, like "Ada <ada@example.org> (https://example.org)". */
 const authorIn = (author: unknown) => nameIn(typeof author === 'string' ? author.replace(/\s*[<(].*$/s, '') : Object(author).name)
 
-/** The package.json of a dashboard. The one for editors in `kit/` is made from it. */
+/** The package.json of a dashboard. `package.schema.json`, for editors, is made from it. */
 export const PACKAGE = v.object({
   name: v.optional(v.unknown()), version: v.optional(v.unknown()), author: v.optional(v.unknown()), repository: v.optional(v.unknown()),
   description: v.optional(told(v.pipe(v.string(), v.maxLength(300, 'The "description" is one sentence of at most 300 letters.')), 'One sentence, that people read before they install it.'), ''),

@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import lz4 from 'lz4-napi'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 import { areaMessage, challenge, clickMessage, deafMessage, hangsMessage, isGenuine, keepMessage, listenMessage, macOf, newNonce, offerMessage, oldTimeMessage, pagePartMessage, partMessage, read as readFor, readBackMessage, runsMessage, showMessage, soundMessage, ticksMessage, timeMessage, welcome } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']

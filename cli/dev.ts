@@ -13,13 +13,12 @@ import { known as devices } from '@elsmr/eink-devices'
 import { demoChoices } from '@elsmr/aplat-kit/demo'
 import { demoCode } from '@elsmr/aplat-kit/demo/script'
 import { NAMED, readJson, readOr } from '@elsmr/aplat-core'
-import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
-import type { Dashboard } from '../server/src/dashboards/dashboard.ts'
-import { TYPES, typed } from '../server/src/dashboards/store.ts'
-import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
-import type { Found } from '../server/src/mcp/look.ts'
-import { measure } from '../server/src/mcp/measure.js'
-import { known as panels } from '../server/src/panels/panel.ts'
+import { choicesFor, readPackage } from '@elsmr/aplat-dashboard'
+import type { Dashboard } from '@elsmr/aplat-dashboard'
+import { TYPES, typed } from '@elsmr/aplat-dashboard/types'
+import { FOUND, smallestText, wordsFor } from '@elsmr/aplat-dashboard/check'
+import { measure } from '@elsmr/aplat-dashboard/measure.js'
+import { known as panels } from '@elsmr/aplat-dashboard/panel'
 import { openLive } from './live.ts'
 import { readLogin } from './login.ts'
 import { isTrusted, trust } from './trust.ts'
@@ -70,7 +69,7 @@ const parsed = (text: string | null) => readOr(NAMED, text ?? '{}', {})
 /** What the page of the emulator tells. `found` is what our own `measure` gives there. */
 const SAID = v.object({
   screen: v.picklist(Object.keys(panels) as (keyof typeof panels)[]), state: v.string(), problems: v.optional(v.array(v.string())), isRestless: v.optional(v.boolean()),
-  found: v.nullish(v.custom<Found>((one) => typeof one === 'object')),
+  found: v.nullish(FOUND),
 })
 
 type Answer = { type: string, body: string | Buffer, more?: Record<string, string> }

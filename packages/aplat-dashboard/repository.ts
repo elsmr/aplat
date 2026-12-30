@@ -2,9 +2,8 @@ import { spawn } from 'node:child_process'
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { Origin, Release, Several } from '../api.ts'
-import { ABOUT } from '../dashboards/dashboard.ts'
-import { contentsIn } from '../dashboards/store.ts'
+import { ABOUT } from './dashboard.ts'
+import type { Origin, Release, Several } from './origin.ts'
 import { MOST_BYTES, MOST_FILES, NONE, folderOf, foldersIn, isWanted, readFolder } from './package.ts'
 import type { Package } from './package.ts'
 
@@ -112,6 +111,16 @@ const placeIn = async (git: Git, url: string, inside: string): Promise<{ ref: st
   return { ref, folder: inside.slice(ref.replace(/^refs\/(heads|tags)\//, '').length + 1) }
 }
 
+/** What `git cat-file --batch` says about these, each with its contents behind a line. */
+export const contentsIn = (all: Buffer, oids: readonly string[]): ReadonlyMap<string, Buffer> => {
+  let at = 0
+  return new Map(oids.map((oid) => {
+    const start = all.indexOf('\n', at) + 1
+    const size = Number(all.subarray(at, start).toString().split(' ')[2])
+    at = start + size + 1
+    return [oid, all.subarray(start, start + size)]
+  }))
+}
 /** The contents by their id. Git says first how large each is, so nothing that is too large is read. */
 const contentsOf = async (git: Git, url: string, oids: readonly string[]): Promise<ReadonlyMap<string, Buffer>> => {
   const lines = oids.map((oid) => `${oid}\n`).join('')

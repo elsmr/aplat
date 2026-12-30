@@ -1,6 +1,6 @@
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
-import type { Several } from '../api.ts'
-import { ABOUT } from '../dashboards/dashboard.ts'
+import { ABOUT } from './dashboard.ts'
+import type { Several } from './origin.ts'
 import { MOST_BYTES, MOST_FILES, NONE, folderOf, foldersIn, isWanted, readFolder } from './package.ts'
 import type { Files } from './package.ts'
 import type { Taken } from './repository.ts'

@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { dirname, join } from 'node:path'
 import * as v from 'valibot'
 import { readJson } from '@elsmr/aplat-core'
-import { isDashboard } from '../server/src/dashboards/dashboard.ts'
-import type { Files } from '../server/src/share/package.ts'
-import { isWanted } from '../server/src/share/package.ts'
+import { isDashboard } from '@elsmr/aplat-dashboard'
+import type { Files } from '@elsmr/aplat-dashboard/package'
+import { isWanted } from '@elsmr/aplat-dashboard/package'
 
 /** All that a page can have. What is only for who makes it stays behind. */
 export const filesIn = (folder: string): Files => new Map(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile())

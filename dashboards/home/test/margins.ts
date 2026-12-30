@@ -12,8 +12,8 @@ import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
 import '../../../server/test/temp.ts'
 import { withDemo } from '@elsmr/aplat-kit/demo/script'
-import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
-import { typed } from '../../../server/src/dashboards/store.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
+import { typed } from '@elsmr/aplat-dashboard/types'
 
 const [WIDTH, HEIGHT] = [1872, 1404]
 const EDGE = 96

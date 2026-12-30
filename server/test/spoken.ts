@@ -9,7 +9,7 @@ import { app } from 'electron'
 import './temp.ts'
 import { serve } from '../src/server.ts'
 import { withDemo } from '@elsmr/aplat-kit/demo/script'
-import { readPackage } from '../src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import { readSettings } from '../src/settings.ts'
 import type { News } from '../src/voice/stream.ts'
 

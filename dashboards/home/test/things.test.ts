@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import { connect, viewOf } from '../../../server/src/things/allowed.ts'
 import { nameOfMany } from '@elsmr/aplat-kit'
 import type { Event, Forecast, Kind, Meal, Message, Status, Thing } from '/kit/aplat.d.ts'

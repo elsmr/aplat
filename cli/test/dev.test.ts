@@ -5,7 +5,7 @@ import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { after, test } from 'node:test'
 import '../../server/test/temp.ts'
-import { readPackage } from '../../server/src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import { openNews } from '../../e2e/news.ts'
 import { create } from '../create.ts'
 import { startDev } from '../dev.ts'
@@ -13,7 +13,7 @@ import { get } from '../get.ts'
 import { ask, listApps } from '../ask.ts'
 import { installSkills } from '../skills.ts'
 import { isTrusted } from '../trust.ts'
-import { zipOf } from '../../server/src/share/zip.ts'
+import { zipOf } from '@elsmr/aplat-dashboard/zip'
 
 const root = mkdtempSync(`${tmpdir()}/aplat-cli-`)
 process.chdir(root)

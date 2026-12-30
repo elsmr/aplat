@@ -2,7 +2,8 @@ import * as v from 'valibot'
 import { read } from '@elsmr/aplat-core'
 import { ACTIONS, QUESTIONS, isMany, nameOfMany, rightsOf } from '@elsmr/aplat-kit'
 import type { Kind, ManyKind, Value } from '@elsmr/aplat-kit'
-import type { Need, News, Offered, Source } from './connection.ts'
+import type { Need } from '@elsmr/aplat-dashboard'
+import type { News, Offered, Source } from './connection.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: a source often cannot limit what we may do. */
 export type Allowed = ReadonlyMap<string, One>

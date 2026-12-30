@@ -1,7 +1,8 @@
 import * as v from 'valibot'
 import { readJson } from '@elsmr/aplat-core'
-import { pixels } from './panels/panel.ts'
-import type { Panel, Size } from './panels/panel.ts'
+import { pixels } from '@elsmr/aplat-dashboard/panel'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
+import type { Size } from '@elsmr/eink-devices'
 
 /** After this long a finger that stays shows as pressed. A second finger that comes sooner makes a gesture, and the page never hears of the first. */
 export const HOLD = 300

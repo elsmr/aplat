@@ -1,0 +1,26 @@
+{
+  "name": "@elsmr/aplat-dashboard",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./dashboard.ts",
+    "./package": "./package.ts",
+    "./origin": "./origin.ts",
+    "./zip": "./zip.ts",
+    "./repository": "./repository.ts",
+    "./types": "./types.ts",
+    "./panel": "./panel.ts",
+    "./check": "./check.ts",
+    "./measure.js": "./measure.js",
+    "./schema": "./schema.ts",
+    "./package.schema.json": "./package.schema.json"
+  },
+  "dependencies": {
+    "@elsmr/aplat-core": "workspace:*",
+    "@elsmr/aplat-kit": "workspace:*",
+    "@elsmr/eink-devices": "workspace:*",
+    "@valibot/to-json-schema": "1.8.1",
+    "valibot": "1.6.0"
+  }
+}

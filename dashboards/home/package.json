@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/packages/aplat-dashboard/package.schema.json",
   "name": "aplat-home",
   "version": "1.0.0",
   "description": "What matters at this moment, and every room of your home. It can switch your lamps, heating and music.",

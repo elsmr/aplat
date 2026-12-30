@@ -13,9 +13,6 @@ const DAY = 24 * 3600 * SECOND
 const MOST_OPEN = 20
 const MOST_IN_A_MINUTE = 10
 const MOST_BUTTONS = 2
-/** What a dashboard can do with the messages of its screen. Opening one belongs to `read`. */
-export const MAIL: readonly string[] = ['read', 'seen']
-
 export type Button = { id: string, title: string }
 /** What a sender gives, checked. `picture` is an address that only its sender loads. Without a `tag` it replaces nothing. `at` is in milliseconds. */
 export type Draft = {

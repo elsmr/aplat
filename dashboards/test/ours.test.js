@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { demoChoices, openDemo } from '@elsmr/aplat-kit/demo'
-import { choicesFor, readPackage } from '../../server/src/dashboards/dashboard.ts'
+import { choicesFor, readPackage } from '@elsmr/aplat-dashboard'
+import { fromRepository } from '@elsmr/aplat-dashboard/repository'
+import { pretendGit } from '../../packages/aplat-dashboard/test/pretend-git.ts'
 
 const dashboard = (aplat) => readPackage(JSON.stringify({ aplat: { title: 'x', ...aplat } }))
 const HOME = readPackage(readFileSync(new URL('../home/package.json', import.meta.url), 'utf8'))
@@ -26,4 +28,28 @@ test('every action that Home and the examples use has an answer', async () => {
     assert.ok(Object.values(dashboard.uses).length === dashboard.optional.length && Object.values(dashboard.needs).every(({ optional }) => optional), `${dashboard.name} needs nothing`)
   }
   assert.deepEqual(said, [])
+})
+
+test('all our packages fit the schema for editors', () => {
+  const root = new URL('../../', import.meta.url)
+  const { properties: { aplat: { properties: fields } } } = JSON.parse(readFileSync(new URL(import.meta.resolve('@elsmr/aplat-dashboard/package.schema.json')), 'utf8'))
+  const inEach = (part) => Object.keys(fields[part].additionalProperties.properties)
+  for (const folder of ['dashboards/home', ...readdirSync(new URL('kit/examples', root), { withFileTypes: true }).filter((one) => one.isDirectory()).map(({ name }) => `kit/examples/${name}`)]) {
+    const { aplat, repository, $schema } = JSON.parse(readFileSync(new URL(`${folder}/package.json`, root), 'utf8'))
+    assert.deepEqual([repository.directory, $schema.endsWith('/packages/aplat-dashboard/package.schema.json')], [folder, true])
+    for (const field of Object.keys(aplat)) assert.ok(field in fields, `${folder} ${field}`)
+    for (const part of ['connections', 'things', 'choices']) for (const one of Object.values(aplat[part] ?? {})) for (const field of Object.keys(one)) assert.ok(inEach(part).includes(field), `${folder} ${part} ${field}`)
+  }
+})
+
+test('from a repository each of them is one to choose', async (t) => {
+  const { url, ca, commit, stop } = await pretendGit()
+  process.env.GIT_SSL_CAINFO = ca
+  t.after(stop)
+  const root = new URL('../../', import.meta.url).pathname
+  const read = (folder) => Object.fromEntries(readdirSync(root + folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => [`${one.parentPath}/${one.name}`.slice(root.length), readFileSync(`${one.parentPath}/${one.name}`)]))
+  commit('ada/aplat', { ...read('kit/examples'), ...read('dashboards/home') })
+  const all = await fromRepository(`${url}/ada/aplat`)
+  assert.ok(all.folders.length > 12 && all.folders.some(({ folder, name }) => folder === 'dashboards/home' && name === 'Home'))
+  await Promise.all(all.folders.map(async ({ folder }) => assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)))
 })

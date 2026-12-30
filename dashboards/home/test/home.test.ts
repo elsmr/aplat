@@ -10,7 +10,7 @@ import { changed, rowsOf, withAway } from '../quick.ts'
 import { chargesIn, lengthOf, lineOf, nextMorning, sinceOf } from '../screen.ts'
 import { homeOf } from '../things.ts'
 import { openDemo } from '@elsmr/aplat-kit/demo'
-import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import { DIGITS, monthOf, time } from '../time.ts'
 import type { Things } from '../things.ts'
 

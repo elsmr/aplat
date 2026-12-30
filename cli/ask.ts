@@ -3,7 +3,7 @@ import { openDemo } from '@elsmr/aplat-kit/demo'
 import { openHouse } from '@elsmr/aplat-kit/demo/house'
 import type { TypedInput } from '../server/src/commands.ts'
 import { NAMED, readJson } from '@elsmr/aplat-core'
-import { readPackage } from '../server/src/dashboards/dashboard.ts'
+import { readPackage } from '@elsmr/aplat-dashboard'
 import { useTool } from './tool.ts'
 
 type Actions = Readonly<Record<string, unknown>>

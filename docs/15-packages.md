@@ -16,7 +16,7 @@ home/
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/packages/aplat-dashboard/package.schema.json",
   "name": "aplat-month",
   "version": "1.0.0",
   "description": "The time, the date and this month, with today in black.",
@@ -40,7 +40,7 @@ Shortened: the real one is [`dashboards/home/package.json`](../dashboards/home/p
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/packages/aplat-dashboard/package.schema.json",
   "name": "aplat-home",
   "version": "1.0.0",
   "description": "What matters at this moment, and every room of your home. It can switch your lamps, heating and music.",
@@ -86,7 +86,7 @@ In `aplat` only `title` has to be there:
 | `block` | the file with one part that other dashboards can use. `index.html` is then its example |
 | `ask` | what someone would say to an agent to get it. For the examples |
 
-Aplat passes over a field that it does not know, so that a newer package works in an older Aplat. The schema marks it in an editor. That schema, `kit/package.schema.json`, is made from the one that Aplat reads with, `PACKAGE` in `server/src/dashboards/dashboard.ts`: `node server/src/dashboards/schema.ts`.
+Aplat passes over a field that it does not know, so that a newer package works in an older Aplat. The schema marks it in an editor. That schema, `packages/aplat-dashboard/package.schema.json`, is made from the one that Aplat reads with, `PACKAGE` in `packages/aplat-dashboard/dashboard.ts`: `node packages/aplat-dashboard/schema.ts`.
 
 What a person chose is never in a package: it is in `choices.json`, and the pictures that they added are in `own/`. Aplat writes both beside it, leaves them out of every zip, and passes over them in a package from elsewhere. An update or going back never touches them. In a dashboard from before they can be anywhere: when it becomes a package, all pictures that any version of its choices names go to `own/`. Without its connections a dashboard is seen with the Demo data of Aplat: a home that does not exist, which fits any package. There a choice with `from` that nobody made takes something of that made-up home. Nothing of the real home is in it, and no app is asked.
 

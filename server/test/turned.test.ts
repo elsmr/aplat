@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 import type { Turn } from '../src/screens/picture.ts'
 import { actOnPage, pictureOnGlass } from '../src/screens/turned.ts'
 

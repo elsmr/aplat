@@ -1,8 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises'
 import * as v from 'valibot'
 import { readJson } from '@elsmr/aplat-core'
-import { ABOUT, isDashboard, readPackage } from '../dashboards/dashboard.ts'
-import { typed } from '../dashboards/store.ts'
+import { ABOUT, isDashboard, readPackage } from '@elsmr/aplat-dashboard'
+import { typed } from '@elsmr/aplat-dashboard/types'
 import type { Store } from '../dashboards/store.ts'
 
 const KIT = new URL('../../../kit/examples/', import.meta.url)

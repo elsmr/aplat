@@ -4,8 +4,8 @@ import { test } from 'node:test'
 import * as areas from '../src/areas.ts'
 import { MOST, countDifferent, deepClean, finish, forgetPhotos, greysIn, isStill, overlap, plan, planPhotos, resume } from '../src/areas.ts'
 import type { Area, Greys, Ink, Picture, Sending, Showing } from '../src/areas.ts'
-import { panels } from '../src/panels/panel.ts'
-import type { Panel } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import { areaMessage, showMessage } from '../src/protocol.ts'
 
 const PANEL = panels['reterminal-e1003']

@@ -1,4 +1,4 @@
-import type { Panel } from './panels/panel.ts'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import type { Finger, Point } from './touch.ts'
 
 /**

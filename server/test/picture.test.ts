@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import type { TestContext } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { openMeter } from '../src/battery.ts'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 import { inShades, openPictures } from '../src/screens/picture.ts'
 import type { FetchingScreen, Turn } from '../src/screens/picture.ts'
 

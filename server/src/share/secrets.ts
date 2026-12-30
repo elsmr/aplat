@@ -1,5 +1,5 @@
-import { isText } from './package.ts'
-import type { Files } from './package.ts'
+import { isText } from '@elsmr/aplat-dashboard/package'
+import type { Files } from '@elsmr/aplat-dashboard/package'
 import type { Found } from '../api.ts'
 
 const HOMES = 'local|lan|home|internal|fritz\\.box|home\\.arpa|nabu\\.casa|duckdns\\.org|ts\\.net'

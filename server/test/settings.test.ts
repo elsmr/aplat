@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import { devices } from '@elsmr/eink-devices'
 import type { Part } from '@elsmr/eink-devices'
 import { FORM } from '../src/form.ts'
-import { buttonsFor, chosenFor, closesMessages, panels } from '../src/panels/panel.ts'
+import { buttonsFor, chosenFor, closesMessages } from '../src/chosen.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 import { addScreen, changeHome, changeScreen, readSettings, removeScreen, withoutThings } from '../src/settings.ts'
 
 const key = 'ab'.repeat(32)

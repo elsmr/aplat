@@ -1,5 +1,5 @@
 import { crc32, deflateSync } from 'node:zlib'
-import type { Size } from './panels/panel.ts'
+import type { Size } from '@elsmr/eink-devices'
 
 const chunk = (type: string, data: Buffer) => {
   const [size, sum, body] = [Buffer.alloc(4), Buffer.alloc(4), Buffer.concat([Buffer.from(type), data])]

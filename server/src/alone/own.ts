@@ -5,7 +5,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { cutOut, overlap } from '../areas.ts'
 import type { Picture } from '../areas.ts'
-import type { Panel } from '../panels/panel.ts'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import { empty } from './pack.ts'
 import type { Mark, Own } from './pack.ts'
 

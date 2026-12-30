@@ -14,7 +14,7 @@ import { webSender } from '../src/messages/web.ts'
 import type { Post, Sender } from '../src/things/connection.ts'
 import { readSettings } from '../src/settings.ts'
 import { follow, cut, hold, noHand } from '../src/touch.ts'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 import { hurry } from './clock.ts'
 import { PHOTO, TOKEN, pretendHome } from './pretend-home.ts'
 

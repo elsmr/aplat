@@ -1,9 +1,9 @@
-/** The schema of a package.json for editors, made from the one that reads it. After a change there: `node server/src/dashboards/schema.ts`. */
+/** The schema of a package.json for editors, made from the one that reads it. After a change there: `node packages/aplat-dashboard/schema.ts`. */
 import { writeFileSync } from 'node:fs'
 import { toJsonSchema } from '@valibot/to-json-schema'
 import { PACKAGE } from './dashboard.ts'
 
-export const SCHEMA_FILE = new URL('../../../kit/package.schema.json', import.meta.url)
+export const SCHEMA_FILE = new URL('package.schema.json', import.meta.url)
 
 /** An editor marks what Aplat does not know, because most of that is a mistake. */
 const inAplat = toJsonSchema(PACKAGE.entries.aplat, {

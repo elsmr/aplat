@@ -1,8 +1,6 @@
 /** What a connection is: the way to one app or home. It translates what that says to the things of a page. */
-import type { Kind, ManyKind, Thing } from '@elsmr/aplat-kit'
+import type { Kind, Thing } from '@elsmr/aplat-kit'
 
-/** What a dashboard asks for under a name of its own. Without an optional one it is still whole. With `many` it is everything of this kind that the home has, now and later. `ask` says to a person what it is, in a few words. */
-export type Need = { can: readonly string[], ask?: string } & ({ kind: Kind, optional: boolean, many?: false } | { kind: ManyKind, optional: true, many: true })
 /** Something that a connection has. `isHidden` when the home itself keeps it out of sight. */
 export type Offered = { id: string, kind: Kind, label: string, isHidden?: boolean }
 

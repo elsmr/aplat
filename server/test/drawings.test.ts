@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import './temp.ts'
 import { openDrawings } from '../src/app/preview.ts'
-import { panels } from '../src/panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
 
 const [ONE, TWO] = ['1'.repeat(40), '2'.repeat(40)]
 

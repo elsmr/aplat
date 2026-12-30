@@ -1,5 +1,5 @@
 import type { Answers, Sent } from '../api.ts'
-import { isDashboard } from '../dashboards/dashboard.ts'
+import { isDashboard } from '@elsmr/aplat-dashboard'
 import { asked } from '../requests.ts'
 import type { Sharing } from './share.ts'
 

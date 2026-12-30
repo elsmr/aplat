@@ -1,6 +1,6 @@
 import type { Picture } from '../areas.ts'
-import { pixels } from '../panels/panel.ts'
-import type { Panel } from '../panels/panel.ts'
+import { pixels } from '@elsmr/aplat-dashboard/panel'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 
 /** In millimetres. The middle of the dots is so far from the lower edge, inside the edge that pages of the kit leave free. */
 const UP = 5

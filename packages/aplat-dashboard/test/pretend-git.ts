@@ -1,13 +1,12 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
-import './temp.ts'
 
 const AUTHOR = ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.org', '-c', 'commit.gpgSign=false', '-c', 'init.defaultBranch=main']
 export const LINK = '120000'
@@ -87,5 +86,5 @@ export const pretendGit = async () => {
     if (tag) git(['tag', '-a', '-m', 'A release', tag, id])
     return id
   }
-  return { url, ca, root, heard, odd, commit, stop: () => { server.closeAllConnections(); server.close() } }
+  return { url, ca, root, heard, odd, commit, stop: () => { server.closeAllConnections(); server.close(); rmSync(root, { recursive: true, force: true }) } }
 }

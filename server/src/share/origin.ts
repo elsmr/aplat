@@ -1,10 +1,10 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { extname } from 'node:path'
-import type { Changes } from '../dashboards/dashboard.ts'
-import { TYPES } from '../dashboards/store.ts'
+import type { Changes } from '@elsmr/aplat-dashboard'
+import { TYPES } from '@elsmr/aplat-dashboard/types'
 import type { Store } from '../dashboards/store.ts'
 import type { Grants } from './grants.ts'
-import { isText } from './package.ts'
+import { isText } from '@elsmr/aplat-dashboard/package'
 
 /** The files of a dashboard, or only those that change. */
 type Some = Changes

@@ -1,8 +1,8 @@
 import { extname } from 'node:path'
-import type { Several } from '../api.ts'
-import { ABOUT, isOwn, isPackage, readChanges, readPackage } from '../dashboards/dashboard.ts'
-import type { Dashboard } from '../dashboards/dashboard.ts'
-import { TYPES } from '../dashboards/store.ts'
+import { ABOUT, isOwn, isPackage, readChanges, readPackage } from './dashboard.ts'
+import type { Dashboard } from './dashboard.ts'
+import type { Several } from './origin.ts'
+import { TYPES } from './types.ts'
 
 export type Files = ReadonlyMap<string, Buffer>
 /** A dashboard in a folder, as it goes to others and comes from others. */

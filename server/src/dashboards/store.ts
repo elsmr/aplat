@@ -2,39 +2,20 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { lstat, mkdir, readFile, readdir, readlink, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
-import { stripTypeScriptTypes } from 'node:module'
 import { setTimeout as wait } from 'node:timers/promises'
 import { dirname, extname, join, sep } from 'node:path'
 import { promisify } from 'node:util'
 import * as v from 'valibot'
 import { maybe, readOr, whatFits } from '@elsmr/aplat-core'
 import { LOST } from '../screens/round.ts'
-import { ABOUT, CHOSEN, OLD_ABOUT, ORIGIN, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, readPackage } from './dashboard.ts'
-import type { Changes, Dashboard } from './dashboard.ts'
-import type { Origin } from '../api.ts'
+import { ABOUT, CHOSEN, OLD_ABOUT, OWN, chosenIn, fromOld, isDashboard, isOwn, isPackage, readPackage } from '@elsmr/aplat-dashboard'
+import { ORIGIN } from '@elsmr/aplat-dashboard/origin'
+import type { Changes, Dashboard } from '@elsmr/aplat-dashboard'
+import type { Origin } from '@elsmr/aplat-dashboard/origin'
+import { contentsIn } from '@elsmr/aplat-dashboard/repository'
+import { TYPES, typed } from '@elsmr/aplat-dashboard/types'
 import type { Lost } from '../screens/round.ts'
 
-export const TYPES: Readonly<Record<string, string>> = {
-  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.ts': 'text/javascript; charset=utf-8',
-  '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp', '.avif': 'image/avif', '.gif': 'image/gif', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf',
-}
-/** Spaces take the place of the types, so an error in the page names the line of the file. What cannot be read is an error in the page too. */
-const withoutTypes = (path: string, code: string) => {
-  try {
-    return stripTypeScriptTypes(code)
-  } catch (error) {
-    const { message, stack } = error as Error
-    // Node says the line only at the top of the stack.
-    const line = stack?.match(/^\S*:(\d+)\n/)?.[1]
-    return `throw new SyntaxError(${JSON.stringify(`${path.replace(/^\//, '')}${line ? `, line ${line}` : ''}: ${message}`)})`
-  }
-}
-/** A file as a browser gets it. */
-export const typed = (path: string, bytes: Buffer | null) => {
-  const kind = extname(path).toLowerCase()
-  return bytes && { type: TYPES[kind] ?? 'application/octet-stream', bytes: kind === '.ts' ? Buffer.from(withoutTypes(path, bytes.toString())) : bytes }
-}
 /** Nothing that the owner has set for their own work may stop a save or ask a question. */
 const OWN_WAY = Object.entries({
   'user.name': 'Screen server', 'user.email': 'screens@localhost', 'commit.gpgSign': 'false', 'core.hooksPath': '/dev/null', 'core.excludesFile': '/dev/null', 'core.autocrlf': 'false', 'core.fsmonitor': 'false', 'init.defaultBranch': 'main',
@@ -94,16 +75,6 @@ const runRaw = async (args: readonly string[], env: NodeJS.ProcessEnv = withoutG
 }
 const run = async (args: readonly string[], env?: NodeJS.ProcessEnv) => (await runRaw(args, env)).toString().trim()
 
-/** What `git cat-file --batch` says about these, each with its contents behind a line. */
-export const contentsIn = (all: Buffer, oids: readonly string[]): ReadonlyMap<string, Buffer> => {
-  let at = 0
-  return new Map(oids.map((oid) => {
-    const start = all.indexOf('\n', at) + 1
-    const size = Number(all.subarray(at, start).toString().split(' ')[2])
-    at = start + size + 1
-    return [oid, all.subarray(start, start + size)]
-  }))
-}
 const MOST_FOR_GIT = 5000
 /** Whether a program called git works in this folder now. When nobody can say, it may. */
 const isGitIn = async (root: string): Promise<boolean> => {

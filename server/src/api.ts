@@ -2,6 +2,7 @@
  * What `/api` answers, for the server and for the app. Only types: the server checks with `satisfies` that it gives this, and the app
  * reads nothing else, so what changes on one side stops the other from building.
  */
+import type { Origin, Release, Several } from '@elsmr/aplat-dashboard/origin'
 import type { Buttons, Chosen } from '@elsmr/eink-devices'
 import type { Turns } from './screens/schedule.ts'
 
@@ -12,6 +13,7 @@ export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? 
 export type Shape = { width: number, height: number, dpi: number, shades: number, touch: boolean, isLive: boolean }
 export type Update = { version: string, step: 'sending' | 'starting' | 'trial' | 'done' | 'failed', percent: number, problem: string | null }
 export type { Day, Turns } from './screens/schedule.ts'
+export type { Origin, Release, Several } from '@elsmr/aplat-dashboard/origin'
 export type Screen = Chosen & {
   id: string, name: string, model: string, panel: Shape, turn: 0 | 90 | 180 | 270
   dashboard: string | null, dashboards: readonly string[], turns: Turns | null, hasUrl: boolean
@@ -56,10 +58,6 @@ export type Dashboard = {
   /** A newer one in its repository, as of the last look. Null when there is none. */
   update: Release | null
 }
-/** A public repository of someone else, and the commit that was taken. `folder` is "" for the repository itself. `version` is the tag, null or left out without one. `branch` is there when somebody chose another than the main one, or one commit. `tree` is what git calls the contents of the folder. */
-export type Origin = { address: string, folder: string, commit: string, version?: string | null, branch?: string | null, tree?: string }
-/** A version of a dashboard in its repository. `version` is null for the newest commit of one without tags. */
-export type Release = { version: string | null, commit: string }
 export type Example = { id: string, name: string, about: string, uses: Uses, optional: readonly string[], ask: string }
 export type Version = { version: string, at: string, text: string, asked: string | null, by: string | null, reply: string | null }
 export type Deleted = { id: string, name: string, at: string }
@@ -82,8 +80,6 @@ export type Choices = { choices: Readonly<Record<string, Choice>>, chosen: Reado
 /** Something from someone else that waits for a yes to its `words`, which have this `mark`. */
 export type Asked = { id: string, name: string, about: string, words: readonly string[], mark: string, isNew: boolean, isPart: boolean, from: Origin | null, author: string | null, source: string | null, release: string | null, /** A name for it here, that is free. */ suggested: string, /** The dashboard that this is a newer version of. */ updates: string | null, /** What was not taken, because no page can have it. */ left: readonly string[], seen: readonly Seen[] }
 export type Seen = { screen: string, picture: string }
-/** A repository or zip with several dashboards. One of its `folders` has to be chosen, by its `folder`. */
-export type Several = { address: string, folders: readonly { folder: string, name: string, about: string }[] }
 /** Something in a dashboard that others should maybe not see. A key is not whole here. A `photo` stands where the app once put those of a person, and nobody knows whose it is. Its line is 0. */
 export type Found = { path: string, line: number, text: string, what: 'key' | 'mail' | 'computer' | 'photo' }
 /** `file` is the address of the zip. What was `found` stops nobody. */

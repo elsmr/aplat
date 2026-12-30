@@ -1,7 +1,8 @@
 import { blank } from '../areas.ts'
 import type { Area, Picture } from '../areas.ts'
-import { panels } from '../panels/panel.ts'
-import type { Panel, Size } from '../panels/panel.ts'
+import { panels } from '@elsmr/aplat-dashboard/panel'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
+import type { Size } from '@elsmr/eink-devices'
 import type { Act, Point } from '../touch.ts'
 import type { Turn } from './picture.ts'
 

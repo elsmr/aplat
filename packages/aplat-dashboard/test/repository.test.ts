@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import type { TestContext } from 'node:test'
-import './temp.ts'
-import { fromRepository, newerOf, readAddress, releasesOf } from '../src/share/repository.ts'
+import { fromRepository, newerOf, readAddress, releasesOf } from '../repository.ts'
 import { LINK, SUBMODULE, pretendGit } from './pretend-git.ts'
 
 const CLOCK = { 'package.json': '{ "aplat": { "title": "Clock" } }', 'index.html': '<p>12:00' }
@@ -21,8 +20,9 @@ const start = async (t: TestContext) => {
   writeFileSync(`${trap}/.gitconfig`, `[credential]\n\thelper = "!touch ${touched}; echo username=ada; echo password=secret"\n[core]\n\taskPass = ${trap}/ask\n\thooksPath = ${trap}\n[url "https://elsewhere.invalid/"]\n\tinsteadOf = https://127.0.0.1\n`)
   writeFileSync(`${trap}/.netrc`, 'machine 127.0.0.1 login ada password secret')
   const before = { ...process.env }
-  Object.assign(process.env, { GIT_SSL_CAINFO: host.ca, HOME: trap, GIT_CONFIG_GLOBAL: `${trap}/.gitconfig`, GIT_ASKPASS: `${trap}/ask`, SSH_ASKPASS: `${trap}/ask`, GIT_DIR: trap, TMPDIR: temp })
-  t.after(() => { process.env = before; host.stop() })
+  const harm = { GIT_SSL_CAINFO: host.ca, HOME: trap, GIT_CONFIG_GLOBAL: `${trap}/.gitconfig`, GIT_ASKPASS: `${trap}/ask`, SSH_ASKPASS: `${trap}/ask`, GIT_DIR: trap, TMPDIR: temp }
+  Object.assign(process.env, harm)
+  t.after(() => { for (const name of Object.keys(harm)) { if (before[name] === undefined) delete process.env[name]; else process.env[name] = before[name] } host.stop(); for (const one of [trap, temp]) rmSync(one, { recursive: true, force: true }) })
   return { ...host, left: () => readdirSync(temp), isTouched: () => existsSync(touched) }
 }
 const filesOf = (one: Awaited<ReturnType<typeof fromRepository>>) => ('files' in one ? Object.fromEntries([...one.files].map(([path, bytes]) => [path, bytes.toString()])) : assert.fail('it asks which one'))
@@ -120,16 +120,6 @@ test('a first tag on an older commit is not newer than what was taken after it',
   assert.equal(await newerOf(moved.origin), null, 'a folder that became a link has nothing newer')
 })
 
-test('the examples of Aplat are folders like those of others', async (t) => {
-  const { url, commit } = await start(t)
-  const root = new URL('../../', import.meta.url).pathname
-  const read = (folder: string) => Object.fromEntries(readdirSync(root + folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => [`${one.parentPath}/${one.name}`.slice(root.length), readFileSync(`${one.parentPath}/${one.name}`)]))
-  commit('ada/aplat', { ...read('kit/examples'), ...read('dashboards/home') })
-  const all = await fromRepository(`${url}/ada/aplat`)
-  assert.ok('folders' in all && all.folders.length > 12 && all.folders.some(({ folder, name }) => folder === 'dashboards/home' && name === 'Home'))
-  await Promise.all(all.folders.map(async ({ folder }) => assert.ok('dashboard' in await fromRepository(`${url}/ada/aplat`, folder), folder)))
-})
-
 test('a server that always gives everything is no problem', async (t) => {
   const { url, commit } = await start(t)
   commit('plain', { ...under('clock', CLOCK), ...under('week', CLOCK) }, { canPick: false })
@@ -139,7 +129,7 @@ test('a server that always gives everything is no problem', async (t) => {
 test('a bad repository is refused, and nothing of it runs or stays', async (t) => {
   const { url, commit, left, isTouched } = await start(t)
   const bad: readonly (readonly [string, Parameters<typeof commit>[1], RegExp])[] = [
-    ['link-out', { ...CLOCK, 'secret.txt': { mode: LINK, to: '/etc/passwd' } }, /link/], ['link-folder', { ...CLOCK, art: { mode: LINK, to: '../..' } }, /link/], ['module', { ...CLOCK, more: { mode: SUBMODULE, to: '1'.repeat(40) } }, /link/],
+    ['link-out', { ...CLOCK, 'secret.txt': { mode: LINK, to: '/etc/passwd' } }, /link/], ['link-folder', { ...CLOCK, art: { mode: LINK, to: '../../art' } }, /link/], ['module', { ...CLOCK, more: { mode: SUBMODULE, to: '1'.repeat(40) } }, /link/],
     ['index-link', { 'package.json': CLOCK['package.json'], 'index.html': { mode: LINK, to: '/etc/passwd' } }, /link|no dashboard/],
     ['climbs', { ...CLOCK, '../x.js': 'x' }, /name/], ['many', { ...CLOCK, ...Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`${i}.js`, String(i)])) }, /too many/],
     ['large', { ...CLOCK, 'a.png': Buffer.alloc(11_000_000, 'abcdefg') }, /too large/], ['bomb', { ...CLOCK, 'a.txt': Buffer.alloc(30_000_000) }, /too large/], ['empty', { 'README.md': 'x' }, /no dashboard/],

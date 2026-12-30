@@ -13,10 +13,10 @@
   },
   "dependencies": {
     "@elsmr/aplat-core": "workspace:*",
+    "@elsmr/aplat-dashboard": "workspace:*",
     "@elsmr/aplat-kit": "workspace:*",
     "@elsmr/eink-devices": "workspace:*",
     "@elsmr/eink-emulator": "workspace:*",
-    "@valibot/to-json-schema": "1.8.1",
     "electron": "45.8.2",
     "home-assistant-js-websocket": "9.11.0",
     "lz4-napi": "2.10.0",

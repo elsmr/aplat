@@ -6,7 +6,7 @@ import * as v from 'valibot'
 import { inShades } from '@elsmr/eink-emulator'
 import type { Meter } from '../battery.ts'
 import { readOr } from '@elsmr/aplat-core'
-import type { Panel } from '../panels/panel.ts'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import { png } from '../png.ts'
 
 export { inShades }

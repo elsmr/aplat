@@ -2,7 +2,7 @@
 import { fileURLToPath } from 'node:url'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { ABOUT, isDashboard, renamed } from '../server/src/dashboards/dashboard.ts'
+import { ABOUT, isDashboard, renamed } from '@elsmr/aplat-dashboard'
 import { asProject, filesIn, nextIn, putIn } from './folder.ts'
 import { isTheirs, take } from './get.ts'
 import { remember } from './publish.ts'

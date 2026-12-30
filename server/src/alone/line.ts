@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { paste } from '../areas.ts'
 import type { Picture } from '../areas.ts'
-import type { Panel, Size } from '../panels/panel.ts'
+import type { Panel } from '@elsmr/aplat-dashboard/panel'
+import type { Size } from '@elsmr/eink-devices'
 
 /** As the screen draws it, 1 for ink, see `protocol/src/alone/say.rs`. */
 const BATTERY_LOW = readFileSync(new URL('../../../protocol/src/alone/signs/battery-low.bin', import.meta.url))

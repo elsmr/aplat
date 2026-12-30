@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@elsmr/aplat-dashboard':
+        specifier: workspace:*
+        version: link:packages/aplat-dashboard
       '@elsmr/aplat-kit':
         specifier: workspace:*
         version: link:packages/aplat-kit
@@ -72,6 +75,9 @@ importers:
       '@elsmr/aplat-core':
         specifier: workspace:*
         version: link:../packages/aplat-core
+      '@elsmr/aplat-dashboard':
+        specifier: workspace:*
+        version: link:../packages/aplat-dashboard
       '@elsmr/aplat-design':
         specifier: workspace:*
         version: link:../packages/aplat-design
@@ -142,6 +148,24 @@ importers:
 
   packages/aplat-core:
     dependencies:
+      '@valibot/to-json-schema':
+        specifier: 1.8.1
+        version: 1.8.1(valibot@1.6.0(typescript@6.0.3))
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
+
+  packages/aplat-dashboard:
+    dependencies:
+      '@elsmr/aplat-core':
+        specifier: workspace:*
+        version: link:../aplat-core
+      '@elsmr/aplat-kit':
+        specifier: workspace:*
+        version: link:../aplat-kit
+      '@elsmr/eink-devices':
+        specifier: workspace:*
+        version: link:../eink-devices
       '@valibot/to-json-schema':
         specifier: 1.8.1
         version: 1.8.1(valibot@1.6.0(typescript@6.0.3))
@@ -221,6 +245,9 @@ importers:
       '@elsmr/aplat-core':
         specifier: workspace:*
         version: link:../packages/aplat-core
+      '@elsmr/aplat-dashboard':
+        specifier: workspace:*
+        version: link:../packages/aplat-dashboard
       '@elsmr/aplat-kit':
         specifier: workspace:*
         version: link:../packages/aplat-kit
@@ -230,9 +257,6 @@ importers:
       '@elsmr/eink-emulator':
         specifier: workspace:*
         version: link:../packages/eink-emulator
-      '@valibot/to-json-schema':
-        specifier: 1.8.1
-        version: 1.8.1(valibot@1.6.0(typescript@6.0.3))
       electron:
         specifier: 45.8.2
         version: 45.8.2

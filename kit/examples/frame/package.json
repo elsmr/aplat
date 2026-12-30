@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/kit/package.schema.json",
+  "$schema": "https://raw.githubusercontent.com/elsmr/aplat/main/packages/aplat-dashboard/package.schema.json",
   "name": "aplat-frame",
   "version": "1.0.0",
   "description": "Your pictures, one after the other. Until you add some it shows one of ours.",
