@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect, createServer as createListener } from 'node:net'
 import type { AddressInfo } from 'node:net'
@@ -996,7 +996,7 @@ const fromNothing = async (port: number) => {
   console.log(`ok: from no connections to a page that dims a lamp without a restart, in ${took} ms`)
 }
 
-/** What a page keeps, also when another server starts with the same files. */
+/** What a page keeps, also after a restart. That is a second server with a copy of the files, because the first one goes on and writes all that it knows into its own. */
 const keeps = async (port: number, later: number) => {
   const file = `${mkdtempSync(`${tmpdir()}/live-`)}/screens.json`
   const key = randomBytes(32)
@@ -1004,7 +1004,7 @@ const keeps = async (port: number, later: number) => {
   const [stoppedAt, level] = [Date.now() - 300_000, { percent: 55, power: 'battery' }]
   const nothing = { since: null, battery: [], away: [], wifi: [] }
   writeFileSync(`${file}.history`, JSON.stringify({ hall: { ...nothing, since: stoppedAt, seen: stoppedAt, battery: [{ at: stoppedAt, ...level }] } }))
-  const start = async (port: number) => {
+  const start = async (port: number, file: string) => {
     const { screens } = await serve({ ...readSettings(readFileSync(file, 'utf8')), port }, file)
     const command = async (method: string, path: string, body?: object) => {
       const answer = await fetch(`http://127.0.0.1:${port}/api/${path}`, { method, body: body && JSON.stringify(body) })
@@ -1014,8 +1014,8 @@ const keeps = async (port: number, later: number) => {
     }
     return { command, pageOf: (id: string) => screens.find((one) => one.id === id)?.page() }
   }
-  const { command, pageOf } = await start(port)
-  const onDisk = () => JSON.parse(readFileSync(`${file}.pockets`, 'utf8'))
+  const { command, pageOf } = await start(port, file)
+  const onDisk = (of = file) => JSON.parse(readFileSync(`${of}.pockets`, 'utf8'))
   const run = async (page: WebContents | null | undefined, code: string): Promise<any> => page?.mainFrame.executeJavaScript(code).catch(() => null)
   const at = (address: string) => webContents.getAllWebContents().find((one) => !one.isDestroyed() && one.getURL() === address)
   const begins = (what: string, page: () => WebContents | null | undefined, before: unknown) => until(what, async () => JSON.stringify(await run(page(), 'ready')) === JSON.stringify([before]))
@@ -1080,15 +1080,17 @@ const keeps = async (port: number, later: number) => {
   await rings(port, 'a timer rings while another dashboard shows')
   await command('POST', 'screens/hall', { dashboard: 'keeps' })
 
-  const again = await start(later)
+  const copy = `${mkdtempSync(`${tmpdir()}/live-`)}/screens.json`
+  cpSync(dirname(file), dirname(copy), { recursive: true, filter: (from) => !from.endsWith('.new') })
+  const again = await start(later, copy)
   await begins('it is there after a restart', () => again.pageOf('hall'), kept)
   await rings(later, 'the timer rings again after a restart', 25_000)
   await run(again.pageOf('hall'), `aplat.ring([])`)
-  assert.deepEqual(onDisk().hall._timers, {}, 'a timer that is stopped is gone')
+  assert.deepEqual(onDisk(copy).hall._timers, {}, 'a timer that is stopped is gone')
   await begins('the other one still has nothing', () => again.pageOf('attic'), null)
   await run(again.pageOf('attic'), `aplat.keep('tiles', 1)`)
   await again.command('DELETE', 'screens/hall')
-  await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk()) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }) && !readFileSync(`${file}.history`, 'utf8').includes('hall'), 3000)
+  await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk(copy)) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }) && !readFileSync(`${copy}.history`, 'utf8').includes('hall'), 3000)
   console.log('ok: a page keeps something on its screen, also after a restart, a timer rings without its page, and one that is only tried or drawn changes nothing')
 }
 
