@@ -1,6 +1,6 @@
 # Aplat without Node
 
-Tried on 29 December 2026 (INK-146): bun, with an engine that brings no Node. **[m]** measured in the Linux container on ARM as in [docs/13](13-what-draws-the-pages.md), **[r]** read in the source, **[c]** reckoned. Memory is PSS of all processes. Code: `spike/nonode`.
+Tried on 29 December 2026: bun, with an engine that brings no Node. **[m]** measured in the Linux container on ARM as in [docs/13](13-what-draws-the-pages.md), **[r]** read in the source, **[c]** reckoned. Memory is PSS of all processes. Code: `spike/nonode`.
 
 **In short: it works, all of it, and it is larger.** Our server runs on bun with Chromium (CEF) in a small process in Rust. A tap is as fast, no pixel differs, and a crash of Chromium no longer stops the server. But it is 100 MB more to download and takes 85 MB more memory with one screen. So not before the first release, and after it only if "no Node" is worth that.
 
@@ -61,8 +61,8 @@ What makes it larger: bun is 143 MB on disk and 68 MB in memory, and of CEF 76 M
 1. **Do not switch before the first release.** By decision-15 100 MB and 85 MB need a reason, and speed is none: both are fast enough.
 2. **Gained:** no Node, a server that survives Chromium, an engine that can be exchanged.
 3. **Lost:** size, memory with one screen, the easy way on a Mac, and we keep a program in Rust and follow CEF ourselves, also for security.
-4. If Elias wants no Node for its own sake, it can be done after the release, in these steps: (a) the contract between `page.ts` and Electron; (b) `bun install`, Vite and the unit tests on bun; (c) the engine, first beside Electron, for a week on a real wall; (d) tests and the Mac; (e) Electron goes.
+4. If somebody wants no Node for its own sake, it can be done after the release, in these steps: (a) the contract between `page.ts` and Electron; (b) `bun install`, Vite and the unit tests on bun; (c) the engine, first beside Electron, for a week on a real wall; (d) tests and the Mac; (e) Electron goes.
 5. **Work:** this trial took an agent about two hours, with the waiting. (a) to (c) without the week are about as much again [c]. The Mac is not known.
-6. If the server moves to Rust (INK-139), bun goes too, and with it most of what is larger: about 300 MB of memory and 210 to download [c]. That is the better moment for CEF.
+6. If the server moves to Rust, bun goes too, and with it most of what is larger: about 300 MB of memory and 210 to download [c]. That is the better moment for CEF.
 
 **Not proven:** Intel, a NAS, a Raspberry Pi, CEF on a Mac, a week of running, the voice model with this engine, updates of CEF (the crate is behind: we gave it a newer CEF than it asks for).

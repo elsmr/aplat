@@ -9,4 +9,4 @@ They name an app that brings data, and nothing else: Aplat is not made, checked 
 | `transport` | [Lucide](https://github.com/lucide-icons/lucide/blob/1.96.0/icons/bus-front.svg), after `bus-front` | ISC |
 | `power` | [Feather](https://github.com/feathericons/feather/blob/main/icons/zap.svg), after `zap` | MIT, © Cole Bemis |
 | `norish` | A plain sign of ours, a fork and a knife. The logo of Norish is another one | MIT, as all of Aplat |
-| `skoop` | [Skoop](https://github.com/elsmr/skoop), another project of Elias Meire | MIT |
+| `skoop` | Skoop, another project of Elias Meire, not public yet | MIT |

@@ -1,6 +1,6 @@
 # What draws the pages
 
-Tried on 28 and 29 December 2026 (INK-104): is there something lighter than Electron? **[m]** measured in the Linux container on ARM (3 processors, 3 GB, on a busy Mac), mostly two or three times, **[r]** read, **[c]** reckoned. Memory is PSS of all processes. The code of the trials is not in this folder any more. It is in the history, on the branch `hc/engine`.
+Tried on 28 and 29 December 2026: is there something lighter than Electron? **[m]** measured in the Linux container on ARM (3 processors, 3 GB, on a busy Mac), mostly two or three times, **[r]** read, **[c]** reckoned. Memory is PSS of all processes. The code of the trials is not in this folder any more. It is in the history, on the branch `hc/engine`.
 
 **In short: we stay with Electron.** Nothing we tried needs clearly less memory, and Electron gives the smallest image, because Node is already in it. The rest of the image was what was large: it went from 345 to 165 MB to download, with the same pixels.
 
@@ -59,7 +59,7 @@ What it could have lost [m]: 13 pages and a page full of fonts are the same in e
 1. **Stay with Electron** for the first release and after it.
 2. After the first release: close pages that nobody looks at (a day).
 3. **Budget:** 170 MB to download, 390 on disk, 295 MB of memory with 1 screen and 530 with 5, 10 ms from tap to pixels, 1 % of a core at rest. `docker/measure` measures it.
-4. Bun alone is no reason to change. If the server moves to Rust (INK-139), **CEF is the engine that fits inside it** and draws the same pixels. That saves the JavaScript of the server, not Chromium: about as much memory as today. Two to three weeks [c]. First find out why it is so busy at rest.
+4. Bun alone is no reason to change. If the server moves to Rust, **CEF is the engine that fits inside it** and draws the same pixels. That saves the JavaScript of the server, not Chromium: about as much memory as today. Two to three weeks [c]. First find out why it is so busy at rest.
 5. Look again at WPE when its sandbox runs in Docker, and at Servo when it has one on ARM.
 
 **Not proven:** Intel, a NAS, a Raspberry Pi, a week of running.
