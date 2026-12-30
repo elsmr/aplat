@@ -63,6 +63,13 @@ const collect: (how: { type: 'minor' }) => void = runInNewContext('gc')
 /** Each new picture is a copy of the whole page, 10 MB, that stays until V8 happens to clean up. This takes about 1 ms, once the picture is on its way. */
 const forgetPictures = () => { setImmediate(collect, { type: 'minor' }) }
 
+/** With `forcefullyCrashRenderer` a Linux that keeps what crashed first writes all memory of the page away, and until then, for minutes, it is not gone. */
+const kill = (page: WebContents) => {
+  const id = page.getOSProcessId()
+  // 0 is a page without a process, and for the system it is our own.
+  if (id) try { process.kill(id, 'SIGKILL') } catch { /* It was gone already. */ }
+}
+
 /** Runs at once. The function of the same name on `webContents` waits until everything on the page has loaded. */
 const runIn = (page: WebContents, code: string) => page.mainFrame.executeJavaScript(code).catch(() => {})
 
@@ -336,7 +343,7 @@ export const openPage = ({ id, name = id, url, panel, dashboard, ear = () => und
     page.on('did-navigate', (_, _url, code) => { if (code >= 400) lost(`The page answered ${code}`) })
     page.on('did-fail-load', (_, code, reason, _url, isMainFrame) => { if (isMainFrame && code !== -3) lost(`The page did not load: ${reason}`) })
     page.on('render-process-gone', (_, { reason }) => lost(`The page crashed: ${reason}`))
-    page.on('unresponsive', () => page.forcefullyCrashRenderer())
+    page.on('unresponsive', () => kill(page))
 
     const isElsewhere = (target: string) => new URL(target).origin !== new URL(url).origin
     page.setWindowOpenHandler(() => ({ action: 'deny' }))
