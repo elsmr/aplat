@@ -1,4 +1,5 @@
-/** @import { Emulated, Kind } from '@elsmr/eink-devices' */
+/** @import { Kind } from '@elsmr/eink-devices' */
+/** @import { Seen } from './device.ts' */
 /** @import { Area } from './glass.js' */
 import { change, look, newGlass, onMonitor, settle } from './glass.js'
 
@@ -15,7 +16,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
  * Tells what fingers do on a canvas that shows a device. A mouse is a finger, with Shift it is two and with Alt three.
  *
  * @param {HTMLCanvasElement} canvas
- * @param {Emulated} device
+ * @param {Seen} device
  * @param {(fingers: { id: number, x: number, y: number, size: number }[]) => void} tell all that are down now, at most 60 times a second
  */
 const followFingers = (canvas, { width, height, parts }, tell) => {
@@ -67,7 +68,7 @@ const followFingers = (canvas, { width, height, parts }, tell) => {
  * Puts a device into a page, as the first thing in `parent`.
  *
  * @param {HTMLElement} parent
- * @param {Emulated} device
+ * @param {Seen} device
  * @param {object} [options]
  * @param {number} [options.monitorDpi] real pixels per inch of the monitor. Then the device has its true size, else it fills the window
  * @param {number} [options.light] see `onMonitor`

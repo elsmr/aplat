@@ -1,0 +1,15 @@
+{
+  "name": "@elsmr/eink-emulator",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./glass.js",
+    "./canvas.js": "./canvas.js",
+    "./device": "./device.ts"
+  },
+  "dependencies": {
+    "@elsmr/eink-devices": "workspace:*",
+    "valibot": "1.6.0"
+  }
+}

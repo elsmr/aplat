@@ -11,6 +11,7 @@
   "exports": { "./create": "./create.ts" },
   "dependencies": {
     "@elsmr/eink-devices": "workspace:*",
+    "@elsmr/eink-emulator": "workspace:*",
     "@valibot/to-json-schema": "1.8.1",
     "valibot": "1.6.0"
   }

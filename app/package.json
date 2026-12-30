@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@elsmr/eink-devices": "workspace:*",
+    "@elsmr/eink-emulator": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "aplat-design": "workspace:*",
     "cn": "^0.5.2",

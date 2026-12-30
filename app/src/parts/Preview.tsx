@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Picture, Screen } from 'aplat-design'
 import { followPage, forGlass } from '../../../cli/page/glass.js'
-import { openDevice } from '../../../emulator/canvas.js'
+import { openDevice } from '@elsmr/eink-emulator/canvas.js'
 import { ask, loadPicture, sizeIn, useDrawing } from '../api.ts'
 import { LIGHT, drawingOf, emulatedOf, tonesOf } from '../hardware.ts'
 import type { Kind } from '../kinds.ts'

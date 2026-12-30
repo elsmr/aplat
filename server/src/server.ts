@@ -1435,7 +1435,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         return next ? answer(200, 'image/png', next.bytes, { 'x-number': next.number }) : answer(204, 'image/png', '')
       }
       if (pretend && /^GET \/pretend(\?|$)/.test(route)) return answer(200, TYPES['.html'], await readFile(new URL('pretend.html', import.meta.url)))
-      if (pretend && ['GET /emulator/canvas.js', 'GET /emulator/glass.js'].includes(route)) return answer(200, TYPES['.js'], await readFile(new URL(`../..${request.url}`, import.meta.url)))
+      if (pretend && ['GET /emulator/canvas.js', 'GET /emulator/glass.js'].includes(route)) return answer(200, TYPES['.js'], await readFile(new URL(pathname.replace('/emulator/', './'), import.meta.resolve('@elsmr/eink-emulator'))))
       const pretended = all.find(({ id }) => id === pretend?.id)
       if (pretended && route === 'GET /pretend/key') return answer(200, 'application/json', JSON.stringify({ id: pretended.id, key: pretended.key.toString('hex'), panel: pretended.glass }))
       if (screen && route === 'GET page.png') return answer(200, 'image/png', await screen.now())

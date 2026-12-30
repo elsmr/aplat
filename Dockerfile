@@ -10,6 +10,7 @@ COPY cli/package.json cli/
 COPY design/package.json design/
 COPY installer/package.json installer/
 COPY packages/eink-devices/package.json packages/eink-devices/
+COPY packages/eink-emulator/package.json packages/eink-emulator/
 COPY server/package.json server/
 # Then away with the compiler of TypeScript, that valibot asks for and nobody uses here, with what only installs Electron, draws on graphics cards or tells of crashes, and all of onnxruntime-web but the one build that Node loads.
 RUN arch=$(echo $TARGETARCH | sed s/amd64/x64/) \
@@ -45,7 +46,6 @@ COPY --from=parts /app/server/node_modules server/node_modules
 COPY --from=firmware /firmware firmware
 COPY protocol/src/alone protocol/src/alone
 COPY dashboards dashboards
-COPY emulator emulator
 COPY kit kit
 COPY --from=parts /app/packages packages
 COPY packages packages

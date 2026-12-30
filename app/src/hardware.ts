@@ -1,7 +1,7 @@
 import type { ScreenModel, Tones } from 'aplat-design'
 import { devices, ownParts } from '@elsmr/eink-devices'
 import type { Device, Does, Emulated } from '@elsmr/eink-devices'
-import { onMonitor } from '../../emulator/glass.js'
+import { onMonitor } from '@elsmr/eink-emulator'
 import type { Dashboard, Scenes, Screen, Shape } from './words.ts'
 
 /** `model` is that in the settings of the server. */

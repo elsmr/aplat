@@ -6,7 +6,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { text as textFrom } from 'node:stream/consumers'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { known as devices } from '@elsmr/eink-devices'
 import { demoChoices } from '../kit/demo/demo.js'
@@ -35,7 +35,7 @@ const LONGEST = 500
 /** As for a page on a screen: it loads only itself. Its frames stay here too, so that it cannot go elsewhere with what it knows. */
 const ONLY_ITSELF = "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'"
 /** What `/aplat/` has, besides what is made here. */
-const OURS: Readonly<Record<string, string>> = { page: 'cli/page', emulator: 'emulator', design: 'design' }
+const OURS: Readonly<Record<string, string>> = { page: join(ROOT, 'cli/page'), emulator: dirname(fileURLToPath(import.meta.resolve('@elsmr/eink-emulator'))), design: join(ROOT, 'design') }
 
 const SMALLEST = Object.fromEntries(Object.entries(panels).map(([name, panel]) => [name, smallestText(panel)]))
 
@@ -120,7 +120,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
       const { problem } = await read()
       return { type: TYPES['.json'], body: JSON.stringify({ problem, devices, smallest: SMALLEST, bar: addressOf(bar) }) }
     }
-    if (ours) return Object.hasOwn(OURS, ours) ? fileIn(join(ROOT, OURS[ours]), rest) : null
+    if (ours) return Object.hasOwn(OURS, ours) ? fileIn(OURS[ours], rest) : null
     if (path.startsWith('/kit/')) return fileIn(join(ROOT, 'kit'), path.slice('/kit/'.length))
     const { dashboard } = await read()
     if (path === '/aplat/bridge.js') return dashboard && { type: TYPES['.js'], body: bridgeFor(dashboard) }

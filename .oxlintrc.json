@@ -46,7 +46,7 @@
   },
   "overrides": [
     // No compiler looks at the pages, so at least each name has to exist.
-    { "files": ["kit/**/*.{js,cjs}", "dashboards/**/*.js", "emulator/**/*.js"], "env": { "browser": true }, "globals": { "aplat": "readonly", "home": "readonly" }, "rules": { "eslint/no-undef": "error" } },
+    { "files": ["kit/**/*.{js,cjs}", "dashboards/**/*.js", "packages/**/*.js"], "env": { "browser": true }, "globals": { "aplat": "readonly", "home": "readonly" }, "rules": { "eslint/no-undef": "error" } },
     { "files": ["**/*.cjs"], "env": { "node": true } },
     { "files": ["**/test/**/*.js"], "env": { "node": true } }
   ]

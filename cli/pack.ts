@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dirname, '..')
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'release/out/npm'))
 /** What the command reads while it runs. */
 const READS = [
-  'cli/page', 'cli/template', 'dashboards/home', 'design/fonts', 'design/logo/mark.svg', 'design/mode.js', 'design/tokens.css', 'emulator/canvas.js', 'emulator/glass.js',
+  'cli/page', 'cli/template', 'dashboards/home', 'design/fonts', 'design/logo/mark.svg', 'design/mode.js', 'design/tokens.css',
   'kit/*.js', 'kit/*.cjs', 'kit/*.css', 'kit/*.LICENSE', 'kit/demo', 'kit/examples/*/*', 'kit/fonts', 'kit/photos', 'server/src/preload.cjs', 'skills',
 ]
 const TEXTS = v.record(v.string(), v.string())

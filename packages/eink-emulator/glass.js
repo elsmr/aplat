@@ -1,4 +1,5 @@
-/** @import { Change, Emulated, Kind, Size } from '@elsmr/eink-devices' */
+/** @import { Change, Kind, Size } from '@elsmr/eink-devices' */
+/** @import { Seen } from './device.ts' */
 
 /**
  * The glass of an e-ink device over time. Pure: the same changes at the same times always give the same picture.
@@ -6,7 +7,7 @@
  *
  * @typedef {Size & { x: number, y: number }} Area
  * @typedef {{ area: Area, wanted: Uint8Array, rule: Change, start: number, end: number }} Running
- * @typedef {{ device: Emulated, shades: Uint8Array, traces: Int16Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
+ * @typedef {{ device: Seen, shades: Uint8Array, traces: Int16Array, changes: readonly Running[], rested: number }} Glass `shades` and `traces` are without what still changes. A trace is how much lighter white is there than untouched paper.
  */
 
 /** A trace is kept as whole numbers, so many for one step of L*. So fine because one change can add less than a hundredth of a step. */
@@ -23,7 +24,7 @@ const fromLightness = (lightness) => (lightness > 8 ? ((lightness + 16) / 116) *
 const between = (from, to, share) => from + (to - from) * share
 const brightness = ([red, green, blue]) => red * 0.2126 + green * 0.7152 + blue * 0.0722
 
-/** A colour of `devices` for a monitor. With `light` 1 a sheet that gives back all light is as white as the monitor can be. */
+/** A colour of a device for a monitor. With `light` 1 a sheet that gives back all light is as white as the monitor can be. */
 export const onMonitor = (colour, light = 1) => colour.map((share) => toByte(share * light))
 
 const meet = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -31,7 +32,7 @@ const covers = (a, b) => a.x <= b.x && a.y <= b.y && a.x + a.width >= b.x + b.wi
 const lengthOf = (phases) => phases.reduce((sum, [, ms]) => sum + ms, 0)
 
 /** White, and nothing was ever on it. */
-export const newGlass = (/** @type {Emulated} */ device) => /** @type {Glass} */ ({
+export const newGlass = (/** @type {Seen} */ device) => /** @type {Glass} */ ({
   device, shades: new Uint8Array(device.width * device.height).fill(device.shades - 1), traces: new Int16Array(device.width * device.height), changes: [], rested: -Infinity,
 })
 
@@ -166,7 +167,7 @@ export const look = (glass, at, area = { x: 0, y: 0, width: glass.device.width, 
 /**
  * The pixels of a turned page, packed from the high bits down. Rounded and not dithered, because that breaks up text.
  *
- * @param {Pick<Emulated, 'width' | 'height' | 'shades'>} device
+ * @param {Pick<Seen, 'width' | 'height' | 'shades'>} device
  * @param {0 | 90 | 180 | 270} turn how far the picture is turned clockwise
  * @param {Uint8Array} colours blue, green, red and alpha
  */

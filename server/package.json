@@ -7,12 +7,13 @@
   "scripts": {
     "start": "electron .",
     "check": "tsc",
-    "test": "tsc && node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.ts' '../kit/test/*.test.js' '../emulator/test/*.test.js' '../packages/*/test/*.test.*' && electron test/live.ts && electron test/mcp-live.ts",
+    "test": "tsc && node --test --test-force-exit 'test/*.test.ts' '../dashboards/home/test/*.test.ts' '../kit/test/*.test.js' '../packages/*/test/*.test.*' && electron test/live.ts && electron test/mcp-live.ts",
     "look": "node test/look.ts",
     "home": "node src/connections/home-assistant/list.ts"
   },
   "dependencies": {
     "@elsmr/eink-devices": "workspace:*",
+    "@elsmr/eink-emulator": "workspace:*",
     "@valibot/to-json-schema": "1.8.1",
     "electron": "45.8.2",
     "home-assistant-js-websocket": "9.11.0",

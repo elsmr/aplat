@@ -1,11 +1,11 @@
 /**
  * Shows any page as an e-ink device would, in a window or as a picture. Start it in the root, with the Electron that is there:
  *
- *     server/node_modules/.bin/electron emulator/emulate.ts <page> [<page> ...] --device reterminal-e1003 [--out picture.png]
+ *     server/node_modules/.bin/electron packages/eink-emulator/emulate.ts <page> [<page> ...] --device reterminal-e1003 [--out picture.png]
  *
  * A page is an address, an HTML file or a picture. With `--out` they are shown one after the other, the first with a flash and the others with `--kind`
  * (plain, refresh or flash), and the picture is of the last one: when it is done, or `--ms` after it started to change.
- * `--monitor` is how many pixels an inch of your monitor has, for the true size. `--light` 1.5 is a brighter room.
+ * `--device` can also be a JSON file that describes one, see `device.ts`. `--monitor` is how many pixels an inch of your monitor has, for the true size. `--light` 1.5 is a brighter room.
  */
 import { writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -16,8 +16,9 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { BrowserWindow, app, session } from 'electron'
-import { known as devices } from '@elsmr/eink-devices'
-import type { Emulated, Kind } from '@elsmr/eink-devices'
+import type { Kind } from '@elsmr/eink-devices'
+import { known, readDevice } from './device.ts'
+import type { Seen } from './device.ts'
 import { inShades } from './glass.js'
 
 /** For a page to draw what it only gets after it has loaded. */
@@ -67,7 +68,7 @@ const openWindow = (width: number, height: number, partition: string, isSeen = f
 }
 
 /** The page is not ours, so it can do nothing but draw. */
-const openPage = async ({ width, height }: Emulated, page: string) => {
+const openPage = async ({ width, height }: Seen, page: string) => {
   const window = openWindow(width, height, 'page')
   await window.loadURL(addressOf(page))
   await wait(PATIENCE)
@@ -87,9 +88,9 @@ const openGlass = async (width: number, height: number, isSeen: boolean) => {
 }
 
 const asChange = (kind: Kind, area: object, pixels: Uint8Array) => ({ kind, area, pixels: Buffer.from(pixels).toString('base64') })
-const wholeOf = ({ width, height }: Emulated) => ({ x: 0, y: 0, width, height })
+const wholeOf = ({ width, height }: Seen) => ({ x: 0, y: 0, width, height })
 
-const picture = async (device: Emulated, out: string, light: number) => {
+const picture = async (device: Seen, out: string, light: number) => {
   const changes = []
   for (const page of pages) {
     const window = await openPage(device, page)
@@ -110,14 +111,14 @@ const picture = async (device: Emulated, out: string, light: number) => {
 }
 
 /** The rows in which two pictures differ. Null when they are the same. */
-const rowsBetween = ({ width, height, shades }: Emulated, before: Uint8Array, after: Uint8Array) => {
+const rowsBetween = ({ width, height, shades }: Seen, before: Uint8Array, after: Uint8Array) => {
   const row = width * Math.log2(shades) / 8
   const rows = Array.from({ length: height }, (_, y) => y).filter((y) => Buffer.compare(before.subarray(y * row, (y + 1) * row), after.subarray(y * row, (y + 1) * row)))
   const [first, last] = [rows[0], rows.at(-1)!]
   return rows.length ? { area: { x: 0, y: first, width, height: last - first + 1 }, pixels: after.subarray(first * row, (last + 1) * row) } : null
 }
 
-const live = async (device: Emulated, light: number) => {
+const live = async (device: Seen, light: number) => {
   const { window: glass, ask } = await openGlass(1200, 1000, true)
   await ask('open', device, { monitorDpi: options.monitor && Number(options.monitor), light })
   const { webContents: page } = await openPage(device, pages[0])
@@ -160,14 +161,21 @@ const live = async (device: Emulated, light: number) => {
   }
 }
 
+/** One that we know, or a file that describes one. */
+const deviceFor = async (given: string): Promise<Seen> => {
+  const [, one] = Object.entries<Seen>(known).find(([name]) => name === given) ?? []
+  if (one) return one
+  need(given.endsWith('.json'), `"--device" must be a file like device.json, or one of: ${Object.keys(known).join(', ')}.`)
+  return readDevice((await import(addressOf(given), { with: { type: 'json' } })).default)
+}
+
 const start = async () => {
-  const device: Emulated | undefined = Object.entries(devices).find(([name]) => name === options.device)?.[1]
   need(pages.length > 0, 'Say which page: an address or a file.')
-  need(device !== undefined, `"--device" must be one of: ${Object.keys(devices).join(', ')}.`)
   need(['plain', 'refresh', 'flash'].includes(options.kind), '"--kind" must be plain, refresh or flash.')
   need([options.ms, options.light, options.monitor ?? 1].every((one) => Number(one) > 0), '"--ms", "--light" and "--monitor" must be numbers above 0.')
   session.fromPartition('page').setPermissionRequestHandler((_, __, answer) => answer(false))
-  await (options.out ? picture(device!, options.out, Number(options.light)) : live(device!, Number(options.light)))
+  const device = await deviceFor(options.device)
+  await (options.out ? picture(device, options.out, Number(options.light)) : live(device, Number(options.light)))
 }
 
 app.on('window-all-closed', () => {})

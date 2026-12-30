@@ -2,7 +2,7 @@
 
 Tried on 29 December 2026: does a page look in a browser as on the glass, without the Aplat server and without Electron? **[m]** measured on a Mac in the Chromium 156 of Electron 45, **[r]** read, **[not tried]**. What came of it is [`aplat dev`](../cli/README.md).
 
-**In short: yes, with the emulator and all.** The page runs in a frame of the size of the screen. The browser draws that frame into a canvas, and from there the pixels go to the [emulator](../emulator/README.md): delay, traces and flash as on the pretend screen of the server.
+**In short: yes, with the emulator and all.** The page runs in a frame of the size of the screen. The browser draws that frame into a canvas, and from there the pixels go to the [emulator](../packages/eink-emulator/README.md): delay, traces and flash as on the pretend screen of the server.
 
 | Against the drawing of the server, on the E1003 | Pixels that differ [m] |
 |---|---|

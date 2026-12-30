@@ -1,7 +1,6 @@
 *
 !dashboards
 !docker
-!emulator
 !firmware/aplat.*
 !firmware/start.bin
 !kit
