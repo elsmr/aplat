@@ -59,6 +59,8 @@ try {
 
 ## Between versions
 
+This holds from 1.0 on. Until then the list can still change, and the notes of a release say so.
+
 - **Your program is older than Aplat:** it goes on. What is in the list keeps its name, what it needs and what it gives. It can give more, and that is passed over.
 - **Aplat is older than your program:** all that it knows works. For the rest it says `outdated`, with a sentence: `The Aplat at http://192.168.0.5:4180 does not know this, so it is older than this program. Update it.` For something new in an input that it does know, it says `refused` and names that.
 
