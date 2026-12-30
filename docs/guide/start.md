@@ -2,13 +2,10 @@
 
 From the box to the first dashboard.
 
-<!-- FILL IN (INK-130): this goes at the first release. -->
-**Read this first: Aplat is not released yet.** You can build it yourself and look at everything in your browser. Only who builds firmware too gets it on the screen. [Before the first release](#before-the-first-release) says what is missing.
-
 You need:
 
 - a **reTerminal E1003** and its USB cable
-- **a computer that is always on**, with [Docker](https://docs.docker.com/get-started/get-docker/). Aplat lives there. It needs 1 GB of disk and 400 MB of memory
+- **a computer that is always on**, with Home Assistant OS or [Docker](https://docs.docker.com/get-started/get-docker/). Aplat lives there. It needs 1 GB of disk and 400 MB of memory
 - **the computer in front of you**, with Chrome, Edge or a new Firefox. It can be any, and it does not have to stay on
 
 Both computers and the screen are in the same home network.
@@ -17,8 +14,19 @@ Both computers and the screen are in the same home network.
 
 ### With Home Assistant
 
-<!-- FILL IN (INK-135, after the image and this repository are public). The button: https://my.home-assistant.io/redirect/supervisor_app/?app=230fa21a_aplat&repository_url=https%3A%2F%2Fgithub.com%2Felsmr%2Faplat, then Install, Start, Show in sidebar, Open. Then go on at 3. -->
-**Not there yet.** Later you add Aplat to Home Assistant OS like any other app, without a terminal. For now, take the way with Docker. It works with your Home Assistant all the same.
+This is for Home Assistant OS. With another kind of Home Assistant, take the way with Docker. It works with your Home Assistant all the same.
+
+[![Show Aplat on my Home Assistant](https://my.home-assistant.io/badges/supervisor_app.svg)](https://my.home-assistant.io/redirect/supervisor_app/?app=230fa21a_aplat&repository_url=https%3A%2F%2Fgithub.com%2Felsmr%2Faplat)
+
+1. **Press this button.** Home Assistant opens, and asks if it may add the repository of Aplat. Say yes.
+2. Press **Install**, and then **Start**.
+3. Switch on **Show in sidebar**, and open **Aplat** there.
+
+**You see** "No screens yet". Your Home Assistant is connected already. Go on at [3](#3-put-aplat-on-the-screen).
+
+Your screens look for Aplat at the number of the computer that Home Assistant runs on. Tell your router to keep it the same, if it can.
+
+We tried the app on a Home Assistant OS in an emulator. Nobody tried it on a real one yet, nor this button.
 
 ### With Docker
 
@@ -30,12 +38,30 @@ Which computer is always on in your home?
 | A small computer or a Raspberry Pi | With 64 bits. Linux starts Docker by itself after a power cut |
 | A Mac or a Windows computer | Only when it never sleeps. Docker Desktop starts only after someone signs in |
 
-We tried Aplat in Docker on a Mac with an Apple chip, with Colima. Docker Desktop, a NAS, a Raspberry Pi and an Intel computer were not tried yet.
+We tried Aplat in Docker on a Mac with an Apple chip, with Colima. Each release starts on an Intel computer at GitHub too, but nobody has Aplat at home on one yet. Docker Desktop, a NAS and a Raspberry Pi were not tried yet.
 
 Open a terminal on that computer. On a NAS or a small computer without a monitor you do that from your own: switch on SSH in its settings, then type `ssh your-name@192.168.1.10` in the terminal of your own computer, with its number.
 
-<!-- FILL IN (INK-130): with the public image this is: save compose.yml, write your time zone in it, `docker compose up -d`. Then "Before the first release" goes. -->
-**There is no ready image yet.** Do what stands under [Before the first release](#before-the-first-release), and come back.
+**1. Get the file `compose.yml`.** It says how Docker starts Aplat, and it is all that you need. This makes a folder `aplat` with the file in it, and goes into it:
+
+```sh
+curl -fLo aplat/compose.yml --create-dirs https://raw.githubusercontent.com/elsmr/aplat/main/compose.yml
+cd aplat
+```
+
+In PowerShell on Windows, type `curl.exe` in the place of `curl`.
+
+**2. Write your time zone in it.** Open the file and put your own behind `TZ:`, in the place of `Etc/UTC`. Otherwise the clocks are wrong. [This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has them all, in the column "TZ identifier".
+
+```
+TZ: Europe/Paris
+```
+
+**3. Start it**, in the same folder:
+
+```sh
+docker compose up -d
+```
 
 **You see** `Started` at the end. After half a minute `docker compose ps`, typed in the same folder, says `healthy`.
 
@@ -64,7 +90,7 @@ Aplat takes the place of the software that is on the screen now. You can [put th
    ![A list of screens, with the reTerminal E1003 on top, a field for its name and the button Connect](pictures/which-screen.png)
 
 2. **Plug it in.** Connect the screen to the computer in front of you with the USB cable.
-3. **Press "Connect"** and follow the page that opens. It asks you to choose the screen in a small list of your browser. Firefox also asks whether the page may do that. The next time in the same browser it finds the screen by itself. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
+3. **Press "Connect"** and follow the page that opens, `https://aplat.elsmr.dev/install/`. It asks you to choose the screen in a small list of your browser. Firefox also asks whether the page may do that. The next time in the same browser it finds the screen by itself. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
 
    Did no page open? Then Aplat shows the page of your new screen, which says why. Press **Install** there.
 
@@ -72,10 +98,9 @@ Aplat takes the place of the software that is on the screen now. You can [put th
 
    ![The page of the new screen: plug it in, install Aplat on it, it shows Home](pictures/connect-screen.png)
 
-   Is "Address of this Aplat" open below the button? Then Aplat is not sure where the screen can find it. It has to be the number that you found in step 2, with `:4180` behind it, like `192.168.1.10:4180`. Never `localhost`: at that address a screen only finds itself.
+   Is "Address of this Aplat" open below the button? Then Aplat is not sure where the screen can find it. It has to be the number of the computer that Aplat runs on, with `:4180` behind it, like `192.168.1.10:4180`. Never `localhost`: at that address a screen only finds itself.
 
-   <!-- FILL IN (INK-44, hc/setup-page): it opens https://aplat.elsmr.dev/install/. Its pictures: 05-networks, 10-it-works. -->
-   **The installer has no address of its own yet**, see [Before the first release](#before-the-first-release).
+   <!-- FILL IN: the pictures of the page that installs: 05-networks, 10-it-works. -->
 
 **You see** Home on the screen: the time, the date and a cat. In Aplat, "Connected" stands beside its name. You can take the cable out of the computer.
 
@@ -121,35 +146,3 @@ Someone else opens the same address on their own phone or computer. Your screens
 - [Connect your calendar or Home Assistant](connect.md)
 - [Change a dashboard, or make your own](dashboards.md)
 - [Download a backup](update.md), now that it works
-
-## Before the first release
-
-This part goes away when Aplat is released. Until then three things are missing.
-
-**1. The image.** You build it, on the computer that Aplat will run on. That needs [Git](https://git-scm.com/downloads), [Node](https://nodejs.org) 26 and [pnpm](https://pnpm.io/installation). We do not know of a NAS on which all three run, so take a computer for it.
-
-```sh
-git clone https://github.com/elsmr/aplat.git
-cd aplat
-```
-
-That makes a folder `aplat` and goes into it. Everything below you type there.
-
-Open the file `compose.yml` in that folder and write your own time zone behind `TZ:`, in the place of `Etc/UTC`. Otherwise the clocks are wrong. [This list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) has them all, in the column "TZ identifier".
-
-```
-TZ: Europe/Paris
-```
-
-Then build and start it. The first time takes some minutes:
-
-```sh
-pnpm install
-pnpm --dir app build
-pnpm --dir installer build
-docker compose up -d --build
-```
-
-**2. The software for the screen.** We do not give it out yet. Who builds firmware can [make it](../../installer/README.md#trying-it). For all others the guide stops here at step 3. Without a screen you can still open Aplat, connect your data and look at dashboards.
-
-**3. The address of the installer.** For now it only opens in a browser on the computer that Aplat runs on, at `http://localhost:4180`, with the screen on that computer.

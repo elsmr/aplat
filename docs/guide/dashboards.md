@@ -77,9 +77,6 @@ pnpm push
 
 What you push is on the screens that have that dashboard at once. Only one that you took from others waits for your yes, as when you [install it in the app](share.md).
 
-<!-- FILL IN (INK-130): this goes at the first release. -->
-**These commands are not on npm yet**, where they come from. For now type them in the folder that you [built Aplat in](start.md#before-the-first-release), without installing: `node cli/create.ts my-dashboard`, `node cli/aplat.ts dev my-dashboard` and `node cli/aplat.ts dashboard publish my-dashboard`.
-
 ![The page Create a dashboard on your computer, with the commands to type](pictures/computer.png)
 
 ## More than one on a screen
