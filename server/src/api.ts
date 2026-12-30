@@ -105,7 +105,7 @@ export type Answers = {
   'GET screens': readonly Screen[]
   'POST screens': Screen
   'POST screens/id/invite': { path: string }
-  'POST screens/id/installer': { installer: string | null, given: { id: string, key: string, version: string } }
+  'POST screens/id/installer': { installer: string | null, given: { id: string, model: string, key: string, version: string, /** The newest version for the screen. */ firmware: string | null } }
   'GET near': { strangers: readonly string[], firmware: string | null }
   'GET reach': Reach
   'GET dashboards': readonly Dashboard[]

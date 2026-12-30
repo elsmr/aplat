@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { TestContext } from 'node:test'
 import '../../server/test/temp.ts'
-import { answersIn, lineOf } from '../src/cable.ts'
+import { devices } from '../../devices/devices.ts'
+import { answersIn, lineOf, linesTo } from '../src/cable.ts'
 import { connectBy, greet, knownPort, reachedIn } from '../src/install.ts'
 import type { Settings } from '../src/parts.ts'
 import { REACHED } from '../src/stuck.ts'
@@ -64,6 +65,30 @@ test('a new screen gets its networks, says what is wrong, and works in the end',
   assert.equal(kept(), before, 'nothing is written before the Wi-Fi works')
   assert.equal(await connectBy(cable, { link, wifi: cafe }), 'server')
   assert.match(Buffer.from(kept(), 'latin1').toString(), /^battery=none\nwifi=Café <De Linde>\npassword=two espressi\nserver=192/)
+})
+
+test('the log has what the screen says, and never a password or a key', async (t) => {
+  const { port, unplug } = pretendPort('', { program: pretendScreen(join(folder, 'log.bin'), { ...old, wifi: cafe }) })
+  t.after(unplug)
+  const log: string[] = []
+  const met = await greet(port, undefined, (text) => { log.push(text) })
+  t.after(met!.cable.close)
+  assert.equal(await connectBy(met!.cable, { link, wifi }), 'server')
+  for (const line of ['noted password', 'tried joined 192.168.1.20', 'kept', 'connected']) assert.ok(log.includes(line), `${line} is not in ${log.join('\n')}`)
+  for (const secret of [KEY, old.key, wifi.password, cafe.password]) assert.ok(!log.join('\n').includes(secret))
+})
+
+test('says which version runs, also when the screen started long ago', async (t) => {
+  const { cable } = await plugIn(t, null)
+  assert.equal(await cable.version(), 'pretend 2026-12-29 01:00')
+  assert.equal(await cable.hello(), 'new')
+})
+
+test('the log has whole lines, each once, and no noise', () => {
+  const said: string[] = []
+  const tell = linesTo((text) => { said.push(text) })
+  for (const log of ['\x1b[32mINFO - conn', '\x1b[32mINFO - connected\x1b[0m\r\n\ufffd\x02x\nINFO - <0badcafe re', '\x1b[32mINFO - connected\x1b[0m\r\n\ufffd\x02x\nINFO - <0badcafe ready 1 set\n']) tell(log)
+  assert.deepEqual(said, ['connected', 'ready 1 set'])
 })
 
 test('a screen that has Aplat already gets another one without an installation, and keeps the rest', async (t) => {
@@ -146,7 +171,7 @@ test('goes on by itself only with one screen that the browser knows', async (t) 
   t.after(() => { delete (navigator as { serial?: unknown }).serial })
   for (const [ports, one] of [[[], null], [[other], null], [[other, screen], screen], [[screen, port(0x1a86, 0x7522)], null]] as const) {
     known = [...ports]
-    assert.equal(await knownPort(), one)
+    assert.equal(await knownPort(devices['reterminal-e1003'].cable), one)
   }
 })
 

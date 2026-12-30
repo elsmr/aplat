@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { after, describe, test } from 'node:test'
 import type { TestContext } from 'node:test'
 import '../../server/test/temp.ts'
+import { devices } from '../../devices/devices.ts'
 import { install, look } from '../src/install.ts'
 import type { Found, Work } from '../src/install.ts'
 import { partsOf } from '../src/parts.ts'
@@ -26,6 +27,7 @@ const KEY = '0123456789abcdef'.repeat(4)
 const link = { server: '192.168.1.10:4180', id: 'kitchen', key: KEY }
 /** The software writes here itself as soon as it runs. */
 const CHOICE = 0xd000
+const device = devices['reterminal-e1003'].cable
 const why = (name: string) => ({ name: 'Stuck', why: name })
 
 const newScreen = (name: string, start: Uint8Array = seeedFlash()) => {
@@ -40,10 +42,10 @@ const portOn = (t: TestContext, ...given: Parameters<typeof pretendPort>) => {
   t.after(unplug)
   return port
 }
-const workFor = (found: Found, more: Partial<Work> = {}): Work => ({ image: new Uint8Array(readFileSync(IMAGE!)), found, link, ...more })
+const workFor = (found: Found, more: Partial<Work> = {}): Work => ({ image: new Uint8Array(readFileSync(IMAGE!)), found, link, device, ...more })
 const isInstalled = async (file: string) => {
   const flash = readFileSync(file)
-  const parts = await partsOf(new Uint8Array(readFileSync(IMAGE!)), { ...link, wifi: { name: 'Kastanje', password: PASSWORD } })
+  const parts = await partsOf(new Uint8Array(readFileSync(IMAGE!)), { ...link, wifi: { name: 'Kastanje', password: PASSWORD } }, device)
   for (const { address, data } of parts.filter(({ address }) => address !== CHOICE)) assert.ok(flash.subarray(address, address + data.length).equals(data), `0x${address.toString(16)}`)
 }
 
@@ -63,7 +65,7 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
       assert.ok(done >= 0 && done <= 1)
       if (steps.at(-1) !== step) steps.push(step)
     }
-    const found = await look(port, tell)
+    const found = await look(port, device, tell)
     assert.deepEqual([found.runs, found.wifi], ['other', 'Kastanje'])
     assert.ok(readFileSync(file).equals(before), 'looking writes nothing')
 
@@ -74,7 +76,7 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
     assert.deepEqual(steps, ['find', 'copy', 'write', 'start', 'join'])
     await isInstalled(file)
 
-    const again = await look(port)
+    const again = await look(port, device)
     assert.deepEqual([again.runs, again.wifi], ['aplat', 'Kastanje'])
   })
 
@@ -83,11 +85,11 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
     test(`the cable is pulled out after ${cutAfter} bytes, and the next try works from a new page`, async (t) => {
       const file = newScreen(`cut-${cutAfter}`)
       const first = portOn(t, file, { cutAfter })
-      const found = await look(first)
+      const found = await look(first, device)
       await assert.rejects(install(first, workFor(found)), why(cutAfter < 20_000 ? 'silent' : 'cut-off'))
 
       const port = portOn(t, file)
-      const next = await look(port)
+      const next = await look(port, device)
       assert.equal(next.wifi, 'Kastanje')
       assert.ok(['half', 'other'].includes(next.runs), next.runs)
       const { reached } = await install(port, workFor(next))
@@ -102,7 +104,7 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
     const before = readFileSync(file)
     const { port, unplug, holes } = pretendPort(file, { losesEvery: 100_000, missesStart: true })
     t.after(unplug)
-    const found = await look(port)
+    const found = await look(port, device)
     assert.ok(before.subarray(0, 0x90000).equals(found.copy))
     assert.ok(holes() > 3, `${holes()} holes`)
     const { reached } = await install(port, workFor(found))
@@ -113,19 +115,19 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
   test('starts the chip again when it stops answering', async (t) => {
     const file = newScreen('hangs')
     const before = readFileSync(file)
-    const found = await look(portOn(t, file, { hangsAfter: 200_000 }))
+    const found = await look(portOn(t, file, { hangsAfter: 200_000 }), device)
     assert.ok(before.subarray(0, 0x90000).equals(found.copy))
   })
 
   test('writes nothing to what is not an E1003 or may be another one', async (t) => {
     const small = newScreen('small')
     const one = portOn(t, small, { isSmall: true })
-    await assert.rejects(look(one), why('other-device'))
+    await assert.rejects(look(one, device), why('other-device'))
 
     const file = newScreen('unknown', new Uint8Array(0))
     const before = readFileSync(file)
     const port = portOn(t, file)
-    const found = await look(port)
+    const found = await look(port, device)
     assert.deepEqual([found.runs, found.wifi], ['unknown', null])
     const wifi = { name: 'Kastanje', password: PASSWORD }
     await assert.rejects(install(port, workFor(found, { wifi })), why('unsure'))
@@ -135,8 +137,8 @@ describe('with the emulator', { skip: QEMU && IMAGE ? false : 'needs QEMU and IM
 
   test('says when the port is taken and when nobody answers', async (t) => {
     const file = newScreen('mute')
-    await assert.rejects(look(portOn(t, file, { isTaken: true })), why('taken'))
-    await assert.rejects(look(portOn(t, file, { cutAfter: 0 })), why('silent'))
+    await assert.rejects(look(portOn(t, file, { isTaken: true }), device), why('taken'))
+    await assert.rejects(look(portOn(t, file, { cutAfter: 0 }), device), why('silent'))
   })
 })
 

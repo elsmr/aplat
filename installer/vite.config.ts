@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig, runnerImport } from 'vite'
 import type { Plugin } from 'vite'
 import { licenses, mode } from '../design/vite.ts'
 import { seeedFlash } from './test/flash.ts'
@@ -44,4 +46,17 @@ const pretend = (): Plugin => ({
   },
 })
 
-export default defineConfig({ /** One public copy is in a folder, and that in Aplat is not. */ base: './', plugins: [mode(), licenses('licenses.txt', ['fonts/OFL.txt']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
+/** The first words are in the file itself, and React goes on from there. */
+const prerender = (): Plugin => ({
+  name: 'prerender',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'pre',
+    handler: async (page) => {
+      const { module } = await runnerImport<{ html: string }>(new URL('src/page/prerender.tsx', import.meta.url).pathname)
+      return page.replace('<!--page-->', () => module.html)
+    },
+  },
+})
+
+export default defineConfig({ /** One public copy is in a folder, and that in Aplat is not. */ base: './', plugins: [react(), tailwindcss(), prerender(), mode(), licenses('licenses.txt', ['fonts/OFL.txt', 'node_modules/tailwindcss/LICENSE', 'node_modules/tw-animate-css/LICENSE']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })

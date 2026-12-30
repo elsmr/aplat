@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { devices } from '../../devices/devices.ts'
 import { TABLE, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, settingsPart, wifiOn } from '../src/parts.ts'
 import { reachedIn } from '../src/install.ts'
 import { nvsWith, seeedFlash } from './flash.ts'
@@ -11,6 +12,7 @@ const link = { server: '192.168.1.10:4180', id: 'kitchen', key: KEY }
 const wifi = { name: 'Zuhause 2,4 GHz é', password: 'a=b#c d!' }
 const good = { ...link, wifi }
 const linesOf = ({ data }: { data: Uint8Array }) => data.subarray(0, data.indexOf(0xff))
+const device = devices['reterminal-e1003'].cable
 const why = (name: string) => ({ name: 'Stuck', why: name })
 
 const protocol = fileURLToPath(new URL('../../protocol', import.meta.url))
@@ -68,7 +70,7 @@ test('finds the Wi-Fi in our own settings, also when they are all that was writt
   const flash = seeedFlash(nvsWith([{ name: 'old', password: 'old-password' }]))
   flash.set(settingsPart(good).data, 0x9000)
   assert.deepEqual(wifiOn(flash), wifi)
-  assert.equal(runsOn(flash, flash.subarray(0x90000)), 'half')
+  assert.equal(runsOn(flash, flash.subarray(0x90000), device), 'half')
 })
 
 test('a screen without a battery stays one when it is installed again', () => {
@@ -83,16 +85,16 @@ test('a screen without a battery stays one when it is installed again', () => {
 test('knows what runs, and guesses nothing', () => {
   const flash = seeedFlash()
   const software = flash.subarray(0x90000)
-  assert.equal(firmwareAt(flash.subarray(TABLE)), 0x90000)
-  assert.equal(runsOn(flash, software), 'other')
-  assert.equal(runsOn(flash, new TextEncoder().encode('.pio/libdeps/reterminal_e1002/')), 'unknown')
-  assert.equal(runsOn(new Uint8Array(0x90000).fill(0xff), software), 'other')
-  assert.equal(runsOn(new Uint8Array(0x90000).fill(0xff), new Uint8Array(0x10000).fill(0xff)), 'unknown')
+  assert.equal(firmwareAt(flash.subarray(TABLE), device), 0x90000)
+  assert.equal(runsOn(flash, software, device), 'other')
+  assert.equal(runsOn(flash, new TextEncoder().encode('.pio/libdeps/reterminal_e1002/'), device), 'unknown')
+  assert.equal(runsOn(new Uint8Array(0x90000).fill(0xff), software, device), 'other')
+  assert.equal(runsOn(new Uint8Array(0x90000).fill(0xff), new Uint8Array(0x10000).fill(0xff), device), 'unknown')
 })
 
 test('refuses an image that is not ours', async () => {
-  await assert.rejects(partsOf(new Uint8Array(0x20000), good), why('image'))
-  await assert.rejects(partsOf(seeedFlash(), good), why('image'))
+  await assert.rejects(partsOf(new Uint8Array(0x20000), good, device), why('image'))
+  await assert.rejects(partsOf(seeedFlash(), good, device), why('image'))
 })
 
 test('the log says how far the screen got', () => {

@@ -13,6 +13,7 @@ const VERSION = 1
 /** For the answers that take no work. */
 const SOON = 1_000
 const NETWORKS_WITHIN = 15_000
+const BOOTS_WITHIN = 5_000
 const TRIES_WITHIN = 60_000
 /** Opening the port can start the screen again. */
 const HELLOS = 4
@@ -20,6 +21,8 @@ const HELLOS = 4
 export type Network = { name: string, dbm: number, canJoin: boolean }
 /** The Wi-Fi that a screen has, whether it works or not, is `set`. */
 export type Ready = 'set' | 'new'
+/** One line for the log that a person can read. `isFromScreen` for what the screen said itself. Never a password or a key. */
+export type Say = (text: string, isFromScreen?: boolean) => void
 type Why = Extract<Reached, 'password' | 'not-found' | 'security' | 'no-address' | 'no-wifi'>
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -36,12 +39,29 @@ export const lineOf = (words: string) => `>${sumOf(words)} ${words}\n`
 export const answersIn = (log: string) =>
   [...log.matchAll(/<([0-9a-f]{8}) ([^\r\n\x1b]+)(?=[\r\n\x1b])/g)].flatMap(([, sum, words]) => (sumOf(words) === sum ? [words] : []))
 
+const readable = (line: string) => line.replace(/\x1b\[[\d;]*m/g, '').replace(/^\s*(INFO|WARN|ERROR) - /, '').replace(/<[0-9a-f]{8} /, '').trim()
+/** Other software can write at another speed, and then its lines are noise. */
+const isNoise = (line: string) => /[\ufffd\x00-\x08\x0e-\x1f]/.test(line)
+/** Give it the whole log each time. It says the lines that are new and complete. */
+export const linesTo = (say: Say) => {
+  let told = 0
+  return (log: string) => {
+    const end = log.lastIndexOf('\n') + 1
+    if (end <= told) return
+    for (const line of log.slice(told, end).split('\n').map(readable)) if (line && !isNoise(line)) say(line, true)
+    told = end
+  }
+}
+
 const WHY: Record<string, Why> = { password: 'password', 'not-found': 'not-found', security: 'security', 'no-address': 'no-address', failed: 'no-wifi' }
 const readyIn = (answers: readonly string[]) => answers.map((words) => words.match(/^ready (\d+) (set|new)$/)).findLast((found) => found !== null)
 const networkIn = (words: string): Network | null => {
   const [, dbm, can, name] = words.match(/^network (-?\d+) (yes|no) (.+)$/s) ?? []
   return name ? { name, dbm: Number(dbm), canJoin: can === 'yes' } : null
 }
+
+/** What our firmware says when it starts. */
+export const versionIn = (log: string) => log.match(/BOOT \w+, version ([^\r\n\x1b]+)[\r\n\x1b]/)?.[1] ?? null
 
 /** Null for a Wi-Fi that works, or as long as the screen is not sure. */
 export const wifiTroubleIn = (log: string): Why | null => {
@@ -59,13 +79,14 @@ const restart = async (port: SerialPort) => {
 export type Cable = Awaited<ReturnType<typeof openCable>>
 
 /** The port stays open until `close`, so that the screen is not started again between two questions. */
-export const openCable = async (port: SerialPort) => {
+export const openCable = async (port: SerialPort, say: Say = () => {}) => {
   try {
     await port.open({ baudRate: LOG, bufferSize: 65_536 })
   } catch (cause) {
     throw new Stuck('taken', { cause })
   }
   let log = ''
+  const tellNew = linesTo(say)
   let isGone = false
   const reader = port.readable!.getReader()
   const decoder = new TextDecoder()
@@ -74,6 +95,7 @@ export const openCable = async (port: SerialPort) => {
       const { value, done } = await reader.read()
       if (done) return
       log += decoder.decode(value, { stream: true })
+      tellNew(log)
     }
   })().catch(() => {}).finally(() => { isGone = true })
 
@@ -130,7 +152,15 @@ export const openCable = async (port: SerialPort) => {
     return null
   }
 
+  const start = async <Result>(within: number, find: (log: string) => Result | null, passed?: (part: number) => void) => {
+    const from = log.length
+    await restart(port).catch((cause) => { throw new Stuck('cut-off', { cause }) })
+    return until(from, within, find, passed)
+  }
+
   return {
+    /** The screen only says it when it starts, so this starts it again if it has to. Null when it says nothing. */
+    version: async () => versionIn(log) ?? start(BOOTS_WITHIN, versionIn),
     /** Null when nobody answers who speaks like this: other software, or an older version of ours. */
     hello: async (tries = HELLOS): Promise<Ready | null> => {
       const found = await ask('hello', (answers) => readyIn(answers) ?? null, tries)
@@ -161,11 +191,7 @@ export const openCable = async (port: SerialPort) => {
     },
     keep: () => ask('keep', (answers) => answers.includes('kept') || (answers.some((words) => /^(wrong |failed$)/.test(words)) ? false : null)),
     /** Starts the screen, and reads its log until `find` finds something in it. */
-    start: async <Result>(within: number, find: (log: string) => Result | null, passed: (part: number) => void) => {
-      const from = log.length
-      await restart(port).catch((cause) => { throw new Stuck('cut-off', { cause }) })
-      return until(from, within, find, passed)
-    },
+    start,
     close: async () => {
       await reader.cancel().catch(() => {})
       await reading
