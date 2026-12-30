@@ -8,8 +8,7 @@ permissions:
   contents: read
 jobs:
   check:
-    # As on the computers where this is written. The windows of Electron need no screen there.
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -18,4 +17,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: node check.ts all
+      # Ubuntu keeps the sandbox from Chromium, and the windows of Electron want a screen.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: xvfb-run node check.ts all
