@@ -7,9 +7,6 @@
 
 ### [Get it on your screen →](docs/guide/start.md)
 
-<!-- FILL IN (INK-130): this goes at the first release. -->
-**Not released yet.** Today you have to build all of it yourself, so wait with buying a screen for it. [What is not ready](docs/guide/start.md#before-the-first-release)
-
 - **It runs in your own home.** There is no account. What your screens show and the keys of your apps stay on your own computer.
 - **Install one that is ready**, and choose what fits: the time, a month, your calendar, dinner, all of your home.
 - **Or make your own.** Tell a coding agent that you have, like Claude Code, what you want, or work in a folder with your own tools. You decide what goes on the screen.
@@ -18,7 +15,7 @@
 ## What you need
 
 - **The Seeed reTerminal E1003**, 10.3 inches with touch. It is the only screen that we tried. TRMNL, Kindle, Kobo and others are in the list as *Untested*.
-- **A computer that is always on**, with Docker: a NAS, a small computer or a Raspberry Pi. Aplat lives there.
+- **A computer that is always on**, with Home Assistant OS or Docker: a NAS, a small computer or a Raspberry Pi. Aplat lives there.
 - **A computer with Chrome, Edge or Firefox and a USB cable**, once, to put Aplat on the screen.
 
 ## The guide

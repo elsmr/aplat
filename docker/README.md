@@ -6,7 +6,20 @@ Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has sta
 
 ## Start
 
-There is no published image yet, so you build it from this folder's parent. That needs [Node](https://nodejs.org) 26 and [pnpm](https://pnpm.io/installation):
+It needs only `compose.yml`:
+
+```sh
+curl -fLo aplat/compose.yml --create-dirs https://raw.githubusercontent.com/elsmr/aplat/main/compose.yml
+cd aplat
+```
+
+Write your time zone at `TZ` in it, like `Europe/Paris`, or clocks are wrong. Then start it:
+
+```sh
+docker compose up -d
+```
+
+To build the image yourself, in a copy of the repository, you need [Node](https://nodejs.org) 26 and [pnpm](https://pnpm.io/installation):
 
 ```sh
 pnpm install
@@ -14,8 +27,6 @@ pnpm --dir app build
 pnpm --dir installer build
 docker compose up -d --build
 ```
-
-First write your time zone at `TZ` in `compose.yml`, like `Europe/Paris`, or clocks are wrong.
 
 Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Access", in Settings, after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
@@ -26,7 +37,7 @@ All that is yours is in the volume `data`: settings, keys, dashboards with their
 | | |
 |---|---|
 | Another address | A container does not see its own address in your home. Aplat finds it out from your browser and your screens, and asks when it cannot. To say it once for all, set `APLAT_ADDRESS: 192.168.0.5:4180` under `environment` in `compose.yml` |
-| Update | `git pull`, then all that is under Start again. The volume stays |
+| Update | Download a backup, then `docker compose pull && docker compose up -d`. The volume stays |
 | Copy | In Aplat, Settings, "Backup and restore". One file, and **it has your keys in it** |
 | Put a copy back | On the same page, also in a new Aplat: press Start there first. Stop the old Aplat before that |
 | Back to an older Aplat | Write its number in the file `.env` next to `compose.yml`, like `APLAT_VERSION=1.3.0`, then `docker compose up -d`. Often that is all. When a newer one wrote your settings in a new way, it says "These settings are from a newer Aplat" and changes nothing. Give it an empty volume: in `compose.yml` write another name for `data`, in both places. Then open it, press Start, and put back a copy that you saved before the update. The volume from before stays |
@@ -76,7 +87,7 @@ Apps that want you to sign in work from any computer. Aplat says what to do when
 
 ## Home Assistant
 
-Not published yet. `docker build --target home-assistant --build-arg VERSION=0.1.0` makes the image of the app for Home Assistant OS: the same Aplat, that begins as root. `../home-assistant/aplat` says what Home Assistant shows of it, and `../repository.yaml` makes this repository one that people can add there. The version in `config.yaml` is the tag of the image.
+`ghcr.io/elsmr/aplat-home-assistant` is the image of the app for Home Assistant OS, and `docker build --target home-assistant --build-arg VERSION=0.1.0` makes it here: the same Aplat, that begins as root. `../home-assistant/aplat` says what Home Assistant shows of it, and `../repository.yaml` makes this repository one that people can add there. The version in `config.yaml` is the tag of the image.
 
 - `docker/start` gives `/data` to our user, because Home Assistant makes it as root. Then it becomes that user, without any rights and without a way back.
 - `server/src/supervisor.ts` connects the home by itself, with the token that comes with each start. `docker/start` takes it out of the environment, and it is in no copy. Who signed in there as an admin is in without a code. That counts only from `172.30.32.2`, the number of the Supervisor. Another app in that network could take this number with a trick, because Home Assistant does not forbid it, and then come in here as in every app with ingress. Port 4180 has its door as always, but nobody gets a new Aplat there with one click.

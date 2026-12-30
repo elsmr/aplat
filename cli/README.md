@@ -27,7 +27,7 @@ First a thing, then what to do with it. `npx aplat`, `aplat dashboard`, `aplat s
 
 **`aplat dev` always begins in Demo.** Live comes only from the bar on top, that the page cannot reach: it is of another origin. The first time in a folder the bar asks whether you trust its code, unless `npm create aplat` made it here. **A page that you trust can use all that its package.json names, and can send away what it reads there:** a browser cannot forbid that as Aplat does on a screen. The address in the terminal has a key behind the #, so no other program or user of this computer gets to your home either.
 
-It is not on npm yet. In a checkout of this repository all of it runs without a build: `node cli/create.ts my-dashboard`, and `node cli/aplat.ts dev my-dashboard`.
+In a checkout of this repository all of it runs without a build: `node cli/create.ts my-dashboard`, and `node cli/aplat.ts dev my-dashboard`.
 
 `aplat dev` shows the page with the [Demo](../kit/demo) home, which can be pressed. The arrow keys are the buttons of the screen, Escape cleans the glass. Other screens and data are in the bar on top, and in the address: `?screen=trmnl&state=empty&at=2026-12-29T18:00`. The bar has one port and the page the next. What is wrong stands on the page and in the terminal.
 

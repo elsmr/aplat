@@ -1,6 +1,6 @@
 # When something does not work
 
-Look for what you see. The log often says more: `docker compose logs --tail 50`, on the computer that Aplat runs on, in the folder `aplat`.
+Look for what you see. The log often says more: `docker compose logs --tail 50`, on the computer that Aplat runs on, in the folder `aplat`. In Home Assistant it is at the app, under **Log**.
 
 ## Opening Aplat
 
@@ -24,7 +24,6 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | "This browser cannot talk to a screen" | Use Chrome, Edge or a new Firefox on a computer. Safari, an iPhone and an iPad cannot do it |
 | "Another program is using the screen" | Close other pages and programs that talk to it |
 | The connection broke off | Leave the cable in and start again. Nothing is lost |
-| "This works only on the computer that runs Aplat" | The public installer is not there yet, see [Before the first release](start.md#before-the-first-release) |
 
 <!-- FILL IN (hc/setup-page): what the screen itself says, with the words of protocol/src/notice.rs: Wrong Wi-Fi password, I can't find your Wi-Fi, and so on. -->
 
