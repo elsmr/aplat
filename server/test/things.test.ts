@@ -18,10 +18,10 @@ test('a connection knows only itself and the kinds, and things know no connectio
   for (const file of files) {
     const own = `${file.split('/').slice(0, 2).join('/')}/`
     for (const name of importsOf(`${SRC}/${file}`)) {
-      assert.ok(name.startsWith(own) || ['contract.ts', 'valibot', 'things/kinds.ts', 'things/appointments.ts', 'home-assistant-js-websocket', 'node-ical', 'oauth4webapi'].includes(name) || name.startsWith('node:'), `${file} imports ${name}`)
+      assert.ok(name.startsWith(own) || ['@elsmr/aplat-core', 'valibot', 'things/kinds.ts', 'things/appointments.ts', 'home-assistant-js-websocket', 'node-ical', 'oauth4webapi'].includes(name) || name.startsWith('node:'), `${file} imports ${name}`)
     }
   }
-  for (const file of filesIn('things')) for (const name of importsOf(`${SRC}/${file}`)) assert.ok(/^(things\/|node:|valibot$|contract\.ts$)/.test(name), `${file} imports ${name}`)
+  for (const file of filesIn('things')) for (const name of importsOf(`${SRC}/${file}`)) assert.ok(/^(things\/|node:|valibot$|@elsmr\/aplat-core$)/.test(name), `${file} imports ${name}`)
 })
 
 const light = { kind: 'light', label: 'Lamp', isThere: true, oldSince: null, isOn: true, level: 5, isDimmable: true, area: null, floor: null, members: null, others: 0 } as const

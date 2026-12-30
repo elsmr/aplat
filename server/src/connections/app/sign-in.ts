@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 import * as oauth from 'oauth4webapi'
 import * as v from 'valibot'
-import { LOOSELY, maybe, readOr } from '../../contract.ts'
+import { LOOSELY, maybe, readOr } from '@elsmr/aplat-core'
 import { bytesOf } from '../../things/kinds.ts'
 import type { SecretFile } from '../../things/kinds.ts'
 

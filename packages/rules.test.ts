@@ -8,10 +8,9 @@ import { everyFile } from '../check.ts'
 /** From before there were packages, by who does it. The tests of programs are not here: they may take what they try. What was mended goes out, and nothing comes in. */
 const STILL_WRONG: Readonly<Record<string, readonly string[]>> = {
   app: ['cli/page/glass.js'],
-  cli: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'server/src/api.ts', 'server/src/commands.ts', 'server/src/contract.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts'],
+  cli: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'server/src/api.ts', 'server/src/commands.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts'],
   firmware: ['server/src/voice/level.ts', 'server/src/voice/speech.ts'],
   kit: ['server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/page.ts', 'server/src/panels/panel.ts', 'server/src/png.ts', 'server/src/screens/picture.ts'],
-  release: ['server/src/newest.ts'],
   server: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'kit/icons.js', 'kit/picture.js'],
 }
 
@@ -77,6 +76,7 @@ test('the use in the README of each library works', () => {
   for (const folder of [...ABOUT.keys()].filter(isLibrary)) {
     const [, use] = read(`${folder}/README.md`).match(/^```ts\n([^]*?)^```$/m) ?? []
     assert.ok(use, `${folder} has none`)
-    execFileSync(process.execPath, ['--input-type=module-typescript', '--eval', use], { cwd: join(ROOT, folder), stdio: 'pipe' })
+    const said = execFileSync(process.execPath, ['--input-type=module-typescript', '--eval', use], { cwd: join(ROOT, folder), encoding: 'utf8' }).split('\n')
+    assert.deepEqual([...use.matchAll(/^console\.log\(.*\) \/\/ (.*)$/gm)].map(([, line]) => line).filter((line) => !said.includes(line)), [], `${folder} says something else`)
   }
 })

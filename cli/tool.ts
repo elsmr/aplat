@@ -1,6 +1,6 @@
 import { TOOLS } from '../server/src/commands.ts'
 import type { ToolInput, ToolName, ToolOutput } from '../server/src/commands.ts'
-import { read } from '../server/src/contract.ts'
+import { read } from '@elsmr/aplat-core'
 import { askAplat, readLogin } from './login.ts'
 
 export const needLogin = () => {

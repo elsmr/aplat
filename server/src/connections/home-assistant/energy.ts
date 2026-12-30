@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { LOOSELY, maybe, read } from '../../contract.ts'
+import { LOOSELY, maybe, read } from '@elsmr/aplat-core'
 import { momentIn, textOf } from '../../things/appointments.ts'
 
 type Json = Readonly<Record<string, unknown>>

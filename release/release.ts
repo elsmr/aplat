@@ -11,7 +11,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
-import { isNewer } from '../server/src/newest.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const OUT = join(ROOT, 'release/out')
@@ -65,14 +64,15 @@ export const stepsFor = (version: string, before: string | null, arch: string): 
   ]
 }
 
+const NUMBER = /^(0|[1-9]\d{0,5})(\.(0|[1-9]\d{0,5})){2}$/
 const git = (...args: string[]) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim()
 /** On GitHub it says itself which one was the last: a tag can be of a release that failed. */
 const lastRelease = (version: string | undefined) => (process.env.BEFORE !== undefined ? process.env.BEFORE || null
-  : git('tag', '--list', 'v*.*.*', '--sort=-v:refname').split('\n').map((tag) => tag.slice(1)).find((one) => one !== version && isNewer(one, '0.0.0')) ?? null)
+  : git('tag', '--list', 'v*.*.*', '--sort=-v:refname').split('\n').map((tag) => tag.slice(1)).find((one) => one !== version && NUMBER.test(one)) ?? null)
 /** Null when this can be the number of the next release. */
 export const wrongWith = (version: string | undefined, before: string | null): string | null => {
-  if (!version || !/^(0|[1-9]\d{0,5})(\.(0|[1-9]\d{0,5})){2}$/.test(version)) return 'Give the number of the release, like 1.4.0.'
-  return before && !isNewer(version, before) ? `${version} is not newer than the last release, ${before}.` : null
+  if (!version || !NUMBER.test(version)) return 'Give the number of the release, like 1.4.0.'
+  return before && version.localeCompare(before, 'en', { numeric: true }) <= 0 ? `${version} is not newer than the last release, ${before}.` : null
 }
 
 const makeCopy = (version: string) => {

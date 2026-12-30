@@ -63,6 +63,9 @@ importers:
 
   cli:
     dependencies:
+      '@elsmr/aplat-core':
+        specifier: workspace:*
+        version: link:../packages/aplat-core
       '@elsmr/aplat-design':
         specifier: workspace:*
         version: link:../packages/aplat-design
@@ -72,9 +75,6 @@ importers:
       '@elsmr/eink-emulator':
         specifier: workspace:*
         version: link:../packages/eink-emulator
-      '@valibot/to-json-schema':
-        specifier: 1.8.1
-        version: 1.8.1(valibot@1.6.0(typescript@6.0.3))
       valibot:
         specifier: 1.6.0
         version: 1.6.0(typescript@6.0.3)
@@ -130,6 +130,15 @@ importers:
       vite:
         specifier: ^8.4.5
         version: 8.4.6(@types/node@22.20.8)(jiti@2.7.0)
+
+  packages/aplat-core:
+    dependencies:
+      '@valibot/to-json-schema':
+        specifier: 1.8.1
+        version: 1.8.1(valibot@1.6.0(typescript@6.0.3))
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
 
   packages/aplat-design:
     dependencies:
@@ -194,6 +203,9 @@ importers:
 
   server:
     dependencies:
+      '@elsmr/aplat-core':
+        specifier: workspace:*
+        version: link:../packages/aplat-core
       '@elsmr/eink-devices':
         specifier: workspace:*
         version: link:../packages/eink-devices

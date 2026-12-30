@@ -5,7 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import * as v from 'valibot'
 import { inShades } from '@elsmr/eink-emulator'
 import type { Meter } from '../battery.ts'
-import { readOr } from '../contract.ts'
+import { readOr } from '@elsmr/aplat-core'
 import type { Panel } from '../panels/panel.ts'
 import { png } from '../png.ts'
 

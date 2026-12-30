@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { readJson } from './contract.ts'
+import { readJson } from '@elsmr/aplat-core'
 import { pixels } from './panels/panel.ts'
 import type { Panel, Size } from './panels/panel.ts'
 

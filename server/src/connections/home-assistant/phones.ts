@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { eachOf, read } from '../../contract.ts'
+import { eachOf, read } from '@elsmr/aplat-core'
 import type { SignIn } from '../../things/kinds.ts'
 import type { Access } from './follow.ts'
 

@@ -8,7 +8,7 @@
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, dirname, join } from 'node:path'
-import { LOOSELY, readJson } from './contract.ts'
+import { LOOSELY, readJson } from '@elsmr/aplat-core'
 import { POLICY, plainPage } from './door.ts'
 
 /** The texts of all files by their name. */

@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { readJson, v } from '../server/src/contract.ts'
 import '../server/test/temp.ts'
 import { readMeasured, tableOf, worse } from './numbers.ts'
 import { numbersIn, stepsFor, wrongWith } from './release.ts'
@@ -40,15 +39,14 @@ test('here nothing goes to others, and without a word more nothing happens at al
 
 test('npm gets the command and the one that begins a project, with the number of the release', () => {
   const out = mkdtempSync(`${tmpdir()}/pack-`)
-  const PACKAGE = v.object({ version: v.string(), dependencies: v.optional(v.record(v.string(), v.string()), {}), bundleDependencies: v.optional(v.array(v.string()), []) })
-  const { version } = readJson(PACKAGE, read('package.json'))
+  const { version } = JSON.parse(read('package.json')) as { version: string }
   const steps = stepsFor(version, null, 'arm64')
   assert.ok(steps.find(({ name }) => name === 'parts')!.run.includes('node cli/pack.ts'))
   execFileSync(process.execPath, [join(ROOT, 'cli/pack.ts'), out])
   const published = steps.find(({ name }) => name === 'publish')!.run.filter((line) => line.startsWith('npm publish'))
   assert.deepEqual(published.map((line) => line.match(/release\/out\/npm\/(\S+)/)![1]), readdirSync(out).filter((one) => one.endsWith('.tgz')).toSorted())
   const filesIn = (name: string) => execFileSync('tar', ['-tzf', `elsmr-${name}-${version}.tgz`], { cwd: out, encoding: 'utf8' }).split('\n').filter(Boolean).map((path) => path.replace('package/', ''))
-  const about = (name: string) => readJson(PACKAGE, readFileSync(`${out}/${name}/package.json`, 'utf8'))
+  const about = (name: string): { version: string, dependencies: Readonly<Record<string, string>>, bundleDependencies: readonly string[] } => ({ dependencies: {}, bundleDependencies: [], ...JSON.parse(readFileSync(`${out}/${name}/package.json`, 'utf8')) })
   assert.deepEqual([about('aplat').version, about('create-aplat').version, about('create-aplat').dependencies], [version, version, { '@elsmr/aplat': version }])
   assert.deepEqual(filesIn('create-aplat').toSorted(), ['LICENSE', 'index.js', 'package.json'])
   const files = filesIn('aplat')

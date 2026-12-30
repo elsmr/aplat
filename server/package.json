@@ -12,6 +12,7 @@
     "home": "node src/connections/home-assistant/list.ts"
   },
   "dependencies": {
+    "@elsmr/aplat-core": "workspace:*",
     "@elsmr/eink-devices": "workspace:*",
     "@elsmr/eink-emulator": "workspace:*",
     "@valibot/to-json-schema": "1.8.1",

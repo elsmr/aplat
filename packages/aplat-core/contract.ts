@@ -1,9 +1,6 @@
 import { toJsonSchema } from '@valibot/to-json-schema'
 import * as v from 'valibot'
 
-/** For the command, that has no packages of its own. */
-export * as v from 'valibot'
-
 /** What comes from outside is described by a schema, and read here, once, at the border. */
 type Any = v.GenericSchema
 type ObjectSchema = Any & { entries: Readonly<Record<string, Any>> }

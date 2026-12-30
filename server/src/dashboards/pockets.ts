@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises'
-import { NAMED, eachInEach } from '../contract.ts'
+import { NAMED, eachInEach } from '@elsmr/aplat-core'
 
 /** What a page keeps for itself, also when the server starts again. */
 export type Pocket = {

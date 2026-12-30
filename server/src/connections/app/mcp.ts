@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { LOOSELY, maybe, read, whatFits } from '../../contract.ts'
+import { LOOSELY, maybe, read, whatFits } from '@elsmr/aplat-core'
 import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Action, KnownAction, Offer } from '../../things/kinds.ts'
 import { Refused, ask, pictureText, readText, withoutKey } from './web.ts'

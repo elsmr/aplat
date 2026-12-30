@@ -8,6 +8,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY app/package.json app/
 COPY cli/package.json cli/
 COPY installer/package.json installer/
+COPY packages/aplat-core/package.json packages/aplat-core/
 COPY packages/aplat-design/package.json packages/aplat-design/
 COPY packages/eink-devices/package.json packages/eink-devices/
 COPY packages/eink-emulator/package.json packages/eink-emulator/

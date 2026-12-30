@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { LOOSELY, maybe, read } from '../../contract.ts'
+import { LOOSELY, maybe, read } from '@elsmr/aplat-core'
 import { WORDS } from '../../things/kinds.ts'
 import type { Item, Meal, Recipe } from '../../things/kinds.ts'
 

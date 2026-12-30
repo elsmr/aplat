@@ -2,7 +2,7 @@
 import * as v from 'valibot'
 import { POWERS } from './battery.ts'
 import type { Battery, Level } from './battery.ts'
-import { eachOf } from './contract.ts'
+import { eachOf } from '@elsmr/aplat-core'
 import { barsOf } from './status.ts'
 
 /** What a page gets, the oldest first, with moments as ISO text. `since` is from when on anything is known, null when nothing is. */

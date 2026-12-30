@@ -1,0 +1,11 @@
+{
+  "name": "@elsmr/aplat-core",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./contract.ts" },
+  "dependencies": {
+    "@valibot/to-json-schema": "1.8.1",
+    "valibot": "1.6.0"
+  }
+}

@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import type { Connection } from 'home-assistant-js-websocket'
-import { LOOSELY, maybe, read } from '../../contract.ts'
+import { LOOSELY, maybe, read } from '@elsmr/aplat-core'
 import { SOUNDS, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Post, Sender } from '../../things/kinds.ts'
 import { reasonOf } from './follow.ts'

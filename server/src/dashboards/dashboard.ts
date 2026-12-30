@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { LOOSELY, NAMED, read, readJson, readOr } from '../contract.ts'
+import { LOOSELY, NAMED, read, readJson, readOr } from '@elsmr/aplat-core'
 import { MAIL } from '../messages/messages.ts'
 import { ACTIONS, MANY, isMany, rightsOf } from '../things/kinds.ts'
 import type { Kind, Need } from '../things/kinds.ts'

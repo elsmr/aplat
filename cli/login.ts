@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import { setTimeout as wait } from 'node:timers/promises'
-import { maybe, read, readOr, v } from '../server/src/contract.ts'
+import * as v from 'valibot'
+import { maybe, read, readOr } from '@elsmr/aplat-core'
 import { forgetOwn, readOwn, writeOwn } from './user.ts'
 
 /** The Aplat that this computer may use. `key` opens it, so it is only in a file of the user, never in the folder of a dashboard. */

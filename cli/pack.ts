@@ -10,7 +10,8 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
-import { readJson, v } from '../server/src/contract.ts'
+import * as v from 'valibot'
+import { readJson } from '@elsmr/aplat-core'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'release/out/npm'))

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as v from 'valibot'
-import { readJson } from '../contract.ts'
+import { readJson } from '@elsmr/aplat-core'
 import type { Source } from '../things/kinds.ts'
 
 const HOW = { steps: v.array(v.string()), help: v.string() }

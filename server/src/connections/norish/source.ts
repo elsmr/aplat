@@ -1,7 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import * as v from 'valibot'
-import { LOOSELY, maybe, read, readJson } from '../../contract.ts'
+import { LOOSELY, maybe, read, readJson } from '@elsmr/aplat-core'
 import { Old, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
 import type { Kind, Picture, Source, Thing } from '../../things/kinds.ts'
 import { OFFERS, SLOTS } from './actions.ts'

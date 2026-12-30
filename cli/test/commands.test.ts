@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { COMMANDS, THINGS, TOOLS, TYPED } from '../../server/src/commands.ts'
 import type { TypedName } from '../../server/src/commands.ts'
-import { about, canMiss, jsonSchemaOf } from '../../server/src/contract.ts'
+import { about, canMiss, jsonSchemaOf } from '@elsmr/aplat-core'
 import { helpFor, run } from '../aplat.ts'
 
 /** What it says when someone types this. */

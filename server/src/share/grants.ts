@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import * as v from 'valibot'
-import { readJson } from '../contract.ts'
+import { readJson } from '@elsmr/aplat-core'
 import type { Uses } from '../actions/visit.ts'
 import { ORIGIN } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'

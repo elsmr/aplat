@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { text } from 'node:stream/consumers'
-import { readJson, v } from '../server/src/contract.ts'
+import * as v from 'valibot'
+import { readJson } from '@elsmr/aplat-core'
 import { readLogin } from './login.ts'
 
 const REMOVED = 4001

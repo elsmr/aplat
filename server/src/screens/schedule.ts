@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { read } from '../contract.ts'
+import { read } from '@elsmr/aplat-core'
 
 /** When a screen goes to another of its dashboards by itself. Nothing here looks at a clock: the moment is always given. */
 

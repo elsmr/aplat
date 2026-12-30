@@ -2,7 +2,7 @@ import { APPS } from '../kit/demo/apps.js'
 import { openDemo } from '../kit/demo/demo.js'
 import { openHouse } from '../kit/demo/house.js'
 import type { TypedInput } from '../server/src/commands.ts'
-import { NAMED, readJson } from '../server/src/contract.ts'
+import { NAMED, readJson } from '@elsmr/aplat-core'
 import { readPackage } from '../server/src/dashboards/dashboard.ts'
 import { useTool } from './tool.ts'
 

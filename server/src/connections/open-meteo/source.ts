@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import * as v from 'valibot'
-import { maybe, read } from '../../contract.ts'
+import { maybe, read } from '@elsmr/aplat-core'
 import type { Forecast, News, Source, Thing } from '../../things/kinds.ts'
 
 type Place = { latitude: number, longitude: number }

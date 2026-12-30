@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import { LINKS } from './actions/links.ts'
-import { readJson } from './contract.ts'
+import { readJson } from '@elsmr/aplat-core'
 import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Ticks } from './protocol.ts'
 import { WAYS } from './rehearse/ways.ts'

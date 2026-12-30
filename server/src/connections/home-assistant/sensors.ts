@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import * as v from 'valibot'
-import { LOOSELY, readOr } from '../../contract.ts'
+import { LOOSELY, readOr } from '@elsmr/aplat-core'
 import type { Sensed, SignIn } from '../../things/kinds.ts'
 import { reasonOf } from './follow.ts'
 import { phoneOf } from './phones.ts'

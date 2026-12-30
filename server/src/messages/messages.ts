@@ -1,6 +1,6 @@
 /** A message for whoever is near a screen, whatever sent it. */
 import * as v from 'valibot'
-import { read } from '../contract.ts'
+import { read } from '@elsmr/aplat-core'
 import { SOUNDS } from '../things/kinds.ts'
 import type { Sound } from '../things/kinds.ts'
 

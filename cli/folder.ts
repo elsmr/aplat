@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { readJson, v } from '../server/src/contract.ts'
+import * as v from 'valibot'
+import { readJson } from '@elsmr/aplat-core'
 import { isDashboard } from '../server/src/dashboards/dashboard.ts'
 import type { Files } from '../server/src/share/package.ts'
 import { isWanted } from '../server/src/share/package.ts'

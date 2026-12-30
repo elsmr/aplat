@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import * as v from 'valibot'
-import { readJson } from '../contract.ts'
+import { readJson } from '@elsmr/aplat-core'
 import { ABOUT, isDashboard, readPackage } from '../dashboards/dashboard.ts'
 import { typed } from '../dashboards/store.ts'
 import type { Store } from '../dashboards/store.ts'

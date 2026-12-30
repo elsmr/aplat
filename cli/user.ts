@@ -1,7 +1,8 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { readJson, v } from '../server/src/contract.ts'
+import * as v from 'valibot'
+import { readJson } from '@elsmr/aplat-core'
 
 /** What the command keeps of the user, never in the folder of a dashboard, and for nobody else on this computer to read. */
 const { env } = process

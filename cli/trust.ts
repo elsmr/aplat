@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from 'node:fs'
-import { listOf, v } from '../server/src/contract.ts'
+import * as v from 'valibot'
+import { listOf } from '@elsmr/aplat-core'
 import { readOwn, writeOwn } from './user.ts'
 
 const FILE = 'trusted.json'

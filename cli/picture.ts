@@ -3,9 +3,10 @@ import { existsSync, globSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import * as v from 'valibot'
 import { known as devices } from '@elsmr/eink-devices'
 import type { TypedInput } from '../server/src/commands.ts'
-import { read, readJson, v } from '../server/src/contract.ts'
+import { read, readJson } from '@elsmr/aplat-core'
 import { startDev } from './dev.ts'
 import { ownFolder } from './publish.ts'
 

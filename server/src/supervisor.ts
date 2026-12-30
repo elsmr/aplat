@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { basename, dirname, resolve } from 'node:path'
-import { LOOSELY, NAMED, readJson, readOr, v } from './contract.ts'
+import * as v from 'valibot'
+import { LOOSELY, NAMED, readJson, readOr } from '@elsmr/aplat-core'
 
 /** Only in the image for Home Assistant: the file in which `docker/start` leaves the token that comes with each start. In the environment every process of Chromium would have it. */
 const FILE = process.env.APLAT_HOME_TOKEN

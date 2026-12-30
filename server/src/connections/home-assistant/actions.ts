@@ -1,6 +1,6 @@
 import type { Connection } from 'home-assistant-js-websocket'
 import * as v from 'valibot'
-import { LOOSELY, NAMED, maybe, read, whatFits } from '../../contract.ts'
+import { LOOSELY, NAMED, maybe, read, whatFits } from '@elsmr/aplat-core'
 import { LIST_EVENTS, answerOf, momentIn, spanOf, today } from '../../things/appointments.ts'
 import type { KnownAction, Offer } from '../../things/kinds.ts'
 import { afterService } from './after.ts'

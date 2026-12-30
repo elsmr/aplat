@@ -1,7 +1,7 @@
 /** Prints what is in a home, so that someone can choose what goes on a page. Only looks, changes nothing. */
 import { readFileSync } from 'node:fs'
 import * as v from 'valibot'
-import { NAMED, maybe, read, readJson, whatFits } from '../../contract.ts'
+import { NAMED, maybe, read, readJson, whatFits } from '@elsmr/aplat-core'
 import type { Connection } from 'home-assistant-js-websocket'
 import { accessOf, connectTo, explain } from './follow.ts'
 import type { Access } from './follow.ts'
