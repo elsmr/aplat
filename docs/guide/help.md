@@ -25,7 +25,20 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | "Another program is using the screen" | Close other pages and programs that talk to it |
 | The connection broke off | Leave the cable in and start again. Nothing is lost |
 
-<!-- FILL IN (hc/setup-page): what the screen itself says, with the words of protocol/src/notice.rs: Wrong Wi-Fi password, I can't find your Wi-Fi, and so on. -->
+## The screen says what is wrong
+
+It tries again by itself, so when you have repaired it, only wait a minute.
+
+| The screen says | Do |
+|---|---|
+| "New here" | It has no settings yet. In Aplat press **Add a screen**, with the screen on the cable |
+| "I can't find your Wi-Fi" | Is the router on, and near enough? The screen only hears 2.4 GHz, so switch that on in the router |
+| "I can't join this Wi-Fi" | Set the router to WPA2, or to WPA2 and WPA3 together |
+| "Wrong Wi-Fi password" | Put the screen on the cable again. Open it in Aplat and press **Install**, or **Add a screen** when that button is not there. The page that opens asks for the password |
+| "No Wi-Fi" | It does not know why. Go through the list below |
+| "No address from the router" | Switch the screen off and on. Does it stay? Then start the router again |
+| "No connection to Aplat" | The Wi-Fi works. Is Aplat running, and at the same number as before? See the address and the firewall below |
+| "Aplat doesn't know me" | It was removed from Aplat, or Aplat lost its data. Press **Add a screen**, with the screen on the cable |
 
 ## The screen does not connect
 
