@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { BrowserWindow, app, nativeImage, session, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { WebSocket } from 'ws'
@@ -266,9 +267,8 @@ const senses = async (home: Awaited<ReturnType<typeof pretendHome>>, key: Buffer
   const answer = await fetch(`http://127.0.0.1:${PORT}/api/messages`, { method: 'POST', body: JSON.stringify(message), headers: { authorization: `Bearer ${APP}` } })
   assert.equal(answer.status, 200)
   await until('the timer rings by day', () => kinds.includes(24) || isNight(new Date()))
-  const sensors = () => home.sensors.get('screen-away') ?? {}
-  await until('Home Assistant has the sensors', () => sensors().connection, 14_000)
-  assert.deepEqual(['temperature', 'humidity', 'battery', 'connection'].map((name) => sensors()[name]?.state), [21.5, 45, 85, true])
+  const states = () => ['temperature', 'humidity', 'battery', 'connection'].map((name) => home.sensors.get('screen-away')?.[name]?.state)
+  await until('Home Assistant has what the screen measures', () => isDeepStrictEqual(states(), [21.5, 45, 85, true]), 14_000)
   await staying
   console.log('ok: a message can ring on a screen, and Home Assistant gets what the screen measures')
 }
