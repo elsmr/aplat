@@ -24,6 +24,7 @@ const CHECKS: Record<string, { in: string, run: string[] }> = {
   'app tests': { in: 'app', run: ['pnpm', 'test'] }, 'app build': { in: 'app', run: ['pnpm', 'build'] }, 'installer tests': { in: 'installer', run: ['pnpm', 'test'] },
   protocol: rust('protocol'), it8951: rust('it8951'), drive: rust('drive'), media: rust('media'),
 }
+const WITH_CARGO = ['protocol', 'it8951', 'drive', 'media', 'installer tests']
 /** One after the other: each opens many windows, and some look at the clock. */
 const LIVE = { 'live, first half': live('live.ts', 'first'), 'live, second half': live('live.ts', 'second'), 'live, an agent': live('mcp-live.ts') }
 
@@ -100,6 +101,8 @@ const main = async (asked: readonly string[]) => {
     const said = await start(check)
     if (said !== null) { failed.push(name); console.log(`✖ ${name}\n${short(said)}`) }
   }
+  // The first cargo in the folder installs the Rust of rust-toolchain.toml, and many at once do that on top of each other.
+  if (checks.some((name) => WITH_CARGO.includes(name))) await tell('Rust', { in: '.', run: ['cargo', '--version'] })
   await Promise.all([...checks.map((name) => tell(name, CHECKS[name])), ...(chosen.unit.length ? [tell('tests', nodeTests(chosen.unit))] : [])])
   // In a fresh copy it unpacks itself at its first use, and many at once would do that on top of each other.
   if (chosen.flows.length || isAll) await tell('Electron', { in: 'server', run: [process.execPath, 'node_modules/electron/install.js'] })
