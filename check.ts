@@ -72,12 +72,12 @@ const start = ({ in: folder, run: [program, ...args] }: { in: string, run: strin
   const env = { ...process.env, PATH: `${process.env.PATH}:${homedir()}/.cargo/bin`, NO_COLOR: '1', FORCE_COLOR: '0' }
   execFile(program.startsWith('node_modules') ? join(ROOT, folder, program) : program, args, { cwd: join(ROOT, folder), env, maxBuffer: 1e8 }, (error, out, more) => done(error ? `${out}\n${more}\n${out || more ? '' : error.message}` : null))
 })
-/** The lines that say what is wrong, without what goes well. */
+/** The lines that say what is wrong, without what goes well and what Chromium says of itself, which is much on Linux. */
 const short = (said: string) => {
   const from = said.indexOf('failing tests:')
   // A test file that does not even start says why only before that.
   const why = from < 0 ? [] : [...new Set(said.slice(0, from).match(/^\w*Error: .*/gm))]
-  const lines = [...why, ...said.slice(Math.max(0, from)).split('\n')].filter((line) => line.trim() && !/^\s+at |^ℹ|^\s*✔|^ok:|^running |^warning: build failed|node:internal|failing tests:|^\d\d:\d\d:\d\d /.test(line))
+  const lines = [...why, ...said.slice(Math.max(0, from)).split('\n')].filter((line) => line.trim() && !/^\s+at |^ℹ|^\s*✔|^ok:|^running |^warning: build failed|node:internal|failing tests:|^\d\d:\d\d:\d\d |^\[\d+:\d+\/[\d.]+:[A-Z]+:/.test(line))
   return [...lines.slice(0, MOST_LINES), ...(lines.length > MOST_LINES ? [`... and ${lines.length - MOST_LINES} more lines`] : [])].map((line) => `  ${line.slice(0, 300)}`).join('\n')
 }
 
