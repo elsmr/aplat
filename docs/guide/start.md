@@ -9,7 +9,7 @@ You need:
 
 - a **reTerminal E1003** and its USB cable
 - **a computer that is always on**, with [Docker](https://docs.docker.com/get-started/get-docker/). Aplat lives there. It needs 1 GB of disk and 400 MB of memory
-- **the computer in front of you**, with Chrome or Edge. It can be any, and it does not have to stay on
+- **the computer in front of you**, with Chrome, Edge or a new Firefox. It can be any, and it does not have to stay on
 
 Both computers and the screen are in the same home network.
 
@@ -59,15 +59,16 @@ Go to the computer in front of you.
 
 Aplat takes the place of the software that is on the screen now. You can [put that back](help.md#i-want-the-software-of-seeed-back) later.
 
-1. **Press "Add a screen".** The reTerminal E1003 is chosen already. Give it a name, like the room where it goes, and press **Add**.
+1. **Press "Add a screen".** The reTerminal E1003 is chosen already. Give it a name, like the room where it goes.
 
-   ![A list of screens, with the reTerminal E1003 on top and a field for its name](pictures/which-screen.png)
+   ![A list of screens, with the reTerminal E1003 on top, a field for its name and the button Connect](pictures/which-screen.png)
 
 2. **Plug it in.** Connect the screen to the computer in front of you with the USB cable. Slide the switch on its back to ON, and press the green button on top. It falls asleep after 30 seconds, and then the computer does not see it. Press the green button again when that happens.
+3. **Press "Connect"** and follow the page that opens. It asks you to choose the screen in a small list of your browser. Firefox also asks whether the page may do that. The next time in the same browser it finds the screen by itself. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
+
+   Did no page open? Then Aplat shows the page of your new screen, which says why. Press **Install** there.
 
    ![The page of the new screen: plug it in, install Aplat on it, it shows Home](pictures/connect-screen.png)
-
-3. **Press "Install"** and follow the page that opens. It asks you to choose the screen in a small list of your browser. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
 
    Is "Address of this Aplat" open below the button? Then Aplat is not sure where the screen can find it. It has to be the number that you found in step 2, with `:4180` behind it, like `192.168.1.10:4180`. Never `localhost`: at that address a screen only finds itself.
 

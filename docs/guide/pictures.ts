@@ -37,6 +37,7 @@ const inThatHome = () => run(`(() => {
     const answer = known[String(what).split('?')[0]]
     return answer ? Promise.resolve(Response.json(answer)) : real(what, how)
   }
+  window.open = () => window
 })()`)
 const settled = () => run(`(async () => {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -72,11 +73,11 @@ await take('new', 420)
 await press('Start')
 await sees('No screens yet')
 await take('first-screen')
+await inThatHome()
 await press('Add a screen')
 await fill('Name', 'Kitchen')
 await take('which-screen')
-await inThatHome()
-await press('Add')
+await press('Connect')
 await sees('Waiting for Kitchen')
 await take('connect-screen')
 

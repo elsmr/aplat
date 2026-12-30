@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 import type { TestContext } from 'node:test'
 import '../../server/test/temp.ts'
 import { answersIn, lineOf } from '../src/cable.ts'
-import { connectBy, greet, reachedIn } from '../src/install.ts'
+import { connectBy, greet, knownPort, reachedIn } from '../src/install.ts'
 import type { Settings } from '../src/parts.ts'
 import { REACHED } from '../src/stuck.ts'
 import { pretendPort } from './pretend.ts'
@@ -136,6 +136,18 @@ test('the page and the glass use the same words', () => {
   const wordsOf = (name: string) => glass.match(new RegExp(`Self::${name} => \\[\\s*"([^"]+)",\\s*"([^"]+)"`))!.slice(1)
   for (const [reached, name] of [['not-found', 'NotFound'], ['security', 'Security'], ['no-address', 'NoAddress'], ['no-server', 'Server'], ['refused', 'Stranger']] as const) assert.deepEqual([...REACHED[reached]], wordsOf(name))
   for (const [reached, name] of [['no-wifi', 'Wifi'], ['password', 'Password']] as const) assert.equal(REACHED[reached][0], wordsOf(name)[0])
+})
+
+test('goes on by itself only with one screen that the browser knows', async (t) => {
+  const port = (usbVendorId: number, usbProductId: number) => ({ getInfo: () => ({ usbVendorId, usbProductId }) })
+  const [screen, other] = [port(0x1a86, 0x7522), port(0x303a, 0x1001)]
+  let known: object[] = []
+  Object.defineProperty(navigator, 'serial', { configurable: true, value: { getPorts: async () => known } })
+  t.after(() => { delete (navigator as { serial?: unknown }).serial })
+  for (const [ports, one] of [[[], null], [[other], null], [[other, screen], screen], [[screen, port(0x1a86, 0x7522)], null]] as const) {
+    known = [...ports]
+    assert.equal(await knownPort(), one)
+  }
 })
 
 test('no password and no key was written to the console', () => {

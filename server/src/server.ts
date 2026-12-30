@@ -242,8 +242,8 @@ const readInstaller = async (address: string, settings: string) => {
   return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
 const isVersion = (on: string | undefined): on is string => /^[0-9a-f]{40}$/.test(on ?? '')
-/** The page that installs over USB, at an https address for everybody. Null until there is one, and then the copy in here has to do. */
-const PUBLIC_INSTALLER: string | null = null
+/** The page that installs over USB, at an https address for everybody. It has only the firmware of releases. */
+const PUBLIC_INSTALLER = 'https://aplat.elsmr.dev/install/'
 
 /** Of a panel only what the app needs. */
 const shapeOf = ({ width, height, dpi, shades, touch, listens }: Panel) => ({ width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' })
@@ -1204,7 +1204,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       tellHomes()
       for (const kept of [pockets, histories]) kept.forget(id).catch(({ message }) => log(id, `What was kept of it is not deleted: ${message}`))
     },
-    installer: async () => PUBLIC_INSTALLER ?? (await readInstaller('/', file) ? `http://${hostOf(INSTALLER)}:${port}/` : null),
+    installer: async () => (ownVersion() ? PUBLIC_INSTALLER : await readInstaller('/', file) ? `http://${hostOf(INSTALLER)}:${port}/` : null),
     near: () => ({ strangers: pictures.strangers() }),
     reach: reach.tell,
     newest,

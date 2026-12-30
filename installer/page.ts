@@ -1,5 +1,5 @@
 /** The page around the installer. One thing leads on each step: the title says what is true, and the black button is what to do. */
-import { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK, askAplat, choose, connectBy, greet, install, look, ways } from './src/install.ts'
+import { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK, askAplat, choose, connectBy, greet, install, knownPort, look, ways } from './src/install.ts'
 import type { Cable, Found, Given, Network, Reached, Step, Tell, Way, Wifi } from './src/install.ts'
 
 const STEPS: Record<Step, readonly [title: string, text?: string]> = {
@@ -146,10 +146,9 @@ const lookInside = async () => {
   show('form')
 }
 
-const connect = (way: Way) => during(async () => {
-  const pretend = import.meta.env.DEV && new URLSearchParams(location.search).has('pretend')
+const connectTo = (find: () => Promise<SerialPort>) => during(async () => {
   await hangUp()
-  port = pretend ? (await import('./test/pretend-in-page.ts')).pretendPort() : await choose(way)
+  port = await find()
   tell({ step: 'find', done: 0 })
   const met = await greet(port)
   if (!met) return lookInside()
@@ -158,6 +157,13 @@ const connect = (way: Way) => during(async () => {
   lead(['This screen has Aplat already', 'It only has to know yours.'])
   show('again')
 })
+const isPretend = import.meta.env.DEV && new URLSearchParams(location.search).has('pretend')
+const connect = (way: Way) => connectTo(async () => (isPretend ? (await import('./test/pretend-in-page.ts')).pretendPort() : choose(way)))
+/** Without a press, when the page waits for a choice and there is only one to make. */
+const goOn = async () => {
+  const known = isPretend ? null : await knownPort()
+  if (known && given && !isBusy && !$('choose').hidden) await connectTo(async () => known)
+}
 
 const putOn = (wifi?: Wifi | null) => during(async () => {
   const answer = await fetch(`./firmware/${given!.version}.bin`)
@@ -207,7 +213,7 @@ $('help').append(...NOT_IN_THE_LIST.map((one) => {
   return row
 }))
 $('way-back').append(`${WAY_BACK.say} `, anchor('Their page', WAY_BACK.link))
-void during(async () => {
+await during(async () => {
   if (!ways().length && !import.meta.env.DEV) throw new Stuck('no-browser')
   given = await askAplat()
   if (!given) return lead(['Open your Aplat first', 'Press “Add a screen” there. It opens this page and tells it what the screen has to know.'])
@@ -215,3 +221,5 @@ void during(async () => {
   lead(CONNECT)
   show('choose')
 })
+if (ways().includes('serial')) navigator.serial.addEventListener('connect', goOn)
+await goOn()

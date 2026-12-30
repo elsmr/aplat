@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Field, Form, Icon, List, Page, Screen, Tag } from 'aplat-design'
 import { useChange, useDashboards, useDrawing, useNear, useScreens } from '../api.ts'
 import { anyScreen, drawn, hardware, hintOf, shapeOf } from '../hardware.ts'
 import type { Hardware } from '../hardware.ts'
 import { go } from '../moving.ts'
+import { BLOCKED, askInstaller, isPhone, openInstaller, reachAt } from '../parts/FirstStep.tsx'
 import type { Answers } from '../words.ts'
 
 const [NEAR, OTHER, FEW, HOME] = ['near', 'other', 3, 'home']
@@ -63,18 +65,28 @@ export function AddScreenPage() {
   const own = anyScreen({ width: size.width, height: size.height, dpi: Math.round(Math.hypot(size.width, size.height) / size.inches), shades: Number(filled.shades ?? usual.shades) as Hardware['shades'] })
   const model = chosen === NEAR ? trmnl : hardware.find((one) => one.model === chosen) ?? own
   const kinds = { chosen, onChoose: choose }
+  const isConnecting = model.joins === 'cable' && !isPhone
+  // Asked before the press, because a browser opens a window only within seconds after one.
+  const client = useQueryClient()
+  useQuery({ ...reachAt(), enabled: isConnecting })
+  const connect = async (id: string) => {
+    const [reach, installer] = await Promise.all([client.ensureQueryData(reachAt()), askInstaller(id)])
+    return reach.address && reach.isProven ? openInstaller(installer, reach.address) : 'no-address'
+  }
 
   const add = async ({ name, touch }: Filled) => {
     const { id } = await change<Answers['POST screens']>('screens', { name: name || room, model: model.model, ...(model.model === 'other' && { size: { ...size, shades: model.shades }, touch }), ...(chosen === NEAR && strangers[0] && { mac: strangers[0] }) })
     // One that hears fingers and shows changes at once begins with Home. For the others that is too much.
     if (model.joins === 'cable') await change(`screens/${id}`, { dashboard: home ?? (await change<Answers['POST dashboards']>('dashboards', { example: HOME })).id })
-    void go(`screens/${id}`, true)
+    // The page of the screen asks both again, and says what is wrong.
+    const opened = isConnecting && await connect(id).catch(() => null)
+    void go(`screens/${id}${opened === 'blocked' ? BLOCKED : ''}`, true)
   }
   const number = '[&_label]:sr-only w-26'
   return (
     <Page title="Add a screen" back={{ label: 'Screens', href: './' }}>
       <div className="grid items-start gap-x-14 gap-y-7.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
-        <Form<Filled> submit="Add" values={usual} onChange={fill} onSubmit={add} className="max-w-none flex-row flex-wrap items-start gap-3 [&>:not(:nth-last-child(-n+2))]:basis-full">
+        <Form<Filled> submit={isConnecting ? 'Connect' : 'Add'} values={usual} onChange={fill} onSubmit={add} className="max-w-none flex-row flex-wrap items-start gap-3 [&>:not(:nth-last-child(-n+2))]:basis-full">
           <div>
             <List label="Which screen">
               {strangers.length > 0 && <Kind value={NEAR} title="TRMNL on your network" hint={hintOf(trmnl)} isTried={trmnl.isTried} {...kinds} />}

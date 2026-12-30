@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { Alert, Button, Status, Steps } from 'aplat-design'
 import { ask, useChange, useNear } from '../api.ts'
 import { deviceOf } from '../hardware.ts'
@@ -10,13 +10,16 @@ const isHere = ['127.0.0.1', 'localhost'].includes(location.hostname)
 const PAUSE = 500
 /** After something went wrong, like a server that was away. */
 const AGAIN = 5000
+export const reachAt = (address?: string) => queryOptions({
+  queryKey: ['reach', address], queryFn: () => ask<Answers['GET reach']>(`reach?${new URLSearchParams({ from: location.origin, ...(address !== undefined && { address }) })}`),
+  retry: false, networkMode: 'always',
+})
 /** Where the screen reaches Aplat. The server says what it knows, and what is wrong with what someone typed. */
 const useReach = () => {
   const [typed, type] = useState<string>()
   const [asked, settle] = useState<string>()
   useEffect(() => { const timer = setTimeout(() => settle(typed), PAUSE); return () => clearTimeout(timer) }, [typed])
-  const query = new URLSearchParams({ from: location.origin, ...(asked !== undefined && { address: asked }) })
-  const { data, error } = useQuery({ queryKey: ['reach', asked], queryFn: () => ask<Answers['GET reach']>(`reach?${query}`), retry: false, refetchInterval: ({ state }) => (state.error ? AGAIN : false), networkMode: 'always' })
+  const { data, error } = useQuery({ ...reachAt(asked), refetchInterval: ({ state }) => (state.error ? AGAIN : false) })
   const isSettled = typed === asked && Boolean(data ?? error)
   return { shown: typed ?? data?.address ?? '', type, address: isSettled && !error ? data?.address ?? null : null, isProven: data?.isProven ?? false, others: data?.others ?? [], isSettled, error }
 }
@@ -39,45 +42,49 @@ function Address({ name, reach: { shown, type, address, isProven, others, isSett
   )
 }
 
-type Given = Answers['POST screens/id/installer']['given']
+type Installer = Answers['POST screens/id/installer']
 /** These cannot use a cable for this. An iPad says that it is a Mac. Whether this browser can use a cable only the page that installs can know: browsers hide that from a page without https. */
-const isPhone = /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+export const isPhone = /Android|iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 /** The installer asks its opener once for what the screen has to know. The key goes only to that window and only to its exact origin. */
-const answerOnce = (page: Window, origin: string, given: Given & { server: string }) => {
+const answerOnce = (page: Window, origin: string, given: Installer['given'] & { server: string }) => {
   const hear = (event: MessageEvent) => {
     if (event.source !== page || event.origin !== origin || event.data?.aplat !== 'installer') return
-    stop()
+    removeEventListener('message', hear)
     page.postMessage({ aplat: 'screen', ...given }, origin)
   }
-  const stop = () => removeEventListener('message', hear)
   addEventListener('message', hear)
-  return stop
 }
+export const askInstaller = (id: string) => ask<Installer>(`screens/${id}/installer`, {})
+/** Else the key could go to whatever has that address on this computer. */
+const isOutOfReach = (installer: string) => !isHere && installer.includes('.localhost')
+/** Only works right after a press. `server` is where the screen reaches Aplat. */
+export const openInstaller = ({ installer, given }: Installer, server: string): 'open' | 'blocked' | 'no-page' => {
+  if (!installer || isOutOfReach(installer)) return 'no-page'
+  const page = window.open(installer)
+  if (!page) return 'blocked'
+  answerOnce(page, new URL(installer).origin, { ...given, server })
+  return 'open'
+}
+/** Behind the address of the page of a screen, when the browser did not let the page before it open the installer. */
+export const BLOCKED = '?blocked'
 
 const small = 'max-w-[62ch] text-xs text-muted-foreground'
 function Install({ screen: { id, name }, reach }: { screen: Screen, reach: ReturnType<typeof useReach> }) {
-  const { data, error } = useQuery({ queryKey: ['installer', id], queryFn: () => ask<Answers['POST screens/id/installer']>(`screens/${id}/installer`, {}), networkMode: 'always', gcTime: 0 })
-  const stop = useRef(() => {})
-  useEffect(() => () => stop.current(), [])
+  const { data, error } = useQuery({ queryKey: ['installer', id], queryFn: () => askInstaller(id), networkMode: 'always', gcTime: 0 })
   if (error) return <Alert tone="danger" title={error.message} />
   if (!data) return null
-  if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with pnpm build in the folder “installer”. A public one comes later." />
-  const { installer, given } = data
-  // Else the key could go to whatever has that address on this computer.
-  if (!isHere && installer.includes('.localhost')) return <Alert title="This works only on the computer that runs Aplat" body={`Open http://localhost:${new URL(installer).port} there, with the screen on its cable.`} />
+  if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with pnpm build in the folder “installer”." />
+  if (isOutOfReach(data.installer)) return <Alert title="This works only on the computer that runs Aplat" body={`Open http://localhost:${new URL(data.installer).port} there, with the screen on its cable.`} />
   const open = () => {
     if (!reach.address) throw new Error('There is no address for the screen yet. Look at what stands below it.')
-    stop.current()
-    const page = window.open(installer)
-    if (!page) throw new Error('Your browser did not open the page. Allow this address to open windows, then try again.')
-    stop.current = answerOnce(page, new URL(installer).origin, { ...given, server: reach.address })
+    if (openInstaller(data, reach.address) === 'blocked') throw new Error('Your browser did not open the page. Allow this address to open windows, then try again.')
   }
-  return <><Button label="Install" icon="download" intent="primary" onClick={open} /><Address name={name} reach={reach} /></>
+  return <>{location.search === BLOCKED && <Alert title="Your browser did not open the page that installs" body="Allow this address to open windows, or press Install." />}<Button label="Install" icon="download" intent="primary" onClick={open} /><Address name={name} reach={reach} /></>
 }
 
 const Waiting = ({ name }: { name: string }) => <p role="status" className="flex items-center gap-3 text-xs"><span aria-hidden className="size-2.5 animate-pulse rounded-full bg-foreground" />Waiting for {name}</p>
 const stepsByCable = (screen: Screen, reach: ReturnType<typeof useReach>, shows: string | null) => [
-  { title: 'Plug it in', content: isPhone ? <Alert title="This needs a computer" body={`Open Aplat there in Chrome or Edge. ${screen.name} gets its software over a USB cable, and this device cannot do that.`} /> : <p className={small}>With a USB cable to this computer, and switch it on.</p> },
+  { title: 'Plug it in', content: isPhone ? <Alert title="This needs a computer" body={`Open Aplat there in Chrome, Edge or Firefox. ${screen.name} gets its software over a USB cable, and this device cannot do that.`} /> : <p className={small}>With a USB cable to this computer, and switch it on.</p> },
   { title: 'Install Aplat on it', content: <><p className={small}>It replaces the software that is on it now, and keeps the Wi-Fi. Only this once: later updates come over Wi-Fi.</p>{!isPhone && <Install screen={screen} reach={reach} />}</> },
   { title: shows ? `It shows ${shows}` : 'Choose what it shows', content: <Waiting name={screen.name} /> },
 ]

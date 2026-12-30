@@ -12,7 +12,7 @@ A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a publ
 | Step | |
 |---|---|
 | Ask Aplat | Aplat opens this page in a new window and tells it the address of the server, the id and key of the screen, and its own version, which says which firmware fits |
-| Find | The person chooses the screen in a list of the browser. Only an ESP32-S3 with 32 MB, not locked, goes on. Software that names the E1003 is enough, else the person has to say that it is one |
+| Find | The person chooses the screen in a list of the browser. When this browser was allowed to use exactly one that is on a cable now, the page goes on with that one by itself, also when it is plugged in later. Only an ESP32-S3 with 32 MB, not locked, goes on. Software that names the E1003 is enough, else the person has to say that it is one |
 | Copy | Everything before the old software, 576 KB from Seeed's. It holds the Wi-Fi password, so it stays in the page. Who wants to go back can save it as a file. The rest of the 32 MB is public |
 | Wi-Fi | Taken from that copy, or from our own settings. When there is none, or it does not work, the screen itself says which networks it hears, see below. `battery=none` stays too |
 | Write | Settings, firmware, choice of version, bootloader, partition table, in this order. esptool-js compares a checksum of each piece |

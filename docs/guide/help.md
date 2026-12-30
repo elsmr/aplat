@@ -21,7 +21,7 @@ Look for what you see. The log often says more: `docker compose logs --tail 50`,
 | Still not, and a red light is on | That cable only charges. Take the one from the box |
 | Still not, on a Mac | It needs a driver, and your yes in the settings: [how](https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/) |
 | Still not, on Windows | Wait a minute with the cable in. Windows gets the driver by itself |
-| "This browser cannot talk to a screen" | Use Chrome or Edge on a computer. Safari, an iPhone and an iPad cannot do it |
+| "This browser cannot talk to a screen" | Use Chrome, Edge or a new Firefox on a computer. Safari, an iPhone and an iPad cannot do it |
 | "Another program is using the screen" | Close other pages and programs that talk to it |
 | The connection broke off | Leave the cable in and start again. Nothing is lost |
 | "This works only on the computer that runs Aplat" | The public installer is not there yet, see [Before the first release](start.md#before-the-first-release) |

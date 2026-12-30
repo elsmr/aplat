@@ -53,7 +53,7 @@ GitHub needs this, once:
 
 1. An environment `release`: the owner has to say yes, only tags like `v*` may use it, and admins cannot go past it. The owner may say yes to a release of their own. In it the secret `SIGNING_KEY`, the text of the file with the private key.
 2. A rule for tags like `v*`: only the owner makes, moves or deletes one.
-3. After the first release, both packages `aplat` and `aplat-home-assistant` are made public by hand, and Cloudflare shows the branch `page` at aplat.elsmr.dev.
+3. After the first release, both packages `aplat` and `aplat-home-assistant` are made public by hand, and Cloudflare shows the branch `page` at aplat.elsmr.dev. The installer is in its folder `install`.
 
 `node release/release.ts 1.4.0` says all steps, and with `--trial` it does those that this computer can, with a key that is only for that.
 

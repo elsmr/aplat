@@ -73,7 +73,7 @@ test('the page keeps the firmware of older releases, and nothing else of them', 
     for (const end of ['bin', 'licenses.txt']) writeFileSync(`${root}/here/${version}.${end}`, version)
     execFileSync('./page', [`dist-${version}`, `${version}.bin`, `${version}.licenses.txt`], { cwd: `${root}/here`, env })
   }
-  assert.deepEqual(git('there', 'ls-tree', '-r', '--name-only', 'page').split('\n').filter(Boolean), ['firmware/1.3.0.bin', 'firmware/1.3.0.licenses.txt', 'firmware/1.4.0.bin', 'firmware/1.4.0.licenses.txt', 'index-1.4.0.html'])
+  assert.deepEqual(git('there', 'ls-tree', '-r', '--name-only', 'page').split('\n').filter(Boolean), ['firmware/1.3.0.bin', 'firmware/1.3.0.licenses.txt', 'firmware/1.4.0.bin', 'firmware/1.4.0.licenses.txt', 'index-1.4.0.html'].map((file) => `install/${file}`))
   assert.deepEqual([git('here', 'worktree', 'list').split('\n').filter(Boolean).length, git('there', 'log', '-1', '--format=%s', 'page').trim()], [1, 'The installer of 1.4.0'])
 })
 
