@@ -141,6 +141,16 @@ test('a screen only has its own, and one that is gone takes it along', async () 
   assert.equal(kitchen.read(START).since, at(0))
 })
 
+test('a new screen with the id of one that is gone does not begin at its battery', async () => {
+  const { kitchen, run, disk } = opened()
+  kitchen.battery({ power: 'battery', percent: 45 }, START)
+  await run(0, HOUR)
+  const again = opened(HOUR, disk())
+  assert.equal(again.kitchen.level()?.exact, 45)
+  await again.histories.forget('kitchen', START + HOUR)
+  assert.equal(again.kitchen.level(), null)
+})
+
 test('one that only fetches pictures is never away', async () => {
   const { kitchen, run, disk } = opened()
   kitchen.battery({ power: 'battery', percent: 50 }, START)

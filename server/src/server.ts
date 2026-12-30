@@ -1201,6 +1201,7 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
     put: (screen) => { put(screen); tellHomes() },
     take: (id) => {
       take(id)
+      for (const known of [batteries, airs]) known.delete(id)
       tellHomes()
       for (const kept of [pockets, histories]) kept.forget(id).catch(({ message }) => log(id, `What was kept of it is not deleted: ${message}`))
     },

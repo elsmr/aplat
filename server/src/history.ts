@@ -109,7 +109,7 @@ export type Diary = ReturnType<ReturnType<typeof openHistories>['of']>
 
 /** `start` is what was on the disk when the server started, at `now`. */
 export const openHistories = (start: unknown, write: (all: All) => Promise<void>, now = Date.now()) => {
-  const first: All = eachOf(KEPT, start)
+  let first: All = eachOf(KEPT, start)
   let all = new Map(Object.entries(first).map(([id, one]) => [id, wasOff(one, now)]))
   let written = ''
   let writtenAt = -Infinity
@@ -140,6 +140,8 @@ export const openHistories = (start: unknown, write: (all: All) => Promise<void>
     },
     /** Another screen can get its id. */
     forget: (id: string, now = Date.now()) => {
+      const { [id]: _, ...others } = first
+      first = others
       all = new Map([...all].filter(([one]) => one !== id))
       return save(now)
     },

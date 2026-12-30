@@ -1089,8 +1089,13 @@ const keeps = async (port: number, later: number) => {
   assert.deepEqual(onDisk(copy).hall._timers, {}, 'a timer that is stopped is gone')
   await begins('the other one still has nothing', () => again.pageOf('attic'), null)
   await run(again.pageOf('attic'), `aplat.keep('tiles', 1)`)
+  const known = async () => { const { battery, air } = (await again.command('GET', 'screens')).find(({ id }: { id: string }) => id === 'hall'); return [battery, air] }
+  await knock('hall', key, {}, 700, 0, [], { port: later, speaks: 4, says: [[12, 3, 0x70, 0x0f], [20, 102, 8, 148, 17]] })
+  assert.ok((await known()).every(Boolean))
   await again.command('DELETE', 'screens/hall')
   await until('a screen that is gone leaves nothing', () => JSON.stringify(onDisk(copy)) === JSON.stringify({ attic: { keeps: { tiles: 1 } } }) && !readFileSync(`${copy}.history`, 'utf8').includes('hall'), 3000)
+  await again.command('POST', 'screens', { name: 'hall', model: 'reterminal-e1003' })
+  assert.deepEqual(await known(), [null, null], 'a new screen with its id knows no battery and no air')
   console.log('ok: a page keeps something on its screen, also after a restart, a timer rings without its page, and one that is only tried or drawn changes nothing')
 }
 
