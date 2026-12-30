@@ -1,21 +1,25 @@
 /**
- * Puts Aplat on a reTerminal E1003, from a page in a browser. It knows no server and draws nothing.
+ * Puts Aplat on a screen, from a page in a browser. It knows no server and draws nothing, and what is special about a
+ * device is all in `devices/devices.ts`.
  *
- * Nothing in here writes to a log. The settings hold a password and a key, and so does the copy of the old ones.
+ * The settings hold a password and a key, and so does the copy of the old ones. So `say` only gets sizes and addresses, and
+ * nothing goes to the console.
  */
 import { ESPLoader, HardReset, Transport, WebUSBSerialPort } from 'esptool-js'
-import { LOG, answersIn, openCable, wifiTroubleIn } from './cable.ts'
-import type { Cable } from './cable.ts'
+import { devices } from '../../devices/devices.ts'
+import type { ByCable, Device } from '../../devices/devices.ts'
+import { LOG, answersIn, linesTo, openCable, versionIn, wifiTroubleIn } from './cable.ts'
+import type { Cable, Say } from './cable.ts'
 import { TABLE, checkedWifi, firmwareAt, givenIn, hasBatteryOn, partsOf, runsOn, wifiOn } from './parts.ts'
 import type { Given, Link, Part, Runs, Wifi } from './parts.ts'
 import { Stuck } from './stuck.ts'
-import type { Reached } from './stuck.ts'
+import type { OnCable, Reached } from './stuck.ts'
 
 export { openCable } from './cable.ts'
-export type { Cable, Network, Ready } from './cable.ts'
+export type { Cable, Network, Ready, Say } from './cable.ts'
 export type { Given, Link, Runs, Wifi } from './parts.ts'
-export { NOT_IN_THE_LIST, REACHED, Stuck, WAY_BACK } from './stuck.ts'
-export type { Reached, Why } from './stuck.ts'
+export { REACHED, Stuck, wordsOf } from './stuck.ts'
+export type { OnCable, Reached, Why } from './stuck.ts'
 
 export type Way = 'serial' | 'usb'
 export type Step = 'find' | 'copy' | 'write' | 'start' | 'join' | 'reach'
@@ -37,11 +41,19 @@ export type Work = {
   /** What a person typed, instead of the one that the screen knows. Null: leave it out, and ask for it over the cable. */
   wifi?: Wifi | null
   link: Link
-  /** The person said that it is an E1003, when `look` found `unknown`. */
+  device: ByCable
+  /** The person said that it is this device, when `look` found `unknown`. */
   isSure?: boolean
 }
 
-const USB_CHIP = { vendor: 0x1a86, product: 0x7522 }
+const byCable = Object.entries<Device>(devices).flatMap(([model, device]) => (device.joins === 'cable' ? [[model, device] as const] : []))
+/** Without a model it is the first, that all had before there were more. */
+export const deviceFor = (model = byCable[0][0]): OnCable => {
+  const device = new Map(byCable).get(model)
+  if (!device) throw new Stuck('other-model')
+  return device
+}
+
 /**
  * The first is fast enough to lose bytes on a busy computer: the USB chip in the screen holds only about 128 of them until
  * the computer fetches them. Reading a damaged piece again takes less time than going slower from the start.
@@ -68,21 +80,21 @@ const quiet = { clean() {}, writeLine() {}, write() {} }
 export const ways = (): Way[] => (['serial', 'usb'] as const).filter((way) => way in navigator)
 
 /** The only screen that is on a cable now and that this browser was allowed to use before. Null when there is none, or more than one. */
-export const knownPort = async (): Promise<SerialPort | null> => {
+export const knownPort = async ({ usb }: ByCable): Promise<SerialPort | null> => {
   if (!ways().includes('serial')) return null
   const ports = (await navigator.serial.getPorts()).filter((port) => {
     const { usbVendorId, usbProductId } = port.getInfo()
-    return usbVendorId === USB_CHIP.vendor && usbProductId === USB_CHIP.product
+    return usbVendorId === usb.vendor && usbProductId === usb.product
   })
   return ports.length === 1 ? ports[0] : null
 }
 
 /** Lets the person choose the screen in a list of the browser. Only works right after a click. */
-export const choose = async (way: Way = 'serial'): Promise<SerialPort> => {
+export const choose = async ({ usb }: ByCable, way: Way = 'serial'): Promise<SerialPort> => {
   if (!ways().includes(way)) throw new Stuck('no-browser')
   try {
     if (way === 'usb') return (await WebUSBSerialPort.requestPort()).asSerialPort()
-    return await navigator.serial.requestPort({ filters: [{ usbVendorId: USB_CHIP.vendor, usbProductId: USB_CHIP.product }] })
+    return await navigator.serial.requestPort({ filters: [{ usbVendorId: usb.vendor, usbProductId: usb.product }] })
   } catch (cause) {
     throw new Stuck('not-chosen', { cause })
   }
@@ -98,11 +110,11 @@ const startHelper = async (loader: ESPLoader) => {
   await loader.changeBaud()
 }
 
-const connect = async (loader: ESPLoader) => {
+const connect = async (loader: ESPLoader, { chip, flash }: ByCable) => {
   let isTheChip = false
   try {
     await loader.detectChip()
-    isTheChip = loader.chip.CHIP_NAME === 'ESP32-S3'
+    isTheChip = loader.chip.CHIP_NAME === chip
     if (isTheChip) await startHelper(loader)
   } catch (cause) {
     const said = String(cause)
@@ -114,7 +126,7 @@ const connect = async (loader: ESPLoader) => {
   if (loader.secureDownloadMode) throw new Stuck('locked')
   const { flashCryptCnt, parsedFlags } = await loader.getSecurityInfo()
   if (flashCryptCnt || parsedFlags.SECURE_BOOT_EN) throw new Stuck('locked')
-  if (await loader.detectFlashSize() !== '32MB') throw new Stuck('other-device')
+  if (await loader.detectFlashSize() !== flash) throw new Stuck('other-device')
 }
 
 /**
@@ -136,26 +148,27 @@ const isBack = async (loader: ESPLoader) => {
 const slowerThan = (speed: number) => SPEEDS.find((other) => other < speed) ?? speed
 
 /** Starts the chip by the lines of the cable, whatever it was doing. */
-const startChip = async (port: SerialPort, baudrate: number, triesLeft = SPEEDS.length): Promise<ESPLoader> => {
+const startChip = async (port: SerialPort, device: ByCable, baudrate: number, triesLeft = SPEEDS.length): Promise<ESPLoader> => {
   const loader = new ESPLoader({ transport: new Transport(port), baudrate, terminal: quiet })
   loader.FLASH_READ_TIMEOUT = SILENCE
   try {
-    await connect(loader)
+    await connect(loader, device)
     return loader
   } catch (cause) {
     await loader.transport.disconnect().catch(() => {})
     const stuck = cause instanceof Stuck ? cause : new Stuck('silent', { cause })
     if (triesLeft === 1 || stuck.why !== 'silent') throw stuck
-    return startChip(port, slowerThan(baudrate), triesLeft - 1)
+    return startChip(port, device, slowerThan(baudrate), triesLeft - 1)
   }
 }
 
 type Line = Awaited<ReturnType<typeof open>>
 
 /** A line to the helper on the chip that repairs itself, so that nobody has to slide a switch for a lost byte. */
-const open = async (port: SerialPort) => {
+const open = async (port: SerialPort, device: ByCable, say: Say) => {
   let speed = SPEEDS[0]
-  let loader = await startChip(port, speed)
+  let loader = await startChip(port, device, speed)
+  say(`${device.chip} with ${device.flash} of flash`)
   const close = () => loader.transport.disconnect().catch(() => {})
   /** Does one piece again until it went well: on the same line, or with the chip started again and slower. */
   const sure = async <Result>(piece: (loader: ESPLoader) => Promise<Result>, triesLeft = TRIES): Promise<Result> => {
@@ -167,7 +180,8 @@ const open = async (port: SerialPort) => {
       if (isSpeedDone || !await isBack(loader)) {
         await close()
         speed = slowerThan(speed)
-        loader = await startChip(port, speed).catch(() => { throw cause })
+        say(`Lost some bytes. Starts the chip again, at ${speed} baud`)
+        loader = await startChip(port, device, speed).catch(() => { throw cause })
       }
       return sure(piece, triesLeft - 1)
     }
@@ -175,8 +189,8 @@ const open = async (port: SerialPort) => {
   return { sure, close, loader: () => loader }
 }
 
-const over = async <Result>(port: SerialPort, work: (line: Line) => Promise<Result>) => {
-  const line = await open(port)
+const over = async <Result>(port: SerialPort, device: ByCable, say: Say, work: (line: Line) => Promise<Result>) => {
+  const line = await open(port, device, say)
   try {
     return await work(line)
   } catch (cause) {
@@ -185,6 +199,8 @@ const over = async <Result>(port: SerialPort, work: (line: Line) => Promise<Resu
     await line.close()
   }
 }
+
+export const sizeOf = ({ length }: Uint8Array) => (length < 1 << 20 ? `${Math.ceil(length / 1024)} KB` : `${(length / (1 << 20)).toFixed(1)} MB`)
 
 /** The library compares a checksum of each piece. */
 const read = async ({ sure }: Line, from: number, bytes: number, passed: (part: number) => void = () => {}) => {
@@ -196,12 +212,13 @@ const read = async ({ sure }: Line, from: number, bytes: number, passed: (part: 
   return all
 }
 
-const write = async ({ sure }: Line, parts: readonly Part[], passed: (part: number) => void) => {
+const write = async ({ sure }: Line, parts: readonly Part[], passed: (part: number) => void, say: Say) => {
   const pieces = parts.flatMap(({ address, data }) => Array.from({ length: Math.ceil(data.length / WRITE_AT_ONCE) }, (_, i) =>
-    ({ address: address + i * WRITE_AT_ONCE, data: data.subarray(i * WRITE_AT_ONCE, (i + 1) * WRITE_AT_ONCE) })))
+    ({ part: i === 0 ? { address, data } : null, address: address + i * WRITE_AT_ONCE, data: data.subarray(i * WRITE_AT_ONCE, (i + 1) * WRITE_AT_ONCE) })))
   const all = pieces.reduce((sum, { data }) => sum + data.length, 0)
   let done = 0
-  for (const piece of pieces) {
+  for (const { part, ...piece } of pieces) {
+    if (part) say(`Writes ${sizeOf(part.data)} at 0x${part.address.toString(16)}`)
     await sure((loader) => loader.writeFlash({
       fileArray: [piece],
       flashMode: 'keep',
@@ -262,25 +279,28 @@ export const leave = async (port: SerialPort) => {
  * does not fall asleep, so follow with `install`, or with `leave` when the person goes no further. When it fails, the
  * screen goes on with what it did before.
  */
-export const look = (port: SerialPort, tell: Tell = () => {}): Promise<Found> => over(port, async (line) => {
+export const look = (port: SerialPort, device: ByCable, tell: Tell = () => {}, say: Say = () => {}): Promise<Found> => over(port, device, say, async (line) => {
   tell({ step: 'find', done: 0 })
   const mac = await line.sure((loader) => loader.chip.readMac(loader))
-  const at = firmwareAt(await read(line, TABLE, READ_AT_ONCE))
+  say(`Its address is ${mac}`)
+  const at = firmwareAt(await read(line, TABLE, READ_AT_ONCE), device)
   const software = await read(line, at, ENOUGH_TO_KNOW_IT)
   tell({ step: 'find', done: 1 })
   tell({ step: 'copy', done: 0 })
   const copy = await read(line, 0, at, (done) => tell({ step: 'copy', done }))
-  return { runs: runsOn(copy, software), mac, wifi: wifiOn(copy)?.name ?? null, copy }
+  return { runs: runsOn(copy, software, device), mac, wifi: wifiOn(copy)?.name ?? null, copy }
 }).catch(async (cause) => {
   await leave(port).catch(() => {})
   throw cause
 })
 
 /** Reads the log of the screen until `find` finds something in it. */
-const listen = async <Result>({ transport }: ESPLoader, within: number, find: (log: string) => Result | null, passed: (part: number) => void) => {
+const listen = async <Result>({ transport }: ESPLoader, within: number, find: (log: string) => Result | null, passed: (part: number) => void, tellNew: (log: string) => void) => {
   const started = performance.now()
   for (;;) {
-    const found = find(new TextDecoder('latin1').decode(transport.peek()))
+    const bytes = transport.peek()
+    tellNew(new TextDecoder().decode(bytes))
+    const found = find(new TextDecoder('latin1').decode(bytes))
     const part = (performance.now() - started) / within
     if (found !== null || part >= 1) return found
     passed(part)
@@ -288,15 +308,16 @@ const listen = async <Result>({ transport }: ESPLoader, within: number, find: (l
   }
 }
 
-const start = async (loader: ESPLoader, tell: Tell, hasWifi: boolean) => {
+const start = async (loader: ESPLoader, tell: Tell, say: Say, hasWifi: boolean) => {
+  const tellNew = linesTo(say)
   tell({ step: 'start', done: 0 })
   loader.transport.flushInput()
   await loader.after()
-  const version = await listen(loader, STARTS_WITHIN, (log) => log.match(/BOOT \w+, version ([^\r\n\x1b]+)[\r\n\x1b]/)?.[1] ?? null, (done) => tell({ step: 'start', done }))
+  const version = await listen(loader, STARTS_WITHIN, versionIn, (done) => tell({ step: 'start', done }), tellNew)
   tell({ step: 'start', done: 1 })
   if (version === null || !hasWifi) return { version, reached: null }
   tell({ step: 'join', done: 0 })
-  const reached = await listen(loader, JOINS_WITHIN, reachedIn, (done) => tell({ step: 'join', done }))
+  const reached = await listen(loader, JOINS_WITHIN, reachedIn, (done) => tell({ step: 'join', done }), tellNew)
   tell({ step: 'join', done: 1 })
   return { version, reached }
 }
@@ -331,8 +352,8 @@ export const connectBy = async (cable: Cable, { link, wifi }: { link: Link, wifi
 }
 
 /** The conversation with a screen that has our firmware. Null when other software runs there, or an older version of ours. */
-export const greet = async (port: SerialPort, hellos?: number) => {
-  const cable = await openCable(port)
+export const greet = async (port: SerialPort, hellos?: number, say?: Say) => {
+  const cable = await openCable(port, say)
   try {
     const ready = await cable.hello(hellos)
     if (ready) return { cable, ready }
@@ -348,20 +369,20 @@ export const greet = async (port: SerialPort, hellos?: number) => {
  * Writes everything and waits until it runs. After any `Stuck` it can start again, also with another port. `reached` is null
  * when the screen has no Wi-Fi yet.
  */
-export const install = async (port: SerialPort, { image, found, wifi = wifiOn(found.copy), link, isSure = false }: Work, tell: Tell = () => {}): Promise<{ version: string, reached: Reached | null }> => {
+export const install = async (port: SerialPort, { image, found, wifi = wifiOn(found.copy), link, device, isSure = false }: Work, tell: Tell = () => {}, say: Say = () => {}): Promise<{ version: string, reached: Reached | null }> => {
   if (found.runs === 'unknown' && !isSure) throw new Stuck('unsure')
-  const parts = await partsOf(image, { server: link.server, id: link.id, key: link.key, hasBattery: hasBatteryOn(found.copy), wifi })
-  return over(port, async (line) => {
+  const parts = await partsOf(image, { server: link.server, id: link.id, key: link.key, hasBattery: hasBatteryOn(found.copy), wifi }, device)
+  return over(port, device, say, async (line) => {
     if (await line.sure((loader) => loader.chip.readMac(loader)) !== found.mac) throw new Stuck('another')
 
     tell({ step: 'write', done: 0 })
-    await write(line, parts, (done) => tell({ step: 'write', done }))
+    await write(line, parts, (done) => tell({ step: 'write', done }), say)
 
     const loader = line.loader()
     await loader.transport.changeBaudrate(LOG)
-    const first = await start(loader, tell, wifi !== null)
+    const first = await start(loader, tell, say, wifi !== null)
     /** The log has no checksum, so a missing line can be a lost byte. Starting once more shows it. */
-    const { version, reached } = first.reached || (first.version && !wifi) ? first : await start(loader, tell, wifi !== null)
+    const { version, reached } = first.reached || (first.version && !wifi) ? first : await start(loader, tell, say, wifi !== null)
     if (version === null) throw new Stuck('not-running')
     return { version, reached: wifi ? reached ?? 'no-server' : null }
   })

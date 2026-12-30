@@ -241,7 +241,7 @@ export const openManager = ({ file, store, screens, connected, home, actions, sc
     const screen = read(text).screens.find((one) => one.id === id)
     if (screen?.panel.joins !== 'cable') throw new Error('Our own software is not for this screen.')
     const { installer } = readIn(text)
-    return { installer: isWebPage(installer) ? installer : await usualInstaller(), given: { id, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev' } }
+    return { installer: isWebPage(installer) ? installer : await usualInstaller(), given: { id, model: screen.model, key: screen.key.toString('hex'), version: process.env.APLAT_VERSION ?? 'dev', firmware: await newestFirmware() } }
   }
 
   /** Who chooses a dashboard for a screen gets the newest version there. Other screens keep theirs. */

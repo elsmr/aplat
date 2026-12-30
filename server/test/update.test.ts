@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import './temp.ts'
 import { publicHalf, seal, wrongKey } from '../../firmware/sign.ts'
 import { partsOf } from '../../installer/src/parts.ts'
+import { devices } from '../../devices/devices.ts'
 import { openStore } from '../src/dashboards/store.ts'
 import { openManager } from '../src/manager.ts'
 import type { FromScreen, Verdict } from '../src/protocol.ts'
@@ -139,7 +140,7 @@ test('a file next to the settings goes before the version that came with Aplat, 
   writeFileSync(shipped, seal(whole, 3000, 'shipped', privateKey))
   const release = await newestRelease(settings, shipped)
   assert.equal(release.version, 'shipped')
-  const parts = await partsOf(await forCable(release), { server: '192.168.1.10:4180', id: 'hall', key: '1'.repeat(64), wifi: { name: 'Home', password: 'under the tree' } })
+  const parts = await partsOf(await forCable(release), { server: '192.168.1.10:4180', id: 'hall', key: '1'.repeat(64), wifi: { name: 'Home', password: 'under the tree' } }, devices['reterminal-e1003'].cable)
   assert.deepEqual(parts.map(({ address }) => address), [0x9000, 0x10000, 0xd000, 0, 0x8000])
   assert.ok(whole.equals(parts[1].data))
 

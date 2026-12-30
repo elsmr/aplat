@@ -9,43 +9,10 @@
 <link rel="license" href="./licenses.txt">
 <title>Put Aplat on a screen</title>
 <link rel="icon" href="../design/logo/mark.svg">
-<link rel="stylesheet" href="./page.css">
+<link rel="preload" href="../design/fonts/special-gothic-latin.woff2" as="font" type="font/woff2" crossorigin>
 </head>
-<body>
-<header>
-  <span class="logo" role="img" aria-label="Aplat"></span>
-  <p id="server" class="quiet"></p>
-</header>
-<main>
-  <div id="lead" role="status">
-    <p id="speaker" class="quiet"></p>
-    <h1 id="title" tabindex="-1">Connect your screen</h1>
-    <p id="text"></p>
-  </div>
-  <div id="work" hidden><progress id="progress" max="1" value="0" aria-labelledby="title"></progress></div>
-  <section id="choose" hidden>
-    <div class="actions"><button id="connect" class="main">Choose the screen</button> <button id="other-way" hidden>My screen is not in the list</button></div>
-    <ul id="help" hidden></ul>
-  </section>
-  <section id="again" hidden>
-    <div class="actions"><button id="join" class="main">Connect it to your Aplat</button> <button id="renew">Put the newest version on it too</button></div>
-  </section>
-  <form id="form" hidden>
-    <label id="sure" class="check"><input type="checkbox" name="isSure"> The glass is 10.3 inches, about as large as a sheet of paper.</label>
-    <label id="known" class="check"><input type="checkbox" name="wantsOther"> Use another Wi-Fi</label>
-    <div class="actions"><button class="main">Install</button></div>
-  </form>
-  <form id="wifi" hidden>
-    <fieldset id="networks" aria-label="Wi-Fi"></fieldset>
-    <label id="other" class="field">Name of the Wi-Fi <input name="other" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
-    <label class="field">Password <input name="password" type="password" autocomplete="off" required></label>
-    <div class="actions"><button class="main">Join</button> <button type="button" id="look">Look for networks again</button></div>
-  </form>
-  <section id="end" hidden>
-    <div class="actions"><button id="back">Back to Aplat</button> <button id="retry">Try again now</button></div>
-  </section>
-</main>
-<footer class="quiet"><span id="way-back"></span> <button id="save" hidden>Save the old settings</button></footer>
-<script type="module" src="./page.ts"></script>
+<body class="on-page">
+<div id="root"><!--page--></div>
+<script type="module" src="./src/page/main.tsx"></script>
 </body>
 </html>

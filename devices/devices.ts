@@ -66,12 +66,32 @@ export type Part = { name: string, settings?: readonly Setting[] } & (
 )
 
 export type Size = { width: number, height: number }
+/**
+ * All that `installer/` knows about a device: how to find it over USB, how to be sure that it is the right one, and what to tell the person
+ * who holds it. Its firmware has the partitions of `firmware/partitions.csv`.
+ */
+export type ByCable = {
+  usb: { vendor: number, product: number }
+  chip: 'ESP32-S3'
+  flash: '16MB' | '32MB'
+  /** The name of our program for it, in the image. */
+  firmware: string
+  /** Only the software of the maker for this very device has this in it. */
+  knownBy: RegExp
+  /** Where the settings of the maker's software end at the latest. */
+  settingsEnd: number
+  maker: { name: string, /** Puts the maker's software back. */ wayBack: string }
+  /** How to get it into the list of the browser. */
+  plugIn: string
+  /** How to start it when it hangs. */
+  wake: string
+  /** When it is not in the list, what is quickest to try first. */
+  notInList: readonly { when: string, next: string, link?: string }[]
+}
 export type Device = {
   name: string
   /** Someone saw it working with Aplat. */
   isTried: boolean
-  /** How it comes to Aplat: 'cable' puts our software on it, 'trmnl' has its own that asks us, 'browser' opens an address, and 'address' has software that can load a picture from one. */
-  joins: 'cable' | 'trmnl' | 'browser' | 'address'
   parts: readonly Part[]
   housing: 'light' | 'dark'
   /** The edge below the glass is wider. */
@@ -89,7 +109,11 @@ export type Device = {
   rows: { step: number }
   /** 'always': shows changes at once. Else it wakes and fetches a picture. */
   listens: 'always' | 'sometimes'
-}
+} & (
+  /** How it comes to Aplat: 'cable' puts our software on it, 'trmnl' has its own that asks us, 'browser' opens an address, and 'address' has software that can load a picture from one. */
+  | { joins: 'cable', cable: ByCable }
+  | { joins: 'trmnl' | 'browser' | 'address' }
+)
 /** One that the emulator can show: how its glass changes, and what it looks like around it. */
 export type Emulated = Device & {
   glass: {
@@ -151,6 +175,7 @@ const emulated = {
    * - `parts`: ours (docs/01, part 7 and 8). Its light is not here: nothing may touch that pin.
    * - `frame`: sheet for the size, https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/. Where the glass is in it is
    *   read from the front view there, a few mm unsure. The colour is a guess.
+   * - `cable`: ours.
    */
   'reterminal-e1003': {
     name: 'reTerminal E1003', isTried: true, joins: 'cable', housing: 'light',
@@ -179,6 +204,19 @@ const emulated = {
       atOnce: 16, sleeps: { after: 20_000, wakes: 150 },
     },
     frame: { width: 224, height: 187, left: 7.2, top: 8, radius: 3, colour: [0.8, 0.8, 0.8] },
+    cable: {
+      usb: { vendor: 0x1a86, product: 0x7522 }, chip: 'ESP32-S3', flash: '32MB',
+      firmware: 'e1003', knownBy: /reterminal[_ -]?e1003/i, settingsEnd: 0x90000,
+      maker: { name: 'Seeed', wayBack: 'https://sensecraft.seeed.cc/hmi/tools/firmware' },
+      plugIn: 'Plug it into this computer with its USB cable. Slide the switch on its back to ON and press the green button on top.',
+      wake: 'Slide the switch on its back to OFF and to ON again, and press the green button on top.',
+      notInList: [
+        { when: 'It can be off or asleep', next: 'Slide the switch on its back to ON and press the green button on top. It falls asleep after 30 seconds.' },
+        { when: 'The red light is on, but it is still not in the list', next: 'This cable only charges. Take the one from the box.' },
+        { when: 'You have a Mac', next: 'It needs a driver for the USB chip in the screen, and your yes in the settings.', link: 'https://wiki.seeedstudio.com/getting_started_with_reterminal_e1003/' },
+        { when: 'You have Windows', next: 'Wait a minute with the cable in: Windows gets the driver by itself.' },
+      ],
+    },
   },
   /**
    * The first TRMNL, 7.5 inch. Its only button wakes it, no page hears of that. It tells its battery when it asks for a picture.

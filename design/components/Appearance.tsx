@@ -1,15 +1,15 @@
 import { useId, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 
-const root = document.documentElement
+const root = () => document.documentElement
 const watch = (changed: () => void) => {
   const observer = new MutationObserver(changed)
-  observer.observe(root, { attributes: true, attributeFilter: ['data-mode'] })
+  observer.observe(root(), { attributes: true, attributeFilter: ['data-mode'] })
   return () => observer.disconnect()
 }
 /** mode.js paints it. */
 const choose = (mode: string) => {
-  root.dataset.mode = mode
+  root().dataset.mode = mode
   // Where storage is blocked the choice holds until the page is closed.
   try { localStorage.setItem('aplat-mode', mode) } catch {}
 }
@@ -18,7 +18,7 @@ const [LIGHT, DARK] = ['#eeeeee', '#222222']
 const options = [['system', 'System', `linear-gradient(105deg, ${LIGHT} 50%, ${DARK} 50%)`], ['light', 'Light', LIGHT], ['dark', 'Dark', DARK]] as const
 /** The choice between light, dark and what the computer has. */
 export function Appearance() {
-  const chosen = useSyncExternalStore(watch, () => root.dataset.mode)
+  const chosen = useSyncExternalStore(watch, () => root().dataset.mode)
   const name = useId()
   return (
     <div role="radiogroup" aria-label="Appearance" className="flex flex-wrap gap-4">

@@ -1,0 +1,5 @@
+@import 'aplat-design/styles.css';
+
+/* Not <Logo />: its address in the static page would be another one than after the build. */
+.logo { display: block; aspect-ratio: 438.2/122; background: currentcolor; mask: url('../../../design/logo/logo.svg') left/contain no-repeat; }
+.mark { display: block; background: currentcolor; mask: url('../../../design/logo/mark.svg') center/contain no-repeat; }

@@ -1,11 +1,18 @@
 # Installer
 
-A web page that puts Aplat on a reTerminal E1003 over USB. It is made for a public https address and works the same from `localhost`. It uses [esptool-js](https://github.com/espressif/esptool-js) and knows no server.
+A web page that puts Aplat on a screen over USB. The reTerminal E1003 is the first one that it knows. It is made for a public https address and works the same from `localhost`. It uses [esptool-js](https://github.com/espressif/esptool-js) and knows no server.
 
-- `src/install.ts`: the steps, for any page: `ways`, `choose`, `greet`, `look`, `install`, `connectBy`, `leave`, `askAplat`. Every failure is a `Stuck` with what is true and what to do next.
+- `src/install.ts`: the steps, for any page: `ways`, `choose`, `greet`, `look`, `install`, `connectBy`, `leave`, `askAplat`. Every failure is a `Stuck` with a reason, and `wordsOf` says what is true and what to do next.
 - `src/cable.ts`: what the page and our firmware say to each other.
 - `src/parts.ts`: what is in the flash of a screen, and what goes into it. `src/stuck.ts`: all the words.
-- `index.html`, `page.ts` and `page.css`: the page. It takes the colours, the typeface and the logo as files from `design/`, and has no components, to stay small. On each step one title and one black button lead. `usb.html`: can this browser talk to the screen at all? `node one-file.ts` makes one file of it, for another computer.
+- `src/page/`: the page, in React with the parts of `design/`. `view.ts` is what it can show and in which words, `useInstaller.ts` the way from one to the next, and `Installer.tsx` draws it. The build renders the first view into `index.html`, so it is there before any script. On each step one title and one black button lead, the screen fills with ink as far as the work is, and the log says what the page does and what the screen answers. Neither the page nor our firmware says a password or a key there.
+- `usb.html`: can this browser talk to the screen at all? `node one-file.ts` makes one file of it, for another computer.
+
+## Another device
+
+Everything about a device is one entry in `devices/devices.ts`. With `joins: 'cable'` it needs `cable`: its USB chip, how to recognise it, and the words for the person who holds it. The page takes the rest from there, also the picture. Aplat says which `model` it wants, and one that says none means the first.
+
+What that entry cannot give is the firmware. Its image needs the name in `cable.firmware` and the partitions of `firmware/partitions.csv`, and `./firmware/<version>.bin` is only one file now, for the E1003.
 
 ## What it does
 
@@ -56,7 +63,9 @@ IMAGE=../installer/public/firmware/dev.bin ../firmware/run screen
 pnpm install && pnpm dev
 ```
 
-Without a screen: `pnpm dev` and `/test/aplat.html?pretend`. That is a screen that has Aplat but no Wi-Fi, in a home that is made up: `protocol/examples/pretend_screen.rs`, with the code of the firmware for the cable. With `QEMU=... pnpm dev` it is a new one. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
+Every state, with a screen that only plays: `pnpm dev` and `/test/states.html`. The scenes are in `test/mock.ts`.
+
+The conversation, without a screen: `pnpm dev` and `/test/aplat.html?pretend`. That is a screen that has Aplat but no Wi-Fi, in a home that is made up: `protocol/examples/pretend_screen.rs`, with the code of the firmware for the cable. With `QEMU=... pnpm dev` it is a new one. Then the real start program of the chip, the helper of esptool-js and our firmware run in Espressif's emulator (docs/08). It needs an image of `trial`, because `screen` waits for its display. The same for the tests:
 
 ```sh
 QEMU=.../qemu-system-xtensa IMAGE=out/trial.bin pnpm test
@@ -74,7 +83,7 @@ Our firmware takes commands over the same cable, at 460,800. The rules and all t
 
 | The screen | What the page does |
 |---|---|
-| Answers `hello` | Offers first to connect it to this Aplat: only `set`, `try` and `keep`, nothing is installed. The newest version is the second choice |
+| Answers `hello` | Says which version runs: the screen only says that when it starts, so the page starts it again. When Aplat knows a newer one, the first choice installs that and connects it. Else it is only connected, with `set`, `try` and `keep` |
 | Has Seeed's software, or an Aplat that does not answer | Installs. A Wi-Fi that it knew comes along without a question |
 | Has no Wi-Fi after that, or it does not work | Shows the networks that the screen hears, takes a password and tries it. Only what worked is written |
 
