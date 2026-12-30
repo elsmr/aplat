@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { test } from 'node:test'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const filesIn = (folder: string) => readdirSync(`${ROOT}/${folder}`, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts') && !/(^|\/)(test|node_modules|dist)\//.test(name)).map((name) => `${folder}/${name}`)
+const filesIn = (folder: string) => readdirSync(`${ROOT}/${folder}`, { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.ts') && !/(^|\/)(test|node_modules|dist)\/|\.test\.ts$/.test(name)).map((name) => `${folder}/${name}`)
 
 test('all JSON from outside goes through a schema, see server/src/contract.ts', () => {
   const lines = ['server/src', 'cli', 'packages', 'release'].flatMap(filesIn).filter((file) => file !== 'server/src/contract.ts').flatMap((file) => readFileSync(`${ROOT}/${file}`, 'utf8').split('\n').map((line, i) => ({ at: `${file}:${i + 1}`, line })))

@@ -14,6 +14,8 @@ const ROOT = import.meta.dirname
 const NODE = 26
 if (Number(process.versions.node.split('.')[0]) < NODE) throw new Error(`This needs Node ${NODE}, and here is ${process.versions.node} (${process.execPath}).`)
 const MOST_LINES = 12
+/** What code of one folder may use of another. */
+const RULES = 'packages/rules.test.ts'
 const tsc = (folder: string) => ({ in: folder, run: ['node_modules/.bin/tsc', '--incremental', '--tsBuildInfoFile', `${ROOT}/.check/${folder}.tsbuildinfo`] })
 const rust = (folder: string) => ({ in: folder, run: ['bash', '-c', 'cargo fmt --check && cargo clippy --all-targets --quiet --message-format short -- -D warnings && cargo test --quiet'] })
 const live = (file: string, half = '') => ({ in: 'server', run: ['node_modules/.bin/electron', `test/${file}`, half].filter(Boolean) })
@@ -97,7 +99,7 @@ const main = async (asked: readonly string[]) => {
   const tests = everyFile().filter((file) => /\.test\.(ts|js)$/.test(file) && !/^(app|installer)\//.test(file))
   const [flows, units] = [true, false].map((isFlow) => tests.filter((test) => test.startsWith('e2e/') === isFlow))
   const nodeTests = (some: readonly string[]) => ({ in: 'server', run: [process.execPath, '--test', '--test-force-exit', ...some.map((test) => `../${test}`)] })
-  const chosen = { unit: isStrange ? units : testsFor(files, units), flows: isStrange ? flows : testsFor(files.filter((file) => file.startsWith('e2e/')), flows) }
+  const chosen = { unit: isStrange ? units : units.filter((test) => (test === RULES ? files.some((file) => /\.([cm]?js|tsx?|json)$/.test(file)) : testsFor(files, [test]).length > 0)), flows: isStrange ? flows : testsFor(files.filter((file) => file.startsWith('e2e/')), flows) }
   // The flows open the app as it is built.
   const checks = [...new Set([...checksFor(files), ...(chosen.flows.length ? ['app build'] : [])])]
   const began = performance.now()
