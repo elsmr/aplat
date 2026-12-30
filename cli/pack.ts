@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { readJson, v } from '../server/src/contract.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'release/out/npm'))
@@ -18,9 +19,9 @@ const READS = [
 ]
 const USES = ['valibot', '@valibot/to-json-schema']
 
-const jsonIn = (path: string) => JSON.parse(readFileSync(join(ROOT, path), 'utf8'))
-const { private: _, ...shared } = jsonIn('cli/package.json')
-const { dependencies } = jsonIn('server/package.json')
+const textOf = (path: string) => readFileSync(join(ROOT, path), 'utf8')
+const { private: _, ...shared } = readJson(v.looseObject({ version: v.string() }), textOf('cli/package.json'))
+const { dependencies } = readJson(v.object({ dependencies: v.record(v.string(), v.string()) }), textOf('server/package.json'))
 
 rmSync(OUT, { recursive: true, force: true })
 execFileSync(process.execPath, [join(ROOT, 'server/node_modules/typescript/bin/tsc'), '-p', 'cli/tsconfig.pack.json', '--outDir', join(OUT, 'aplat')], { cwd: ROOT, stdio: 'inherit' })
