@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { PICTURES } from '../../things/kinds.ts'
-import type { Picture } from '../../things/kinds.ts'
+import { PICTURES } from '../../things/connection.ts'
+import type { Picture } from '../../things/connection.ts'
 
 /** In bytes. Room for the photos of 500 recipes when each has 400 kB. */
 const MOST = 200_000_000

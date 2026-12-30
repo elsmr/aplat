@@ -231,7 +231,7 @@ test('the firmware on the wall gets the same bytes as ever for the same pictures
   assert.equal(hash.digest('hex'), 'f2fefd8b6598aba0fd25639b88341c6d5f9201f7dea9cdd173a43191e8a13b45')
 })
 
-/** The four greys of `kit/picture.js` as the browser gives them: blue, green, red. */
+/** The four greys of `aplat-kit/picture.js` as the browser gives them: blue, green, red. */
 const MARKS = [[60, 100, 60], [90, 120, 90], [120, 150, 120], [170, 200, 170]].map((mark) => Buffer.from([...mark, 255]))
 const photoOn = (page: Picture, area: Area, pixel: (i: number) => Buffer) =>
   areas.pasteColours(PANEL, page, area, Buffer.concat(Array.from({ length: area.width * area.height }, (_, i) => pixel(i))))

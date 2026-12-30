@@ -34,8 +34,8 @@ const part = (title: string, ...texts: string[]) => [`=== ${title} ===`, ...text
 
 console.log([
   part('Aplat', read('../LICENSE')),
-  part('Inter, the letters of what the screen says by itself', read('../kit/fonts/inter.LICENSE')),
-  part('Lucide, the signs of what the screen says by itself', read('../kit/icons.LICENSE')),
+  part('Inter, the letters of what the screen says by itself', read('../packages/aplat-kit/fonts/inter.LICENSE')),
+  part('Lucide, the signs of what the screen says by itself', read('../packages/aplat-kit/icons.LICENSE')),
   part('The Wi-Fi of Espressif', read('wifi.LICENSE')),
   ...crates.filter((one) => !isApache(one)).map((one) => part(titleOf(one), ...textsOf(one, /^(licen[cs]e|copying|notice|unlicense)/i))),
   part('Under the Apache License 2.0', [

@@ -5,14 +5,14 @@ Aplat keeps a web page open for each screen and sends what changes, in black and
 | Folder | What it is |
 |---|---|
 | [`server/`](../server/README.md) | keeps a page open per screen, sends what changes, talks to apps and agents |
-| `dashboards/`, `kit/` | the Home dashboard; what agents build new ones with, and examples |
+| `dashboards/`, `kit/` | the Home dashboard, and examples |
 | [`skills/`](../skills/e-ink-pages/SKILL.md) | what we know about good pages, for coding agents. MCP and each new project of `npm create @elsmr/aplat` tell the same text |
 | [`cli/`](../cli/README.md) | the command `aplat`: make a dashboard on your own computer, without a server |
 | `app/` | the app: screens, dashboards and data |
 | `firmware/`, `protocol/`, `it8951/` | what runs on the screen, what it says to the server, its display chip |
 | [`installer/`](../installer/README.md) | puts the firmware on a screen over USB, from a web page |
 | [`docker/`](../docker/README.md) | runs the server on a NAS or another computer that is always on |
-| `packages/` | what the others build on, each with its own outside, and they never on each other: [`eink-devices`](../packages/eink-devices/README.md), what e-ink devices are like, and [`eink-emulator`](../packages/eink-emulator/README.md), how a page looks on one, [`aplat-core`](../packages/aplat-core/README.md), how all of it reads what comes from outside, and [`aplat-design`](../packages/aplat-design/README.md), the brand and the components of the app |
+| `packages/` | what the others build on, each with its own outside, and they never on each other: [`eink-devices`](../packages/eink-devices/README.md), what e-ink devices are like, and [`eink-emulator`](../packages/eink-emulator/README.md), how a page looks on one, [`aplat-core`](../packages/aplat-core/README.md), how all of it reads what comes from outside, [`aplat-kit`](../packages/aplat-kit/README.md), all that a page can use, and [`aplat-design`](../packages/aplat-design/README.md), the brand and the components of the app |
 | `drive/`, `media/` | experiments: driving the panel directly, video |
 
 ## What the hardware allows

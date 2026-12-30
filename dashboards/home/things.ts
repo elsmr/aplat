@@ -50,7 +50,7 @@ const DROPS = 0.2
 const ON_SCREEN = ['playing', 'paused', 'buffering', 'on']
 const UNITS: Readonly<Record<string, Readonly<Record<string, number>>>> = { W: { W: 1, kW: 1000, MW: 1_000_000 } }
 
-/** Something that is one of many has its need and its connection in front, see `nameOfMany` in `server/src/things/kinds.ts`. Any other name is of the page itself. */
+/** Something that is one of many has its need and its connection in front, see `nameOfMany` in `packages/aplat-kit/things.ts`. Any other name is of the page itself. */
 const isFound = (name: string) => name.includes('/')
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
 const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`

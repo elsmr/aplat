@@ -6,8 +6,8 @@ import { POWERS } from './battery.ts'
 import type { Reading } from './battery.ts'
 import type { Size } from './panels/panel.ts'
 import type { Turn } from './screens/picture.ts'
-import { SOUNDS } from './things/kinds.ts'
-import type { Sound } from './things/kinds.ts'
+import { SOUNDS } from './things/connection.ts'
+import type { Sound } from './things/connection.ts'
 import type { Finger } from './touch.ts'
 
 /** The first version that skips a message it does not know. An older screen closes the connection, so it never gets a new one. */

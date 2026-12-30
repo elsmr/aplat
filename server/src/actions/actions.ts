@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { setTimeout as wait } from 'node:timers/promises'
 import { oneAtATime } from '../dashboards/store.ts'
-import { Old } from '../things/kinds.ts'
-import type { Action, Effect, KnownAction, Offer } from '../things/kinds.ts'
+import { Old } from '../things/connection.ts'
+import type { Action, Effect, KnownAction, Offer } from '../things/connection.ts'
 import { inTime, reasonOf } from '../things/things.ts'
 
 export type { Action, Offer }

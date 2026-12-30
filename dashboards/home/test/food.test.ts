@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { html, textOf } from '../parts.ts'
-import { foodActions } from '../../../kit/demo/food.js'
+import { foodActions } from '@elsmr/aplat-kit/demo/food'
 import { amountOf, boughtLast, briefOf, dinnerOn, filtersOf, food, groceriesNow, hitsIn, lengthOf, shoppingFor, stepsOf, timesIn, weekFrom } from '../food.ts'
 import type { Item, Meal } from '/kit/aplat.d.ts'
 import type { Planned, State } from '../food.ts'

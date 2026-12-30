@@ -8,8 +8,9 @@ import timers, { setTimeout as wait } from 'node:timers/promises'
 import './temp.ts'
 import { norish } from '../src/connections/norish/source.ts'
 import { itemsOf, mealsOf, recipeOf } from '../src/connections/norish/translate.ts'
-import { Old } from '../src/things/kinds.ts'
-import type { News } from '../src/things/kinds.ts'
+import { Old } from '../src/things/connection.ts'
+import type { News } from '../src/things/connection.ts'
+import { said } from './fits.ts'
 import { readAllowed } from '../src/things/allowed.ts'
 import type { View } from '../src/things/allowed.ts'
 import { openThings } from '../src/things/things.ts'
@@ -167,7 +168,7 @@ const clocked = (t: TestContext, answer: (path: string) => unknown = () => [], f
     return said instanceof Response ? said : Response.json(said)
   })
   const open = () => {
-    const connection = norish.open(null, { url: 'http://norish', key: 'k' }, ['groceries', 'meals'], (one) => news.push(one), () => {}, { folder })
+    const connection = norish.open(null, { url: 'http://norish', key: 'k' }, ['groceries', 'meals'], (one) => news.push(said(one)), () => {}, { folder })
     t.after(connection.close)
     return connection
   }

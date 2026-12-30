@@ -17,7 +17,7 @@ const MOST_TIMERS = 20
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isLevel = (value) => typeof value === 'number' && value >= 0 && value <= 100
 const isGo = (value) => value === true
-/** The value as the thing gets it, null for one that makes no sense. As `ACTIONS` in `server/src/things/kinds.ts`. */
+/** The value as the thing gets it, null for one that makes no sense. As `ACTIONS` in `things.ts`. */
 const READ = {
   switch: (value) => (typeof value === 'boolean' ? value : null), dim: (value) => (isLevel(value) ? Math.round(value) : null), volume: (value) => (isLevel(value) ? Math.round(value) : null),
   set: (value) => (Number.isFinite(value) ? Math.round(value * 10) / 10 : null), mode: (value, { modes }) => (modes.includes(value) ? value : null),

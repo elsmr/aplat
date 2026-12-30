@@ -1,5 +1,6 @@
-/** @import { Emulated } from '@elsmr/eink-devices' */
-import { GREYS } from '/kit/picture.js'
+/** @import { Kind } from '@elsmr/eink-devices' */
+/** @import { Seen } from './device.ts' */
+/** @import { Area } from './glass.js' */
 
 /** As the server does it: a photo gets its greys when nothing changed for so long, in ms. */
 const REST = 1000
@@ -11,9 +12,8 @@ const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.
 /** With four shades, black and white are the outer ones, and those between are only for photos. */
 export const forGlass = (device) => (device.glass.greys ? { ...device, shades: 4 } : device)
 
-const GREY = new Map(GREYS.map(({ isLight, colour: [red, green, blue] }) => [(0xff000000 | blue << 16 | green << 8 | red) >>> 0, isLight ? 2 : 1]))
 /** The shade of each pixel, rounded like on the server. `dots` has only those that a page can have, `greys` also those of a photo, or is null. */
-const shadesOf = ({ data }, { shades, glass }) => {
+const shadesOf = ({ data }, { shades, glass }, greyOf) => {
   const from = new Uint32Array(data.buffer)
   const [dots, last] = [new Uint8Array(from.length), shades - 1]
   let greys = null
@@ -22,7 +22,7 @@ const shadesOf = ({ data }, { shades, glass }) => {
     const light = ((pixel >>> 16 & 255) * 18 + (pixel >>> 8 & 255) * 183 + (pixel & 255) * 55) >>> 8
     dots[i] = glass.greys ? (light > 127 ? last : 0) : Math.round(light * last / 255)
     // Only the greys of a photo have more green than blue.
-    const grey = glass.greys && (pixel >>> 8 & 255) !== (pixel >>> 16 & 255) && GREY.get(pixel)
+    const grey = glass.greys && (pixel >>> 8 & 255) !== (pixel >>> 16 & 255) && greyOf.get(pixel)
     if (grey) (greys ??= new Uint8Array(from.length))[i] = grey
   }
   return { dots, greys: greys && greys.map((grey, i) => grey || dots[i]) }
@@ -73,9 +73,15 @@ const paste = (width, to, from, area) => {
 
 /**
  * Shows each new picture of a page on the glass as a real screen does: what changed, once the ink there is done with the change before.
- * `change` is that of the emulator, `device` as `forGlass` gives it.
+ * A photo gets its greys once the page rests.
+ *
+ * @param {Seen} device as `forGlass` gives it
+ * @param {(next: { kind: Kind | 'grey', area: Area, pixels: Uint8Array }) => Promise<void>} change that of `openDevice`
+ * @param {object} [options]
+ * @param {readonly { isLight: boolean, colour: readonly number[] }[]} [options.greys] red, green and blue of what is grey in a photo, dark or light. No other thing on the page may have these colours, and they need more green than blue
  */
-export const followPage = (/** @type {Emulated} */ device, change) => {
+export const followPage = (device, change, { greys: given = [] } = {}) => {
+  const greyOf = new Map(given.map(({ isLight, colour: [red, green, blue] }) => [(0xff000000 | blue << 16 | green << 8 | red) >>> 0, isLight ? 2 : 1]))
   const { width, height } = device
   const whole = { x: 0, y: 0, width, height }
   /** What the glass shows when all under way is done. */
@@ -119,7 +125,7 @@ export const followPage = (/** @type {Emulated} */ device, change) => {
     }
   }
   const draw = (image) => {
-    const next = shadesOf(image, device)
+    const next = shadesOf(image, device, greyOf)
     if (page && !areasOf(device, page.dots, next.dots).length && Boolean(page.greys) === Boolean(next.greys)) return
     page = next
     changedAt = performance.now()

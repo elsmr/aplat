@@ -1,7 +1,8 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import * as v from 'valibot'
 import { maybe, read } from '@elsmr/aplat-core'
-import type { Forecast, News, Source, Thing } from '../../things/kinds.ts'
+import type { Forecast, Thing } from '@elsmr/aplat-kit'
+import type { News, Source } from '../../things/connection.ts'
 
 type Place = { latitude: number, longitude: number }
 type Row = Readonly<Record<string, number | null>>

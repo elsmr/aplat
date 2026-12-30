@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { PICTURES } from '../things/kinds.ts'
-import type { Picture, Sender } from '../things/kinds.ts'
+import { PICTURES } from '../things/connection.ts'
+import type { Picture, Sender } from '../things/connection.ts'
 import { MAIL, STAYS, add, count, cover, covering, isFresh, linesOf, nextMoment, readDraft, remove, withdraw, withoutOld } from './messages.ts'
 import type { Draft, Message } from './messages.ts'
 

@@ -1,4 +1,4 @@
-import type { KnownAction } from '../../things/kinds.ts'
+import type { KnownAction } from '../../things/connection.ts'
 
 type Json = Readonly<Record<string, unknown>>
 type Shows = NonNullable<KnownAction['shows']>

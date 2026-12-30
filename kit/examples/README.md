@@ -1,6 +1,6 @@
 # The examples
 
-Each is a whole dashboard, a package as in [docs/15](../../docs/15-packages.md): copy its folder, or install it by its address. `ask` in its `package.json` is what someone said to get it. `server/node_modules/.bin/electron kit/draw.ts` draws them all in the home of Demo, and says what is cut off or too small.
+Each is a whole dashboard, a package as in [docs/15](../../docs/15-packages.md): copy its folder, or install it by its address. `ask` in its `package.json` is what someone said to get it. `server/node_modules/.bin/electron server/draw.ts` draws them all in the home of Demo, and says what is cut off or too small.
 
 Names of things in a home are `choices`. None of them needs a connection to be seen: without one the place of its data stays empty, and in Demo it is there.
 

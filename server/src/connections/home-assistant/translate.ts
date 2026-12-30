@@ -1,5 +1,5 @@
-import { WORDS } from '../../things/kinds.ts'
-import type { Event, Forecast, Kind, Thing } from '../../things/kinds.ts'
+import { WORDS } from '@elsmr/aplat-kit'
+import type { Event, Forecast, Kind, Thing } from '@elsmr/aplat-kit'
 import type { Entity, HomeData, Part } from './data.ts'
 
 export type Order = { domain: string, service: string, service_data: Record<string, unknown>, target: { entity_id: string } }

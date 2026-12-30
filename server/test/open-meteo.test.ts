@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { openMeteo, readWeather } from '../src/connections/open-meteo/source.ts'
-import type { News } from '../src/things/kinds.ts'
+import type { News } from '../src/things/connection.ts'
+import { said } from './fits.ts'
 
 const answer = {
   current: { time: 1798152300, temperature_2m: 6.4, weather_code: 1, is_day: 0 },
@@ -29,7 +30,7 @@ test('asks for the place in the settings, and is away while there is no answer',
   })
   const open = async () => {
     const heard: News[] = []
-    const connection = openMeteo.open(openMeteo.read({ latitude: 1.5, longitude: -2 }), null, ['weather'], (news) => heard.push(news), () => {})
+    const connection = openMeteo.open(openMeteo.read({ latitude: 1.5, longitude: -2 }), null, ['weather'], (news) => heard.push(said(news)), () => {})
     await wait(50)
     connection.close()
     await assert.rejects(connection.act('weather', 'switch', true))

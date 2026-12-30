@@ -6,7 +6,7 @@ import type { TestContext } from 'node:test'
 import './temp.ts'
 import { openAlbum } from '../src/connections/norish/album.ts'
 import { openKept } from '../src/connections/norish/kept.ts'
-import { Old } from '../src/things/kinds.ts'
+import { Old } from '../src/things/connection.ts'
 
 /** An app that says how often it was asked, and answers when it is told to. */
 const app = (t: TestContext, most = 10) => {

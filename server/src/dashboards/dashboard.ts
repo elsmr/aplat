@@ -1,8 +1,9 @@
 import * as v from 'valibot'
 import { LOOSELY, NAMED, read, readJson, readOr } from '@elsmr/aplat-core'
 import { MAIL } from '../messages/messages.ts'
-import { ACTIONS, MANY, isMany, rightsOf } from '../things/kinds.ts'
-import type { Kind, Need } from '../things/kinds.ts'
+import { ACTIONS, MANY, isMany, rightsOf } from '@elsmr/aplat-kit'
+import type { Kind } from '@elsmr/aplat-kit'
+import type { Need } from '../things/connection.ts'
 
 const MAYBE = v.optional(v.nullable(v.string()))
 /** Where a package was taken from, see `Origin` in api.ts. */

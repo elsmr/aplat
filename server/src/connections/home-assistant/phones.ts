@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import { eachOf, read } from '@elsmr/aplat-core'
-import type { SignIn } from '../../things/kinds.ts'
+import type { SignIn } from '../../things/connection.ts'
 import type { Access } from './follow.ts'
 
 const MOST_FOR_ANSWER = 10_000

@@ -1,4 +1,4 @@
-import { WORDS } from '../things/kinds.ts'
+import { WORDS } from '@elsmr/aplat-kit'
 
 const list = (text: string) => text.split(/\s+/).filter(Boolean)
 

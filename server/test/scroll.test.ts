@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pagesOf, rowsOf } from '../../kit/scroll.cjs'
+import { pagesOf, rowsOf } from '@elsmr/aplat-kit/scroll.cjs'
 
 type Row = { from: number, to: number }
 const rows = (count: number, height: number): Row[] => Array.from({ length: count }, (_, i) => ({ from: i * height, to: (i + 1) * height }))

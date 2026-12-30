@@ -109,7 +109,7 @@ The program `mic` uses neither the display nor the Wi-Fi, so the page stays on t
 In bash, in `firmware/`, with `SETTINGS` and `hall` as in docs/08:
 
 ```sh
-node hear.ts $SETTINGS.speech                 # in a second terminal, first: opening the port can restart the screen
+node ../server/hear.ts $SETTINGS.speech       # in a second terminal, first: opening the port can restart the screen
 SIGN=$SETTINGS.firmware ./run mic
 curl -X POST http://127.0.0.1:4180/api/screens/hall/update
 ```

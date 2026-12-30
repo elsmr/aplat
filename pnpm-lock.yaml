@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@elsmr/aplat-kit':
+        specifier: workspace:*
+        version: link:packages/aplat-kit
       oxlint:
         specifier: 1.99.0
         version: 1.99.0(oxlint-tsgolint@7.1.2000)
@@ -20,6 +23,9 @@ importers:
       '@elsmr/aplat-design':
         specifier: workspace:*
         version: link:../packages/aplat-design
+      '@elsmr/aplat-kit':
+        specifier: workspace:*
+        version: link:../packages/aplat-kit
       '@elsmr/eink-devices':
         specifier: workspace:*
         version: link:../packages/eink-devices
@@ -69,6 +75,9 @@ importers:
       '@elsmr/aplat-design':
         specifier: workspace:*
         version: link:../packages/aplat-design
+      '@elsmr/aplat-kit':
+        specifier: workspace:*
+        version: link:../packages/aplat-kit
       '@elsmr/eink-devices':
         specifier: workspace:*
         version: link:../packages/eink-devices
@@ -186,6 +195,12 @@ importers:
         specifier: ^8.4.5
         version: 8.4.6(@types/node@24.19.5)(jiti@2.7.0)
 
+  packages/aplat-kit:
+    dependencies:
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
+
   packages/eink-devices:
     dependencies:
       valibot:
@@ -206,6 +221,9 @@ importers:
       '@elsmr/aplat-core':
         specifier: workspace:*
         version: link:../packages/aplat-core
+      '@elsmr/aplat-kit':
+        specifier: workspace:*
+        version: link:../packages/aplat-kit
       '@elsmr/eink-devices':
         specifier: workspace:*
         version: link:../packages/eink-devices

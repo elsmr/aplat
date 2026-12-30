@@ -2,8 +2,8 @@ import * as v from 'valibot'
 import { LOOSELY, read, readOr } from '@elsmr/aplat-core'
 import { signInOf, tokenFrom } from './sign-in.ts'
 import type { Wants } from './sign-in.ts'
-import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/kinds.ts'
-import type { SecretFile } from '../../things/kinds.ts'
+import { MOST_FOR_PICTURE, PICTURES, bytesOf, typeOf } from '../../things/connection.ts'
+import type { SecretFile } from '../../things/connection.ts'
 
 /** An app at an address. `send` says how it wants the key: "Authorization: Bearer {key}", or "?appid={key}" behind every address. After a sign-in `key` is the newest token, and `token` gives it, or another one than was refused. */
 export type Door = { url: string, key: string, send: string, token?: (refused?: string) => Promise<string> }

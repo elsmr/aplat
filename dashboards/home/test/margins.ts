@@ -11,7 +11,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
 import '../../../server/test/temp.ts'
-import { withDemo } from '../../../kit/demo/script.js'
+import { withDemo } from '@elsmr/aplat-kit/demo/script'
 import { readPackage } from '../../../server/src/dashboards/dashboard.ts'
 import { typed } from '../../../server/src/dashboards/store.ts'
 

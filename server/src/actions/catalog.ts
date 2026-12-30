@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import * as v from 'valibot'
 import { readJson } from '@elsmr/aplat-core'
-import type { Source } from '../things/kinds.ts'
+import type { Source } from '../things/connection.ts'
 
 const HOW = { steps: v.array(v.string()), help: v.string() }
 /** An app that we know how to connect. `address` has "{address}" where the owner has a server at home, else it is always the same. */

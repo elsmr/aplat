@@ -29,15 +29,15 @@ First a thing, then what to do with it. `npx @elsmr/aplat`, `aplat dashboard`, `
 
 In a checkout of this repository all of it runs without a build: `node cli/create.ts my-dashboard`, and `node cli/aplat.ts dev my-dashboard`.
 
-`aplat dev` shows the page with the [Demo](../kit/demo) home, which can be pressed. The arrow keys are the buttons of the screen, Escape cleans the glass. Other screens and data are in the bar on top, and in the address: `?screen=trmnl&state=empty&at=2026-12-29T18:00`. The bar has one port and the page the next. What is wrong stands on the page and in the terminal.
+`aplat dev` shows the page with the [Demo](../packages/aplat-kit/demo) home, which can be pressed. The arrow keys are the buttons of the screen, Escape cleans the glass. Other screens and data are in the bar on top, and in the address: `?screen=trmnl&state=empty&at=2026-12-29T18:00`. The bar has one port and the page the next. What is wrong stands on the page and in the terminal.
 
 **For an agent:** the terminal gives the address and all errors, `aplat dashboard picture` the picture. It ends with 1 when something is wrong. `AGENTS.md` in a new dashboard has the rules for e-ink.
 
 ## Parts
 
 - `aplat.ts`: the commands and their help. A file for each does the work, and `create.ts` begins a project. `live.ts` is between a page and the own Aplat.
-- `page/`: what the browser runs. `bar.js` is the bar and the only way to the real home, `emulator.js` the glass below it, `draw.js` and `glass.js` bring the page into the emulator, `filter.js` is for a browser that cannot do that, and `bridge.js` is in the page itself: `window.home`, `window.aplat`, the keyboard and lists that turn.
+- `page/`: what the browser runs. `bar.js` is the bar and the only way to the real home, `emulator.js` the glass below it, `draw.js` brings the page into the emulator, `filter.js` is for a browser that cannot do that, and `bridge.js` is in the page itself: `window.home`, `window.aplat`, the keyboard and lists that turn.
 - `template/`: a new dashboard.
 - `pack.ts`: the two packages for npm, `@elsmr/aplat` and `@elsmr/create-aplat`. Node takes no TypeScript from `node_modules`, so in there the command is JavaScript. `e2e/create.test.ts` uses them as somebody does who has nothing else.
 
-What a page can ask for is in [`kit/aplat.d.ts`](../kit/aplat.d.ts). `test/contract.test.ts` holds the server and Demo to it. How true the picture is: [docs/16](../docs/16-dev.md).
+What a page can ask for is in [`aplat.d.ts`](../packages/aplat-kit/aplat.d.ts). `server/test/contract.test.ts` holds the server and Demo to it. How true the picture is: [docs/16](../docs/16-dev.md).

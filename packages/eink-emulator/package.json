@@ -6,6 +6,7 @@
   "exports": {
     ".": "./glass.js",
     "./canvas.js": "./canvas.js",
+    "./follow.js": "./follow.js",
     "./device": "./device.ts"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 /**
- * Draws the examples as screens show them, into `pictures/`, and says what is wrong with them.
- * Start it in the root: `server/node_modules/.bin/electron kit/draw.ts`, or only some: `... kit/draw.ts cook week`.
+ * Draws the examples as screens show them, into `kit/pictures`, and says what is wrong with them.
+ * Start it in the root: `server/node_modules/.bin/electron server/draw.ts`, or only some: `... server/draw.ts cook week`.
  * `--state=away` (or `empty`, `many`, `long`) draws them with other answers, `--at=2026-12-15T22:30` at another moment, `--choices={"clock":"12 hours"}` as someone chose, `--out=<folder>` to somewhere else, `--turned` for screens that hang the other way round.
  */
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
@@ -10,19 +10,19 @@ import type { AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, app } from 'electron'
-import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
-import { typed } from '../server/src/dashboards/store.ts'
-import { smallestText, wordsFor } from '../server/src/mcp/look.ts'
-import { measure } from '../server/src/mcp/measure.js'
-import { known as usual } from '../server/src/panels/panel.ts'
-import type { Panel } from '../server/src/panels/panel.ts'
-import { factsOf } from '../server/src/page.ts'
-import { png } from '../server/src/png.ts'
-import { inShades } from '../server/src/screens/picture.ts'
-import { demoChoices } from './demo/demo.js'
-import { withDemo } from './demo/script.js'
+import { choicesFor, readPackage } from './src/dashboards/dashboard.ts'
+import { typed } from './src/dashboards/store.ts'
+import { smallestText, wordsFor } from './src/mcp/look.ts'
+import { measure } from './src/mcp/measure.js'
+import { known as usual } from './src/panels/panel.ts'
+import type { Panel } from './src/panels/panel.ts'
+import { factsOf } from './src/page.ts'
+import { png } from './src/png.ts'
+import { inShades } from './src/screens/picture.ts'
+import { demoChoices } from '@elsmr/aplat-kit/demo'
+import { withDemo } from '@elsmr/aplat-kit/demo/script'
 
-const KIT = fileURLToPath(new URL('.', import.meta.url))
+const KIT = fileURLToPath(new URL('../kit', import.meta.url))
 const options = process.argv.slice(process.argv.findIndex((one) => one.endsWith('draw.ts')) + 1)
 const option = (name: string) => options.find((one) => one.startsWith(`--${name}=`))?.split('=')[1]
 const chosen = options.filter((one) => !one.startsWith('-'))
@@ -39,7 +39,7 @@ const server = createServer(async ({ url, headers }, response) => {
   const { pathname } = new URL(url!, 'http://kit')
   const [, id, on, path] = pathname.match(/^\/([\w-]+)\/(?:on-([\w-]+)\/)?([\w./-]*)$/) ?? []
   const read = (path: string) => readFile(resolve(KIT, path)).catch(() => null)
-  const file = id === 'kit' ? path : `examples/${id}/${path || 'index.html'}`
+  const file = id === 'kit' ? `../packages/aplat-kit/${path}` : `examples/${id}/${path || 'index.html'}`
   const about = async () => readPackage(String(await read(`examples/${id}/package.json`)))
   const choices = async () => { const { choices } = await about(); return JSON.stringify(demoChoices(choices, choicesFor(choices, option('choices') ?? null))) }
   const page = async () => withDemo(String(await read(file)), { dashboard: await about(), screen: factsOf('Example', panels[on]), state: option('state') ?? 'usual', now: option('at') ?? MOMENTS[id] ?? USUAL_MOMENT })

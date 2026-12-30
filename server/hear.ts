@@ -1,13 +1,13 @@
 /**
  * Plays what the program `mic` hears, and says how loud and how clear it is. It keeps the sound nowhere.
  *
- * In `firmware/`, with the screen on USB: `node hear.ts [folder with the model for speech]`. Start it before the update: opening the port can restart the screen.
+ * With the screen on USB: `node server/hear.ts [folder with the model for speech]`. Start it before the update: opening the port can restart the screen.
  */
 import { execFileSync, spawn } from 'node:child_process'
 import { createReadStream, readdirSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { inWords, loudness, openLevelling, voiceAndRoom } from '../server/src/voice/level.ts'
-import { openSpeech } from '../server/src/voice/speech.ts'
+import { inWords, loudness, openLevelling, voiceAndRoom } from './src/voice/level.ts'
+import { openSpeech } from './src/voice/speech.ts'
 
 const RATE = 16_000
 const PIECE = RATE / 10

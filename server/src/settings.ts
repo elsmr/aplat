@@ -20,7 +20,7 @@ import { onlyFor, readTurns } from './screens/schedule.ts'
 import type { Turns } from './screens/schedule.ts'
 import { readAllowed } from './things/allowed.ts'
 import type { Allowed, Right } from './things/allowed.ts'
-import type { Source } from './things/kinds.ts'
+import type { Source } from './things/connection.ts'
 import type { ThingsSettings } from './things/things.ts'
 
 /** Shows its `dashboards` in turn, first `dashboard`, or the page at `url` when that is null. With neither there is nothing on it yet. `home` is only about that page. */

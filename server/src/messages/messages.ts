@@ -1,8 +1,8 @@
 /** A message for whoever is near a screen, whatever sent it. */
 import * as v from 'valibot'
 import { read } from '@elsmr/aplat-core'
-import { SOUNDS } from '../things/kinds.ts'
-import type { Sound } from '../things/kinds.ts'
+import { SOUNDS } from '../things/connection.ts'
+import type { Sound } from '../things/connection.ts'
 
 const SECOND = 1000
 /** A message that wants the whole screen and is older than this only becomes a line. */

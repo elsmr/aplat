@@ -1,4 +1,4 @@
-import { Old } from '../../things/kinds.ts'
+import { Old } from '../../things/connection.ts'
 
 /** `isRight` is false when something changed it since, and then it is only for when there is no other. */
 type Last = { answer: unknown, at: number, isRight: boolean }

@@ -26,8 +26,8 @@ import { sameTouches } from './alone/pack.ts'
 import type { Packed, Touch } from './alone/pack.ts'
 import { withLine, withLowBattery } from './alone/line.ts'
 import { isRight, isStillThere, withoutDigits } from './alone/own.ts'
-import { demoChoices } from '../../kit/demo/demo.js'
-import { withDemo } from '../../kit/demo/script.js'
+import { demoChoices } from '@elsmr/aplat-kit/demo'
+import { withDemo } from '@elsmr/aplat-kit/demo/script'
 import { examples } from './app/examples.ts'
 import { EXAMPLE, openDrawings, openPreviews, panelIn } from './app/preview.ts'
 import { openWork } from './app/work.ts'
@@ -92,7 +92,7 @@ import { openAlarm, openSpeaker } from './speaker.ts'
 import { barsOf, noStatus, openStatus } from './status.ts'
 import { connect, manyIn } from './things/allowed.ts'
 import type { Allowed } from './things/allowed.ts'
-import type { Post, Screens, Senses, SignIn, Sound } from './things/kinds.ts'
+import type { Post, Screens, Senses, SignIn, Sound } from './things/connection.ts'
 import { baseIn, isApp, isThroughHome } from './supervisor.ts'
 import { openThings, replace, secretIn } from './things/things.ts'
 import type { Home } from './things/things.ts'
@@ -221,7 +221,7 @@ const textWithin = async (request: IncomingMessage, most: number) => {
 /** The blocks for pages, under `/kit/` of every dashboard. Null for anything else, and for what is not a plain name. */
 const readKit = async (path: string) => {
   const name = path.match(/^kit\/(((fonts|photos)\/)?[\w-]+(\.[\w-]+)+)$/)?.[1]
-  const bytes = name && await readFile(new URL(`../../kit/${name}`, import.meta.url)).catch(() => null)
+  const bytes = name && await readFile(new URL(name, import.meta.resolve('@elsmr/aplat-kit/kit.css'))).catch(() => null)
   return bytes ? { type: TYPES[extname(name)] ?? 'application/octet-stream', bytes } : null
 }
 

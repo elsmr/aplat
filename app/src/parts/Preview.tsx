@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Picture, Screen } from '@elsmr/aplat-design'
-import { followPage, forGlass } from '../../../cli/page/glass.js'
+import { GREYS } from '@elsmr/aplat-kit/picture.js'
 import { openDevice } from '@elsmr/eink-emulator/canvas.js'
+import { followPage, forGlass } from '@elsmr/eink-emulator/follow.js'
 import { ask, loadPicture, sizeIn, useDrawing } from '../api.ts'
 import { LIGHT, drawingOf, emulatedOf, tonesOf } from '../hardware.ts'
 import type { Kind } from '../kinds.ts'
@@ -82,11 +83,11 @@ const openGlass = (place: HTMLElement, screen: Kind, onFinger: (finger: Finger) 
   canvas.role = 'img'
   canvas.ariaLabel = 'What it shows'
   let isFirst = true
-  const { draw } = followPage(device, (next: Parameters<typeof change>[0]) => {
+  const { draw } = followPage(device, (next) => {
     const isAtOnce = isFirst || isCalm()
     isFirst = false
     return change(next, isAtOnce)
-  })
+  }, { greys: GREYS })
   return { draw, close }
 }
 

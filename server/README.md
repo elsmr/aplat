@@ -312,7 +312,7 @@ img.src = await home.picture('dinners', recipe.picture)
 home.fresh('shopping') // someone looks at it now
 ```
 
-`listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `src/things/kinds.ts` has the fields, units and words of every kind.
+`listen` calls at once and at every change. When a connection is away, the last data stays, and `oldSince` of each of its things says when it was last right. It is null while a thing is right. A thing that never arrived is not in `things`. `can` has what the page may do with it now. `../packages/aplat-kit/things.ts` has the fields, units and words of every kind.
 
 `fresh` is for a source that is only asked now and then, like Norish. Call it when someone opens a page with that thing, or touches the screen after a while. It is asked again at once, or 30 seconds after the last time when that is later, and `listen` tells what is new. For all others it does nothing.
 
@@ -428,7 +428,7 @@ While someone makes or tries a dashboard, its connections can be replaced. The p
 | `made-up`, Demo | a home that does not exist | happens there, until the page is closed |
 
 - **A real screen is always live**, and nothing can set it otherwise. It never shows made-up data. An agent gets `look`, can choose `made-up`, and never `live`. The page of a dashboard in the app is `live`, with Demo one press beside it, and begins in Demo while an app is missing that it cannot do without.
-- **Demo** is in `kit/demo/`: one home with lamps, heating, calendars, recipes and what a few more apps would answer. The server puts it into the page itself, before its own scripts, at an address like `_demo-1a2b.month.localhost`. That page has no bridge to the server, so nothing in it can reach an app or a real thing. `aplat dev` uses the same code. Of what someone chose only words count there, for all else it takes something of that home. An app that Demo does not know gets an answer in the form of earlier ones or of its schema, without asking it, else `null`. `state` makes it `empty`, `many`, `long` or `away`.
+- **Demo** is in `../packages/aplat-kit/demo/`: one home with lamps, heating, calendars, recipes and what a few more apps would answer. The server puts it into the page itself, before its own scripts, at an address like `_demo-1a2b.month.localhost`. That page has no bridge to the server, so nothing in it can reach an app or a real thing. `aplat dev` uses the same code. Of what someone chose only words count there, for all else it takes something of that home. An app that Demo does not know gets an answer in the form of earlier ones or of its schema, without asking it, else `null`. `state` makes it `empty`, `many`, `long` or `away`.
 - **A pretended change is seen until the page is opened again**, where we know what it does: in Home Assistant switching, dimming, covers, locks, players, thermostats, numbers, choices and to-do lists, in Norish ticking and adding groceries, and planning recipes. It ends there. Scenes, scripts, history and all other apps: the call succeeds, and nothing else changes. We do not guess.
 - **What would have happened** is in a list: the agent gets it with `dashboard_look` and `connection_try`.
 

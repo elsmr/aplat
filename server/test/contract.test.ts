@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import type { Aplat, Home, Kind, Thing } from '../../kit/aplat.d.ts'
-import { openDemo } from '../../kit/demo/demo.js'
-import { readPackage } from '../../server/src/dashboards/dashboard.ts'
-import type { View } from '../../server/src/things/allowed.ts'
+import type { Aplat, Home, Kind, Thing } from '@elsmr/aplat-kit/aplat.d.ts'
+import { openDemo } from '@elsmr/aplat-kit/demo'
+import { readPackage } from '../src/dashboards/dashboard.ts'
+import type { View } from '../src/things/allowed.ts'
 
 type Sent = View['things'][string]
 /** Only for the compiler: what the server sends is what the contract says, and nothing is missing in it. */
@@ -37,7 +37,7 @@ const onScreen = () => {
     contextBridge: { exposeInMainWorld: (name: string, value: unknown) => { given[name] = value } },
     ipcRenderer: { on: () => {}, send: () => {}, invoke: async () => ({}) },
   }
-  const run = new Function('require', 'process', readFileSync(new URL('../../server/src/preload.cjs', import.meta.url), 'utf8'))
+  const run = new Function('require', 'process', readFileSync(new URL(import.meta.resolve('@elsmr/aplat-kit/preload.cjs')), 'utf8'))
   run(() => electron, { argv: [`--aplat=${encodeURIComponent(JSON.stringify(screen))}`] })
   return given as Both
 }

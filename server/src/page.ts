@@ -99,11 +99,12 @@ const pauseAfter = (failures: number) => Math.min(2 ** failures, 60) * 1000
 // Every open page listens until the app stops, and a message is a page too.
 app.setMaxListeners(0)
 
-const PRELOAD = fileURLToPath(new URL('preload.cjs', import.meta.url))
+const inKit = (name: string) => fileURLToPath(import.meta.resolve(`@elsmr/aplat-kit/${name}`))
+const PRELOAD = inKit('preload.cjs')
 /** What every page gets, also one that may do nothing. */
-const FOR_ALL = ['hold.cjs', 'keyboard.cjs', 'scroll.cjs'].map((name) => fileURLToPath(new URL(`../../kit/${name}`, import.meta.url)))
-const LOOK_OF_KEYS = readFileSync(new URL('../../kit/keyboard.css', import.meta.url), 'utf8')
-const GIVEN = readFileSync(new URL('../../kit/given.css', import.meta.url), 'utf8')
+const FOR_ALL = ['hold.cjs', 'keyboard.cjs', 'scroll.cjs'].map(inKit)
+const LOOK_OF_KEYS = readFileSync(inKit('keyboard.css'), 'utf8')
+const GIVEN = readFileSync(inKit('given.css'), 'utf8')
 /** The keyboard never begins higher than this part of the screen, so there is always room for gestures. */
 const HIGHEST_KEYS = 0.35
 

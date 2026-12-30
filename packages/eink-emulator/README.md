@@ -17,6 +17,7 @@ for (const ms of [0, 30, 60, 300]) console.log(`${ms} ms: ${look(glass, ms).slic
 
 - `@elsmr/eink-emulator`: the core, without dependencies, for browsers and Node. `newGlass(device)`, then `change(glass, { kind, area, pixels }, at)` and `look(glass, at)`. The same changes at the same times give the same pixels. `inShades` turns a page into the shades of a device, as `pixels` wants them.
 - `@elsmr/eink-emulator/canvas.js`: a device in a web page. `openDevice(parent, device, options)` has `change`, and tells `onFingers` and `onButton`. `isFast` does not wait, `showTraces` hides the traces or shows them again. A browser can load it as it is, with `glass.js` beside it.
+- `@elsmr/eink-emulator/follow.js`: `followPage(device, change, { greys })` for a page that changes all the time. Its `draw` takes each new picture of it, and the glass follows as a real one does: only what changed, and not before the ink there is done.
 - `@elsmr/eink-emulator/device`: `known`, the devices with a glass that we know, and `readDevice`, for one that somebody describes.
 
 ## The command

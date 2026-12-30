@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 import { LOOSELY, maybe, read } from '@elsmr/aplat-core'
-import { WORDS } from '../../things/kinds.ts'
-import type { Item, Meal, Recipe } from '../../things/kinds.ts'
+import { WORDS } from '@elsmr/aplat-kit'
+import type { Item, Meal, Recipe } from '@elsmr/aplat-kit'
 
 export type Row = Readonly<Record<string, unknown>>
 

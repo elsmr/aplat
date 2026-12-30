@@ -1,4 +1,4 @@
-import type { KnownAction } from '../../things/kinds.ts'
+import type { KnownAction } from '../../things/connection.ts'
 import { afterAdding, afterPlanning, afterTick, afterUnplanning } from './after.ts'
 
 const DAY = { type: 'string', format: 'date', description: 'Like 2026-12-26.' }

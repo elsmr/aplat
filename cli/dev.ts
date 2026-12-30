@@ -10,8 +10,8 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as v from 'valibot'
 import { known as devices } from '@elsmr/eink-devices'
-import { demoChoices } from '../kit/demo/demo.js'
-import { demoCode } from '../kit/demo/script.js'
+import { demoChoices } from '@elsmr/aplat-kit/demo'
+import { demoCode } from '@elsmr/aplat-kit/demo/script'
 import { NAMED, readJson, readOr } from '@elsmr/aplat-core'
 import { choicesFor, readPackage } from '../server/src/dashboards/dashboard.ts'
 import type { Dashboard } from '../server/src/dashboards/dashboard.ts'
@@ -36,6 +36,7 @@ const LONGEST = 500
 /** As for a page on a screen: it loads only itself. Its frames stay here too, so that it cannot go elsewhere with what it knows. */
 const ONLY_ITSELF = "default-src 'self' 'unsafe-inline' data: blob:; base-uri 'self'; form-action 'self'"
 const folderOf = (name: string) => dirname(fileURLToPath(import.meta.resolve(name)))
+const KIT = folderOf('@elsmr/aplat-kit/kit.css')
 const DESIGN = folderOf('@elsmr/aplat-design/tokens.css')
 /** What `/aplat/` has, besides what is made here. */
 const OURS: Readonly<Record<string, string>> = { page: join(ROOT, 'cli/page'), emulator: folderOf('@elsmr/eink-emulator'), design: DESIGN }
@@ -44,14 +45,14 @@ const SMALLEST = Object.fromEntries(Object.entries(panels).map(([name, panel]) =
 
 const textOf = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 /** A file of the kit that wants `require`, as a function. */
-const wrapped = (name: string) => `(require, process, module) => {\n${textOf(`kit/${name}`)}\n}`
+const wrapped = (name: string) => `(require, process, module) => {\n${readFileSync(join(KIT, name), 'utf8')}\n}`
 /** One script, because it has to be there before the first one of the page. */
 const bridgeFor = (dashboard: Dashboard) => `(() => {
 const dashboard = ${JSON.stringify(dashboard)}
 const openDemo = ${demoCode}
 const always = [${['hold.cjs', 'keyboard.cjs', 'scroll.cjs'].map(wrapped).join(', ')}]
-const preload = ${wrapped('../server/src/preload.cjs')}
-const [look, css] = ${JSON.stringify([textOf('kit/keyboard.css'), textOf('kit/given.css')])}
+const preload = ${wrapped('preload.cjs')}
+const [look, css] = ${JSON.stringify(['keyboard.css', 'given.css'].map((name) => readFileSync(join(KIT, name), 'utf8')))}
 const measure = ${measure}
 ${textOf('cli/page/bridge.js')}
 })()`
@@ -124,7 +125,7 @@ export const startDev = async (given: string, { port, say }: { port?: string, sa
       return { type: TYPES['.json'], body: JSON.stringify({ problem, devices, smallest: SMALLEST, bar: addressOf(bar) }) }
     }
     if (ours) return Object.hasOwn(OURS, ours) ? fileIn(OURS[ours], rest) : null
-    if (path.startsWith('/kit/')) return fileIn(join(ROOT, 'kit'), path.slice('/kit/'.length))
+    if (path.startsWith('/kit/')) return fileIn(KIT, path.slice('/kit/'.length))
     const { dashboard } = await read()
     if (path === '/aplat/bridge.js') return dashboard && { type: TYPES['.js'], body: bridgeFor(dashboard) }
     if (path === '/choices.json' || path === '/aplat/choices.json') {

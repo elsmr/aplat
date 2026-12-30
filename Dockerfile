@@ -10,6 +10,7 @@ COPY cli/package.json cli/
 COPY installer/package.json installer/
 COPY packages/aplat-core/package.json packages/aplat-core/
 COPY packages/aplat-design/package.json packages/aplat-design/
+COPY packages/aplat-kit/package.json packages/aplat-kit/
 COPY packages/eink-devices/package.json packages/eink-devices/
 COPY packages/eink-emulator/package.json packages/eink-emulator/
 COPY server/package.json server/

@@ -23,9 +23,9 @@ assert.ok(sizes.length > 5)
 const MM = devices['reterminal-e1003'].dpi / 25.4
 const PAGES = {
   Home: `${linkTo(HOME)}<main id="screen" style="width:${WIDTH}px">${sizes.map(([name, font]) => `<p data-name="${name}" style="font:${font}">${LINE}</p>`).join('')}</main>`,
-  'The kit': `${linkTo('kit/kit.css')}<style>:root { --mm: ${MM}px } main { display: block; height: auto; padding: 0 } h1, h2 { display: block; border: 0; padding: 0 }</style><main><p data-name="text">${LINE}</p><p><b data-name="bold">${LINE}</b></p><p><small data-name="small">${LINE}</small></p><p><small><b data-name="small and bold">${LINE}</b></small></p><h1 data-name="title">${LINE}</h1></main>`,
+  'The kit': `${linkTo('packages/aplat-kit/kit.css')}<style>:root { --mm: ${MM}px } main { display: block; height: auto; padding: 0 } h1, h2 { display: block; border: 0; padding: 0 }</style><main><p data-name="text">${LINE}</p><p><b data-name="bold">${LINE}</b></p><p><small data-name="small">${LINE}</small></p><p><small><b data-name="small and bold">${LINE}</b></small></p><h1 data-name="title">${LINE}</h1></main>`,
   'The keyboard': `${linkTo(HOME)}<div id="keys"></div><script>
-    keys.attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(`<style>${textOf('kit/keyboard.css')} * { max-width: none !important; justify-content: start; place-items: center start; padding: 0 !important; margin: 0 !important }</style><div class="keys"><button data-name="key">${LINE}</button></div><div class="keys"><button class="small" data-name="small key">${LINE}</button></div><div class="words" style="display:block"><button data-name="word">${LINE}</button></div><div class="pad" style="display:block"><button data-name="digit">${LINE}</button></div>`)}
+    keys.attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(`<style>${textOf('packages/aplat-kit/keyboard.css')} * { max-width: none !important; justify-content: start; place-items: center start; padding: 0 !important; margin: 0 !important }</style><div class="keys"><button data-name="key">${LINE}</button></div><div class="keys"><button class="small" data-name="small key">${LINE}</button></div><div class="words" style="display:block"><button data-name="word">${LINE}</button></div><div class="pad" style="display:block"><button data-name="digit">${LINE}</button></div>`)}
     keys.style.setProperty('--mm', '${MM}px')</script>`,
 }
 

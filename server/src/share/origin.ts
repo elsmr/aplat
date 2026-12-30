@@ -22,7 +22,7 @@ const contentsIn = (files: Some) => new Set([...files].flatMap(([path, bytes]) =
 
 /** Everything of the kit and of our Home. Pages that are made of it look alike, whoever made them. */
 const readKit = async (): Promise<Some> => {
-  const folders = ['kit', 'dashboards/home'].map((name) => new URL(`../../../${name}/`, import.meta.url))
+  const folders = ['kit', 'packages/aplat-kit', 'dashboards/home'].map((name) => new URL(`../../../${name}/`, import.meta.url))
   const all = (await Promise.all(folders.map((folder) => readdir(folder, { recursive: true, withFileTypes: true })))).flat().filter((one) => one.isFile()).map((one) => `${one.parentPath}/${one.name}`)
   return new Map(await Promise.all(all.map(async (path) => [path, await readFile(path)] as const)))
 }

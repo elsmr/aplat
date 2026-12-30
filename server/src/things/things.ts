@@ -6,8 +6,9 @@ import * as v from 'valibot'
 import { readJson } from '@elsmr/aplat-core'
 import { foundIn, questionFor, viewOf, wishFor } from './allowed.ts'
 import type { Allowed, View, Wish } from './allowed.ts'
-import { MOST_FOR_PICTURE, PICTURES } from './kinds.ts'
-import type { Connection, Kind, ManyKind, News, Offered, Screens, SecretFile, Source } from './kinds.ts'
+import { MOST_FOR_PICTURE, PICTURES } from './connection.ts'
+import type { Connection, News, Offered, Screens, SecretFile, Source } from './connection.ts'
+import type { Kind, ManyKind } from '@elsmr/aplat-kit'
 
 /** `access` is the name of the file with the secret of a source that needs one. */
 export type Configured = { source: Source, settings: unknown, access: string | null }

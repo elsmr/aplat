@@ -1,8 +1,8 @@
-import { openHouse } from '../../../kit/demo/house.js'
-import { APPS } from '../../../kit/demo/apps.js'
+import { openHouse } from '@elsmr/aplat-kit/demo/house'
+import { APPS } from '@elsmr/aplat-kit/demo/apps'
 import { MayChange, NotConnected, cannotFollow, effectOf } from '../actions/actions.ts'
 import type { Asking, Live, News } from '../actions/actions.ts'
-import type { KnownAction } from '../things/kinds.ts'
+import type { KnownAction } from '../things/connection.ts'
 import { reasonOf } from '../things/things.ts'
 import { make } from './make.ts'
 import { fromSchema } from './shape.ts'
@@ -18,7 +18,7 @@ export type Trial = Asking & {
   /** The questions whose last answer is not real, like "norish list_groceries". */
   madeUp: () => readonly string[]
 }
-/** Demo is not here: it is in the page itself, and asks nobody. See `kit/demo`. */
+/** Demo is not here: it is in the page itself, and asks nobody. See `packages/aplat-kit/demo`. */
 export type How = { way: Exclude<Way, 'made-up'> }
 /** What earlier answers looked like, or null. */
 export type ShapeFor = (connection: string, action: string, input: unknown, known: KnownAction | null) => Shape | null

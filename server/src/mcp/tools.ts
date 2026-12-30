@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises'
-import { names as ICONS } from '../../../kit/icons.js'
+import { names as ICONS } from '@elsmr/aplat-kit/icons.js'
 import type { Actions } from '../actions/actions.ts'
 import { listExamples } from '../app/examples.ts'
 import { ABOUT, CHOSEN, chosenIn, readChanges, readChosen } from '../dashboards/dashboard.ts'
@@ -51,7 +51,7 @@ const DOCS = /(?:\/\*\*(?:(?!\*\/)[^])*\*\/\n)?export const [^\n]*|\/\*\*(?:(?!\
 
 /** The same text that an agent without this server reads. What is above it is only for finding it. */
 const skill = async (path: string) => (await readFile(new URL(path, SKILLS), 'utf8')).replace(/^---\n[^]*?\n---\n+/, '')
-const inKit = (path: string) => readFile(new URL(path, KIT), 'utf8')
+const inKit = (path: string) => readFile(new URL(path, import.meta.resolve('@elsmr/aplat-kit/kit.css')), 'utf8')
 const examples = async () => (await readdir(new URL('examples/', KIT), { withFileTypes: true })).filter((one) => one.isDirectory()).map(({ name }) => name)
 const pictureOf = async (example: string, model: string): Promise<Content> =>
   ({ type: 'image', data: (await readFile(new URL(`pictures/${example}-${model}.png`, KIT))).toString('base64'), mimeType: 'image/png' })
@@ -140,7 +140,7 @@ export const openTools = ({ store, screens, actions, rehearse, look, show, app, 
           ]
         }
         if (!all.includes(example)) throw new Error(`There is no example "${example}", only: ${all.join(', ')}.`)
-        const files = await Promise.all(EXAMPLE.map(async (path) => say(`=== ${path}\n${cut(await inKit(`examples/${example}/${path}`))}`)))
+        const files = await Promise.all(EXAMPLE.map(async (path) => say(`=== ${path}\n${cut(await readFile(new URL(`examples/${example}/${path}`, KIT), 'utf8'))}`)))
         return [...files.flat(), ...await Promise.all(['reterminal-e1003', 'trmnl'].map((model) => pictureOf(example, model)))]
       },
       tell: asItIs,

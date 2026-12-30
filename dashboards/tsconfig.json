@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
     "target": "esnext", "module": "esnext", "moduleResolution": "bundler", "moduleDetection": "force", "lib": ["esnext", "dom", "dom.iterable"],
-    "types": ["node"], "typeRoots": ["../server/node_modules/@types"], "paths": { "/kit/*": ["../kit/*"], "electron": ["../server/node_modules/electron/electron.d.ts"] },
+    "types": ["node"], "typeRoots": ["../server/node_modules/@types"], "paths": { "/kit/*": ["../packages/aplat-kit/*"], "electron": ["../server/node_modules/electron/electron.d.ts"] },
     "strict": true, "noEmit": true, "skipLibCheck": true, "noUnusedLocals": true,
     "allowJs": true, "checkJs": false, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true
   },
-  "include": ["home", "../kit/aplat.d.ts"]
+  "include": ["home", "../packages/aplat-kit/aplat.d.ts"]
 }

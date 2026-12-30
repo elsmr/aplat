@@ -12,6 +12,7 @@
   "dependencies": {
     "@elsmr/aplat-core": "workspace:*",
     "@elsmr/aplat-design": "workspace:*",
+    "@elsmr/aplat-kit": "workspace:*",
     "@elsmr/eink-devices": "workspace:*",
     "@elsmr/eink-emulator": "workspace:*",
     "valibot": "1.6.0"

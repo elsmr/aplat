@@ -1,4 +1,4 @@
-import { GREYS } from '../../kit/picture.js'
+import { GREYS } from '@elsmr/aplat-kit/picture.js'
 import type { Panel, Size } from './panels/panel.ts'
 
 /** The most areas under way at a time. */

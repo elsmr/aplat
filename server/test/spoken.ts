@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { app } from 'electron'
 import './temp.ts'
 import { serve } from '../src/server.ts'
-import { withDemo } from '../../kit/demo/script.js'
+import { withDemo } from '@elsmr/aplat-kit/demo/script'
 import { readPackage } from '../src/dashboards/dashboard.ts'
 import { readSettings } from '../src/settings.ts'
 import type { News } from '../src/voice/stream.ts'
@@ -74,7 +74,7 @@ const run = async () => {
     let listening = 0
     contents.ipc.removeHandler('keys:open')
     contents.ipc.removeAllListeners('voice:listen')
-    contents.ipc.handle('keys:open', () => ({ look: readFileSync('../kit/keyboard.css', 'utf8'), mm: 8.9, hears: true }))
+    contents.ipc.handle('keys:open', () => ({ look: readFileSync('../packages/aplat-kit/keyboard.css', 'utf8'), mm: 8.9, hears: true }))
     contents.ipc.on('voice:listen', (_, number) => { listening = number })
     await tap(field)
     await until('the key', () => inPage(`Boolean(${does('listen')})`))

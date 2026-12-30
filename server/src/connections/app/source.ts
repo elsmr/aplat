@@ -1,4 +1,4 @@
-import type { Offer, Source } from '../../things/kinds.ts'
+import type { Offer, Source } from '../../things/connection.ts'
 import { openApi } from './api.ts'
 import { openMcp } from './mcp.ts'
 import { USUAL_SEND, ask, doorOf } from './web.ts'

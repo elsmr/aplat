@@ -1,6 +1,6 @@
 import * as v from 'valibot'
 import { NAMED, maybe, read, whatFits } from '@elsmr/aplat-core'
-import type { Event, Floor } from '../../things/kinds.ts'
+import type { Event, Floor } from '@elsmr/aplat-kit'
 
 /** `changed` is when it got this state, in seconds since 1970. What is in `attributes` depends on the thing, so whoever reads one looks at what it is. */
 export type Entity = { state: string, attributes: Readonly<Record<string, unknown>>, changed?: number }

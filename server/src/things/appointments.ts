@@ -1,4 +1,4 @@
-import type { Action } from './kinds.ts'
+import type { Action } from './connection.ts'
 
 /** What a calendar says, before it has the shape for pages. A whole day starts at midnight here. */
 export type Found = { who: string, title: unknown, place: unknown, start: Date, end: Date, isAllDay: boolean }

@@ -3,8 +3,8 @@ import { BlockList, isIP } from 'node:net'
 import * as oauth from 'oauth4webapi'
 import * as v from 'valibot'
 import { LOOSELY, maybe, readOr } from '@elsmr/aplat-core'
-import { bytesOf } from '../../things/kinds.ts'
-import type { SecretFile } from '../../things/kinds.ts'
+import { bytesOf } from '../../things/connection.ts'
+import type { SecretFile } from '../../things/connection.ts'
 
 /** What a sign-in gave. It is in the secret file of its connection. Without `access` it is over. */
 /** The types are those of the library, and it reads the rest of them. */

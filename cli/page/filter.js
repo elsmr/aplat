@@ -1,6 +1,6 @@
 /** @import { Emulated } from '@elsmr/eink-devices' */
+import { forGlass } from '/aplat/emulator/follow.js'
 import { look, newGlass } from '/aplat/emulator/glass.js'
-import { forGlass } from './glass.js'
 
 /** How bright a pixel is, with the weights of the server. */
 const LIGHT = '.2148 .7148 .0703 0 0 '.repeat(3)

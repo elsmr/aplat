@@ -1,7 +1,8 @@
 import { openDevice } from '/aplat/emulator/canvas.js'
+import { followPage, forGlass } from '/aplat/emulator/follow.js'
+import { GREYS } from '/kit/picture.js'
 import { canDraw, drawPage } from './draw.js'
 import { filterPage } from './filter.js'
-import { followPage, forGlass } from './glass.js'
 
 /** Of the room: the paper is a light grey next to the white of a monitor, as it is next to a sheet of paper. */
 const LIGHT = 1.73
@@ -94,7 +95,7 @@ const { canvas, change } = openDevice(parent, { ...forGlass(device), frame: fram
   light: LIGHT, ...((isPlain || whole > 0) && { monitorDpi: isPlain ? dpi * devicePixelRatio : dpi * whole }),
   onButton: (button) => { if (button === 'green') forPage.clean(); else forPage.turn?.(button === 'left' ? -1 : 1) },
 })
-const glass = drawing && followPage(forGlass(device), change)
+const glass = drawing && followPage(forGlass(device), change, { greys: GREYS })
 if (glass) drawPage(canvas, frame, device, glass.draw)
 else filterPage(canvas, frame, device, { light: LIGHT, isPlain })
 forPage.clean = () => glass?.clean()

@@ -5,7 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { openPhones } from '../src/connections/home-assistant/phones.ts'
 import { statesOf, tellSensors } from '../src/connections/home-assistant/sensors.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
-import type { Sensed } from '../src/things/kinds.ts'
+import type { Sensed } from '../src/things/connection.ts'
 import { TOKEN, pretendHome } from './pretend-home.ts'
 
 const EVERY = 10

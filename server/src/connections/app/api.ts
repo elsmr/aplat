@@ -1,4 +1,4 @@
-import type { Action, Offer } from '../../things/kinds.ts'
+import type { Action, Offer } from '../../things/connection.ts'
 import { ask, contentOf } from './web.ts'
 import type { Door } from './web.ts'
 

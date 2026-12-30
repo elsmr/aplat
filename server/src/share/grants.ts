@@ -4,7 +4,7 @@ import { readJson } from '@elsmr/aplat-core'
 import type { Uses } from '../actions/visit.ts'
 import { ORIGIN } from '../dashboards/dashboard.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
-import type { ManyKind } from '../things/kinds.ts'
+import type { ManyKind } from '@elsmr/aplat-kit'
 import type { Origin } from '../api.ts'
 
 /** What the person said yes to. `starts` are the ids of scenes, scripts and the like, `every` the kinds of things that it gets all of, with what it can do with them. `from` is where it was taken. While it `waits` nobody said yes to it yet, and it gets nothing at all, also none of what the owner gave this dashboard before. With `isOurs` nothing from others is in it, so it gets all that it uses. */

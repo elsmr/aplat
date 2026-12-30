@@ -1,5 +1,8 @@
-import { ACTIONS, QUESTIONS, isMany, nameOfMany, rightsOf } from './kinds.ts'
-import type { Kind, ManyKind, Need, News, Offered, Source, Value } from './kinds.ts'
+import * as v from 'valibot'
+import { read } from '@elsmr/aplat-core'
+import { ACTIONS, QUESTIONS, isMany, nameOfMany, rightsOf } from '@elsmr/aplat-kit'
+import type { Kind, ManyKind, Value } from '@elsmr/aplat-kit'
+import type { Need, News, Offered, Source } from './connection.ts'
 
 /** What a page may see and change, by the short names that it uses. This is the lock: a source often cannot limit what we may do. */
 export type Allowed = ReadonlyMap<string, One>
@@ -100,22 +103,20 @@ const allowedFor = (allowed: Allowed, name: unknown, what: unknown) => {
   return { ...thing, what }
 }
 
+const valueFor = <T>(schema: v.GenericSchema<unknown, T>, what: string, value: unknown) => read(schema, value, `"${what}" does not know this value.`)
+
 /** Turns what a page wants into what a connection has to do, or says why not. */
 export const wishFor = (allowed: Allowed, name: unknown, action: unknown, value: unknown): Wish => {
   const { from, id, kind, what } = allowedFor(allowed, name, action)
   const known = ACTIONS[kind][what]
   if (!known) throw new Error(NOT_ALLOWED)
-  const checked = known.read(value)
-  if (checked === null) throw new Error(`"${what}" does not know this value.`)
-  return { from, id, action: what, value: checked, canSkip: known.canSkip }
+  return { from, id, action: what, value: valueFor(known.value, what, value), canSkip: known.canSkip }
 }
 
 /** The same for a question. */
 export const questionFor = (allowed: Allowed, name: unknown, question: unknown, value: unknown) => {
   const { from, id, kind, what } = allowedFor(allowed, name, question)
-  const read = QUESTIONS[kind]?.[what]
-  if (!read) throw new Error(NOT_ALLOWED)
-  const checked = read(value)
-  if (checked === null) throw new Error(`"${what}" does not know this value.`)
-  return { from, id, question: what, value: checked }
+  const known = QUESTIONS[kind]?.[what]
+  if (!known) throw new Error(NOT_ALLOWED)
+  return { from, id, question: what, value: valueFor(known, what, value) }
 }

@@ -10,8 +10,10 @@ import { readEntities, readEvent } from '../src/connections/home-assistant/data.
 import type { HomeData } from '../src/connections/home-assistant/data.ts'
 import { followHome } from '../src/connections/home-assistant/follow.ts'
 import { homeAssistant } from '../src/connections/home-assistant/source.ts'
-import { MANY } from '../src/things/kinds.ts'
-import type { News, Thing } from '../src/things/kinds.ts'
+import { MANY } from '@elsmr/aplat-kit'
+import type { News } from '../src/things/connection.ts'
+import { said, seen } from './fits.ts'
+import type { Thing } from '@elsmr/aplat-kit'
 import { openThings } from '../src/things/things.ts'
 import { connect, manyIn, readAllowed } from '../src/things/allowed.ts'
 import { hurry } from './clock.ts'
@@ -184,7 +186,7 @@ test('does what it is asked, says when that fails, and stays closed', async () =
     { id: 'weather.town', kind: 'weather', label: 'weather.town' }, { id: 'calendar.family', kind: 'calendar', label: 'Family' },
   ])
   let news!: News
-  const connection = homeAssistant.open(null, secret, ['light.lamp'], (newest) => { news = newest }, () => {})
+  const connection = homeAssistant.open(null, secret, ['light.lamp'], (newest) => { news = said(newest) }, () => {})
   await assert.rejects(connection.act('light.lamp', 'dim', 5), /is offline/)
   await until(() => news && !news.isAway)
   await connection.act('light.lamp', 'dim', 5)
@@ -212,7 +214,7 @@ test('a page sets the heating, the ventilation and the music, and knows the rain
   }, connections)
   const things = openThings({ connections, allowed, mayChange: true }, () => {})
   t.after(() => { things.become({ connections: new Map(), allowed: new Map(), mayChange: false }); return house.stop() })
-  const now = <K extends Thing['kind']>(name: string) => things.now().things[name] as unknown as Extract<Thing, { kind: K }>
+  const now = <K extends Thing['kind']>(name: string) => seen(things.now().things)[name] as unknown as Extract<Thing, { kind: K }>
   await until(() => now<'weather'>('sky')?.hourly.length)
   assert.deepEqual([now<'climate'>('heat').mode, now<'fan'>('air').mode, now<'media'>('music').state], ['auto', 'auto', 'paused'])
 

@@ -7,7 +7,8 @@ import { orderFor, thingsOf } from '../src/connections/home-assistant/translate.
 import { norish } from '../src/connections/norish/source.ts'
 import { readPackage } from '../src/dashboards/dashboard.ts'
 import { connect, readAllowed, viewOf, wishFor } from '../src/things/allowed.ts'
-import type { News, Source } from '../src/things/kinds.ts'
+import type { News, Source } from '../src/things/connection.ts'
+import { said, seen } from './fits.ts'
 import { VENTILATION, ZONE } from './pretend-home.ts'
 
 const connections = new Map([['home', { source: homeAssistant }]])
@@ -25,7 +26,7 @@ const nowhere = { area: null, floor: null }
 const where = { ...nowhere, isDimmable: true, members: null, others: 0 }
 const home = (entities: Record<string, Entity>): HomeData => ({ ...nothingKnown, isAway: false, at: new Date(0), entities })
 const see = (data: HomeData) =>
-  viewOf(allowed, new Map([['home', { isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) }]]), true).things
+  seen(viewOf(allowed, new Map([['home', said({ isAway: data.isAway, at: data.at, things: thingsOf([...allowed.values()].map(({ id }) => id), data) })]]), true).things)
 
 test('what is dangerous can never be in the list', () => {
   for (const id of ['lock.front', 'alarm_control_panel.home', 'camera.door', 'person.anna', 'device_tracker.phone', 'script.leave', 'automation.x', 'switch.door', 'button.door', 'homeassistant.restart', 'constructor.x', 'light.a,lock.front', 'light', 'all']) {
@@ -124,12 +125,12 @@ test('Home Assistant gets only orders that we know', () => {
   assert.deepEqual(orderFor('light.lamp', 'dim', 0), { ...order, service: 'turn_off' })
   assert.deepEqual(orderFor('light.lamp', 'switch', true), order)
   assert.deepEqual(orderFor('scene.tv', 'start', true), { domain: 'scene', service: 'turn_on', service_data: {}, target: { entity_id: 'scene.tv' } })
-  const said = (...what: Parameters<typeof orderFor>) => { const { domain, service, service_data: data } = orderFor(...what); return [`${domain}.${service}`, data] }
+  const asked = (...what: Parameters<typeof orderFor>) => { const { domain, service, service_data: data } = orderFor(...what); return [`${domain}.${service}`, data] }
   assert.deepEqual([
-    said('climate.a', 'set', 20.5, { temperature: 18 }), said('climate.a', 'set', 20, { temperature: null, target_temp_low: 18, target_temp_high: 26 }), said('climate.a', 'set', 27, { target_temp_low: 18, target_temp_high: 26 }),
-    said('climate.a', 'mode', 'auto', ZONE), said('climate.a', 'mode', 'comfort', ZONE), said('fan.a', 'mode', 'away', VENTILATION),
-    said('media_player.a', 'play', true), said('media_player.a', 'pause', true), said('media_player.a', 'next', true), said('media_player.a', 'volume', 35),
-    said('media_player.a', 'on', true), said('media_player.a', 'off', true), said('media_player.a', 'volume_up', true), said('media_player.a', 'volume_down', true),
+    asked('climate.a', 'set', 20.5, { temperature: 18 }), asked('climate.a', 'set', 20, { temperature: null, target_temp_low: 18, target_temp_high: 26 }), asked('climate.a', 'set', 27, { target_temp_low: 18, target_temp_high: 26 }),
+    asked('climate.a', 'mode', 'auto', ZONE), asked('climate.a', 'mode', 'comfort', ZONE), asked('fan.a', 'mode', 'away', VENTILATION),
+    asked('media_player.a', 'play', true), asked('media_player.a', 'pause', true), asked('media_player.a', 'next', true), asked('media_player.a', 'volume', 35),
+    asked('media_player.a', 'on', true), asked('media_player.a', 'off', true), asked('media_player.a', 'volume_up', true), asked('media_player.a', 'volume_down', true),
   ], [
     ['climate.set_temperature', { temperature: 20.5 }], ['climate.set_temperature', { target_temp_low: 20, target_temp_high: 26 }], ['climate.set_temperature', { target_temp_low: 27, target_temp_high: 27 }],
     ['climate.set_hvac_mode', { hvac_mode: 'auto' }], ['climate.set_preset_mode', { preset_mode: 'Comfort temperature' }], ['fan.set_preset_mode', { preset_mode: 'Away' }],

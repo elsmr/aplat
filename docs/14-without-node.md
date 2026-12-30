@@ -51,8 +51,8 @@ What makes it larger: bun is 143 MB on disk and 68 MB in memory, and of CEF 76 M
 | Image | `node` and pnpm to build, Electron | `oven/bun` and `bun install` [m] |
 | App, installer, design | pnpm; Vite, which starts Node | `bun --bun run build` [m], a lockfile of bun |
 | Unit tests, `check.ts`, GitHub | `node --test`, 73 files | `bun test` runs them [m]; one test and `check.ts` change |
-| Tests with a window, `e2e`, `emulate.ts`, `kit/draw.ts` | Electron as browser, 13 files | our engine, or on a Mac Bun.WebView [r] |
-| `firmware/run`: `sign.ts`, `licenses.ts`, `hear.ts` | `node` | `bun`; only signing was tried [m] |
+| Tests with a window, `e2e`, `emulate.ts`, `server/draw.ts` | Electron as browser, 13 files | our engine, or on a Mac Bun.WebView [r] |
+| `firmware/run`: `sign.ts`, `licenses.ts` | `node` | `bun`; only signing was tried [m] |
 | `list.ts`, `voice/files.ts`, `docs/11-simulation.mjs`, READMEs, `AGENTS.md` | `node`, `pnpm` | `bun` |
 | **Aplat straight on a Mac** | Electron | **open**: CEF wants an app with helpers there, signed |
 

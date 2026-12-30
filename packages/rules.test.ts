@@ -7,11 +7,7 @@ import { everyFile } from '../check.ts'
 
 /** From before there were packages, by who does it. The tests of programs are not here: they may take what they try. What was mended goes out, and nothing comes in. */
 const STILL_WRONG: Readonly<Record<string, readonly string[]>> = {
-  app: ['cli/page/glass.js'],
-  cli: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'server/src/api.ts', 'server/src/commands.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts'],
-  firmware: ['server/src/voice/level.ts', 'server/src/voice/speech.ts'],
-  kit: ['server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/page.ts', 'server/src/panels/panel.ts', 'server/src/png.ts', 'server/src/screens/picture.ts'],
-  server: ['kit/demo/apps.js', 'kit/demo/demo.js', 'kit/demo/house.js', 'kit/demo/script.js', 'kit/icons.js', 'kit/picture.js'],
+  cli: ['server/src/api.ts', 'server/src/commands.ts', 'server/src/dashboards/dashboard.ts', 'server/src/dashboards/store.ts', 'server/src/mcp/look.ts', 'server/src/mcp/measure.js', 'server/src/panels/panel.ts', 'server/src/screens/schedule.ts', 'server/src/share/package.ts', 'server/src/share/repository.ts', 'server/src/share/zip.ts'],
 }
 
 const ROOT = join(import.meta.dirname, '..')
@@ -33,6 +29,8 @@ const wantedBy = (file: string): readonly Wanted[] => {
   const paths = [...text.matchAll(/['"`](\.\.\/[^'"`$\s]*)/g)].map(([, wanted]) => ({ wanted, isRead: true }))
   return [...imported, ...paths.filter(({ wanted }) => !imported.some((one) => one.wanted === wanted))]
 }
+/** The firmware is built where nothing of npm is installed, so it finds these by where they are. */
+const BY_PATH = ['packages/aplat-kit/fonts/inter.LICENSE', 'packages/aplat-kit/icons.LICENSE']
 /** The program that runs a file brings these, and a browser asks its server for the last. */
 const isGiven = (wanted: string) => wanted.startsWith('node:') || wanted === 'electron' || wanted.startsWith('/')
 const wrongIn = (file: string) => {
@@ -43,7 +41,7 @@ const wrongIn = (file: string) => {
       const path = normalize(join(dirname(file), wanted))
       if (!existsSync(join(ROOT, path)) || [path, join(path, 'x')].some((one) => packageOf(one) === own)) return []
       // A program may read what another made, like the app that the server gives to a browser. Into a library and out of it there is no such way.
-      if (isRead && !isLibrary(own) && !path.startsWith('packages/')) return []
+      if (isRead && !isLibrary(own) && (!path.startsWith('packages/') || BY_PATH.includes(path))) return []
       return file.startsWith('app/') && isType && path === 'server/src/api.ts' ? [] : [path]
     }
     const name = wanted.match(/^(@[^/]+\/)?[^/]+/)![0]

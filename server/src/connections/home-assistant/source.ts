@@ -1,4 +1,4 @@
-import type { Source } from '../../things/kinds.ts'
+import type { Source } from '../../things/connection.ts'
 import { OFFERS, openOffer } from './actions.ts'
 import type { HomeData } from './data.ts'
 import { accessOf, connectTo, explain, followHome, inTime, reasonOf } from './follow.ts'

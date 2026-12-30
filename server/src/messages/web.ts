@@ -1,5 +1,5 @@
-import { bytesOf, typeOf } from '../things/kinds.ts'
-import type { Sender } from '../things/kinds.ts'
+import { bytesOf, typeOf } from '../things/connection.ts'
+import type { Sender } from '../things/connection.ts'
 
 const MOST_FOR_ANSWER = 10_000
 /** Our own server refuses what comes from another page. So nobody can use a message to ask it something in our name. */

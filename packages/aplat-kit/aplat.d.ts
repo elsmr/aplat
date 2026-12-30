@@ -1,7 +1,9 @@
 /**
- * What a page can ask for: `window.home` and `window.aplat`. On a screen `server/src/preload.cjs` gives them, with made-up data `kit/demo/demo.js`.
- * `cli/test/contract.test.ts` holds both to this. Every moment is ISO text. What fails says why, in words for a person.
+ * What a page can ask for: `window.home` and `window.aplat`. On a screen `preload.cjs` gives them, with made-up data `demo/demo.js`.
+ * `server/test/contract.test.ts` holds both to this. What a thing has is in `things.ts`. Every moment is ISO text. What fails says why, in words for a person.
  */
+
+import type { Seen as Thing } from './things.ts'
 
 /** Calls `fn` now and at every change. Gives a function that ends it. */
 type Listen<News> = (fn: (news: News) => void) => () => void
@@ -9,41 +11,7 @@ export type Battery = { power: string, percent: number | null }
 /** With a problem, `answer` is the last right one, from the moment `at`. `isSample` when it is made up. */
 export type News = { answer: any, problem: string | null, at: string | null, isSample: boolean }
 
-/** What `state` and `mode` can be. Null when the source says something else. */
-type Sky = 'sunny' | 'clear-night' | 'partlycloudy' | 'cloudy' | 'fog' | 'windy' | 'windy-variant' | 'rainy' | 'pouring' | 'snowy' | 'snowy-rainy' | 'hail' | 'lightning' | 'lightning-rainy' | 'exceptional'
-type HeatingMode = 'auto' | 'comfort' | 'eco'
-type FanMode = 'auto' | 'low' | 'medium' | 'high' | 'away'
-/** Of an hour or a day, that starts at `datetime`. In °C, mm and km/h. `temperature` of a day is the highest, `templow` the lowest. */
-export type Forecast = {
-  datetime: string, condition: Sky | null, temperature: number | null, templow: number | null, precipitation: number | null, precipitation_probability: number | null
-  wind_speed: number | null, wind_bearing: number | null, humidity: number | null
-}
-/** A whole day has dates without a time, and ends on the day after. */
-export type Event = { title: string, start: string, end: string, place: string }
-export type Item = { id: string, text: string, group: string | null, done: boolean }
-/** `day` like 2026-12-25. `recipe` is for the question "recipe", `picture` for `home.picture`. */
-export type Meal = { day: string, moment: 'breakfast' | 'lunch' | 'dinner' | 'snack' | null, title: string, people: number | null, recipe: string | null, picture: string | null }
-/** What each kind of thing has. Levels, positions and volumes go from 0 to 100. */
-export type Fields = {
-  /** `members` has the names of what is in a group, null for one lamp. `others` is how many more there are that this page does not have. */
-  light: { isOn: boolean, level: number, isDimmable: boolean, members: readonly string[] | null, others: number }
-  cover: { state: 'open' | 'opening' | 'closed' | 'closing' | null, position: number | null }
-  climate: { state: 'off' | 'heat' | 'cool' | 'heat_cool' | 'auto' | 'dry' | 'fan_only' | null, target: number | null, current: number | null, mode: HeatingMode | null, modes: readonly HeatingMode[] }
-  /** `speeds` are those to choose from, the slowest first. */
-  fan: { isOn: boolean, mode: FanMode | null, modes: readonly FanMode[], speed: number | null, speeds: readonly number[] }
-  /** `does` is what it can do itself, left out when the source does not say. */
-  media: { state: 'off' | 'on' | 'standby' | 'idle' | 'buffering' | 'paused' | 'playing' | null, title: string | null, volume: number | null, isTv?: boolean, does?: readonly string[] }
-  sensor: { state: number | string | null, unit: string | null }
-  weather: { state: Sky | null, temperature: number | null, unit: '°C', daily: readonly Forecast[], hourly: readonly Forecast[] }
-  calendar: { events: readonly Event[] }
-  scene: { startedAt: string | null }
-  list: { items: readonly Item[] }
-  meals: { meals: readonly Meal[] }
-}
-export type Kind = keyof Fields
-/** `can` is what works now. `oldSince` is null when it is right, else when it last was. `level` of a floor is 0 on the ground. */
-type Common = { label: string, area: string | null, floor: { name: string, level: number | null } | null, isThere: boolean, can: readonly string[], oldSince: string | null }
-export type Thing<K extends Kind = Kind> = { [Each in K]: { kind: Each } & Common & Fields[Each] }[K]
+export type { Event, Fields, Forecast, Item, Kind, Meal, Seen as Thing } from './things.ts'
 
 /** `hasMore` when it has a picture or buttons. */
 export type Message = { id: string, title: string, text: string, at: string, hasMore: boolean }

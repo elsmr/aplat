@@ -2,7 +2,7 @@ import { ANSWERS, SETS, USUAL } from './gestures.ts'
 import type { Answer } from './gestures.ts'
 import { clickMessage, ticksMessage, soundMessage } from './protocol.ts'
 import type { Ticks } from './protocol.ts'
-import type { Sound } from './things/kinds.ts'
+import type { Sound } from './things/connection.ts'
 
 /** From this hour to the other one there is no click, and only what is urgent makes a sound. */
 const NIGHT = { from: 22, to: 7 }

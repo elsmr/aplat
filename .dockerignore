@@ -19,6 +19,8 @@ packages/*/test
 packages/aplat-design/**
 !packages/aplat-design/package.json
 server/before-*
+server/draw.ts
+server/hear.ts
 server/dashboards
 server/put-back*
 server/shared

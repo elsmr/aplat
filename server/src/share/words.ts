@@ -1,8 +1,9 @@
 import type { Picked } from '../dashboards/dashboard.ts'
 import type { Listed } from '../actions/actions.ts'
 import type { Dashboard } from '../dashboards/dashboard.ts'
-import { ACTIONS } from '../things/kinds.ts'
-import type { Kind, Need } from '../things/kinds.ts'
+import { ACTIONS } from '@elsmr/aplat-kit'
+import type { Kind } from '@elsmr/aplat-kit'
+import type { Need } from '../things/connection.ts'
 
 /** What a dashboard can do in one app. In our words and those of the app that is connected here, never in those of its maker. */
 export type AppWords = { app: string, isKnown: boolean, isConnected: boolean, reads: readonly string[], changes: readonly string[] }
