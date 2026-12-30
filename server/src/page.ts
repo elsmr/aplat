@@ -121,7 +121,8 @@ const openWindow = (partition: string, { width, height }: Size, isSealed: boolea
   })
   if (isSealed) window.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   window.setContentSize(width, height)
-  window.webContents.setFrameRate(60)
+  // Only for a page that keeps moving: after a rest it draws at once. With 60 such a page takes all time of the server on a slow computer.
+  window.webContents.setFrameRate(30)
   window.webContents.setAudioMuted(true)
   return window
 }
