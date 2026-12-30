@@ -90,7 +90,7 @@ Aplat takes the place of the software that is on the screen now. You can [put th
    ![A list of screens, with the reTerminal E1003 on top, a field for its name and the button Connect](pictures/which-screen.png)
 
 2. **Plug it in.** Connect the screen to the computer in front of you with the USB cable.
-3. **Press "Connect"** and follow the page that opens, `https://aplat.elsmr.dev/install/`. It asks you to choose the screen in a small list of your browser. Firefox also asks whether the page may do that. The next time in the same browser it finds the screen by itself. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
+3. **Press "Connect"** and follow the page that opens, `https://aplat.elsmr.dev`. It asks you to choose the screen in a small list of your browser. Firefox also asks whether the page may do that. The next time in the same browser it finds the screen by itself. The Wi-Fi comes from the software that was on the screen. If there is none, you type it. The Wi-Fi has to be 2.4 GHz with WPA2: the screen hears nothing else.
 
    Did no page open? Then Aplat shows the page of your new screen, which says why. Press **Install** there.
 

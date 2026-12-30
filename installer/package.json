@@ -7,7 +7,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "site": "vite build --outDir site/install --emptyOutDir",
     "check": "tsc",
     "test": "node --test --test-force-exit 'test/*.test.ts'"
   },

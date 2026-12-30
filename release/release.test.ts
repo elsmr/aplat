@@ -81,10 +81,10 @@ test('only the job that signs has the key: it waits for the owner, and runs noth
 test('the installer for everybody gives the firmware that the release has, and else its own files', async (t) => {
   const asked = t.mock.method(globalThis, 'fetch', async (address: string) => new Response(null, { status: address.includes('9.9.9') ? 404 : 200 }))
   const ask = async (path: string) => (await installer.fetch(new Request(`https://aplat.example${path}`), { ASSETS: { fetch: async () => new Response('page') } }))
-  assert.deepEqual([(await ask('/install/firmware/1.4.0.bin')).status, (await ask('/install/firmware/9.9.9.bin')).status], [200, 404])
+  assert.deepEqual([(await ask('/firmware/1.4.0.bin')).status, (await ask('/firmware/9.9.9.bin')).status], [200, 404])
   const [, inRelease] = String(asked.mock.calls[0].arguments[0]).match(/releases\/download\/v1\.4\.0\/(.*)/)!
   assert.ok(stepsFor('1.4.0', null, 'arm64').some(({ run }) => run.some((line) => line.startsWith('gh release create v1.4.0') && line.includes(`/${inRelease}`))))
-  for (const path of ['/install/', '/install/firmware/../x.bin', '/install/firmware/1.4.0.bin/x', '/firmware/1.4.0.bin']) assert.equal(await (await ask(path)).text(), 'page', path)
+  for (const path of ['/', '/firmware/../x.bin', '/firmware/1.4.0.bin/x', '/x/firmware/1.4.0.bin']) assert.equal(await (await ask(path)).text(), 'page', path)
   assert.equal(asked.mock.callCount(), 2)
 })
 

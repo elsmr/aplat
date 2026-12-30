@@ -3,6 +3,6 @@
   "name": "aplat",
   "main": "worker.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "site", "binding": "ASSETS" },
+  "assets": { "directory": "dist", "binding": "ASSETS" },
   "routes": [{ "pattern": "aplat.elsmr.dev", "custom_domain": true }]
 }

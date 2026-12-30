@@ -243,7 +243,7 @@ const readInstaller = async (address: string, settings: string) => {
 }
 const isVersion = (on: string | undefined): on is string => /^[0-9a-f]{40}$/.test(on ?? '')
 /** The page that installs over USB, at an https address for everybody. It has only the firmware of releases. */
-const PUBLIC_INSTALLER = 'https://aplat.elsmr.dev/install/'
+const PUBLIC_INSTALLER = 'https://aplat.elsmr.dev/'
 
 /** Of a panel only what the app needs. */
 const shapeOf = ({ width, height, dpi, shades, touch, listens }: Panel) => ({ width, height, dpi, shades, touch: touch !== 'none', isLive: listens === 'always' })

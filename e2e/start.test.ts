@@ -111,6 +111,6 @@ test('a release sends people to the public installer, and an Aplat that somebody
     const { id } = await aplat.ask('screens', { name: 'Kitchen', model: 'reterminal-e1003' })
     return (await aplat.ask(`screens/${id}/installer`, {})).installer
   }
-  assert.equal(await opens('1.4.0'), 'https://aplat.elsmr.dev/install/')
+  assert.equal(await opens('1.4.0'), 'https://aplat.elsmr.dev/')
   assert.doesNotMatch(String(await opens('dev')), /elsmr/)
 })

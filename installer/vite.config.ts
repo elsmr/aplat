@@ -59,4 +59,4 @@ const prerender = (): Plugin => ({
   },
 })
 
-export default defineConfig({ /** One public copy is in a folder, and that in Aplat is not. */ base: './', plugins: [react(), tailwindcss(), prerender(), mode(), licenses('licenses.txt', ['fonts/OFL.txt', 'node_modules/tailwindcss/LICENSE', 'node_modules/tw-animate-css/LICENSE']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
+export default defineConfig({ base: './', plugins: [react(), tailwindcss(), prerender(), mode(), licenses('licenses.txt', ['fonts/OFL.txt', 'node_modules/tailwindcss/LICENSE', 'node_modules/tw-animate-css/LICENSE']), pretend()], build: { target: 'esnext', /** The policy of the page takes files, and no data in an address. */ assetsInlineLimit: 0 } })
