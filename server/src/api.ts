@@ -4,7 +4,7 @@
  */
 import type { Origin, Release, Several } from '@elsmr/aplat-dashboard/origin'
 import type { Buttons, Chosen } from '@elsmr/eink-devices'
-import type { Turns } from './screens/schedule.ts'
+import type { Turns } from '@elsmr/aplat-api/schedule'
 
 /** What JSON makes of an answer: a date and the bytes of a picture arrive as a text. */
 export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? { [K in keyof T]: Sent<T[K]> } : T
@@ -12,7 +12,7 @@ export type Sent<T> = T extends Date | Uint8Array ? string : T extends object ? 
 /** Of a panel what the app draws. */
 export type Shape = { width: number, height: number, dpi: number, shades: number, touch: boolean, isLive: boolean }
 export type Update = { version: string, step: 'sending' | 'starting' | 'trial' | 'done' | 'failed', percent: number, problem: string | null }
-export type { Day, Turns } from './screens/schedule.ts'
+export type { Day, Turns } from '@elsmr/aplat-api/schedule'
 export type { Origin, Release, Several } from '@elsmr/aplat-dashboard/origin'
 export type Screen = Chosen & {
   id: string, name: string, model: string, panel: Shape, turn: 0 | 90 | 180 | 270

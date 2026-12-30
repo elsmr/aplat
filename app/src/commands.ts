@@ -1,4 +1,4 @@
-/** What the app shows to type in a terminal. The forms are those of `server/src/commands.ts` and of the scripts in a project, and a test holds them to that. */
+/** What the app shows to type in a terminal. The forms are those of `packages/aplat-api/commands.ts` and of the scripts in a project, and a test holds them to that. */
 export const NEW = 'my-dashboard'
 /** `host` is where this browser found Aplat, so nobody has to type that. `npx` also works where there is no project yet. */
 export const login = (host: string) => `npx @elsmr/aplat login ${host}`

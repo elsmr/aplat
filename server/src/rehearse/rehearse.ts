@@ -7,7 +7,7 @@ import { reasonOf } from '../things/things.ts'
 import { make } from './make.ts'
 import { fromSchema } from './shape.ts'
 import type { Shape } from './shape.ts'
-import type { Way } from './ways.ts'
+import type { Way } from '@elsmr/aplat-api/ways'
 
 /** A call that was not done. */
 export type Pretended = { connection: string, action: string, input: unknown, at: string }

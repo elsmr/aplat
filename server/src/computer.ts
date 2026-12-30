@@ -1,7 +1,7 @@
 import type { WebSocket } from 'ws'
 import * as v from 'valibot'
-import { PUBLISH, TOOLS, TYPED } from './commands.ts'
-import type { Published } from './commands.ts'
+import { PUBLISH, USES } from '@elsmr/aplat-api'
+import type { Published } from '@elsmr/aplat-api'
 import { NAMED, readJson } from '@elsmr/aplat-core'
 import { REFUSED, openBridge } from './bridge.ts'
 import type { Gets, Wire } from './bridge.ts'
@@ -108,8 +108,6 @@ type Parts = {
 }
 type Answer = { code: number, type: string, body: string | Buffer, more?: Record<string, string> }
 const json = (body: unknown, code = 200): Answer => ({ code, type: 'application/json', body: JSON.stringify(body) })
-/** What one can type that an agent has too. The rest an agent does with a key of its own. */
-const SHARED = Object.keys(TOOLS).filter((name) => Object.hasOwn(TYPED, name.replace('_', ' ')))
 
 /** What the command asks besides the pages: the tools that it shares with agents, a dashboard as a zip, and to put one here. `by` is the name of the computer. Null for any other address. */
 export const answerComputer = async ({ store, changesFor, save, zip, isFromOthers, tools }: Parts, method: string, path: string, body: () => Promise<string>, by: string): Promise<Answer | null> => {
@@ -120,8 +118,8 @@ export const answerComputer = async ({ store, changesFor, save, zip, isFromOther
     const { files: next } = readFolder(new Map([...readChanges(files)].flatMap(([name, bytes]) => (bytes ? [[name, bytes] as const] : []))))
     const now = (await store.list()).find((one) => one.id === id)?.version ?? null
     if (now !== null && now !== version && !isOver) {
-      throw new Outdated(version === null ? `There is a dashboard "${id}" in Aplat already. Give this one another name with --as, or let it take the place of that one with --over.`
-        : `"${id}" was changed in Aplat since you got or published it. Look at that first, or let yours take its place with --over. What is there now stays as a version.`)
+      throw new Outdated(version === null ? `There is a dashboard "${id}" in Aplat already.`
+        : `"${id}" was changed in Aplat since you got or published it.`)
     }
     // What no page can have never was in the folder of the command, so that it is not there says nothing.
     const changes = now === null ? next : new Map([...await changesFor(id, next)].filter(([name, bytes]) => bytes || isWanted(name)))
@@ -134,7 +132,7 @@ export const answerComputer = async ({ store, changesFor, save, zip, isFromOther
     return before === after ? { code: 200, type: 'application/zip', body: bytes, more: { 'x-version': after, ...(isFromOthers(id) && { 'x-from-others': '1' }) } } : give()
   }
   try {
-    if (tool && method === 'POST' && SHARED.includes(tool)) return json((await tools.find(({ name }) => name === tool)!.run(readJson(NAMED, await body()), by)).output)
+    if (tool && method === 'POST' && USES.some((one) => one === tool)) return json((await tools.find(({ name }) => name === tool)!.run(readJson(NAMED, await body()), by)).output)
     if (!id) return null
     if (!isDashboard(id)) return json({ problem: 'This cannot be the name of a dashboard.' }, 400)
     if (method === 'GET' && isZip) return await give()

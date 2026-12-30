@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from 'node:http'
 import * as v from 'valibot'
-import { TOOLS } from '../commands.ts'
-import type { CONTENT, ToolInput, ToolName, ToolOutput } from '../commands.ts'
+import { TOOLS } from '@elsmr/aplat-api'
+import type { CONTENT, ToolInput, ToolName, ToolOutput } from '@elsmr/aplat-api'
 import { LOOSELY, jsonSchemaOf, read, readOr } from '@elsmr/aplat-core'
 import { isNameOfAplat } from '../names.ts'
 

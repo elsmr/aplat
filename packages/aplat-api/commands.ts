@@ -1,10 +1,10 @@
 import * as v from 'valibot'
-import { STATES, WAYS } from './rehearse/ways.ts'
-import { DAYS, TURNS, UNITS } from './screens/schedule.ts'
+import { STATES, WAYS } from './ways.ts'
+import { DAYS, TURNS, UNITS } from './schedule.ts'
 
 /**
  * All that one can ask of Aplat from outside of the app: first a thing, then what to do with it. The command `aplat` (cli/aplat.ts) and the tools
- * that agents get over MCP (`mcp/tools.ts`, `share/tools.ts`) are both made from this list, with their help, checks and types.
+ * that agents get over MCP (`server/src/mcp/tools.ts`, `server/src/share/tools.ts`) are both made from this list, with their help, checks and types.
  */
 export const THINGS = { dashboard: 'Make, see and publish dashboards', screen: 'What is on your screens', connection: 'The data that a page can use' } as const
 
@@ -306,6 +306,11 @@ export type TypedOutput<Name extends TypedName> = v.InferOutput<TypedOnes[Name][
 const all: readonly Command[] = COMMANDS
 export const TOOLS = Object.fromEntries(all.flatMap(({ thing, verb, tool }) => (tool ? [[thing ? `${thing}_${verb}` : verb, tool]] : []))) as Readonly<Record<ToolName, ForAgents>>
 export const TYPED = Object.fromEntries(all.flatMap(({ thing, verb, typed }) => (typed ? [[thing ? `${thing} ${verb}` : verb, typed]] : []))) as Readonly<Record<TypedName, Typed>>
+
+type Both<Name> = Name extends `${infer Thing}_${infer Verb}` ? `${Thing} ${Verb}` extends TypedName ? Name : never : never
+/** Those that a program can use too, with the key that somebody said yes to. The rest is for agents, with a key of their own. */
+export type UseName = { [Name in ToolName]: Both<Name> }[ToolName]
+export const USES = (Object.keys(TOOLS) as ToolName[]).filter((name) => Object.hasOwn(TYPED, name.replace('_', ' '))) as readonly UseName[]
 
 /** What `aplat dashboard publish` gives to Aplat, and gets back. `version` is the one it started from, null when it never was there. `isFromOthers` is what the folder says of itself. */
 export const PUBLISH = v.strictObject({ files: anything, version: v.nullable(v.string()), isOver: v.boolean(), isFromOthers: v.boolean() })

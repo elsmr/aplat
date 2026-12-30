@@ -1,10 +1,10 @@
 import { APPS } from '@elsmr/aplat-kit/demo/apps'
 import { openDemo } from '@elsmr/aplat-kit/demo'
 import { openHouse } from '@elsmr/aplat-kit/demo/house'
-import type { TypedInput } from '../server/src/commands.ts'
+import type { TypedInput } from '@elsmr/aplat-api'
 import { NAMED, readJson } from '@elsmr/aplat-core'
 import { readPackage } from '@elsmr/aplat-dashboard'
-import { useTool } from './tool.ts'
+import { useTool } from './login.ts'
 
 type Actions = Readonly<Record<string, unknown>>
 const known = (): Readonly<Record<string, Actions>> => ({ ...APPS, ...openHouse(() => new Date()).apps })

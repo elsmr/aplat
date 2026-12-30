@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@elsmr/aplat-api':
+        specifier: workspace:*
+        version: link:packages/aplat-api
       '@elsmr/aplat-dashboard':
         specifier: workspace:*
         version: link:packages/aplat-dashboard
@@ -51,6 +54,9 @@ importers:
         specifier: ^3.13.0
         version: 3.13.0(react@19.3.1)
     devDependencies:
+      '@elsmr/aplat-api':
+        specifier: workspace:*
+        version: link:../packages/aplat-api
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.6(@types/node@24.19.5)(jiti@2.7.0))
@@ -72,6 +78,9 @@ importers:
 
   cli:
     dependencies:
+      '@elsmr/aplat-api':
+        specifier: workspace:*
+        version: link:../packages/aplat-api
       '@elsmr/aplat-core':
         specifier: workspace:*
         version: link:../packages/aplat-core
@@ -145,6 +154,15 @@ importers:
       vite:
         specifier: ^8.4.5
         version: 8.4.6(@types/node@22.20.8)(jiti@2.7.0)
+
+  packages/aplat-api:
+    dependencies:
+      '@elsmr/aplat-core':
+        specifier: workspace:*
+        version: link:../aplat-core
+      valibot:
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
 
   packages/aplat-core:
     dependencies:
@@ -242,6 +260,9 @@ importers:
 
   server:
     dependencies:
+      '@elsmr/aplat-api':
+        specifier: workspace:*
+        version: link:../packages/aplat-api
       '@elsmr/aplat-core':
         specifier: workspace:*
         version: link:../packages/aplat-core

@@ -1,13 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import * as v from 'valibot'
-import { PUBLISHED } from '../server/src/commands.ts'
-import type { Publish, TypedOutput } from '../server/src/commands.ts'
-import { read, readOr } from '@elsmr/aplat-core'
+import { AplatError } from '@elsmr/aplat-api'
+import type { TypedOutput } from '@elsmr/aplat-api'
+import { readOr } from '@elsmr/aplat-core'
 import { ABOUT, isDashboard } from '@elsmr/aplat-dashboard'
 import { filesIn, nameIn } from './folder.ts'
-import { askAplat } from './login.ts'
-import { needLogin } from './tool.ts'
+import { inAplat, needLogin } from './login.ts'
 
 /** What this folder is in an Aplat, or where it is from. It stays on this computer. */
 type Known = { address: string, id: string, version: string } | { from: string }
@@ -38,11 +37,11 @@ export const publish = async (given: string, { as, isOver }: { as?: string, isOv
   const isSame = before.address === login.address && (!as || as === before.id)
   const id = as ?? (isSame && before.id ? before.id : nameIn(about.toString()))
   if (!isDashboard(id)) throw new Error(`"${id}" cannot be a name. Take small letters, digits and dashes, at most 32.`)
-  const wish: Publish = {
-    version: isSame ? before.version ?? null : null, isOver, isFromOthers: before.from !== undefined,
-    files: Object.fromEntries([...files].map(([path, bytes]) => [path, { base64: bytes.toString('base64') }])),
-  }
-  const { version, isWaiting } = read(PUBLISHED, await (await askAplat(login, `/computer/dashboards/${id}`, { method: 'POST', body: JSON.stringify(wish) })).json())
+  const base = isSame ? before.version ?? null : null
+  const { version, isWaiting } = await inAplat((aplat) => aplat.publish(id, { files, version: base, overwrite: isOver, isFromOthers: before.from !== undefined })).catch((error: unknown) => {
+    if (!(error instanceof AplatError) || error.reason !== 'changed') throw error
+    throw new Error(`${error.message} ${base === null ? 'Give this one another name with --as, or let it take the place of that one with --over.' : 'Look at that first, or let yours take its place with --over. What is there now stays as a version.'}`)
+  })
   // One from others stays that, whoever publishes it again.
   if (before.from === undefined) remember(folder, { address: login.address, id, version })
   else remember(folder, { ...before, address: login.address, id, version } as Known)

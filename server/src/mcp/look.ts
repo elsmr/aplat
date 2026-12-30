@@ -6,7 +6,7 @@ import type { Found } from '@elsmr/aplat-dashboard/check'
 import { measure } from '@elsmr/aplat-dashboard/measure.js'
 import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import type { Pretended, Trial } from '../rehearse/rehearse.ts'
-import type { Tried, Way } from '../rehearse/ways.ts'
+import type { Tried, Way } from '@elsmr/aplat-api/ways'
 import { png } from '../png.ts'
 import { EMPTY, inShades, isEmpty } from '../screens/picture.ts'
 

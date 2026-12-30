@@ -8,7 +8,7 @@ import { known as devices, panels } from '@elsmr/aplat-dashboard/panel'
 import type { Panel } from '@elsmr/aplat-dashboard/panel'
 import { png } from '../png.ts'
 import { inShades } from '../screens/picture.ts'
-import type { Tried } from '../rehearse/ways.ts'
+import type { Tried } from '@elsmr/aplat-api/ways'
 import type { Act } from '../touch.ts'
 
 /** What to draw: the start of an address, like `cook`, `<version>.cook` or `_example.cook`. */

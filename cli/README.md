@@ -12,7 +12,7 @@ npm run push                           # puts it in your Aplat, and asks where t
 
 With pnpm: `pnpm create @elsmr/aplat my-dashboard`, `pnpm install`, `pnpm dev`, `pnpm picture` and `pnpm push`. In the folder all other commands are there too: `npx @elsmr/aplat screen show kitchen my-dashboard`, or `pnpm aplat ...`.
 
-First a thing, then what to do with it. `npx @elsmr/aplat`, `aplat dashboard`, `aplat screen` and `aplat connection` say all that there is. Agents have the same over MCP, like `dashboard_look`: both come from one list, [`server/src/commands.ts`](../server/src/commands.ts), where each has a contract for what goes in and comes out.
+First a thing, then what to do with it. `npx @elsmr/aplat`, `aplat dashboard`, `aplat screen` and `aplat connection` say all that there is. Agents have the same over MCP, like `dashboard_look`: both come from one list, [`aplat-api`](../packages/aplat-api/README.md), where each has a contract for what goes in and comes out.
 
 | With your own Aplat | |
 |---|---|

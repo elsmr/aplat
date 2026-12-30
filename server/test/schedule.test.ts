@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dueNow, isCleanDue, onlyFor, readTurns, startingNow, timesOf, withTimes } from '../src/screens/schedule.ts'
-import type { Turns } from '../src/screens/schedule.ts'
+import type { Turns } from '@elsmr/aplat-api/schedule'
 
 // The last Sunday of March has 23 hours there, that of October 25.
 process.env.TZ = 'Europe/Berlin'

@@ -1,7 +1,8 @@
 /** Several dashboards on one screen: which comes next and when, which are open, and which a screen keeps. */
 import * as v from 'valibot'
 import type { Picture } from '../areas.ts'
-import { PLAN, after } from './schedule.ts'
+import { PLAN } from '@elsmr/aplat-api/schedule'
+import { after } from './schedule.ts'
 
 export type Direction = 1 | -1
 /** What a page says about pages of its own. `at` counts from 0 and is null while it keeps the buttons and swipes for itself. */

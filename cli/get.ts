@@ -1,14 +1,14 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { TypedInput } from '../server/src/commands.ts'
+import type { TypedInput } from '@elsmr/aplat-api'
 import { ABOUT, isDashboard } from '@elsmr/aplat-dashboard'
 import type { Files } from '@elsmr/aplat-dashboard/package'
 import type { Several } from '@elsmr/aplat-dashboard/origin'
 import { fromRepository } from '@elsmr/aplat-dashboard/repository'
 import { fromZip } from '@elsmr/aplat-dashboard/zip'
 import { asProject, filesIn, nameIn, putIn } from './folder.ts'
-import { askAplat, readLogin } from './login.ts'
+import { inAplat, readLogin } from './login.ts'
 import { remember } from './publish.ts'
 
 const EXAMPLES = fileURLToPath(new URL('../kit/examples', import.meta.url))
@@ -22,12 +22,12 @@ type Taken = { files: Files, origin: Parameters<typeof remember>[1] | null }
 const fromAplat = async (id: string): Promise<Taken | null> => {
   const login = readLogin()
   if (!login || !isDashboard(id)) return null
-  const answer = await askAplat(login, `/computer/dashboards/${id}.zip`).catch((error: Error) => { if (OURS.has(id)) return null; throw error })
-  if (!answer) return null
-  const taken = fromZip(Buffer.from(await answer.arrayBuffer()))
+  const own = await inAplat(({ download }) => download(id)).catch((error: Error) => { if (OURS.has(id)) return null; throw error })
+  if (!own) return null
+  const taken = fromZip(Buffer.from(own.zip))
   if ('folders' in taken) return null
-  const origin = { address: login.address, id, version: answer.headers.get('x-version')! }
-  return { files: taken.files, origin: answer.headers.has('x-from-others') ? { ...origin, from: login.address } : origin }
+  const origin = { address: login.address, id, version: own.version }
+  return { files: taken.files, origin: own.isFromOthers ? { ...origin, from: login.address } : origin }
 }
 export const isTheirs = ({ origin }: Taken) => origin !== null && 'from' in origin
 /** One of the own Aplat, one that comes with it, or one of somebody else. */

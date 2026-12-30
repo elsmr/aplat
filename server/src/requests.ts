@@ -3,7 +3,7 @@ import { LINKS } from './actions/links.ts'
 import { readJson } from '@elsmr/aplat-core'
 import { ANSWERS, SETS, isSoft } from './gestures.ts'
 import type { Ticks } from './protocol.ts'
-import { WAYS } from './rehearse/ways.ts'
+import { WAYS } from '@elsmr/aplat-api/ways'
 
 const TEXT = v.string()
 const FLAG = v.optional(v.boolean())

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ToolName } from '../commands.ts'
+import type { ToolName } from '@elsmr/aplat-api'
 import type { Tool } from '../mcp/mcp.ts'
 
 type Input = Parameters<Tool['run']>[0]

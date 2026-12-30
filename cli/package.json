@@ -10,6 +10,7 @@
   "bin": { "aplat": "./aplat.ts" },
   "exports": { "./create": "./create.ts" },
   "dependencies": {
+    "@elsmr/aplat-api": "workspace:*",
     "@elsmr/aplat-core": "workspace:*",
     "@elsmr/aplat-design": "workspace:*",
     "@elsmr/aplat-dashboard": "workspace:*",

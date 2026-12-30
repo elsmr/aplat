@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { COMMANDS, THINGS, TOOLS, TYPED } from '../../server/src/commands.ts'
-import type { TypedName } from '../../server/src/commands.ts'
+import { COMMANDS, THINGS, TOOLS, TYPED } from '@elsmr/aplat-api'
+import type { TypedName } from '@elsmr/aplat-api'
 import { about, canMiss, jsonSchemaOf } from '@elsmr/aplat-core'
 import { helpFor, run } from '../aplat.ts'
 

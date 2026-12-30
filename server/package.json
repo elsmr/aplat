@@ -12,6 +12,7 @@
     "home": "node src/connections/home-assistant/list.ts"
   },
   "dependencies": {
+    "@elsmr/aplat-api": "workspace:*",
     "@elsmr/aplat-core": "workspace:*",
     "@elsmr/aplat-dashboard": "workspace:*",
     "@elsmr/aplat-kit": "workspace:*",

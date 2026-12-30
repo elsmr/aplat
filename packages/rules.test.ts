@@ -5,11 +5,6 @@ import { dirname, join, normalize } from 'node:path'
 import { test } from 'node:test'
 import { everyFile } from '../check.ts'
 
-/** From before there were packages, by who does it. The tests of programs are not here: they may take what they try. What was mended goes out, and nothing comes in. */
-const STILL_WRONG: Readonly<Record<string, readonly string[]>> = {
-  cli: ['server/src/commands.ts', 'server/src/screens/schedule.ts'],
-}
-
 const ROOT = join(import.meta.dirname, '..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 const files = everyFile().filter((file) => existsSync(join(ROOT, file)))
@@ -47,7 +42,7 @@ const wrongIn = (file: string) => {
     const name = wanted.match(/^(@[^/]+\/)?[^/]+/)![0]
     const folder = FOLDERS.get(name)
     return folder === own || (namedBy(own).includes(name) && (folder === undefined || isLibrary(folder))) ? [] : [name]
-  }).map((what) => ({ who: own === '.' ? file.split('/')[0] : own, what }))
+  }).map((what) => `${file} takes ${what}`)
 }
 
 /** What tries a program may take from it. A library has to work, and to be tried, without any program. */
@@ -55,8 +50,7 @@ const isTry = (file: string) => !isLibrary(packageOf(file)) && /^(e2e|docs)\/|(^
 
 test('a package is used by its name, and only by who has it in its package.json. Programs do not use each other', () => {
   const code = files.filter((file) => /\.(tsx?|[cm]?js)$/.test(file) && !file.endsWith('.d.ts') && !isTry(file))
-  const wrong = Object.entries(Object.groupBy(code.flatMap(wrongIn), ({ who }) => who)).map(([who, all]) => [who, [...new Set(all!.map(({ what }) => what))].toSorted()] as const)
-  assert.deepEqual(Object.fromEntries(wrong), STILL_WRONG, 'Mend it. What is no longer wrong goes out of the list, and nothing comes into it')
+  assert.deepEqual(code.flatMap(wrongIn), [])
 })
 
 test('libraries want only libraries, in no circle, and those for e-ink know nothing of Aplat', () => {

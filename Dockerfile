@@ -8,6 +8,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY app/package.json app/
 COPY cli/package.json cli/
 COPY installer/package.json installer/
+COPY packages/aplat-api/package.json packages/aplat-api/
 COPY packages/aplat-core/package.json packages/aplat-core/
 COPY packages/aplat-dashboard/package.json packages/aplat-dashboard/
 COPY packages/aplat-design/package.json packages/aplat-design/

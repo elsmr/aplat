@@ -72,7 +72,7 @@ import { isContainer, numbersOf, openKnocker, openReach, ownNumbers } from './re
 import { reportOf } from './report.ts'
 import { openRehearsals } from './rehearse/rehearsals.ts'
 import type { How, Trial } from './rehearse/rehearse.ts'
-import type { State, Tried } from './rehearse/ways.ts'
+import type { State, Tried } from '@elsmr/aplat-api/ways'
 import { withDots } from './screens/dots.ts'
 import { holds, inShades, openPictures } from './screens/picture.ts'
 import { keptOf, openRound, turnFrom } from './screens/round.ts'

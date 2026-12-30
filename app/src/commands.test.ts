@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { SCRIPTS } from '../../cli/folder.ts'
-import { TYPED } from '../../server/src/commands.ts'
+import { TYPED } from '@elsmr/aplat-api'
 import { DEV, PUSH, SKILLS, get, login, show } from './commands.ts'
 
 test('every command that the app shows exists, in this form', () => {
