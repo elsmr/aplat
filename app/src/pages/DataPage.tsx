@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AppLogo, Alert, Button, List, Page, Popover, State, Tag } from 'aplat-design'
+import { AppLogo, Alert, Button, List, Page, Popover, RowsLoading, State, Tag } from 'aplat-design'
 import { useCatalog, useChange, useConnections, useDashboards } from '../api.ts'
 import { logoOf } from '../logos.ts'
 import { Needs } from '../parts/Connect.tsx'
@@ -57,11 +57,10 @@ export function DataPage() {
     <Page title="Data" actions={<Button label="Connect" icon="add" intent="primary" href="data/connect" />}>
       <Lost queries={[connections]} />
       {/* With the names of the dashboards, because Disconnect says who loses what. */}
-      <State query={{ ...kept(connections), data: dashboards.isPending ? undefined : connections.data }} what="apps" empty={{ title: 'Nothing is connected yet', body: 'Time, date and your own pictures work without anything.' }}>
+      <State query={{ ...kept(connections), data: !dashboards.isFetched ? undefined : connections.data }} what="apps" like={<RowsLoading hasLogo className="max-w-215" />} empty={{ title: 'Nothing is connected yet', body: 'Time, date and your own pictures work without anything.' }}>
         {(all) => <List label="Connected" className="max-w-215">{all.map((one) => <One key={one.name} connection={one} app={appOf(one, catalog)} dashboards={dashboards.data ?? []} />)}</List>}
       </State>
       {connections.data?.some(({ state }) => state === 'away') && <Help />}
-      <p className="max-w-215 text-xs text-muted-foreground">Speaking instead of typing works with <a href="https://huggingface.co/moondream/parakeet-ultra" target="_blank" rel="noreferrer" className="link">Parakeet Ultra</a> by Moondream and NVIDIA, in the form that Olicorne gave it, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="link">CC BY 4.0</a>.</p>
     </Page>
   )
 }

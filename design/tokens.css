@@ -74,6 +74,8 @@
 
   --kit-fast: 120ms;
   --kit-base: 220ms;
+  /* So long nothing says that something loads. Most is there sooner, and then it would only flash. */
+  --kit-patience: 300ms;
   --kit-enter: 420ms;
   --kit-ease: cubic-bezier(0.3, 0, 0.1, 1);
 }

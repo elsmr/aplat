@@ -79,7 +79,7 @@ Go to the computer in front of you.
 
 **You see** "No screens yet".
 
-![The first page of Aplat: a sleeping cat, No screens yet, and the button Add a screen](pictures/first-screen.png)
+![The first page of Aplat: No screens yet, and the button Add a screen](pictures/first-screen.png)
 
 ## 3. Put Aplat on the screen
 

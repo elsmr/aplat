@@ -1,8 +1,9 @@
+import { useRef } from 'react'
 import type { ReactNode } from 'react'
-import { cn } from 'cn'
-import { Button } from './Button.tsx'
+import { Alert } from './Alert.tsx'
+import { messageOf } from './Button.tsx'
+import { RowsLoading } from './List.tsx'
 import { useHeading } from './Section.tsx'
-import { ToneIcon } from './Status.tsx'
 
 /** What useQuery() from @tanstack/react-query returns. */
 export type Query<T> = { data: T | undefined; error: unknown; isPending: boolean; refetch: () => unknown }
@@ -20,21 +21,13 @@ function Nothing({ title, body }: Empty) {
   )
 }
 
-type Props<T> = { query: Query<T>; /** What is loading: "visits". */ what: string; /** Shown for a list without items. */ empty?: Empty; lines?: number; children: (data: T) => ReactNode }
+type Props<T> = { query: Query<T>; /** What is loading: "visits". */ what: string; /** Shown for a list without items. */ empty?: Empty; /** Stands there while it loads, in the shape of what comes. */ like?: ReactNode; children: (data: T) => ReactNode }
 /** Shows exactly one of: loading, error with retry, empty, data. */
-export function State<T>({ query, what, empty, lines = 6, children }: Props<T>) {
+export function State<T>({ query, what, empty, like = <RowsLoading />, children }: Props<T>) {
+  // A query that never had data forgets its error each time that it tries again.
+  const last = useRef<unknown>(null)
+  last.current = query.error ?? (query.data === undefined ? last.current : null)
   if (query.data !== undefined && !query.error) return empty && Array.isArray(query.data) && !query.data.length ? <Nothing {...empty} /> : children(query.data)
-  if (query.error)
-    return (
-      <div role="alert" className="flex min-h-40 flex-col items-start justify-center gap-3">
-        <p className="flex items-center gap-2 text-base"><ToneIcon tone="danger" />Could not load {what}.</p>
-        <Button label="Try again" onClick={async () => { await query.refetch() }} />
-      </div>
-    )
-  return (
-    <div role="status">
-      <span className="sr-only">Loading {what}</span>
-      <div aria-hidden className="flex flex-col gap-4 py-3">{Array.from({ length: lines }, (_, i) => <div key={i} className={cn('h-4 animate-pulse rounded-md bg-(--kit-soft-pressed)', ['w-full', 'w-11/12', 'w-4/5'][i % 3])} />)}</div>
-    </div>
-  )
+  if (last.current) return <div role="alert"><Alert tone="danger" title={`Could not load ${what}`} body={messageOf(last.current)} action={{ label: 'Try again', onClick: async () => { await query.refetch() } }} /></div>
+  return <div role="status"><span className="sr-only">Loading {what}</span><div aria-hidden inert className="loading-in">{like}</div></div>
 }

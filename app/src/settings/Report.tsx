@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Section, State } from 'aplat-design'
+import { Bone, Button, Section, State } from 'aplat-design'
 import { useReport } from '../api.ts'
 import { issueFor } from '../words.ts'
 
@@ -11,7 +11,7 @@ export function Report() {
   return (
     <Section title="Report a problem">
       <p className="max-w-[62ch]">This opens a new issue on GitHub, filled in for you. You read it and send it there.</p>
-      <State query={report} what="report" lines={3}>
+      <State query={report} what="report" like={<div className="flex flex-col gap-4"><div className="flex flex-col gap-3 pt-1"><Bone className="h-3 w-28" /><Bone className="h-24 w-full rounded-lg" /></div><Bone className="h-4.5 w-28" /><Bone className="h-(--control-h) w-44" /></div>}>
         {({ about, log }) => {
           const { address, isWhole } = issueFor({ what: what.trim(), about, log: hasLog ? log : null })
           return (

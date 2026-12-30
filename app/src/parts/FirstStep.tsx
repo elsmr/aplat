@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { queryOptions, useQuery } from '@tanstack/react-query'
-import { Alert, Button, Status, Steps } from 'aplat-design'
+import { Alert, Bone, Button, Status, Steps } from 'aplat-design'
 import { ask, useChange, useNear } from '../api.ts'
 import { deviceOf } from '../hardware.ts'
 import type { Answers, Screen } from '../words.ts'
@@ -72,7 +72,7 @@ const small = 'max-w-[62ch] text-xs text-muted-foreground'
 function Install({ screen: { id, name }, reach }: { screen: Screen, reach: ReturnType<typeof useReach> }) {
   const { data, error } = useQuery({ queryKey: ['installer', id], queryFn: () => askInstaller(id), networkMode: 'always', gcTime: 0 })
   if (error) return <Alert tone="danger" title={error.message} />
-  if (!data) return null
+  if (!data) return <span className="loading-in"><Bone className="h-(--control-h) w-28" /></span>
   if (!data.installer) return <Alert title="The page that installs is not there yet" body="Build it with pnpm install, and then with pnpm build in the folder “installer”." />
   if (isOutOfReach(data.installer)) return <Alert title="This works only on the computer that runs Aplat" body={`Open http://localhost:${new URL(data.installer).port} there, with the screen on its cable.`} />
   const open = () => {
@@ -109,10 +109,11 @@ function useTrmnlSteps(screen: Screen, reach: ReturnType<typeof useReach>) {
 /** The short address works for ten minutes after someone last looked at it here. */
 const RENEW = 4 * 60_000
 function useAddressSteps({ id, name, touch }: Screen, reach: ReturnType<typeof useReach>, isWanted: boolean, isBrowser: boolean) {
-  const { data } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<Answers['POST screens/id/invite']>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always', enabled: isWanted })
+  const { data, error } = useQuery({ queryKey: ['invite', id], queryFn: () => ask<Answers['POST screens/id/invite']>(`screens/${id}/invite`, {}), refetchInterval: RENEW, networkMode: 'always', enabled: isWanted })
   return [
     { title: isBrowser ? 'Open this address in its browser' : 'Let its software load this picture, again and again', content: (
       <>
+        {error && !data && <Alert tone="danger" title={error.message} />}
         {data && reach.address && <p className="font-heading text-xl break-all select-all">{reach.address + data.path}</p>}
         <p className={small}>{isBrowser ? 'It works while this page is open.' : 'The first answer leads to the address that stays.'}</p>
         <Address name={name} reach={reach} />

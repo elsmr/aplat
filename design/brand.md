@@ -40,6 +40,6 @@ The page is dark grey, fields are lighter than it, and the main button is white.
 
 ## Never
 
-- Cats and other drawings around a dashboard. They belong on it, or where there is nothing yet.
+- Drawings around a dashboard, or where there is nothing yet. They belong on a dashboard, and the cat only on Home.
 - A black bar, a coloured button, a box in a box. Colour only says that something failed.
 - Capitals for labels, dots between facts, arrows after links.

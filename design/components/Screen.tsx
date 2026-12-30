@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactElement } from 'react'
 import { cn } from 'cn'
 import { Picture } from './Picture.tsx'
-import type { Tones } from './Picture.tsx'
+import type { Source, Tones } from './Picture.tsx'
 
 export type ScreenModel = {
   name: string
@@ -25,7 +25,7 @@ export const sizeOf = ({ pixels: [across, down], inches, chin }: ScreenModel) =>
 type Props = {
   screen: ScreenModel
   /** An image, or something drawn here for a screen that nobody has yet. */
-  picture: string | ReactElement
+  picture: Source | ReactElement
   /** What the picture says to someone who cannot see it. Empty where that is written beside it. */
   alt?: string
   /** The most room it may take, across and down, such as ['100cqw', '40svh']. Without it `--inch` says how large an inch is, as in a Wall. */
@@ -49,7 +49,7 @@ export const Screen = ({ screen, picture, alt = `What ${screen.name} shows`, wit
       style={{ ...(within && { '--inch': `min(${within[0]} / ${widest}, ${within[1]} / ${down})` }), ...(!bare && { padding: inch(EDGE), paddingBottom: inch(screen.chin ? CHIN : EDGE), borderRadius: inch(0.1) }), viewTransitionName: moves && `frame-${moves}` } as CSSProperties}
       className={cn('block w-fit shrink-0 ring-1', bare ? 'bg-(--kit-paper) ring-border' : screen.housing === 'dark' ? 'bg-(--kit-housing) ring-(--kit-housing)' : 'bg-(--kit-house) ring-(--kit-house-line)', bare && 'overflow-hidden rounded-sm', className)}
     >
-      {typeof picture === 'string'
+      {typeof picture !== 'object' || picture === null
         ? <Picture tones={screen.tones} src={picture} alt={alt} style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block max-w-none bg-(--kit-paper) object-cover" />
         : <span style={{ width: inch(glass[0]), height: inch(glass[1]), viewTransitionName: moves }} className="block overflow-hidden bg-(--kit-paper) text-(--kit-ink)">{picture}</span>}
     </span>

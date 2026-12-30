@@ -1,15 +1,16 @@
 import { useState } from 'react'
 import { Button, List, Row, Section, Status } from 'aplat-design'
-import { nextStart, putBack, useAplat } from '../api.ts'
+import { ask, nextStart, putBack, useAplat } from '../api.ts'
 import { listOf, when } from '../words.ts'
 import type { Answers } from '../words.ts'
 
 type Taken = Answers['POST copy']
 
-function Restore({ startedAt }: { startedAt: string }) {
+function Restore() {
   const [file, choose] = useState<File>()
   const [taken, setTaken] = useState<Taken>()
   const restore = async () => {
+    const { startedAt } = await ask<Answers['GET aplat']>('aplat')
     const next = await putBack(file!)
     setTaken(next)
     if (next.restarts) void nextStart(startedAt).then(() => { if (!next.broken.length) location.assign('./') })
@@ -50,7 +51,7 @@ export function Backup() {
         <p className="max-w-[62ch]">Your screens, dashboards and connections in one file. It has your keys in it, so keep it safe.</p>
         <Button label="Download a backup" icon="download" intent="primary" onClick={() => location.assign('api/copy')} />
       </Section>
-      {aplat && <Restore startedAt={aplat.startedAt} />}
+      <Restore />
       {aplat && aplat.before.length > 0 && <Before before={aplat.before} />}
     </div>
   )

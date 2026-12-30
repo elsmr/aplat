@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { Button, Facts, Field, Form, Icon, Section, Segmented, Status } from 'aplat-design'
 import type { Setting } from '../../../devices/devices.ts'
-import { useChange, useScenes } from '../api.ts'
+import { ask, useChange, useRefresh, useScenes } from '../api.ts'
 import { choicesOf, deviceOf, factsOf } from '../hardware.ts'
 import { go } from '../moving.ts'
 import { batteryOf, canUpdate, updateOf, versionOf } from '../words.ts'
@@ -49,7 +49,7 @@ type Values = Record<string, string | number | boolean | undefined>
 const isPretend = ({ id }: Pick<Screen, 'id'>) => id === 'pretend'
 /** All that a person can set for it. What there is comes from the catalog of devices. */
 function Settings({ screen, dashboards }: { screen: Screen, dashboards: readonly Dashboard[] }) {
-  const change = useChange()
+  const [change, refresh] = [useChange(), useRefresh()]
   const scenes = useScenes().data
   const { id, name, turn, panel } = screen
   const parts = deviceOf(screen).parts.filter(({ kind }) => kind !== 'buzzer' || !isPretend(screen))
@@ -83,7 +83,7 @@ function Settings({ screen, dashboards }: { screen: Screen, dashboards: readonly
         {screen.every !== null && <Field name="every" label="New picture every" type="number" min={1} max={1440} unit="minutes" />}
         {settings.filter(({ needs }) => !needs || screen[needs]).map((setting) => <One key={setting.name} setting={setting} />)}
       </Form>
-      {!isPretend(screen) && <Button label="Remove this screen" icon="delete" intent="quiet" confirm="It keeps its last picture. Its dashboards stay here." done={`${name} is removed`} onClick={() => change(`screens/${id}`, {}, 'DELETE').then(() => go('./', true))} className="-ml-2.5" />}
+      {!isPretend(screen) && <Button label="Remove this screen" icon="delete" intent="quiet" confirm="It keeps its last picture. Its dashboards stay here." done={`${name} is removed`} onClick={async () => { await ask(`screens/${id}`, {}, 'DELETE'); await go('./', true); void refresh() }} className="-ml-2.5" />}
     </Section>
   )
 }

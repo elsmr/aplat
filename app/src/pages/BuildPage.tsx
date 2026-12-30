@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Icon, Page, Screen as Drawn, Steps, notify } from 'aplat-design'
+import { Button, Icon, Page, Screen as Drawn, State, Steps, StepsLoading, notify } from 'aplat-design'
 import type { IconName } from 'aplat-design'
 import { cn } from 'cn'
 import { ask, useAddress, useDashboards, useDrawing, useScreens, useWork } from '../api.ts'
 import { DEV, NEW, PUSH, SKILLS, create, get, install, login, show } from '../commands.ts'
-import { drawingOf } from '../hardware.ts'
+import { drawingOf, noScreen } from '../hardware.ts'
 import { useKind } from '../kinds.ts'
 import type { Kind } from '../kinds.ts'
 import { Terminal, Words, copy } from '../parts/Command.tsx'
+import { keptWith } from '../parts/Lost.tsx'
 import type { Answers, Dashboard, Job, Screen } from '../words.ts'
 import { WithDashboard } from './DashboardPage.tsx'
 
@@ -71,7 +72,7 @@ function WithAgent({ dashboard, job, screens }: { dashboard?: Dashboard, job: Jo
 }
 
 const Hint = ({ icon, title, body, children }: { icon: IconName, title: string, body: string, children: ReactNode }) => (
-  <div className="flex gap-4 border-t pt-5"><span className="grid w-7.5 shrink-0 justify-center pt-0.75"><Icon name={icon} /></span><div className="flex min-w-0 flex-1 flex-col gap-2.5"><div><h3 className="font-medium">{title}</h3><p className="text-xs text-muted-foreground">{body}</p></div>{children}</div></div>
+  <div className="flex gap-4 border-t pt-5"><span className="grid w-7.5 shrink-0 justify-center pt-0.75"><Icon name={icon} /></span><div className="flex min-w-0 flex-1 flex-col gap-2.5"><div><h2 className="font-medium">{title}</h2><p className="text-xs text-muted-foreground">{body}</p></div>{children}</div></div>
 )
 function OnComputer({ dashboard, dashboards, screens }: { dashboard?: Dashboard, dashboards: readonly Dashboard[], screens: readonly Screen[] }) {
   const { host } = new URL(useAddress())
@@ -137,7 +138,12 @@ function Computer({ dashboard, screens }: Built) {
   return <Two steps={<OnComputer dashboard={dashboard} dashboards={dashboards} screens={screens} />}><Picture what={dashboard ? `${dashboard.version}.${dashboard.id}` : '_example.morning'} screen={screen} isInBrowser /></Two>
 }
 
-export const CreatePage = () => <Page title="Create a dashboard" back={{ label: 'Dashboards', href: 'dashboards' }}><Build screens={useScreens().data ?? []} /></Page>
-export const CreateOnComputerPage = () => <Page title="Create a dashboard on your computer" back={{ label: 'Create a dashboard', href: 'dashboards/by/you' }}><Computer screens={useScreens().data ?? []} /></Page>
-export const BuildPage = () => <WithDashboard>{(dashboard, screens) => <Page title={`Build ${dashboard.name}`} back={{ label: dashboard.name, href: `dashboards/${dashboard.id}` }}><Build key={dashboard.id} dashboard={dashboard} screens={screens} /></Page>}</WithDashboard>
-export const BuildOnComputerPage = () => <WithDashboard>{(dashboard, screens) => <Page title={`Build ${dashboard.name} on your computer`} back={{ label: `Build ${dashboard.name}`, href: `dashboards/${dashboard.id}/build` }}><Computer key={dashboard.id} dashboard={dashboard} screens={screens} /></Page>}</WithDashboard>
+const Loading = () => <Two steps={<StepsLoading />}><Drawn screen={drawingOf(useScreens().data?.[0] ?? noScreen)} picture={undefined} alt="" within={['100cqw', '34rem']} /></Two>
+/** For who begins with nothing: the commands have the names of what is there. */
+function WithScreens({ like, children }: { like: ReactNode, children: (screens: readonly Screen[]) => ReactNode }) {
+  return <State query={keptWith(useScreens(), useDashboards())} what="screens" like={like}>{children}</State>
+}
+export const CreatePage = () => <Page title="Create a dashboard" back={{ label: 'Dashboards', href: 'dashboards' }}><WithScreens like={<Two steps={<StepsLoading />}><Nothing /></Two>}>{(screens) => <Build screens={screens} />}</WithScreens></Page>
+export const CreateOnComputerPage = () => <Page title="Create a dashboard on your computer" back={{ label: 'Create a dashboard', href: 'dashboards/by/you' }}><WithScreens like={<Loading />}>{(screens) => <Computer screens={screens} />}</WithScreens></Page>
+export const BuildPage = () => <WithDashboard like={<Loading />}>{(dashboard, screens) => <Page title={`Build ${dashboard.name}`} back={{ label: dashboard.name, href: `dashboards/${dashboard.id}` }}><Build key={dashboard.id} dashboard={dashboard} screens={screens} /></Page>}</WithDashboard>
+export const BuildOnComputerPage = () => <WithDashboard like={<Loading />}>{(dashboard, screens) => <Page title={`Build ${dashboard.name} on your computer`} back={{ label: `Build ${dashboard.name}`, href: `dashboards/${dashboard.id}/build` }}><Computer key={dashboard.id} dashboard={dashboard} screens={screens} /></Page>}</WithDashboard>

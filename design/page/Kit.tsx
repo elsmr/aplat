@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Appearance, AppLogo, Button, Card, Cards, Connection, DayBar, Dropdown, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, Popover, ready, Row, Screen, Search, Section, Segmented, Shelf, Sortable, State, Status, Steps, Tabs, Tag } from '../components/index.ts'
+import { Alert, Appearance, AppLogo, Button, Card, Cards, CardsLoading, Connection, DayBar, Dropdown, Facts, Field, FieldRow, Form, Icon, List, Logo, notify, Page, Popover, ready, Row, RowsLoading, Screen, Search, Section, Segmented, Shelf, Sortable, State, Status, Steps, StepsLoading, Tabs, Tag } from '../components/index.ts'
 import type { ScreenModel } from '../components/index.ts'
 import spotify from '../logos/spotify.svg'
 import glance from '../../kit/pictures/glance-trmnl.png'
@@ -101,7 +101,11 @@ export const Kit = () => (
       <div className="flex flex-wrap items-end gap-8">{all.map(({ screen, picture }) => <Screen key={screen.name} screen={screen} picture={picture} within={['18rem', '14rem']} />)}<Screen bare screen={kitchen} picture={month} within={['18rem', '14rem']} /></div>
     </Part>
     <Part name="Shelf" use="All screens of a home, each leading to its page. Many of them scroll sideways."><Shelf screens={all} className="w-screen" /></Part>
-    <Part name="Card and Cards" use="Dashboards side by side."><div className="w-full"><Cards><li><Card title="Month" picture={month} href="/"><Tag>Built in</Tag>On 1 screen</Card></li><li><Card title="Only when it matters" picture={glance} action={<Button label="Install" onClick={say('It is there')} />} /></li></Cards></div></Part>
+    <Part name="Card and Cards" use="Dashboards side by side."><div className="w-full"><Cards><li><Card title="Month" picture={month} pixels={kitchen.pixels} href="/"><Tag>Built in</Tag>On 1 screen</Card></li><li><Card title="Only when it matters" picture={glance} pixels={hallway.pixels} action={<Button label="Install" onClick={say('It is there')} />} /></li></Cards></div></Part>
+    <Part name="Bone, and what is made of it" use="In the place of what loads, in its shape. For the like of a State. A picture does it by itself, and has a sign when there is none.">
+      <div className="grid w-full gap-8 md:grid-cols-2"><RowsLoading /><StepsLoading count={2} /></div><div className="w-full"><CardsLoading pixels={kitchen.pixels} hasTags /></div>
+      <div className="flex flex-wrap items-end gap-8">{[undefined, null].map((picture) => <Screen key={String(picture)} screen={hallway} picture={picture} within={['18rem', '14rem']} />)}</div>
+    </Part>
     <Part name="Connection and AppLogo" use="An app that brings data, to connect.">
       <Connection name="Spotify" logo={spotify} what="What is playing, playlists" action={{ label: 'Connect', onClick: say('Spotify is connected') }} />
       <AppLogo src={spotify} name="Spotify" className="size-4.25" />
@@ -111,9 +115,9 @@ export const Kit = () => (
       <Alert tone="success" title="All screens have the new version" className="w-full" /><Alert tone="warning" title="The newest version stays white" className="w-full" /><Alert tone="danger" title="Aplat does not answer" body="Check that it is on." className="w-full" />
     </Part>
     <Part name="Status" use="One line that changes by itself. Screen readers hear it."><Status>It is connected</Status><Status tone="success">The new version works</Status><Status tone="warning">Battery 12%</Status><Status tone="danger">Away since 07:22</Status></Part>
-    <Part name="State" use="Around what comes from the server: it is loading, there, empty, or it failed.">
+    <Part name="State" use="Around what comes from the server: it is loading, there, empty, or it failed. While it loads it has the shape of what comes, with like, and that is only seen after 300 ms.">
       <div className="grid w-full gap-8 md:grid-cols-3">
-        <div><State query={waiting} what="screens" lines={3}>{() => null}</State></div><State query={{ ...waiting, error: new Error() }} what="screens">{() => null}</State>
+        <div><State query={waiting} what="screens">{() => null}</State></div><State query={{ ...waiting, error: new Error('Aplat does not answer. Check that it is on.') }} what="screens">{() => null}</State>
         <State query={ready([])} what="apps" empty={{ title: 'Nothing yet', body: 'Time and date work without anything.' }}>{() => null}</State>
       </div>
     </Part>

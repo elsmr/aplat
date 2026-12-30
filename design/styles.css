@@ -66,6 +66,13 @@
   --default-transition-timing-function: var(--kit-ease);
 }
 
+/* For what stands in the place of something that loads. It has its size from the start, and is seen only after a while. */
+@utility loading-in { animation: kit-appear var(--kit-base) var(--kit-ease) var(--kit-patience) backwards; }
+/* Paper that waits for its picture: plain at first, then grey. */
+@utility loading-paper { animation: kit-grey var(--kit-base) var(--kit-ease) var(--kit-patience) forwards, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) calc(var(--kit-patience) + var(--kit-base)) infinite; }
+@keyframes kit-appear { from { opacity: 0; } }
+@keyframes kit-grey { to { background-color: #ccc; } }
+
 @layer base {
   * { @apply border-border; }
   body { @apply bg-background font-sans text-base font-normal text-foreground; -webkit-font-smoothing: antialiased; overflow-wrap: break-word; overflow-x: clip; }

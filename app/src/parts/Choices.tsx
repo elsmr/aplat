@@ -1,4 +1,4 @@
-import { Field, FileButton, Form, Icon, Section } from 'aplat-design'
+import { Field, FileButton, Form, Icon, RowsLoading, Section, State } from 'aplat-design'
 import { useChange, useChoices } from '../api.ts'
 import type { Choice, Picked } from '../words.ts'
 
@@ -34,10 +34,12 @@ function Several({ ask, none, offers, ids, onChange }: { ask: string, none?: str
 }
 
 /** What is different in each home: the page itself says what there is to choose. Each change is saved, counts on every screen, and is a version. */
-export function Choices({ dashboard, version }: { dashboard: string, version: string }) {
+export function Choices({ dashboard, version, count }: { dashboard: string, version: string, /** So many there are. */ count: number }) {
   const change = useChange()
-  const { data } = useChoices(dashboard, version)
-  if (!data || !Object.keys(data.choices).length) return null
+  const asked = useChoices(dashboard, version)
+  const { data } = asked
+  if (!data) return <Section title="Choices" className="gap-2"><State query={asked} what="choices" like={<RowsLoading of="form" count={count} />}>{() => null}</State></Section>
+  if (!Object.keys(data.choices).length) return null
   const { choices, chosen, offers } = data
   const save = (next: Record<string, unknown>, files: Record<string, unknown> = {}) =>
     change(`dashboards/${dashboard}`, { version, asked: saidOf(choices, next), files: { ...files, 'choices.json': JSON.stringify({ ...chosen, ...next }, null, 2) } })

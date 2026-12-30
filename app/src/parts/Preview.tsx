@@ -90,6 +90,8 @@ const openGlass = (place: HTMLElement, screen: Kind, onFinger: (finger: Finger) 
   return { draw, close }
 }
 
+/** The most room that it takes. */
+export const LARGE: [string, string] = ['100cqw', 'max(24rem, calc(100svh - 18.75rem))']
 /** A dashboard on this kind of screen, large and as it would be there. It is made for one kind and one way: give it a `key` with those. */
 export function Preview({ shown, screen, way, moves }: { shown: Shown, screen: Kind, way: Way, moves: string }) {
   const still = useDrawing(`${shown.version}.${shown.id}`, screen.panel)
@@ -105,7 +107,7 @@ export function Preview({ shown, screen, way, moves }: { shown: Shown, screen: K
   }, [])
   return (
     <Screen
-      screen={drawingOf(screen)} moves={moves} within={['100cqw', 'max(24rem, calc(100svh - 18.75rem))']}
+      screen={drawingOf(screen)} moves={moves} within={LARGE}
       picture={
         <span className="relative block size-full">
           <Picture tones={tonesOf(screen)} src={still} alt="" className="absolute inset-0 size-full" />

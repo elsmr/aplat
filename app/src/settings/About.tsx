@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Facts, Section, State, Tag } from 'aplat-design'
+import { Button, Facts, RowsLoading, Section, State, Tag } from 'aplat-design'
 import { ask, useAplat, useNewest } from '../api.ts'
 import { Terminal } from '../parts/Command.tsx'
+import { keptWith } from '../parts/Lost.tsx'
 import { when } from '../words.ts'
 import type { Answers } from '../words.ts'
 
@@ -21,11 +22,12 @@ const Update = ({ newest }: { newest: string }) => (
 /** The version of Aplat, and whether there is a newer one. */
 export function About() {
   const client = useQueryClient()
-  const [versions, aplat] = [useNewest(), useAplat().data]
+  const [versions, about] = [useNewest(), useAplat()]
+  const aplat = about.data
   const know = (next: Versions) => client.setQueryData(['newest'], next)
   const choose = async (asks: boolean) => know(await ask<Versions>('newest', { asks }))
   return (
-    <State query={versions} what="version">
+    <State query={keptWith(versions, about)} what="version" like={<Section title="About"><RowsLoading of="facts" /></Section>}>
       {({ own, newest, isNewest, asks }) => (
         <div className="flex flex-col gap-8.5">
           {newest && aplat && !aplat.isApp && <Update newest={newest} />}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
+import { Bone, wide } from './Bone.tsx'
 import { Anchor } from './Button.tsx'
 
 /** Things below each other, with a thin line between them. Put a Row in it for each. */
@@ -15,6 +16,17 @@ export const Row = ({ before, title, note, href, className, children }: RowProps
     </div>
     {children && <div className="flex shrink-0 items-center gap-1">{children}</div>}
   </li>
+)
+
+/** In the place of rows that load: of a List with a note below each name and maybe a logo, of a Form in rows, or of Facts. `className` can give them another height. */
+export const RowsLoading = ({ of = 'list', count = 3, hasLogo = false, className }: { of?: 'list' | 'form' | 'facts'; count?: number; hasLogo?: boolean; className?: string }) => (
+  <ul className={cn(of === 'list' ? 'border-t *:min-h-17 *:border-b' : of === 'form' ? '*:min-h-14' : '*:min-h-13 *:border-b', className)}>{Array.from({ length: count }, (_, i) => (
+    <li key={i} className="flex items-center gap-x-4">
+      {hasLogo && <Bone className="size-7.5" />}
+      {of === 'facts' ? <><Bone className="h-4 w-16" /><Bone className={cn('ml-3 h-4', wide(i))} /></> : <span className="flex flex-1 flex-col gap-2"><Bone className={cn('h-4', wide(i))} />{of === 'list' && <Bone className="h-3 w-20" />}</span>}
+      {of === 'form' && <Bone className="h-(--control-h) w-30 rounded-lg" />}
+    </li>
+  ))}</ul>
 )
 
 type Fact = { label: string; icon?: ReactNode; value: ReactNode }

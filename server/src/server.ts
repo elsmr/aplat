@@ -1425,7 +1425,8 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
       }
       const { pathname, searchParams } = new URL(request.url!, 'http://localhost')
       const page = request.method === 'GET' ? await readApp(pathname) : null
-      if (page) return answer(200, page.type, page.type === TYPES['.html'] ? page.bytes.toString().replace('<base href="/"', `<base href="${baseIn(request.headers)}"`) : page.bytes)
+      const whole = ({ type, bytes }: NonNullable<typeof page>) => (type === TYPES['.html'] ? bytes.toString().replace('<base href="/"', `<base href="${baseIn(request.headers)}"`) : bytes)
+      if (page) return answer(200, page.type, whole(page))
       const [, drawn] = pathname.match(/^\/drawings\/([a-z0-9_-]+(\.[a-z0-9-]+)?)\.png$/) ?? []
       if (drawn && request.method === 'GET') return answer(200, 'image/png', await drawings.of(drawn, panelIn(searchParams)), { 'cache-control': 'no-store' })
       const [, watched] = pathname.match(/^\/previews\/([0-9a-f-]{36})\.png$/) ?? []
@@ -1454,6 +1455,9 @@ export const serve = async ({ port, isNew, asksForVersions, screens, pretend, me
         }
         return answer(200, 'text/plain', 'Done\n')
       }
+      // Someone who typed an address gets the page that says so, with the menu on it.
+      const app = request.method === 'GET' && request.headers.accept?.includes('text/html') ? await readApp('/') : null
+      if (app) return answer(404, app.type, whole(app))
       answer(404, 'text/plain', 'Not here')
     } catch (error) {
       answer(503, 'text/plain', `${(error as Error).message}\n`)

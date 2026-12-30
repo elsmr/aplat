@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { Alert, Button, Dropdown, notify, Page, Popover, Segmented, State } from 'aplat-design'
+import type { ReactNode } from 'react'
+import { Alert, Bone, Button, Dropdown, notify, Page, Popover, Screen as Drawn, Segmented, State } from 'aplat-design'
 import { useParams } from 'wouter'
 import { ask, useChange, useConnections, useDashboards, useRefresh, useScreens } from '../api.ts'
+import { drawingOf, noScreen } from '../hardware.ts'
 import { useKind } from '../kinds.ts'
 import { go } from '../moving.ts'
-import { kept, Lost } from '../parts/Lost.tsx'
+import { Above, Gone, hasFailed, keptWith, Lost } from '../parts/Lost.tsx'
 import { Maker, useAppNames } from '../parts/Maker.tsx'
-import { Preview } from '../parts/Preview.tsx'
+import { LARGE, Preview } from '../parts/Preview.tsx'
 import { Update } from '../parts/Update.tsx'
 import { behindOn, listOf, missingIn, onScreens } from '../words.ts'
 import type { Answers, Dashboard, Found, Screen } from '../words.ts'
@@ -58,10 +60,10 @@ function OnScreens({ dashboard: { id, name }, screens }: { dashboard: Dashboard,
 
 function OneDashboard({ dashboard, screens }: { dashboard: Dashboard, screens: readonly Screen[] }) {
   const { id, name, version, uses, needs, problem, trouble, wantsMore, source } = dashboard
-  const [change, nameOf, connections] = [useChange(), useAppNames(), useConnections().data ?? []]
+  const [change, nameOf, connections] = [useChange(), useAppNames(), useConnections().data]
   const { screen, options, kind, choose } = useKind(screens)
   const [{ download, says }, remove] = [useDownload(dashboard), useDelete(dashboard)]
-  const missing = missingIn(dashboard, connections)
+  const missing = connections ? missingIn(dashboard, connections) : []
   const waits = needs.some((need) => need.problem !== null)
   const [chosen, setWay] = useState<string>()
   const way = chosen ?? (missing.length ? 'Demo' : 'Live')
@@ -103,12 +105,17 @@ function OneDashboard({ dashboard, screens }: { dashboard: Dashboard, screens: r
 }
 
 /** Around each page of one dashboard, for while it is not there. */
-export function WithDashboard({ children }: { children: (dashboard: Dashboard, screens: readonly Screen[]) => React.ReactNode }) {
+export function WithDashboard({ like, actions, className, children }: { /** Its shape, while it loads, and that of its buttons. */ like: ReactNode, actions?: ReactNode, className?: string, children: (dashboard: Dashboard, screens: readonly Screen[]) => ReactNode }) {
   const { id } = useParams<{ id: string }>()
-  const [dashboards, screens] = [useDashboards(), useScreens().data]
+  const [dashboards, screens, connections] = [useDashboards(), useScreens(), useConnections()]
   const found = dashboards.data?.find((one) => one.id === id)
-  if (found && screens) return <><Lost queries={[dashboards]} />{children(found, screens)}</>
-  const query = { ...kept(dashboards), data: undefined, ...(dashboards.data && !found && { error: new Error('There is no such dashboard.'), isPending: false }) }
-  return <Page title="Dashboard" back={{ label: 'Dashboards', href: 'dashboards' }}><State query={query} what="dashboard">{() => null}</State></Page>
+  // Without these it would say for a moment that everything is missing.
+  const isUnsure = !connections.isFetched && found && Object.keys(found.uses).length > 0
+  if (found && screens.data && !isUnsure) return <><Above><Lost queries={[dashboards]} /></Above>{children(found, screens.data)}</>
+  if (dashboards.data && !found) return <Gone what="dashboard" body="Did you delete it? Then you can put it back at Install, below the others." back={{ label: 'Dashboards', href: 'dashboards' }} />
+  const query = { ...keptWith(dashboards, screens), data: undefined }
+  const isLoading = !hasFailed(dashboards, screens)
+  return <Page title="Dashboard" className={className} isLoading={isLoading} back={{ label: 'Dashboards', href: 'dashboards' }} actions={isLoading && actions}><State query={query} what="dashboard" like={like}>{() => null}</State></Page>
 }
-export const DashboardPage = () => <WithDashboard>{(dashboard, screens) => <OneDashboard key={dashboard.id} dashboard={dashboard} screens={screens} />}</WithDashboard>
+const Loading = () => <div className="@container flex justify-center"><Drawn screen={drawingOf(useScreens().data?.[0] ?? noScreen)} picture={undefined} alt="" within={LARGE} /></div>
+export const DashboardPage = () => <WithDashboard className="gap-5" like={<Loading />} actions={<span className="loading-in flex flex-wrap gap-2">{['w-31', 'w-23', 'w-33', 'w-(--control-h)'].map((width) => <Bone key={width} className={`h-(--control-h) rounded-lg ${width}`} />)}</span>}>{(dashboard, screens) => <OneDashboard key={dashboard.id} dashboard={dashboard} screens={screens} />}</WithDashboard>

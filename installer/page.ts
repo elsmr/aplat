@@ -119,7 +119,6 @@ const end = async (reached: Reached | null) => {
   if (isGood) await hangUp()
   const [title, next] = REACHED[reached]
   lead(reached === 'no-server' ? [title, `${next} The screen keeps looking by itself, also without the cable.`] : [title, next], isGood ? 'page' : 'screen')
-  $('picture').hidden = !isGood
   $('retry').hidden = isGood
   $('back').hidden = !aplat()
   const isBackFirst = reached !== 'no-server' && aplat() !== null

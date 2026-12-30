@@ -96,14 +96,18 @@ export const loadPicture = async (address: string) => {
 const load = async (address: string) => ({ src: await asText((await loadPicture(address)).blob) })
 
 export const sizeIn = ({ width, height, dpi, shades, touch, isLive }: Shape) => ({ width, height, dpi, shades, touch: Number(touch), live: Number(isLive) })
-/** White paper, until there is a picture. */
-export const PAPER = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E'
+/** Null when there is none, undefined while it loads. One that failed is tried again, but nobody waits for it. */
+const srcOf = ({ data, isFetched }: { data: { src: string } | undefined, isFetched: boolean }) => data?.src ?? (isFetched ? null : undefined)
 
-/** What a dashboard or an example looks like at this size. `what` is its id, with a version or `_example` and a dot in front. */
+/** The address of a drawing without the version in it. */
+const anyVersion = (address: unknown) => String(address).replace(/\/[^/.]+\.(?=[^/.]+\.png)/, '/')
+
+/** What a dashboard or an example looks like at this size. `what` is its id, with a version or `_example` and a dot in front. The last picture stays until that of a new version is there. */
 export const useDrawing = (what: string | null, shape: Shape) => {
   const address = `drawings/${what}.png?${new URLSearchParams(Object.entries(sizeIn(shape)).map(([name, value]) => [name, String(value)]))}`
-  return useQuery({ queryKey: ['drawing', address], queryFn: () => load(address), enabled: what !== null, staleTime: 5 * 60_000, retry: 1, networkMode: 'always' }).data?.src ?? PAPER
+  const drawing = useQuery({ queryKey: ['drawing', address], queryFn: () => load(address), enabled: what !== null, staleTime: 5 * 60_000, retry: 1, placeholderData: (last, query) => (query && anyVersion(query.queryKey[1]) === anyVersion(address) ? last : undefined), networkMode: 'always' })
+  return what === null ? null : srcOf(drawing)
 }
 /** What is on each of these screens now. */
 export const useGlass = (screens: readonly Pick<Screen, 'id' | 'dashboard'>[]) =>
-  useQueries({ queries: screens.map(({ id, dashboard }) => ({ queryKey: ['glass', id, dashboard], queryFn: () => load(`screens/${id}/page.png`), refetchInterval: OFTEN, retry: false, ...always })) }).map(({ data }) => data?.src ?? PAPER)
+  useQueries({ queries: screens.map(({ id, dashboard }) => ({ queryKey: ['glass', id, dashboard], queryFn: () => load(`screens/${id}/page.png`), refetchInterval: OFTEN, retry: false, ...always })) }).map(srcOf)

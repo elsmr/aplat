@@ -61,12 +61,6 @@ progress::-webkit-progress-bar { background: var(--kit-subtle); }
 progress::-webkit-progress-value { background: var(--kit-text); }
 progress::-moz-progress-bar { background: var(--kit-text); }
 
-/* Its real shape and light housing. Paper stays white in the dark. */
-.screen { width: min(100%, 22rem); padding: .625rem; margin-bottom: 2.25rem; background: var(--kit-paper); border-radius: .25rem; box-shadow: 0 0 0 1px var(--kit-line); }
-.screen div { aspect-ratio: 4/3; padding: 0 8%; display: flex; flex-direction: column; justify-content: center; box-shadow: 0 0 0 1px #00000026; }
-.screen img { display: block; width: 50%; height: auto; margin-left: auto; }
-.screen hr { width: 100%; margin: 0; border: 0; border-top: 2px solid var(--kit-ink); }
-
 #help { list-style: none; padding: 0; margin-top: 2rem; border-top: 1px solid var(--kit-line); }
 #help li { padding: .875rem 0; border-bottom: 1px solid var(--kit-line); }
 #help b { display: block; font-weight: var(--kit-bold); }
