@@ -233,9 +233,10 @@ export const norish: Source<null> = {
     }
     /** Too soon after the last time it is read as soon as it may, because something can have changed since. */
     const lookAt = (id: string) => {
-      const left = (readAt[id] ?? 0) + WHILE_THEY_LOOK - Date.now()
+      const { [id]: before = 0 } = readAt
+      const left = before + WHILE_THEY_LOOK - Date.now()
       if (left <= 0) wake(id)
-      else wait(left, null, { signal: closing.signal }).then(() => { if (Date.now() - readAt[id] >= WHILE_THEY_LOOK) wake(id) }, () => {})
+      else wait(left, null, { signal: closing.signal }).then(() => { if (readAt[id] === before) wake(id) }, () => {})
     }
     /** What a page changed is asked again, and nothing else. */
     const renew = (id: string, path: string) => {

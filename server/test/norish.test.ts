@@ -228,6 +228,15 @@ test('who looks at it gets what is true now, at most every 30 seconds, also when
   assert.equal(news.at(-1)!.things.groceries.oldSince, null)
 })
 
+test('a look that came too soon is not lost when its timer ends a moment early', async (t) => {
+  const { open, pass } = clocked(t)
+  const connection = open()
+  await pass(20)
+  connection.fresh!('groceries')
+  later(t, -1)
+  assert.equal((await pass(11))[0], 1)
+})
+
 const PNG = () => new Response('png', { headers: { 'content-type': 'image/png' } })
 const isPicture = (path: string) => path.startsWith('/')
 
