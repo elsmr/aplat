@@ -38,7 +38,7 @@ Which computer is always on in your home?
 | A small computer or a Raspberry Pi | With 64 bits. Linux starts Docker by itself after a power cut |
 | A Mac or a Windows computer | Only when it never sleeps. Docker Desktop starts only after someone signs in |
 
-We tried Aplat in Docker on a Mac with an Apple chip, with Colima. Docker Desktop, a NAS, a Raspberry Pi and an Intel computer were not tried yet.
+We tried Aplat in Docker on a Mac with an Apple chip, with Colima. Each release starts on an Intel computer at GitHub too, but nobody has Aplat at home on one yet. Docker Desktop, a NAS and a Raspberry Pi were not tried yet.
 
 Open a terminal on that computer. On a NAS or a small computer without a monitor you do that from your own: switch on SSH in its settings, then type `ssh your-name@192.168.1.10` in the terminal of your own computer, with its number.
 

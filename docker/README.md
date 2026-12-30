@@ -2,7 +2,7 @@
 
 For a computer that is always on: a NAS, a small PC, a Raspberry Pi with 64 bits. It needs Docker with Compose, 400 MB of disk, and 300 MB of memory for one screen or 550 MB for five.
 
-Tried on ARM, in Docker on a Mac. The image for Intel builds, but nobody has started it on an Intel computer. No NAS and no Raspberry Pi was tried either.
+Tried on ARM, in Docker on a Mac. Each release starts the image on an Intel computer at GitHub too, but nobody has it at home on one yet. No NAS and no Raspberry Pi was tried either.
 
 ## Start
 
@@ -25,8 +25,11 @@ To build the image yourself, in a copy of the repository, you need [Node](https:
 pnpm install
 pnpm --dir app build
 pnpm --dir installer build
-docker compose up -d --build
+docker build -t ghcr.io/elsmr/aplat .
+docker compose up -d
 ```
+
+Compose takes the image that is there. `docker compose pull` puts the released one in its place.
 
 Open `http://<that computer>:4180`. The first browser gets it with one click, so do that right away, and before you let anybody from outside reach that port. When you find that somebody was faster, `docker compose logs` says which browser it was, and you take it out at "Access", in Settings, after you came in with a code. Every later one needs a code: it is on your screens for a minute, and in `docker compose logs`. A screen gets the same address and port as its server. Use a number that does not change, like `192.168.0.5:4180`, not a name that ends in `.local`.
 
