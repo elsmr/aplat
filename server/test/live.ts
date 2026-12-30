@@ -1212,14 +1212,31 @@ const run = async () => {
   await messages(command, home, APP, slow.key.toString('hex'), pageOf, window)
   await senses(home, away.key)
 
-  for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
-    let worst = 0
-    let last = performance.now()
+  /** The longest that anything else waited for its turn in the server. */
+  const longestWait = async () => {
+    let [worst, last] = [0, performance.now()]
     const beat = setInterval(() => { worst = Math.max(worst, performance.now() - last); last = performance.now() }, 10)
-    inPage(flood).catch(() => {})
     await wait(4000)
     clearInterval(beat)
-    assert.ok(worst < 1000, `a page kept the server busy for ${Math.round(worst)} ms: ${flood}`)
+    return Math.round(Math.max(worst, performance.now() - last))
+  }
+  const inFour = (code: string) => Promise.all(['touched', 'left', 'right', 'pretend'].map((id) => pageOf(id).mainFrame.executeJavaScript(code)))
+  await inFour(`{
+    const cover = Object.assign(document.createElement('div'), { id: 'cover', style: 'position:fixed;inset:0;z-index:9' })
+    document.body.append(cover)
+    let i = 0
+    const change = () => { cover.style.background = i++ % 2 ? '#000' : '#fff'; if (cover.isConnected) requestAnimationFrame(change) }
+    change()
+  }`)
+  const whileMoving = await longestWait()
+  assert.ok(whileMoving < 1000, `four pages that move kept the server busy for ${whileMoving} ms`)
+  await inFour(`document.querySelector('#cover').remove()`)
+  console.log(`ok: while four pages move all the time, nothing else waits longer than ${whileMoving} ms`)
+
+  for (const flood of ['for (;;) home.act("nope", "x", 1).catch(() => {})', 'for (;;) home.listen(() => {})()']) {
+    inPage(flood).catch(() => {})
+    const worst = await longestWait()
+    assert.ok(worst < 1000, `a page kept the server busy for ${worst} ms: ${flood}`)
     const old = pageOf('pretend')
     old.forcefullyCrashRenderer()
     home.set('light.lamp', 'on', { brightness: 100 + flood.length })

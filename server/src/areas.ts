@@ -239,7 +239,7 @@ const sendAreas = (ink: Ink, page: Picture, areas: readonly Area[], waits: boole
 const pasteAll = (size: Size, picture: Picture, page: Picture, areas: readonly Area[]) =>
   areas.reduce((result, area) => paste(size, result, area, cutOut(size, page, area)), picture)
 
-const around = (areas: readonly Area[]): Area => {
+export const around = (areas: readonly Area[]): Area => {
   const [x, y] = [Math.min(...areas.map((area) => area.x)), Math.min(...areas.map((area) => area.y))]
   return { x, y, width: Math.max(...areas.map((area) => area.x + area.width)) - x, height: Math.max(...areas.map((area) => area.y + area.height)) - y }
 }

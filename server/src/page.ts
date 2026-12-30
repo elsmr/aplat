@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
 import { BrowserWindow, app, session } from 'electron'
-import type { Session, WebContents, WebFrameMain } from 'electron'
-import { blank, pasteColours } from './areas.ts'
-import type { Picture } from './areas.ts'
+import type { NativeImage, Session, WebContents, WebFrameMain } from 'electron'
+import { around, blank, pasteColours } from './areas.ts'
+import type { Area, Picture } from './areas.ts'
 import { REFUSED, openBridge } from './bridge.ts'
 import type { Gets, Wire } from './bridge.ts'
 import type { Panel, Size } from './panels/panel.ts'
@@ -262,12 +262,17 @@ export const openPage = ({ id, name = id, url, panel, dashboard, ear = () => und
   }
 
   const listen = (page: WebContents) => {
+    let unseen: { image: NativeImage, dirty: Area } | null = null
     const drawAgain = () => {
+      unseen = null
       isWhole = false
       isLeaving = false
       page.invalidate()
     }
-    page.on('paint', (_, dirty, image) => {
+    const look = () => {
+      if (!unseen) return
+      const { image, dirty } = unseen
+      unseen = null
       forgetPictures()
       const size = image.getSize()
       if (state !== 'open' || isLeaving || size.width !== panel.width || size.height !== panel.height) return
@@ -287,6 +292,11 @@ export const openPage = ({ id, name = id, url, panel, dashboard, ear = () => und
       }
       error = null
       if (!before?.equals(picture)) show(picture)
+    }
+    // Chromium lets paints go before timers and answers. When looking takes longer than the time between two, nothing else would ever get its turn.
+    page.on('paint', (_, dirty, image) => {
+      if (!unseen) setImmediate(look)
+      unseen = { image, dirty: unseen ? around([unseen.dirty, dirty]) : dirty }
     })
     page.on('console-message', ({ level, message, sourceId, lineNumber }) => {
       if (level !== 'error') return
