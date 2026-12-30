@@ -155,7 +155,7 @@ const screen = document.querySelector('#screen')!
 let shown = ''
 /** Whether Home shows, as the server knows it. */
 let told: boolean | null = null
-let held: (Slide & { level: number | null, isSure: boolean, x: number, y: number }) | null = null
+let held: (Slide & { wishesAt: (level: number) => Levels, level: number | null, isSure: boolean, x: number, y: number }) | null = null
 let isPressed = false
 
 /** An `input` stays the same one, with what was typed, and the keyboard with it. */
@@ -356,20 +356,22 @@ const gesture = ({ direction, fingers }: { direction: string, fingers: number })
 for (const what of ['fingers', 'gesture', 'hold', 'keydown', 'input']) addEventListener(what, () => { lastTouch = Date.now() }, true)
 addEventListener('gesture', ({ detail }) => gesture(detail))
 
-/** What stands under a large slider, by the first word in `data-slide`. `wishes` are what it shows and asks at a level, `now` is what they have. */
+/** What stands under a large slider, by the first word in `data-slide`. `wishesFor` is what it shows and asks at each level, `now` is what they have. */
 type Slider = {
-  wishesAt: (target: string, level: number) => Levels, send: (key: string, level: number) => Promise<unknown> | undefined, end: (target: string, level: number) => unknown
+  wishesFor: (target: string) => (level: number) => Levels, send: (key: string, level: number) => Promise<unknown> | undefined, end: (target: string, wishes: Levels) => unknown
   now: (target: string) => () => unknown
 }
 type Slide = { slide: string, target: string, kind: Slider }
 const SLIDERS: Readonly<Record<string, Slider>> = {
   light: {
-    wishesAt: (target, level) => lightsOf(home).levelsAt(target, level), send: (name, level) => source?.act(name, 'dim', level), end: dimTo,
+    /** From the home as it was before the finger: at 0 all lamps are off, and a finger that goes up again would light every one. */
+    wishesFor: (target) => { const { levelsAt } = lightsOf(home); return (level) => levelsAt(target, level) },
+    send: (name, level) => source?.act(name, 'dim', level), end: (target, levels) => dim(levels, true, lightsOf(home).nameOf(target)),
     now: (target) => { const levels = levelsNow(lightsOf(home).lampsOf(target)); return () => dim(levels, true) },
   },
   volume: {
-    wishesAt: (name, level) => ({ [`${name} volume`]: level }), send: (key, level) => source?.act(key.split(' ')[0], 'volume', level),
-    end: (name, level) => trying(() => act(name, 'volume', level), 'The volume did not change', name),
+    wishesFor: (name) => (level) => ({ [`${name} volume`]: level }), send: (key, level) => source?.act(key.split(' ')[0], 'volume', level),
+    end: (name, { [`${name} volume`]: level }) => trying(() => act(name, 'volume', level), 'The volume did not change', name),
     now: (name) => { const volume = home.speakers.find((one) => one.name === name)?.volume; return () => act(name, 'volume', volume) },
   },
 }
@@ -395,7 +397,7 @@ const sendOnTheWay = () => {
   sending = null
   if (!held || held.level === null) return
   if (undo) undo = { ...undo, isSent: true }
-  for (const [key, level] of Object.entries(held.kind.wishesAt(held.target, held.level))) held.kind.send(key, level)?.catch(() => {})
+  for (const [key, level] of Object.entries(held.wishesAt(held.level))) held.kind.send(key, level)?.catch(() => {})
 }
 const slideTo = (clientY: number) => {
   if (!held) return
@@ -403,7 +405,7 @@ const slideTo = (clientY: number) => {
   const level = line && levelAt(line.bottom - clientY, { left: 0, width: line.height })
   if (level === undefined || level === held.level) return
   held = { ...held, level }
-  const wanted = Object.entries(held.kind.wishesAt(held.target, level)).map(([key, value]) => [key, { value }] as const)
+  const wanted = Object.entries(held.wishesAt(level)).map(([key, value]) => [key, { value }] as const)
   // From those before the finger: a lamp that only switches is asked at both ends and not in between, and nothing would end that wish.
   wishes = Object.fromEntries([...Object.entries(undo?.wishes ?? wishes).filter(([key]) => !wanted.some(([other]) => other === key)), ...wanted])
   draw()
@@ -426,7 +428,8 @@ document.addEventListener('pointerdown', (event) => {
   if (!slide) return
   event.preventDefault()
   touched = { x: event.clientX, top: event.clientY - 20, bottom: event.clientY + 20 }
-  held = { ...slideOf(slide), level: null, isSure: false, x: event.clientX, y: event.clientY }
+  const { kind, target, ...rest } = slideOf(slide)
+  held = { ...rest, kind, target, wishesAt: kind.wishesFor(target), level: null, isSure: false, x: event.clientX, y: event.clientY }
   undo = { at: performance.now(), restore: held.kind.now(held.target), wishes, isSent: false }
 })
 document.addEventListener('pointermove', ({ clientX, clientY }) => {
@@ -438,9 +441,9 @@ for (const end of ['pointerup', 'pointercancel'] as const) document.addEventList
   /** A finger that was taken away lifts outside the page. */
   if (held && !held.isSure && clientX >= 0) slideTo(held.y)
   if (held && held.level !== null) {
-    const { kind, target, level } = held
+    const { kind, target, wishesAt, level } = held
     stopSending()
-    sending = setTimeout(() => { sending = null; kind.end(target, level) }, SURE_AFTER)
+    sending = setTimeout(() => { sending = null; kind.end(target, wishesAt(level)) }, SURE_AFTER)
   }
   held = null
   isPressed = false
@@ -464,7 +467,7 @@ document.addEventListener('keydown', (event) => {
   const slide = target?.closest<HTMLElement>('[data-slide]')
   if (!slide || !['ArrowUp', 'ArrowDown'].includes(key)) return
   const { slide: name, target: what, kind } = slideOf(slide)
-  kind.end(what, between(0, Number(slide.getAttribute('aria-valuenow')) + (key === 'ArrowUp' ? KEY_STEP : -KEY_STEP), 100))
+  kind.end(what, kind.wishesFor(what)(between(0, Number(slide.getAttribute('aria-valuenow')) + (key === 'ArrowUp' ? KEY_STEP : -KEY_STEP), 100)))
   screen.querySelector<HTMLElement>(`[data-slide="${CSS.escape(name)}"]`)?.focus()
 })
 

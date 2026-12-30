@@ -224,22 +224,29 @@ const run = async () => {
   assert.equal(await level('living'), '40')
   const living = await middle('[data-slide="light:living"]')
   await tapAt(living.x, living.y)
-  assert.deepEqual(await levels('living.lamp1', 'living.lamp2', 'living.tree'), [50, 50, 100])
+  assert.deepEqual(await levels('living.lamp1', 'living.lamp2', 'living.tree'), [50, 0, 100])
   await set({ 'living.tree': 0 })
   await tapAt(living.x, living.y - (living.bottom - living.top) * 0.09)
   assert.deepEqual(await levels('living.lamp1', 'living.tree'), [60, 0])
   console.log('ok: a lamp that cannot be dimmed does not hide the others, and stays as it is between 0 and 100')
 
-  const tree = () => inPage(`[...document.querySelectorAll('.rows li')].find(({ textContent }) => /tree/i.test(textContent)).textContent`)
-  await tapAt(living.x, living.bottom - 200)
   touch(at(living.x, living.bottom - 200))
-  for (const y of [living.top - 20, (living.top + living.bottom) / 2]) { await wait(SETTLED / 10); touch(at(living.x, y)) }
+  for (const y of [living.bottom + 20, (living.top + living.bottom) / 2]) { await wait(400); touch(at(living.x, y)) }
+  await wait(400)
+  touch([])
+  assert.deepEqual(await levels(...MANY, 'living.tree'), [...MANY, 'tree'].map((_, i) => (i ? 0 : 50)))
+  console.log('ok: a slider that went by 0 lights only the lamps that were on before the finger')
+
+  const tree = () => inPage(`[...document.querySelectorAll('.rows li')].find(({ textContent }) => /tree/i.test(textContent)).textContent`)
+  await set({ 'living.tree': 100 })
+  touch(at(living.x, living.bottom - 200))
+  for (const y of [living.bottom + 20, (living.top + living.bottom) / 2]) { await wait(SETTLED / 10); touch(at(living.x, y)) }
   await wait(400)
   touch([])
   await wait(900)
-  await set({ 'living.tree': 0 })
+  await set({ 'living.tree': 100 })
   await wait(SETTLED)
-  assert.match(await tree(), /Off/)
+  assert.match(await tree(), /On/)
   console.log('ok: a lamp that a slider only touched on its way shows what it has again')
 
   const lamp = await lampsAt()
@@ -272,6 +279,7 @@ const run = async () => {
   assert.equal(orders().length, heard)
   console.log('ok: one finger up or down moves a long list, and no lamp changes by that')
 
+  await set({ 'living.lamp1': 40, 'living.lamp2': 40 })
   await tap('[data-open="Light:living.corner"]')
   const sofa = await middle('[data-slide="light:living.corner"]')
   const together = orders().length
@@ -279,6 +287,9 @@ const run = async () => {
   assert.deepEqual(await levels('living.lamp1', 'living.lamp2'), [100, 100])
   assert.deepEqual(orders().slice(together).map(({ target }) => target), [{ entity_id: 'light.living_corner' }])
   assert.match(await names(), /lamp1,.*lamp2$/i)
+  await set({ 'living.lamp2': 0 })
+  await tapAt(sofa.x, sofa.y)
+  assert.deepEqual(await levels('living.lamp1', 'living.lamp2'), [50, 0], 'and none of a lamp that is off')
   await tap('[data-back]')
   await tap('[data-back]')
   assert.equal(await title(), 'Controls')
