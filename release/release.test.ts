@@ -52,6 +52,7 @@ test('npm gets the command and the one that begins a project, with the number of
   assert.deepEqual(inside('create-aplat').toSorted(), ['LICENSE', 'index.js', 'package.json'])
   const files = inside('aplat')
   assert.deepEqual(files.filter((path) => /(^|\/)test\//.test(path) || (path.endsWith('.ts') && !path.startsWith('dashboards/'))), [], 'Node takes no TypeScript from node_modules')
+  assert.deepEqual(files.filter((path) => /^server\/src\/(actions|rehearse\/rehearse|areas|api)/.test(path)), [], 'only what runs')
   const wants = files.filter((path) => /^(cli|server|devices)\/.*\.js$/.test(path)).flatMap((path) => [...readFileSync(`${out}/aplat/${path}`, 'utf8').matchAll(/^(?:import|export) .*from ['"]([^.'"][^'"]*)['"]/gm)].map(([, one]) => one))
   assert.deepEqual([...new Set(wants)].filter((one) => !one.startsWith('node:') && !one.startsWith('/')).toSorted(), Object.keys(about('aplat').dependencies).toSorted())
 })

@@ -6,7 +6,7 @@
  * Node takes no TypeScript from node_modules, so there the command is JavaScript, in the same folders as here.
  */
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { readJson, v } from '../server/src/contract.ts'
 
@@ -25,6 +25,11 @@ const { dependencies } = readJson(v.object({ dependencies: v.record(v.string(), 
 
 rmSync(OUT, { recursive: true, force: true })
 execFileSync(process.execPath, [join(ROOT, 'server/node_modules/typescript/bin/tsc'), '-p', 'cli/tsconfig.pack.json', '--outDir', join(OUT, 'aplat')], { cwd: ROOT, stdio: 'inherit' })
+/** TypeScript also makes the files of which only a type is used. */
+const runs = (path: string, seen: ReadonlySet<string> = new Set()): ReadonlySet<string> =>
+  seen.has(path) || !existsSync(path) ? seen : [...readFileSync(path, 'utf8').matchAll(/^(?:import|export) (?:.* from )?['"](\.[^'"]+)['"]/gm)].reduce((all, [, one]) => runs(join(dirname(path), one), all), new Set([...seen, path]) as ReadonlySet<string>)
+const needed = runs(join(OUT, 'aplat/cli/create.js'), runs(join(OUT, 'aplat/cli/aplat.js')))
+for (const path of readdirSync(join(OUT, 'aplat'), { recursive: true, encoding: 'utf8' }).map((one) => join(OUT, 'aplat', one))) if (path.endsWith('.js') && !needed.has(path)) rmSync(path)
 const copy = (path: string, to: string) => {
   mkdirSync(dirname(join(OUT, to)), { recursive: true })
   cpSync(join(ROOT, path), join(OUT, to))
@@ -34,7 +39,7 @@ copy('cli/README.md', 'aplat/README.md')
 copy('cli/create-aplat/index.js', 'create-aplat/index.js')
 
 const packages = {
-  aplat: { ...shared, bin: { aplat: 'cli/aplat.js' }, dependencies: Object.fromEntries(USES.map((one) => [one, dependencies[one]])) },
+  aplat: { ...shared, bin: { aplat: 'cli/aplat.js' }, exports: { './create': './cli/create.js' }, dependencies: Object.fromEntries(USES.map((one) => [one, dependencies[one]])) },
   'create-aplat': { ...shared, name: '@elsmr/create-aplat', description: 'Begin a dashboard for an e-ink screen: npm create @elsmr/aplat@latest my-dashboard', bin: { 'create-aplat': 'index.js' }, dependencies: { [shared.name]: shared.version } },
 }
 for (const [name, about] of Object.entries(packages)) {
